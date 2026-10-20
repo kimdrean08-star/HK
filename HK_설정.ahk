@@ -891,17 +891,30 @@ class UIAHelper {
         return waitOk ? 1 : -1
     }
 
+    ; ARS 본인확인 안내 문구인지 ("ARS를 통해 이름 및 전화번호가 확인된 고객입니다.")
+    ;  - 띄어쓰기·문장부호·기호 차이만 무시하고 '문구 한 문장 전체'일 때만 인정 (앞에 "OO 고객님 안녕하세요."가 붙은 경우 허용)
+    ;  - 공지·지식 문서·상담요약 속 인용문이나 부정문("...확인된 고객이 아닌 경우")은 제외 -> 애매하면 미확인
+    static IsArsVerifiedText(txt) {
+        if !(InStr(txt, "ARS") && InStr(txt, "확인된"))
+            return false
+        norm := RegExReplace(txt, "[\s\p{P}\p{S}]")
+        return RegExMatch(norm, "i)^(?:.{1,20}고객님안녕하세요)?ARS를통해이름및전화번호가확인된고객(?:입니다)?$") ? true : false
+    }
+
     ; 4) 세일즈포스 1번 탭 고객정보(인입번호/고객명/ARS구분) 무클립보드 초고속 UIA 추출
     ;    - 웹페이지 전체 복사(Ctrl+A -> Ctrl+C) 없이 UIA DOM 요소들에서 직접 추출
+    ;    - verified: 고객명 위 빨간 안내 문구 "ARS를 통해 이름 및 전화번호가 확인된 고객입니다." 가 '화면에 보이면' true
+    ;      (화면 밖 문구는 콘솔에 숨은 다른 고객 워크스페이스 것일 수 있어 인정하지 않음 -> verifiedOffOnly 로 로그만 남김)
+    ;    - arsNameY: 화면에 보이는 인입정보 "ARS 이름 일치여부(인입) : Y" 이면 true (안내 문구가 늦게 뜰 때 기다릴지 판단용)
     static ExtractCustomerInfo(chromeHwnd) {
-        res := { phone: "", name: "", ars: "", phoneFromOff: false }
+        res := { phone: "", name: "", ars: "", phoneFromOff: false, verified: false, verifiedOffOnly: false, arsNameY: false }
         rootEl := 0, arr := 0, len := 0
         if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
             return res
 
         ; 화면에 보이는 요소 우선 (콘솔에 남아 있는 이전 고객 워크스페이스의 숨은 요소는 보이는 후보가 없을 때만 사용)
         fallbackName := ""
-        off := { phone: "", name: "", ars: "" }
+        off := { phone: "", name: "", ars: "", verified: false }
         Loop len {
             el := 0
             ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
@@ -924,6 +937,20 @@ class UIAHelper {
                     else if (off.ars == "")
                         off.ars := Trim(mA[1])
                 }
+
+                ; (2-1) ARS 본인확인 안내 문구: [텍스트] "ARS를 통해 이름 및 전화번호가 확인된 고객입니다."
+                ;       (확인되지 않은 고객은 고객명 인사말과 이 문구가 아예 표시되지 않음 -> F1 기록 시 '이름(미확인)')
+                if (!res.verified && this.IsArsVerifiedText(txt)) {
+                    if !this.GetIsOffscreen(el)
+                        res.verified := true
+                    else
+                        off.verified := true
+                }
+
+                ; (2-2) ARS 이름 일치여부: [목록 항목] " ARS 이름 일치여부(인입) : Y " (확인되지 않은 고객은 값이 비어 있음)
+                if (!res.arsNameY && InStr(txt, "일치") && RegExMatch(txt, "ARS\s*이름\s*일치\s*여부[^:：]*[:：]\s*(\S*)", &mM)
+                    && StrUpper(mM[1]) == "Y" && !this.GetIsOffscreen(el))
+                    res.arsNameY := true
 
                 ; (3) 고객명 1순위: [텍스트(50020)] "김지원 고객님 " (또는 "김지원 고객님 안녕하세요") - 텍스트 요소만 인정
                 if (res.name == "" && InStr(txt, "고객님") && this.GetControlType(el) == 50020) {
@@ -952,7 +979,8 @@ class UIAHelper {
                     }
                 }
 
-                if (res.phone != "" && res.ars != "" && res.name != "") {
+                ; 안내 문구까지 찾았을 때만 조기 종료 (미확인 고객은 문구가 없으므로 끝까지 확인)
+                if (res.phone != "" && res.ars != "" && res.name != "" && res.verified) {
                     ObjRelease(el)
                     break
                 }
@@ -971,6 +999,10 @@ class UIAHelper {
             res.phone := off.phone
         if (res.ars == "" && phoneFromOff)
             res.ars := off.ars
+        ; ARS 확인 문구는 화면에 보이는 것만 인정 (인입번호를 화면 밖에서 가져온 경우에도 합치지 않음)
+        ;  - 화면 밖 문구는 스크롤로 가려진 현재 고객 것인지, 콘솔에 숨은 다른 고객 워크스페이스 것인지 구분할 수 없음
+        ;    -> 애매하면 미확인 (확인된 고객을 미확인으로 적는 쪽이 본인확인을 건너뛰는 쪽보다 안전)
+        res.verifiedOffOnly := (!res.verified && off.verified)
         if (res.name == "" && fallbackName != "")
             res.name := fallbackName
 
@@ -2584,6 +2616,8 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
 
         prevPhone := CurrentPhoneNumber
         phoneNum := "", custName := "", arsType := ""
+        verified := false, arsNameY := false   ; ARS 본인확인 안내 문구 표시 여부 / ARS 이름 일치여부 Y
+        bannerOffOnly := false                 ; 문구가 화면 밖에만 있었는지 (실행 로그 안내용)
 
         ; ---------------------------------------------------------
         ; [1차 시도: 창 활성화(ActivateWin) 및 키 입력 없이 백그라운드 UIA 즉시 추출]
@@ -2594,6 +2628,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
             phoneNum := uiaInfo.phone
             custName := uiaInfo.name
             arsType  := uiaInfo.ars
+            verified := uiaInfo.verified
+            arsNameY := uiaInfo.arsNameY
+            bannerOffOnly := uiaInfo.verifiedOffOnly
         }
 
         ; ---------------------------------------------------------
@@ -2619,6 +2656,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
                     phoneNum := uiaInfo.phone
                     custName := uiaInfo.name
                     arsType  := uiaInfo.ars
+                    verified := uiaInfo.verified
+                    arsNameY := uiaInfo.arsNameY
+                    bannerOffOnly := uiaInfo.verifiedOffOnly
                     break
                 }
                 if (A_Index < maxTry)
@@ -2649,9 +2689,12 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
             return
         }
 
-        ; [고객명 / ARS 구분 누락 보완] 인입번호는 먼저 렌더링됐지만 이름·ARS 표시가 늦는 경우 최대 1초 추가 확인
-        if (custName == "" || arsType == "") {
-            Loop 5 {
+        ; [고객명 / ARS 구분 / ARS 확인 문구 누락 보완] 인입번호는 먼저 렌더링됐지만 나머지 표시가 늦는 경우 추가 확인
+        ;  - 고객명·ARS 구분: 최대 1초
+        ;  - ARS 확인 문구: 'ARS 이름 일치여부'가 Y인데 문구가 아직 안 보이면 최대 1.6초
+        ;    (Y가 아니면 문구가 뜨지 않는 고객이므로 기다리지 않음 -> 미확인 고객 기록이 느려지지 않도록)
+        if (custName == "" || arsType == "" || (!verified && arsNameY)) {
+            Loop 8 {
                 if (!IsMacroRunning)
                     return
                 Sleep(200)
@@ -2662,10 +2705,24 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
                     custName := more.name
                 if (arsType == "")
                     arsType := more.ars
-                if (custName != "" && arsType != "")
+                if (!verified)
+                    verified := more.verified
+                bannerOffOnly := (!verified && (bannerOffOnly || more.verifiedOffOnly))
+                if (!arsNameY)
+                    arsNameY := more.arsNameY
+                if (!verified && arsNameY)   ; 문구를 기다리는 중이면 1.6초까지 계속
+                    continue
+                if ((custName != "" && arsType != "") || A_Index >= 5)
                     break
             }
         }
+
+        ; [ARS 본인확인 표기] 안내 문구("ARS를 통해 이름 및 전화번호가 확인된 고객입니다")가 없으면 업무.txt에 '이름(미확인)'으로 기록
+        ;  - 세션 변수(CurrentCustomerName)에는 이름만 저장 -> HUD / 이력셋 {고객명} 치환 / F4 변수 붙여넣기에는 (미확인)이 붙지 않음
+        ;  - 실행 로그에는 고객명 없이 확인 여부만 기록
+        recName := FormatRecordName(custName, verified)
+        Log("F1   ARS 확인 문구 " (verified ? "있음" : (bannerOffOnly ? "화면 밖에만 있음(스크롤/숨은 화면)" : "없음") " -> (미확인) 표기")
+            . " / ARS 이름 일치여부 " (arsNameY ? "Y" : "Y 아님"))
 
         ; [세션 전역 변수에 할당]
         CurrentCustomerName := custName
@@ -2676,9 +2733,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
 
         SaveSessionState()
         UpdateHud()
-        pasteResult := phoneNum . (custName != "" ? " " custName : "") . (arsType != "" ? " " arsType : "")
+        pasteResult := phoneNum . (recName != "" ? " " recName : "") . (arsType != "" ? " " arsType : "")
 
-        if ((noteErr := WriteToNotepad(phoneNum, custName, arsType)) != "") {
+        if ((noteErr := WriteToNotepad(phoneNum, recName, arsType)) != "") {
             ; 기록 실패 시 완료로 표시하지 않고 안내 (기록할 한 줄은 클립보드에 넣어 직접 붙여넣기 가능하게)
             A_Clipboard := pasteResult
             EndMacro()
@@ -2752,6 +2809,14 @@ GetSoftphoneChromeHwnd() {
     if (SoftphoneChromeHwnd != 0 && WinExist("ahk_id " SoftphoneChromeHwnd))
         return SoftphoneChromeHwnd
     return WinExist("Softphone ahk_exe chrome.exe")
+}
+
+; 업무.txt에 기록할 고객명: ARS 확인 문구가 있으면 이름 그대로, 없으면 "이름(미확인)"
+;  (이름을 못 읽은 미확인 고객은 글자 그대로 "이름(미확인)")
+FormatRecordName(name, verified) {
+    if (verified)
+        return name
+    return (name != "" ? name : "이름") "(미확인)"
 }
 
 ; ==========================================================

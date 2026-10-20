@@ -103,6 +103,15 @@ class UIAHelper {
         return ct
     }
 
+    ; 화면 밖(스크롤로 가려짐 / 숨은 워크스페이스) 요소 여부 (get_CurrentIsOffscreen) / 1 = 화면 밖, -1 = 읽기 실패
+    static GetIsOffscreen(el) {
+        if (!el)
+            return -1
+        v := -1
+        try ComCall(38, el, "Int*", &v)
+        return v
+    }
+
     static GetRect(el) {
         if (!el)
             return { x: 0, y: 0, w: 0, h: 0 }
@@ -371,6 +380,8 @@ RunWindowScanTest() {
                         shortName := RegExReplace(shortName, "[\r\n]+", " ")
 
                         line := "  • [" ctStr "] `"" shortName "`" | 좌표:(" rc.x "," rc.y " " rc.w "x" rc.h ")"
+                        if (UIAHelper.GetIsOffscreen(el) == 1)
+                            line .= " | 화면밖"
                         if (tState != -1)
                             line .= " | 체크상태:" (tState == 1 ? "ON(1)" : "OFF(0)")
                         if (val != "") {
