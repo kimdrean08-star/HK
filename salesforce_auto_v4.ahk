@@ -382,6 +382,26 @@ Tip(msg, ms := 2000) {
 HideTip() => ToolTip()
 
 ; ==========================================================
+; [조건 대기] 고정 Sleep 대신 화면 조건이 만족되는 즉시 다음 단계로 진행
+;  - fn()이 참 값(0 / "" 아님)을 돌려줄 때까지 intervalMs 간격으로 확인, 최대 timeoutMs
+;  - 반환: fn()이 돌려준 참 값 / 시간 초과 또는 매크로 중지(IsMacroRunning=false) 시 0
+;  - fn 안에서 바깥 변수에 스캔 결과를 담아두면(클로저) 대기 후에도 그 결과를 그대로 사용 가능
+; ==========================================================
+WaitUntil(fn, timeoutMs, intervalMs := 50) {
+    global IsMacroRunning
+    start := A_TickCount
+    Loop {
+        if (!IsMacroRunning)
+            return 0
+        if (r := fn())
+            return r
+        if ((A_TickCount - start) >= timeoutMs)
+            return 0
+        Sleep(intervalMs)
+    }
+}
+
+; ==========================================================
 ; [단계별 실행 로그] 실환경 오동작 원인 파악용 (어느 단계에서 무엇을 찾았고 얼마나 걸렸는지)
 ;  - 개인정보 보호: 7자리 이상 숫자(전화번호/계약번호)는 가운데를 *** 로 가림, 고객명은 기록하지 않음
 ; ==========================================================
@@ -1739,7 +1759,7 @@ ProcessStep3_Salesforce() {
         Sleep(50)
 
         Send("^1")
-        Sleep(120) ; 1번 탭 전환 렌더링 대기
+        Sleep(60) ; 1번 탭 전환 시작 대기 (이후 '구독여부 편집' 단추가 보일 때까지 조건 대기)
     } catch Any as gapErr {
         IsMacroRunning := false
         IsConfirming   := false
@@ -1780,7 +1800,8 @@ ProcessStep3_Salesforce() {
         sfY1 := rect[2] + 140
         sfY2 := rect[4] - 100
 
-        uiaPencil := UIAHelper.FindSubPencil(chromeHwnd, sfY1, sfY2)
+        ; 1번 탭 렌더링이 끝나 단추가 보이는 즉시 진행 (최대 1.5초)
+        uiaPencil := WaitUntil(() => UIAHelper.FindSubPencil(chromeHwnd, sfY1, sfY2), 1500, 100)
         if (!uiaPencil) {
             Tip("❌ '구독여부 편집' 단추 미발견으로 F2 취소됨", 2000)
             return
@@ -1798,13 +1819,7 @@ ProcessStep3_Salesforce() {
 
         if (!uiaPencil.alreadyEditing) {
             SafeClick(pencilX, pencilY, 65, 200) ; 1) 연필 클릭 후 UIA로 인라인 편집 모드(구독여부 콤보 / 구독계약번호 50004) 진입 감지
-            startInline := A_TickCount
-            Loop {
-                inline := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])
-                if (inline.subCombo || inline.contractEdit || (A_TickCount - startInline) >= 1200 || !IsMacroRunning)
-                    break
-                Sleep(50)
-            }
+            WaitUntil(() => ((inline := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])).subCombo || inline.contractEdit), 1200)
         } else {
             inline := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])
         }
@@ -1830,19 +1845,16 @@ ProcessStep3_Salesforce() {
         if (!yOpt) {
             SafeClick(comboX, comboY, 65, 160)
 
-            ; 드롭다운 내부 'Y' 옵션(ControlType: 50007, slds-listbox__option, 중심: 832, 689) 렌더링 대기 (최대 약 800ms 폴링)
-            startOpt := A_TickCount
-            Loop {
-                inlineAfter := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])
-                if (inlineAfter.contractEdit)
-                    inline.contractEdit := inlineAfter.contractEdit
-                if (inlineAfter.subCombo)
-                    inline.subCombo := inlineAfter.subCombo
-                yOpt := IsSubYOption(inlineAfter.yOption) ? inlineAfter.yOption : 0
-                if (yOpt || (A_TickCount - startOpt) >= 800 || !IsMacroRunning)
-                    break
-                Sleep(50)
+            ; 드롭다운 내부 'Y' 옵션(ControlType: 50007, slds-listbox__option, 중심: 832, 689)이 나타날 때까지 조건 대기 (최대 800ms)
+            ScanSubYOption() {
+                s := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])
+                if (s.contractEdit)
+                    inline.contractEdit := s.contractEdit
+                if (s.subCombo)
+                    inline.subCombo := s.subCombo
+                return IsSubYOption(s.yOption) ? s.yOption : 0
             }
+            yOpt := WaitUntil(ScanSubYOption, 800)
         }
         if (yOpt) {
             SafeClick(yOpt.cx, yOpt.cy, 65, 200)
@@ -1891,13 +1903,7 @@ ProcessStep3_Salesforce() {
             }
 
             SafeClick(searchToolX, searchToolY, 65, 300) ; 검색 도구 서랍 열기
-            startDrawer := A_TickCount
-            Loop {
-                drawer := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
-                if (drawer.prodTab || (A_TickCount - startDrawer) >= 1500 || !IsMacroRunning)
-                    break
-                Sleep(100)
-            }
+            WaitUntil(() => (drawer := UIAHelper.ScanSearchToolDrawer(chromeHwnd)).prodTab, 1500, 100)   ; '제품검색' 탭이 보이는 즉시 진행
         }
 
         ; ---------------------------------------------------------
@@ -1911,11 +1917,10 @@ ProcessStep3_Salesforce() {
         prodTabX := drawer.prodTab.cx
         prodTabY := drawer.prodTab.cy
 
-        SafeClick(prodTabX, prodTabY, 65, 350) ; [여유 대기] 제품검색 탭 렌더링 대기 (350ms)
+        SafeClick(prodTabX, prodTabY, 65, 120)
 
-        ; 탭 전환 후 실제 활성 패널의 'Search' 입력창 / 저장 / 최소화 단추 좌표 재확인
-        drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
-        if (drawerNow.prodTab)
+        ; 탭 전환 후 실제 활성 패널의 'Search' 입력창 / 저장 / 최소화 단추가 보이는 즉시 좌표 재확인 (고정 350ms 대기 대체, 최대 1.5초)
+        if (drawerNow := WaitUntil(() => (d := UIAHelper.ScanSearchToolDrawer(chromeHwnd), (d.prodTab && d.searchInput) ? d : 0), 1500, 100))
             drawer := drawerNow
 
         ; ---------------------------------------------------------
@@ -2095,13 +2100,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
         if (!drawerNow.isSearchOpen && drawerNow.utilityBtn) {
             SafeClick(drawerNow.utilityBtn.cx, drawerNow.utilityBtn.cy, 65, 300)
-            startDrawer := A_TickCount
-            Loop {
-                drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
-                if (drawerNow.sympTab || (A_TickCount - startDrawer) >= 1500 || !IsMacroRunning)
-                    break
-                Sleep(100)
-            }
+            WaitUntil(() => (drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)).sympTab, 1500, 100)   ; '증상검색' 탭이 보이는 즉시 진행
         }
         if (!drawerNow.sympTab) {
             Tip("⚠️ 검색 도구 서랍을 찾지 못해 F2 2부(증상 입력)를 중단합니다.", 3000)
@@ -2116,11 +2115,10 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ; [9단계] '증상검색' 탭(SRH_Symp__item) 클릭 (UIA 직접 좌표)
         ; ---------------------------------------------------------
         Tip("🔍 [F2] 증상검색 탭 선택", 0)
-        SafeClick(drawerNow.sympTab.cx, drawerNow.sympTab.cy, 65, 350) ; [여유 대기] 증상검색 탭 렌더링 대기 (350ms)
+        SafeClick(drawerNow.sympTab.cx, drawerNow.sympTab.cy, 65, 120)
 
-        ; 탭 전환 후 실제 활성 패널의 'Search' 입력창 / 저장 / 최소화 단추 좌표 재확인
-        drawerTab := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
-        if (drawerTab.isSearchOpen)
+        ; 탭 전환 후 실제 활성 패널의 'Search' 입력창 / 저장 / 최소화 단추가 보이는 즉시 좌표 재확인 (고정 350ms 대기 대체, 최대 1.5초)
+        if (drawerTab := WaitUntil(() => (d := UIAHelper.ScanSearchToolDrawer(chromeHwnd), (d.sympTab && d.searchInput) ? d : 0), 1500, 100))
             drawerNow := drawerTab
 
         ; ---------------------------------------------------------
@@ -2455,13 +2453,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
         ; '제목' 입력칸이 나타날 때까지 최대 1.5초 폴링 (탭 내용 지연 렌더링 대응)
         if (!sendUIA.titleEdit && sendUIA.sendTab) {
             SafeClick(sendUIA.sendTab.cx, sendUIA.sendTab.cy, 50, 200)
-            startTab := A_TickCount
-            Loop {
-                sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY)
-                if (sendUIA.titleEdit || (A_TickCount - startTab) >= 1500 || !IsMacroRunning)
-                    break
-                Sleep(100)
-            }
+            WaitUntil(() => (sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY)).titleEdit, 1500, 100)
         }
 
         ; '제목' 입력칸은 UIA 좌표 필수 (추정 좌표로 클릭 후 ^a{Backspace}를 보내 다른 칸을 지우는 사고 방지)
