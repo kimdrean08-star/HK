@@ -606,6 +606,7 @@ GetWinRect(hwnd) {
 class UIAHelper {
     static uia      := 0
     static trueCond := 0
+    static cacheReq := 0
     static WokenMap := Map()
 
     static Init() {
@@ -619,11 +620,34 @@ class UIAHelper {
             cond := 0
             ComCall(21, this.uia, "Ptr*", &cond)
             this.trueCond := cond
-            return true
         } catch {
             this.uia := 0
             return false
         }
+        ; [속도 개선] 캐시 요청: 요소 목록을 받을 때 이름/종류/클래스/화면밖 여부/좌표를 한 번의 호출로 함께 받아옴
+        ;  - 기존: 요소마다 크롬 프로세스에 3~5회 왕복 호출 (수천 개 요소 x 수회 = 수백 ms ~ 수 초)
+        ;  - 캐시: 목록 요청 1회 + 이후 값 읽기는 프로세스 내부 처리
+        ;  - TreeFilter는 기본값(Control View) 유지 -> 기존 FindAll과 동일한 요소 집합 (실측 검증: 개수/값 100% 일치)
+        try {
+            cr := 0
+            ComCall(20, this.uia, "Ptr*", &cr)                    ; IUIAutomation::CreateCacheRequest
+            for pid in [30005, 30003, 30012, 30022, 30001]        ; Name, ControlType, ClassName, IsOffscreen, BoundingRectangle
+                ComCall(3, cr, "Int", pid)                        ; IUIAutomationCacheRequest::AddProperty
+            this.cacheReq := cr
+        } catch {
+            this.cacheReq := 0                                    ; 캐시 미지원 시 기존 실시간 방식으로 자동 동작
+        }
+        return true
+    }
+
+    ; 하위 요소 전체 목록 (캐시 요청 사용 가능 시 FindAllBuildCache, 아니면 FindAll)
+    static FindAllElements(rootEl) {
+        arr := 0
+        if (this.cacheReq)
+            try ComCall(8, rootEl, "Int", 4, "Ptr", this.trueCond, "Ptr", this.cacheReq, "Ptr*", &arr) ; FindAllBuildCache(TreeScope_Descendants=4)
+        if (!arr)
+            try ComCall(6, rootEl, "Int", 4, "Ptr", this.trueCond, "Ptr*", &arr)                       ; FindAll(TreeScope_Descendants=4)
+        return arr
     }
 
     static WakeChromeAccessibility(chromeHwnd) {
@@ -635,11 +659,19 @@ class UIAHelper {
         try {
             res := 0
             DllCall("SendMessageTimeoutW", "Ptr", targetHwnd, "UInt", 0x003D, "Ptr", 0, "Ptr", 1, "UInt", 0x0002, "UInt", 150, "Ptr*", &res)
-            iid := Buffer(16, 0)
-            DllCall("ole32\CLSIDFromString", "WStr", "{618736E0-3C3D-11CF-810C-00AA00389B71}", "Ptr", iid)
-            accObj := 0
-            if (DllCall("oleacc\AccessibleObjectFromWindow", "Ptr", targetHwnd, "UInt", 0xFFFFFFFC, "Ptr", iid, "Ptr*", &accObj) == 0 && accObj)
-                ObjRelease(accObj)
+            ; IAccessible 객체 요청은 '크롬(chrome.exe)'의 렌더 화면(Chrome_RenderWidgetHostHWND)에만 수행
+            ;  - 다른 크롬 엔진 앱(Electron 등)이나 렌더 화면이 아닌 창에서는 돌려받은 객체 해제 시
+            ;    메모리 접근 오류로 스크립트 전체가 강제 종료될 수 있음 (try로도 막을 수 없는 치명적 오류, 실측 확인)
+            ;  - 크롬에서는 기존과 동일하게 동작 (업무 환경에서 검증된 경로 유지)
+            isChrome := false
+            try isChrome := (WinGetProcessName("ahk_id " chromeHwnd) = "chrome.exe")
+            if (renderHwnd && isChrome) {
+                iid := Buffer(16, 0)
+                DllCall("ole32\CLSIDFromString", "WStr", "{618736E0-3C3D-11CF-810C-00AA00389B71}", "Ptr", iid)
+                accObj := 0
+                if (DllCall("oleacc\AccessibleObjectFromWindow", "Ptr", targetHwnd, "UInt", 0xFFFFFFFC, "Ptr", iid, "Ptr*", &accObj) == 0 && accObj)
+                    ObjRelease(accObj)
+            }
             if !this.WokenMap.Has(targetHwnd) {
                 this.WokenMap[targetHwnd] := A_TickCount
                 Sleep(60)
@@ -660,7 +692,8 @@ class UIAHelper {
             try ComCall(6, this.uia, "Ptr", chromeHwnd, "Ptr*", &rootEl)
         if (!rootEl)
             return false
-        try ComCall(6, rootEl, "Int", 4, "Ptr", this.trueCond, "Ptr*", &arr) ; FindAll(TreeScope_Descendants=4)
+        scanStart := A_TickCount
+        arr := this.FindAllElements(rootEl)
         if (!arr) {
             ObjRelease(rootEl), rootEl := 0
             return false
@@ -669,10 +702,14 @@ class UIAHelper {
         if (len < 5) {
             ObjRelease(arr), arr := 0
             Sleep(120)
-            try ComCall(6, rootEl, "Int", 4, "Ptr", this.trueCond, "Ptr*", &arr)
+            scanStart := A_TickCount
+            arr := this.FindAllElements(rootEl)
             if (arr)
                 try ComCall(3, arr, "Int*", &len)
         }
+        scanMs := A_TickCount - scanStart
+        if (scanMs >= 300)   ; 느린 스캔만 기록 (실환경 속도 확인용)
+            Log("UIA  느린 화면 스캔: 요소 " len "개 / " scanMs "ms" (this.cacheReq ? " (캐시)" : " (실시간)"))
         if (!arr || len <= 0) {
             if (arr)
                 ObjRelease(arr), arr := 0
@@ -695,23 +732,55 @@ class UIAHelper {
         return str
     }
 
-    static GetName(el) => this.GetBStrProp(el, 23)      ; get_CurrentName
-
-    static GetControlType(el) {
+    ; ----------------------------------------------------------
+    ; [캐시 우선 읽기] FindAllBuildCache로 받은 요소는 Cached* 값(프로세스 내부)을 읽고,
+    ;  캐시되지 않은 요소(캐시 미지원 등)는 Current* 실시간 값으로 자동 대체
+    ;  vtable: Cached Name 55 / ControlType 53 / ClassName 62 / IsOffscreen 70 / BoundingRectangle 75
+    ;          Current Name 23 / ControlType 21 / ClassName 30 / IsOffscreen 38 / BoundingRectangle 43
+    ; ----------------------------------------------------------
+    static ReadBStr(el, cachedIdx, currentIdx) {
         if (!el)
-            return 0
-        ct := 0
-        try ComCall(21, el, "Int*", &ct) ; get_CurrentControlType
-        return ct
+            return ""
+        bstr := 0
+        try {
+            ComCall(cachedIdx, el, "Ptr*", &bstr)
+        } catch {
+            bstr := 0
+            try ComCall(currentIdx, el, "Ptr*", &bstr)
+        }
+        if (!bstr)
+            return ""
+        str := StrGet(bstr, "UTF-16")
+        DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+        return str
     }
 
-    static GetClassName(el) => this.GetBStrProp(el, 30) ; get_CurrentClassName
+    static ReadInt(el, cachedIdx, currentIdx, def := 0) {
+        if (!el)
+            return def
+        v := def
+        try {
+            ComCall(cachedIdx, el, "Int*", &v)
+        } catch {
+            v := def
+            try ComCall(currentIdx, el, "Int*", &v)
+        }
+        return v
+    }
+
+    static GetName(el)        => this.ReadBStr(el, 55, 23)        ; Name
+    static GetControlType(el) => this.ReadInt(el, 53, 21, 0)      ; ControlType
+    static GetClassName(el)   => this.ReadBStr(el, 62, 30)        ; ClassName
 
     static GetRect(el) {
         if (!el)
             return { x: 0, y: 0, w: 0, h: 0, cx: 0, cy: 0 }
         rect := Buffer(16, 0)
-        try ComCall(43, el, "Ptr", rect) ; get_CurrentBoundingRectangle
+        try {
+            ComCall(75, el, "Ptr", rect)  ; get_CachedBoundingRectangle
+        } catch {
+            try ComCall(43, el, "Ptr", rect) ; get_CurrentBoundingRectangle
+        }
         left   := NumGet(rect, 0, "Int")
         top    := NumGet(rect, 4, "Int")
         right  := NumGet(rect, 8, "Int")
@@ -734,13 +803,11 @@ class UIAHelper {
         return state
     }
 
-    ; 화면 밖(스크롤/숨김) 요소 여부 (get_CurrentIsOffscreen)
+    ; 화면 밖(스크롤/숨김) 요소 여부 (IsOffscreen, 캐시 우선)
     static GetIsOffscreen(el) {
         if (!el)
             return true
-        off := 0
-        try ComCall(38, el, "Int*", &off)
-        return off ? true : false
+        return this.ReadInt(el, 70, 38, 0) ? true : false
     }
 
     ; 선택 상태 (탭/라디오 등 SelectionItemPattern: get_CurrentIsSelected) / 패턴 미지원 시 -1
