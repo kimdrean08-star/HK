@@ -229,6 +229,26 @@ class UIAHelper {
         return sel
     }
 
+    ; 종합 선택 상태: 1 = 선택됨 / 0 = 선택 안 됨(확실) / -1 = 판정 불가
+    ;  - 선택 항목 방식(SelectionItem) / 체크 방식(Toggle) / ARIA 속성(selected=true 등) 중 하나라도 선택이면 1
+    ;  - 화면 강조(분홍 배경 등)만 있고 UIA로 노출되지 않는 목록은 -1 -> 호출부에서 보조 판단 사용
+    static GetSelectedState(el) {
+        if (!el)
+            return -1
+        s := this.GetIsSelected(el)
+        if (s == 1)
+            return 1
+        t := this.GetToggleState(el)
+        if (t == 1)
+            return 1
+        aria := this.GetBStrProp(el, 46)   ; get_CurrentAriaProperties (예: "selected=true;level=1")
+        if RegExMatch(aria, "i)(^|;)\s*(selected|checked)=true")
+            return 1
+        if (s == 0 || t == 0 || RegExMatch(aria, "i)(^|;)\s*(selected|checked)=false"))
+            return 0
+        return -1
+    }
+
     ; 현재 값 (입력칸/콤보 등 ValuePattern: get_CurrentValue) / 패턴 미지원 시 ""
     static GetValue(el) {
         if (!el)
@@ -495,7 +515,7 @@ class UIAHelper {
                 ;     (선택되지 않은 이전 고객 탭 및 그 하위 텍스트/닫기 단추 등은 사용하지 않음)
                 if (fallbackName == "" && InStr(txt, "콜센터")) {
                     if (InStr(txt, "콜센터-") && RegExMatch(txt, "콜센터-([^\s|/]+)", &mTab)) {
-                        if (this.GetControlType(el) == 50019 && this.GetIsSelected(el) == 1)
+                        if (this.GetControlType(el) == 50019 && this.GetSelectedState(el) == 1)
                             fallbackName := Trim(mTab[1])
                     } else if (InStr(txt, "콜센터 |") && RegExMatch(txt, "콜센터\s*\|\s*([^\s|]+)", &mTitleItem)) {
                         if !this.GetIsOffscreen(el)
@@ -663,6 +683,7 @@ class UIAHelper {
                 if (ct == 50019 && (name == "제품검색" || name == "증상검색")) {
                     rc := this.GetRect(el)
                     if (rc.w > 0 && rc.h > 0 && rc.y > top + 350) {
+                        rc.selected := this.GetSelectedState(el)   ; 탭 선택 상태 (탭 전환 완료 확인용, -1 = 판정 불가)
                         if (name == "제품검색")
                             res.prodTab := rc
                         else
@@ -729,7 +750,7 @@ class UIAHelper {
                 rc := this.GetRect(el)
                 if (rc.w > 30 && rc.h > 10 && rc.x >= xMin && rc.x < xMax && rc.y >= minY && !this.GetIsOffscreen(el)) {
                     rc.name     := Trim(this.GetName(el))
-                    rc.selected := this.GetIsSelected(el)   ; 1 = 이미 선택된 항목 (-1 = 판정 불가)
+                    rc.selected := this.GetSelectedState(el)   ; 1 = 이미 선택된 항목 / 0 = 선택 안 됨 / -1 = 판정 불가
                     items.Push(rc)
                 }
             }
@@ -838,7 +859,7 @@ class UIAHelper {
                     rc := this.GetRect(el)
                     if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !this.GetIsOffscreen(el)) {
                         if (ct == 50013) {
-                            rc.selected := this.GetIsSelected(el)
+                            rc.selected := this.GetSelectedState(el)
                             radios.Push(rc)
                         } else {
                             labels.Push(rc)

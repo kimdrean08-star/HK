@@ -27,7 +27,10 @@ HandleGlobalError(thrown, mode) {
     global IsMacroRunning, IsConfirming
     try BlockInput("MouseMoveOff")
     ToolTip()
-    try Log("ERR  " (IsObject(thrown) ? (thrown.Message " | " thrown.What " | 줄 " thrown.Line) : String(thrown)) " (mode=" mode ")")
+    ; 오류 위치: 파일 분리(lib\*.ahk) 이후 줄 번호만으로는 위치를 알 수 없으므로 파일 이름도 함께 기록
+    errFile := ""
+    try SplitPath(thrown.File, &errFile)
+    try Log("ERR  " (IsObject(thrown) ? (thrown.Message " | " thrown.What " | " errFile " " thrown.Line "줄") : String(thrown)) " (mode=" mode ")")
     ; 계속 진행 가능한 오류(mode = "Return": 오류창에서 '계속' 선택 시 매크로가 이어서 실행됨)는 플래그 유지
     ; (플래그를 풀면 실행 중인 매크로의 SafeClick만 거부되고 뒤따르는 키 입력은 그대로 나가는 사고 위험)
     if (mode != "Return") {
@@ -111,10 +114,9 @@ global IsConfirming         := false
 ; 상담 결과 추천 모달 감시 시작 시각 (최대 120초 후 자동 종료)
 global RecommendWatchStartTick := 0
 
-; 검색 도구 서랍의 직전 성공 검색 기록 (같은 검색어 + 같은 목록일 때만 재검색 생략 / 이미 표시 중인 중분류 판정)
+; 검색 도구 서랍의 직전 성공 검색 기록 (같은 검색어 + 같은 목록일 때만 재검색 생략)
 global LastProdSearch    := { term: "", sig: "" }
 global LastSympSearch    := { term: "", sig: "" }
-global LastDrawerMidName := ""
 
 ; 증상 매핑 목록 (외부 '증상목록.txt'와 실시간 동기화, 기본 6종 fallback)
 global SymptomList := [

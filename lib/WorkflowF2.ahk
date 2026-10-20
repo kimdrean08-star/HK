@@ -9,7 +9,7 @@
 ProcessStep3_Salesforce() {
     global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
     global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
-    global LastProdSearch, LastDrawerMidName
+    global LastProdSearch
 
     ; [중복 실행 방지] 다른 매크로(Alt+`/Alt+3 등)가 진행 중이면 동시 실행으로 인한 입력 꼬임 차단
     if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
@@ -190,25 +190,7 @@ ProcessStep3_Salesforce() {
         rect := GetWinRect(chromeHwnd)
 
         ; ---------------------------------------------------------
-        ; [0단계] 검색 도구 서랍 상태 확인
-        ;  - 서랍이 열려 있으면 구독여부 연필/드롭다운 영역을 가려 클릭이 서랍으로 들어가므로 먼저 최소화
-        ;  - 닫혀 있으면 이 스캔 결과('검색 도구' 단추 좌표)를 4단계에서 그대로 재사용 (추가 스캔 없음)
-        ; ---------------------------------------------------------
-        drawer := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
-        searchToolX := drawer.utilityBtn ? drawer.utilityBtn.cx : 0
-        searchToolY := drawer.utilityBtn ? drawer.utilityBtn.cy : 0
-        drawerNeedRescan := false
-        if (drawer.isSearchOpen) {
-            Tip("🔽 [F2] 열려 있는 검색 도구 서랍 최소화 중...", 0)
-            if (drawer.minBtn)
-                SafeClick(drawer.minBtn.cx, drawer.minBtn.cy, 65, 250)
-            else if (searchToolX != 0 || searchToolY != 0)
-                SafeClick(searchToolX, searchToolY, 65, 250)
-            drawerNeedRescan := true
-        }
-
-        ; ---------------------------------------------------------
-        ; [1단계] UIA로 [단추] "구독여부 편집" 연필 단추 즉시 탐색
+        ; [1단계] UIA로 [단추] "구독여부 편집" 연필 단추 탐색 (1번 탭 전환 완료 확인을 겸함)
         ; ---------------------------------------------------------
         Tip("🔍 [F2] 세일즈포스 화면(구독여부 편집) 확인 중...", 0)
         sfY1 := rect[2] + 140
@@ -222,6 +204,25 @@ ProcessStep3_Salesforce() {
         }
         pencilX := uiaPencil.x
         pencilY := uiaPencil.y
+
+        ; ---------------------------------------------------------
+        ; [1-1단계] 검색 도구 서랍 상태 확인 (1번 탭 전환이 확인된 뒤에 스캔 -> 전환 중 화면을 잘못 읽지 않도록)
+        ;  - 서랍이 열려 있으면 구독여부 연필/드롭다운 영역을 가려 클릭이 서랍으로 들어가므로 먼저 최소화
+        ;  - 닫혀 있으면 이 스캔 결과('검색 도구' 단추 좌표)를 4단계에서 그대로 재사용 (추가 스캔 없음)
+        ;  - 상담 화면이 아니면(연필 단추 없음) 위에서 이미 중단되므로 서랍을 괜히 접지 않음
+        ; ---------------------------------------------------------
+        drawer := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
+        searchToolX := drawer.utilityBtn ? drawer.utilityBtn.cx : 0
+        searchToolY := drawer.utilityBtn ? drawer.utilityBtn.cy : 0
+        drawerNeedRescan := false
+        if (drawer.isSearchOpen) {
+            Tip("🔽 [F2] 열려 있는 검색 도구 서랍 최소화 중...", 0)
+            if (drawer.minBtn)
+                SafeClick(drawer.minBtn.cx, drawer.minBtn.cy, 65, 250)
+            else if (searchToolX != 0 || searchToolY != 0)
+                SafeClick(searchToolX, searchToolY, 65, 250)
+            drawerNeedRescan := true
+        }
 
         ; ---------------------------------------------------------
         ; [2단계] 구독여부 연필 클릭 -> 인라인 편집창 UIA 감지 -> 'Y' 옵션(50007) 직접 선택
@@ -331,11 +332,16 @@ ProcessStep3_Salesforce() {
         prodTabX := drawer.prodTab.cx
         prodTabY := drawer.prodTab.cy
 
+        clickTick := A_TickCount
         SafeClick(prodTabX, prodTabY, 65, 120)
 
-        ; 탭 전환 후 실제 활성 패널의 'Search' 입력창 / 저장 / 최소화 단추가 보이는 즉시 좌표 재확인 (고정 350ms 대기 대체, 최대 1.5초)
-        if (drawerNow := WaitUntil(() => (d := UIAHelper.ScanSearchToolDrawer(chromeHwnd), (d.prodTab && d.searchInput) ? d : 0), 1500, 100))
-            drawer := drawerNow
+        ; 탭이 실제로 '제품검색'으로 전환된 뒤의 패널('Search' 입력창 / 저장 / 최소화 단추) 좌표 사용
+        ; (전환 전 증상검색 패널을 제품검색 패널로 착각해 이전 고객 목록을 고르는 사고 방지)
+        if !(drawerNow := WaitDrawerTabSwitch(chromeHwnd, "prodTab", clickTick)) {
+            Tip("⚠️ 검색 도구가 '제품검색' 탭으로 전환된 것을 확인하지 못해 F2를 중단합니다.", 3000)
+            return
+        }
+        drawer := drawerNow
 
         ; ---------------------------------------------------------
         ; [6단계] 'Search' (제품명(중) 검색) 입력창 클릭 -> 기존 내용 삭제 후 제품군 입력 & Enter
@@ -359,10 +365,10 @@ ProcessStep3_Salesforce() {
         ; (검색이 실패/지연되어 입력창 글자만 바뀌고 목록은 이전 고객 것인 상태에서 재사용하는 사고 방지)
         if (drawer.searchInput.value == prodInfo.mid && LastProdSearch.term == prodInfo.mid
             && LastProdSearch.sig == midSigBefore && midBefore.Length >= prodInfo.midIndex) {
-            Tip("✍️ [F2] 제품 검색: " prodInfo.mid " (기존 검색 결과 사용)", 0)
+            Tip("✍️ [F2] 제품 검색: " prodInfo.mid " (기존 검색 결과 사용)", 0, "✍️ [F2] 제품 검색: " ProductLogLabel(prodInfo) " (기존 검색 결과 사용)")
             midPrevSig := ""
         } else {
-            Tip("✍️ [F2] 제품 검색: " prodInfo.mid, 0)
+            Tip("✍️ [F2] 제품 검색: " prodInfo.mid, 0, "✍️ [F2] 제품 검색: " ProductLogLabel(prodInfo))
             ; 검색 전 제품(중) 목록 서명 기록 -> 검색 결과가 실제로 갱신된 뒤에만 행 선택 (이전 고객 검색 결과 오선택 방지)
             midPrevSig := midSigBefore
 
@@ -383,17 +389,17 @@ ProcessStep3_Salesforce() {
         Tip("📦 [F2] 제품(중) 선택", 0)
         midItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, 2500, midPrevSig, prodInfo.mid)
         if (!midItem) {
-            Tip("⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2를 중단합니다. (검색어: " prodInfo.mid ")", 3500)
+            Tip("⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2를 중단합니다. (검색어: " prodInfo.mid ")", 3500, "⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2 중단 (검색어: " ProductLogLabel(prodInfo) ")")
             return
         }
         LastProdSearch := { term: prodInfo.mid, sig: midItem.listSig }   ; 이번 검색어로 확정된 목록 기록 (다음 F2 재사용 판정)
 
-        ; 이미 '선택 상태'인 중분류면 재클릭 생략 + 소분류 목록 갱신 확인 생략 (소분류 목록이 이미 해당 중분류 기준)
+        ; 이미 '선택됨' 상태인 중분류면 재클릭 생략 + 소분류 목록 갱신 확인 생략 (소분류 목록이 이미 해당 중분류 기준)
         ; 그 외에는 클릭 전 제품(소) 목록 서명 기록 -> 클릭한 중분류의 소분류 목록으로 갱신된 뒤에만 선택
-        ;  - 같은 중분류를 다시 눌러 소분류가 똑같이 다시 그려진 경우: 직전 F2에서 성공한 같은 이름의 중분류(sameMid)이거나,
-        ;    클릭 후 그 중분류가 '선택 상태'로 확인되면 현재 목록 인정
+        ;  - 같은 중분류를 다시 눌러 소분류가 똑같이 다시 그려진 경우: 클릭 후 그 중분류가 '선택됨'으로 확인되면 현재 목록 인정
+        ;  (실측: 검색 도구 목록(slds-tree)은 선택 항목을 UIA 선택 상태 / aria-selected=true 로 정확히 노출)
+        Log("UIA  제품(중) '" midItem.name "' 선택상태=" midItem.selected)
         subBefore := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
-        sameMid := (midItem.name != "" && midItem.name == LastDrawerMidName)
         if (midItem.selected == 1) {
             subPrevSig := ""
         } else {
@@ -405,9 +411,9 @@ ProcessStep3_Salesforce() {
         ; [7단계] 3번 영역: '제품명(소)' 콘솔 트리(50024) UIA 직접 탐색 및 선택 (목록 갱신 확인 후)
         ; ---------------------------------------------------------
         Tip("🎯 [F2] 제품(소) 선택", 0)
-        subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 2000, subPrevSig, "", sameMid)
+        subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 2000, subPrevSig)
         if (!subItem && subPrevSig != "") {
-            ; 소분류 목록이 그대로 -> 방금 클릭한 중분류가 선택 상태로 확인될 때만 현재 목록 인정 (클릭 미반영 시 이전 목록 오선택 방지)
+            ; 소분류 목록이 그대로 -> 방금 클릭한 중분류가 '선택됨'으로 확인될 때만 현재 목록 인정 (클릭 미반영 시 이전 목록 오선택 방지)
             midNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY)
             if (midNow.Length >= prodInfo.midIndex && midNow[prodInfo.midIndex].name == midItem.name && midNow[prodInfo.midIndex].selected == 1) {
                 subNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
@@ -419,7 +425,6 @@ ProcessStep3_Salesforce() {
             Tip("⚠️ 제품(소) 목록에서 " prodInfo.subIndex "번째 항목을 찾지 못해 F2를 중단합니다.", 3500)
             return
         }
-        LastDrawerMidName := midItem.name   ; 소분류까지 확보된 뒤에만 기록 (클릭 미반영/중단 시 다음 F2 오판 방지)
         SafeClick(subItem.cx, subItem.cy, 65, 220)
 
         ; [제품 선택 완료] 2부(증상 선택)로 넘기기 위한 컨텍스트 보관 (UIA 서랍 요소 좌표 포함)
@@ -529,11 +534,15 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ; [9단계] '증상검색' 탭(SRH_Symp__item) 클릭 (UIA 직접 좌표)
         ; ---------------------------------------------------------
         Tip("🔍 [F2] 증상검색 탭 선택", 0)
+        clickTick := A_TickCount
         SafeClick(drawerNow.sympTab.cx, drawerNow.sympTab.cy, 65, 120)
 
-        ; 탭 전환 후 실제 활성 패널의 'Search' 입력창 / 저장 / 최소화 단추가 보이는 즉시 좌표 재확인 (고정 350ms 대기 대체, 최대 1.5초)
-        if (drawerTab := WaitUntil(() => (d := UIAHelper.ScanSearchToolDrawer(chromeHwnd), (d.sympTab && d.searchInput) ? d : 0), 1500, 100))
-            drawerNow := drawerTab
+        ; 탭이 실제로 '증상검색'으로 전환된 뒤의 패널 좌표 사용 (전환 전 제품검색 패널을 착각해 이전 고객 증상을 고르는 사고 방지)
+        if !(drawerTab := WaitDrawerTabSwitch(chromeHwnd, "sympTab", clickTick)) {
+            Tip("⚠️ 검색 도구가 '증상검색' 탭으로 전환된 것을 확인하지 못해 저장 전에 중단합니다.", 3000)
+            return
+        }
+        drawerNow := drawerTab
 
         ; ---------------------------------------------------------
         ; [10단계] 접수증상(소) 'Search' 입력창 클릭 -> 내용 삭제 -> 선택 키워드 입력 & Enter
@@ -609,7 +618,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             SafeClick(symptomInputX + 675, symptomInputY - 100, 65, 200)
         Sleep(250) ; [안착 딜레이]
 
-        Tip("🎉 [F2 완료] " prodInfo.mid " / " symptomInfo.name " 저장 완료!`n⏳ 상담 결과 추천 모달 대기 중...", 2500)
+        Tip("🎉 [F2 완료] " prodInfo.mid " / " symptomInfo.name " 저장 완료!`n⏳ 상담 결과 추천 모달 대기 중...", 2500, "🎉 [F2 완료] " ProductLogLabel(prodInfo) " / " symptomInfo.name " 저장 완료")
         StartRecommendWatcher()
     }
     finally {
@@ -787,3 +796,32 @@ ProcessRecommendSelect(choice) {
         Tip("⚠️ '무상' 선택이 확인되지 않았습니다. 상담 결과 추천 창에서 직접 확인해주세요.", 3500)
 }
 
+; ==========================================================
+; [검색 도구 탭 전환 대기] tabKey: "prodTab"(제품검색) / "sympTab"(증상검색)
+;  - 탭 선택 상태를 읽을 수 있으면 그 탭이 '선택됨(1)'이 될 때까지 대기
+;  - 선택 상태를 읽을 수 없으면(-1) 클릭 후 최소 350ms(기존 고정 대기)가 지난 뒤의 새 스캔을 사용
+;  - 반환: 전환이 확인된 서랍 스캔 결과 / 선택 상태를 읽을 수 있는데 끝내 선택되지 않으면 0 (호출부에서 중단)
+; ==========================================================
+WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 1500) {
+    last := 0
+    IsSwitched() {
+        last := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
+        tab := last.%tabKey%
+        if (!tab || !last.searchInput)
+            return 0
+        if (tab.selected == 1)
+            return last
+        if (tab.selected == -1 && (A_TickCount - clickTick) >= 350)
+            return last
+        return 0
+    }
+    if (r := WaitUntil(IsSwitched, timeoutMs, 100)) {
+        Log("UIA  검색 도구 탭 전환 확인: " tabKey " (선택상태 " r.%tabKey%.selected ", " (A_TickCount - clickTick) "ms)")
+        return r
+    }
+    ; 시간 초과: 선택 상태를 판정할 수 없는 탭이었다면 마지막 스캔 사용(기존 동작), 선택 안 됨이 확실하면 실패
+    if (last && last.%tabKey% && last.%tabKey%.selected == -1 && last.searchInput)
+        return last
+    Log("UIA  검색 도구 탭 전환 실패: " tabKey " (선택상태 " ((last && last.%tabKey%) ? last.%tabKey%.selected : "탭 없음") ")")
+    return 0
+}

@@ -141,8 +141,10 @@ class ConfigFile {
         if (res.warnings.Length) {
             for w in res.warnings
                 Log("CFG  " this.label ": " w)
-            Tip("⚠️ " this.label " 형식 확인 필요 (" res.warnings.Length "건)`n" res.warnings[1]
-                . (res.warnings.Length > 1 ? "`n외 " (res.warnings.Length - 1) "건은 logs 폴더의 실행 로그 참고" : ""), 6000)
+            ; 툴팁은 곧바로 다음 진행 툴팁에 덮이므로 Windows 알림(TrayTip)으로 안내 (파일이 다시 바뀔 때까지 1회)
+            try TrayTip(res.warnings[1]
+                . (res.warnings.Length > 1 ? "`n외 " (res.warnings.Length - 1) "건은 logs 폴더의 실행 로그 참고" : "")
+                , "⚠️ " this.label " 형식 확인 필요 (" res.warnings.Length "건)", "Icon! 0x10")
         }
         return true
     }
@@ -503,6 +505,10 @@ GetProductInfo(rawName) {
     rawName := Trim(rawName)
     if (rawName != "" && ProductMap.Has(rawName))
         return ProductMap[rawName]
-    return { mid: (rawName != "" ? rawName : "정수기"), midIndex: 1, subIndex: 1 }
+    ; 매핑에 없는 제품군: 엑셀 셀/클립보드의 임의 문구일 수 있으므로 unmapped 표시 (로그에는 원문 대신 안내 문구 기록)
+    return { mid: (rawName != "" ? rawName : "정수기"), midIndex: 1, subIndex: 1, unmapped: (rawName != "") }
 }
+
+; 실행 로그용 제품군 표기 (매핑에 없는 임의 문구는 기록하지 않음)
+ProductLogLabel(prodInfo) => (prodInfo.HasOwnProp("unmapped") && prodInfo.unmapped) ? "(매핑 없는 제품군)" : prodInfo.mid
 
