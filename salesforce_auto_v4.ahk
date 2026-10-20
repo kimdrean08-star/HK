@@ -103,8 +103,10 @@ global WaitCallStartTick    := 0
 ; 통화 연결 감지 후 화면이 아직 직전 고객일 때 백그라운드 재확인 상태 (최대 10초)
 global StaleRecheck         := { active: false, hwnd: 0, prevPhone: "", startTick: 0 }
 
-; 매크로 동작 실행 상태 플래그 (Esc 비상 중지용)
+; 매크로 동작 실행 상태 플래그 (Esc 비상 중지용) - BeginMacro / EndMacro로만 켜고 끔
 global IsMacroRunning       := false
+global MacroName            := ""   ; 실행 중 매크로 이름 (로그용)
+global MacroStartTick       := 0    ; 실행 시작 시각 (소요시간 로그용)
 
 ; F2 계약번호 확인창(MsgBox) 표시 중 플래그 (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과)
 global IsConfirming         := false
@@ -399,6 +401,37 @@ WaitUntil(fn, timeoutMs, intervalMs := 50) {
             return 0
         Sleep(intervalMs)
     }
+}
+
+; ==========================================================
+; [매크로 실행 상태 관리] 시작 가능 여부 확인 / 시작 / 종료를 한 곳에서 처리
+;  - 실행 플래그(IsMacroRunning)는 이 함수들로만 켜고 끔 (비상 중지·전역 오류 처리 제외)
+;  - 시작/종료와 소요시간을 실행 로그에 기록 (중단 사유는 직전 경고 툴팁 로그로 확인)
+; ==========================================================
+CanStartMacro(quiet := false) {
+    global IsMacroRunning, IsConfirming
+    if (IsMacroRunning || IsConfirming) {
+        if (!quiet)
+            Tip("⏳ 다른 자동화가 진행 중입니다. 완료 후 다시 시도해주세요.", 1500)
+        return false
+    }
+    return true
+}
+
+BeginMacro(name) {
+    global IsMacroRunning, MacroName, MacroStartTick
+    IsMacroRunning := true
+    MacroName      := name
+    MacroStartTick := A_TickCount
+    Log("RUN  [" name "] 시작")
+}
+
+EndMacro() {
+    global IsMacroRunning, MacroName, MacroStartTick
+    if (IsMacroRunning && MacroName != "")
+        Log("RUN  [" MacroName "] 종료 (" (A_TickCount - MacroStartTick) "ms)")
+    IsMacroRunning := false
+    MacroName      := ""
 }
 
 ; ==========================================================
@@ -1596,10 +1629,8 @@ ProcessStep3_Salesforce() {
     global LastProdSearch, LastDrawerMidName
 
     ; [중복 실행 방지] 다른 매크로(Alt+`/Alt+3 등)가 진행 중이면 동시 실행으로 인한 입력 꼬임 차단
-    if (IsMacroRunning) {
-        Tip("⏳ 다른 자동화가 진행 중입니다. 완료 후 다시 시도해주세요.", 1500)
+    if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
         return
-    }
 
     ; [상담 결과 추천 모달 즉시 감지 (순수 UIA)] 모달이 이미 떠 있는 상태라면 추천 메뉴로 직행
     chkHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_exe chrome.exe")
@@ -1625,7 +1656,7 @@ ProcessStep3_Salesforce() {
         RestoreStep3Clipboard()
     Step3Context := {}
 
-    IsMacroRunning := true
+    BeginMacro("F2 상담입력 1부")
     ; [사전 단계 예외 안전장치] 계약번호 추출 ~ 상담 창 전환 중 예외 발생 시 실행 플래그 해제 & 클립보드 원본 복원 후 오류 전파
     try {
         Step3ClipBak := A_Clipboard      ; 작업 전 순수 텍스트 백업 (대용량 메모리/클립보드 지연 완벽 방지)
@@ -1723,7 +1754,7 @@ ProcessStep3_Salesforce() {
             answer := MsgBox(msg, "계약번호 확인", "OKCancel Iconi Default1 0x40000")   ; 0x40000 = 항상 위 (다른 창 뒤로 숨어 단축키가 막힌 채 방치되는 것 방지)
             IsConfirming := false
             if (answer != "OK") {
-                IsMacroRunning := false
+                EndMacro()
                 RestoreStep3Clipboard()
                 Tip("❌ F2 취소됨 (계약번호 미확인)", 1500)
                 return
@@ -1736,7 +1767,7 @@ ProcessStep3_Salesforce() {
         ; [최종 방어 가드] 계약번호가 비어있거나 유효하지 않으면(더미/전화번호 등) 세일즈포스 조작 즉시 차단
         if !IsValidContractNo(CurrentContractNo) {
             CurrentContractNo := ""
-            IsMacroRunning := false
+            EndMacro()
             RestoreStep3Clipboard()
             Tip("⚠️ 계약번호를 확인할 수 없습니다.`n(엑셀 셀을 선택하거나 클립보드에 계약번호 복사 후 F2를 눌러주세요)", 3500)
             return
@@ -1751,7 +1782,7 @@ ProcessStep3_Salesforce() {
         Tip("🔄 [F2] 세일즈포스 상담 창으로 이동 중...", 0)
         chromeHwnd := GetTargetChromeHwnd()
         if !ActivateWin(chromeHwnd) {
-            IsMacroRunning := false
+            EndMacro()
             RestoreStep3Clipboard()
             Tip("⚠️ 상담 크롬 창 없음 (F6 또는 Alt+Q로 상담창을 먼저 고정해주세요)", 2500)
             return
@@ -1761,7 +1792,7 @@ ProcessStep3_Salesforce() {
         Send("^1")
         Sleep(60) ; 1번 탭 전환 시작 대기 (이후 '구독여부 편집' 단추가 보일 때까지 조건 대기)
     } catch Any as gapErr {
-        IsMacroRunning := false
+        EndMacro()
         IsConfirming   := false
         RestoreStep3Clipboard()
         throw gapErr
@@ -2041,7 +2072,7 @@ ProcessStep3_Salesforce() {
         ; ---------------------------------------------------------
         ; [안전 복귀] 증상 선택 대기 상태가 아니면(중단/실패) 마우스 복귀 & 클립보드 원본 복구
         ; ---------------------------------------------------------
-        IsMacroRunning := false
+        EndMacro()
         if (!PopupManager.IsActive("symptom")) {
             MouseMove(origX, origY, 0)
             RestoreStep3Clipboard()
@@ -2061,7 +2092,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         return
     }
 
-    IsMacroRunning := true
+    BeginMacro("F2 상담입력 2부")
 
     chromeHwnd := Step3Context.chromeHwnd
     origX      := Step3Context.origX
@@ -2072,7 +2103,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
 
     ; 1) 크롬 창 다시 활성화 (실패 시 컨텍스트/클립보드 정리 후 종료)
     if !ActivateWin(chromeHwnd) {
-        IsMacroRunning := false
+        EndMacro()
         RestoreStep3Clipboard()
         Step3Context := {}
         Tip("⚠️ 크롬 창 재활성화에 실패했습니다. F2를 다시 눌러주세요.", 2000)
@@ -2202,7 +2233,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ; ---------------------------------------------------------
         ; [안전 복귀] 원래 마우스 위치로 0ms 복귀 & 이전 클립보드 원본 완전 복구
         ; ---------------------------------------------------------
-        IsMacroRunning := false
+        EndMacro()
         MouseMove(origX, origY, 0)
         RestoreStep3Clipboard()
         Step3Context := {}
@@ -2339,7 +2370,7 @@ ProcessRecommendSelect(choice) {
     bodyY := modal.bodyEdit ? modal.bodyEdit.cy       : 0
 
     freeNotConfirmed := false
-    IsMacroRunning := true
+    BeginMacro("상담결과 추천 선택")
     try {
         if (cbX != 0 && cbY != 0) {
             Tip("📌 [상담결과] " choice "번 상담유형 선택 중...", 0)
@@ -2364,7 +2395,7 @@ ProcessRecommendSelect(choice) {
 
         ToolTip()
     } finally {
-        IsMacroRunning := false
+        EndMacro()
     }
 
     ; 4) 처리내용에 이력셋 팝업 메뉴 즉시 실행
@@ -2379,10 +2410,8 @@ ProcessRecommendSelect(choice) {
 ProcessStep4_SendMessage() {
     global IsMacroRunning
 
-    if (IsMacroRunning) {
-        Tip("⏳ 다른 자동화가 진행 중입니다. 완료 후 다시 시도해주세요.", 1500)
+    if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
         return
-    }
 
     ShowSendOptionMenu()
 }
@@ -2409,10 +2438,8 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
     global Step4ClipBakText, Step4ClipBakAll
 
     ; [중복 실행 방지] 다른 매크로 진행 중 동시 실행으로 인한 입력 꼬임 차단
-    if (IsMacroRunning) {
-        Tip("⏳ 다른 자동화가 진행 중입니다. 완료 후 다시 시도해주세요.", 1500)
+    if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
         return
-    }
 
     LoadSendMessageTemplate()   ; 발송문구.txt 변경 시에만 재파싱 (미변경 시 0ms)
     finalContentText := BuildSendContentText(includePaymentChange)
@@ -2425,7 +2452,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
     }
     Sleep(80)
 
-    IsMacroRunning := true
+    BeginMacro("F3 발송업무")
     MouseGetPos(&origX, &origY)
     clipBackedUp := false
 
@@ -2516,7 +2543,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
         ; ---------------------------------------------------------
         ; [안전 복귀] 원래 마우스 위치 복귀 & 이전 클립보드 무손실 복원
         ; ---------------------------------------------------------
-        IsMacroRunning := false
+        EndMacro()
         MouseMove(origX, origY, 0)
         Sleep(150)                ; 브라우저의 클립보드 핸들 닫힘 및 렌더링 안정화 대기
         if (clipBackedUp)
@@ -2621,10 +2648,8 @@ ProcessFirstChromeData() {
     global IsMacroRunning, IsWaitingCall, StaleRecheck
 
     ; [중복 실행 방지] 다른 매크로 진행 중 동시 실행으로 인한 입력 꼬임 차단
-    if (IsMacroRunning) {
-        Tip("⏳ 다른 자동화가 진행 중입니다. 완료 후 다시 시도해주세요.", 1500)
+    if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
         return
-    }
 
     ; [직전 고객 화면 재확인 중 F1] 재확인을 멈추고, 아직 통화중이면 현재 화면 그대로 즉시 수동 기록 (같은 고객 재인입 포함)
     ;  통화가 이미 끝났으면 아래 일반 경로(업무예약 + 콜대기)로 그대로 진행
@@ -2782,9 +2807,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
     global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, IsMacroRunning
 
-    if (IsMacroRunning)
+    if !CanStartMacro(true)   ; 다른 매크로 진행 중이면 조용히 무시 (통화 감지/재확인 타이머에서도 호출됨)
         return
-    IsMacroRunning := true
+    BeginMacro("F1 고객정보 추출")
 
     try {
         ReleaseModifiers(fast ? 10 : 30)   ; 물리적 보조키 간섭 100% 해제 대기
@@ -2793,7 +2818,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
 
         targetHwnd := GetTargetChromeHwnd()
         if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
-            IsMacroRunning := false   ; 안내창 표시 중 F6 등록·Esc가 정상 동작하도록 해제 (곧바로 종료)
+            EndMacro()   ; 안내창 표시 중 F6 등록·Esc가 정상 동작하도록 해제 (곧바로 종료)
             MsgBox("실행 중인 크롬 브라우저를 찾을 수 없습니다.`n(F6 또는 Alt+Q로 메인 상담창을 먼저 등록해주세요)", "알림", "Icon!")
             return
         }
@@ -2818,7 +2843,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
         if (phoneNum == "") {
             wasActive := WinActive("ahk_id " targetHwnd)
             if !ActivateWin(targetHwnd) {
-                IsMacroRunning := false
+                EndMacro()
                 MsgBox("실행 중인 크롬 브라우저를 활성화하지 못했습니다.", "알림", "Icon!")
                 return
             }
@@ -2860,7 +2885,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
                 Tip("⚠️ 화면의 인입번호가 직전 고객(" prevPhone ")과 같아 기록하지 않았습니다.`n같은 고객의 재인입이면 F1을 한 번 더 눌러주세요.", 4000)
                 return
             }
-            IsMacroRunning := false
+            EndMacro()
             MsgBox("세일즈포스 1번 탭에서 인입번호를 찾을 수 없습니다.`n메인 상담창 1번 탭 화면을 확인해주세요.", "알림", "Icon!")
             return
         }
@@ -2897,7 +2922,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
         if ((noteErr := WriteToNotepad(phoneNum, custName, arsType)) != "") {
             ; 기록 실패 시 완료로 표시하지 않고 안내 (기록할 한 줄은 클립보드에 넣어 직접 붙여넣기 가능하게)
             A_Clipboard := pasteResult
-            IsMacroRunning := false
+            EndMacro()
             MsgBox(noteErr "`n`n기록할 내용은 클립보드에 복사해 두었습니다. 업무.txt에 직접 붙여넣어 주세요.`n`n" pasteResult, "업무.txt 기록 실패", "Icon! 0x40000")
             return
         }
@@ -2916,7 +2941,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
         Tip("✅ [F1 완료] " pasteResult, 2000)
     }
     finally {
-        IsMacroRunning := false
+        EndMacro()
     }
 }
 
