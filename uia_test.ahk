@@ -157,6 +157,38 @@ class UIAHelper {
         return state
     }
 
+    ; 선택 상태 (SelectionItemPattern: get_CurrentIsSelected) / 패턴 미지원 시 -1
+    static GetSelectionState(el) {
+        if (!el)
+            return -1
+        pat := 0
+        try ComCall(16, el, "Int", 10010, "Ptr*", &pat) ; UIA_SelectionItemPatternId = 10010
+        if (!pat)
+            return -1
+        sel := -1
+        try ComCall(6, pat, "Int*", &sel)                ; get_CurrentIsSelected
+        ObjRelease(pat)
+        return sel ? 1 : 0
+    }
+
+    static GetAriaRole(el)       => this.GetBStrProp(el, 45) ; get_CurrentAriaRole
+    static GetAriaProperties(el) => this.GetBStrProp(el, 46) ; get_CurrentAriaProperties (예: "selected=true;level=1")
+    static GetItemStatus(el)     => this.GetBStrProp(el, 42) ; get_CurrentItemStatus
+
+    ; 부모 요소 (Control View 기준) / 실패 시 0 - 반환된 요소는 호출부에서 ObjRelease 필요
+    static GetParent(el) {
+        if (!el)
+            return 0
+        this.Init()
+        walker := 0, parent := 0
+        try ComCall(14, this.uia, "Ptr*", &walker)       ; get_ControlViewWalker
+        if (!walker)
+            return 0
+        try ComCall(3, walker, "Ptr", el, "Ptr*", &parent) ; IUIAutomationTreeWalker::GetParentElement
+        ObjRelease(walker)
+        return parent
+    }
+
     static Toggle(el) {
         if (!el)
             return false
@@ -389,6 +421,19 @@ RunPointInspectTest() {
     rc     := UIAHelper.GetRect(el)
     val    := UIAHelper.GetValue(el)
     tState := UIAHelper.GetToggleState(el)
+    sState := UIAHelper.GetSelectionState(el)
+    aRole  := UIAHelper.GetAriaRole(el)
+    aProps := UIAHelper.GetAriaProperties(el)
+    iStat  := UIAHelper.GetItemStatus(el)
+    ; 강조(선택) 표시가 바깥 요소에 걸려 있는 경우 확인용 부모 요소 정보
+    pName := "", pCls := "", pProps := "", pSel := -1
+    if (parent := UIAHelper.GetParent(el)) {
+        pName  := UIAHelper.GetName(parent)
+        pCls   := UIAHelper.GetClassName(parent)
+        pProps := UIAHelper.GetAriaProperties(parent)
+        pSel   := UIAHelper.GetSelectionState(parent)
+        ObjRelease(parent)
+    }
     ObjRelease(el)
 
     winTitle := ""
@@ -403,7 +448,13 @@ RunPointInspectTest() {
     out .= "• ClassName      : " (cls != "" ? cls : "(없음)") "`n"
     out .= "• 요소 영역(Rect): X=" rc.x ", Y=" rc.y ", W=" rc.w ", H=" rc.h " (중심: " rc.cx ", " rc.cy ")`n"
     out .= "• 현재 값(Value) : " (val != "" ? val : "(없음)") "`n"
-    out .= "• 체크 상태      : " (tState == 1 ? "체크됨 (1)" : tState == 0 ? "미체크 (0)" : "해당없음 (-1)") "`n`n"
+    out .= "• 체크 상태      : " (tState == 1 ? "체크됨 (1)" : tState == 0 ? "미체크 (0)" : "해당없음 (-1)") "`n"
+    out .= "• 선택 상태      : " (sState == 1 ? "선택됨 (1)" : sState == 0 ? "선택 안 됨 (0)" : "해당없음 (-1)") "`n"
+    out .= "• ARIA 역할      : " (aRole != "" ? aRole : "(없음)") "`n"
+    out .= "• ARIA 속성      : " (aProps != "" ? aProps : "(없음)") "`n"
+    out .= "• 항목 상태      : " (iStat != "" ? iStat : "(없음)") "`n"
+    out .= "• 부모 요소      : " (pName != "" ? pName : "(이름 없음)") " / Class: " (pCls != "" ? pCls : "(없음)") " / 선택: " (pSel == 1 ? "1" : pSel == 0 ? "0" : "-1") "`n"
+    out .= "• 부모 ARIA 속성 : " (pProps != "" ? pProps : "(없음)") "`n`n"
     out .= "💡 이 요소가 UIA에서 정상 인식된다면 좌표/이미지(FindText) 없이도 100% 직접 제어가 가능합니다!"
 
     SetLog(out)
