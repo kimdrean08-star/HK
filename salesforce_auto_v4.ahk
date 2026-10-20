@@ -263,6 +263,7 @@ RegisterLockedWindow(hwnd, kind) {
 *F2::
 *F3::
 *F4::
+*F5::
 *F6::
 *F7::
 *F8::
@@ -274,6 +275,7 @@ RegisterLockedWindow(hwnd, kind) {
 *F2 up::
 *F3 up::
 *F4 up::
+*F5 up::
 *F6 up::
 *F7 up::
 *F8 up::

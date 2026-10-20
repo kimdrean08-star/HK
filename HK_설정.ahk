@@ -173,15 +173,27 @@ EndMacro() {
 ; [단계별 실행 로그] 실환경 오동작 원인 파악용 (어느 단계에서 무엇을 찾았고 얼마나 걸렸는지)
 ;  - 개인정보 보호: 7자리 이상 숫자(전화번호/계약번호)는 가운데를 *** 로 가림, 고객명은 기록하지 않음
 ; ==========================================================
+;  - 파일은 날짜별로 한 번만 열어 두고 이어서 기록 (줄마다 열고 닫으면 보안 프로그램 검사로 느려질 수 있음)
 Log(msg) {
     global LogEnabled, LogDir
+    static f := 0, fDay := ""
     if (!LogEnabled)
         return
     try {
-        if !DirExist(LogDir)
-            DirCreate(LogDir)
-        line := FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / "))
-        FileAppend(line "`n", LogDir "\auto_" FormatTime(, "yyyyMMdd") ".log", "UTF-8")
+        day := FormatTime(, "yyyyMMdd")
+        if (!f || day != fDay) {                    ; 첫 기록이거나 날짜가 바뀌면 새로 엶
+            try f.Close()
+            f := 0
+            if !DirExist(LogDir)
+                DirCreate(LogDir)
+            f := FileOpen(LogDir "\auto_" day ".log", "a", "UTF-8")
+            fDay := day
+        }
+        f.Seek(0, 2)                                ; 실행 중 파일이 바뀌었어도 항상 끝에 덧붙임
+        f.Write(FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / ")) "`n")
+        h := f.Handle                               ; 내부 버퍼를 즉시 OS로 넘김 (비정상 종료 시에도 줄 유실 없음)
+    } catch {
+        f := 0                                      ; 실패하면 다음 호출에서 다시 엶
     }
 }
 
@@ -206,27 +218,31 @@ CleanupOldLogs(keepDays := 14) {
 }
 
 ; 물리 보조키(Alt/Ctrl/Shift) 및 F1~F11 실행키 간섭 100% 해제 (손을 떼는 순간 0ms 즉시 통과)
-ReleaseModifiers(waitMs := 50) {
+;  - 안착 대기(waitMs)는 보조키를 기다렸거나 해제 신호를 보낸 경우에만 (F키 단독 실행은 대기 없음)
+;  - alwaysWait: 창 전환 직후 포커스 안착 대기를 겸하는 호출부(붙여넣기)는 항상 대기
+ReleaseModifiers(waitMs := 50, alwaysWait := false) {
+    touched := false
     Loop 11 {
         fk := "F" A_Index
         if GetKeyState(fk, "P")
             KeyWait(fk, "T0.3")
     }
     if GetKeyState("Alt", "P")
-        KeyWait("Alt", "T0.5")
+        KeyWait("Alt", "T0.5"), touched := true
     if GetKeyState("Control", "P")
-        KeyWait("Control", "T0.3")
+        KeyWait("Control", "T0.3"), touched := true
     if GetKeyState("Shift", "P")
-        KeyWait("Shift", "T0.3")
+        KeyWait("Shift", "T0.3"), touched := true
 
     ; 실제로 눌려있는 보조키만 해제하며, Alt 해제 시 반드시 vkE8 마스크를 붙여 메모장 메뉴바(Alt 모드) 활성화 원천 차단
     if GetKeyState("Alt") || GetKeyState("Alt", "P")
-        SendEvent("{Blind}{vkE8}{Alt up}")
+        SendEvent("{Blind}{vkE8}{Alt up}"), touched := true
     if GetKeyState("Control") || GetKeyState("Control", "P")
-        SendEvent("{Blind}{Ctrl up}")
+        SendEvent("{Blind}{Ctrl up}"), touched := true
     if GetKeyState("Shift") || GetKeyState("Shift", "P")
-        SendEvent("{Blind}{Shift up}")
-    Sleep(waitMs)
+        SendEvent("{Blind}{Shift up}"), touched := true
+    if (touched || alwaysWait)
+        Sleep(waitMs)
 }
 
 ; 선택 영역 복사 (1차 실패 시 물리 키 방식으로 1회 재시도, 안정적 타임아웃)
@@ -442,6 +458,8 @@ class UIAHelper {
     static trueCond := 0
     static cacheReq := 0
     static WokenMap := Map()
+    static conds    := Map()     ; 조건 필터 캐시 (ControlType 조합 / 이름 있음)
+    static filterOK := -1        ; 조건 필터 자체 점검 결과 (true = 사용 / false = 기존 전체 스캔)
 
     static Init() {
         if (this.uia)
@@ -471,25 +489,124 @@ class UIAHelper {
         } catch {
             this.cacheReq := 0                                    ; 캐시 미지원 시 기존 실시간 방식으로 자동 동작
         }
+        ; [속도 개선] 조건 필터 스캔 자체 점검 -> 실패하면 기존 전체 스캔(TrueCondition) 그대로 사용
+        this.filterOK := this.CondSelfTest()
+        Log("UIA  조건 필터 스캔 " (this.filterOK ? "사용" : "미사용 (전체 스캔 유지)"))
         return true
     }
 
-    ; 하위 요소 전체 목록 (캐시 요청 사용 가능 시 FindAllBuildCache, 아니면 FindAll)
-    static FindAllElements(rootEl) {
+    ; ----------------------------------------------------------
+    ; [조건 필터 스캔] 각 스캔 함수가 실제로 쓰는 종류(ControlType)나 '이름 있는 요소'만 크롬에서 받아옴
+    ;  - 크롬이 조건에 맞지 않는 요소의 이름/좌표 계산·전송을 건너뛰어 스캔 1회가 짧아짐
+    ;  - 각 함수의 판정 루프는 그대로 두므로 결과·순서(문서 순서)·첫 일치 항목이 기존과 같음
+    ;  - 조건 생성/자체 점검이 실패하면 0을 돌려 기존 전체 스캔으로 자동 복귀
+    ; ----------------------------------------------------------
+    static MakePropCond(pid, v) {          ; v = VARIANT 24바이트 버퍼
+        c := 0
+        if (A_PtrSize = 8)
+            ComCall(23, this.uia, "Int", pid, "Ptr", v, "Ptr*", &c)      ; CreatePropertyCondition (64비트: VARIANT 주소 전달)
+        else
+            ComCall(23, this.uia, "Int", pid, "Int64", NumGet(v, 0, "Int64"), "Int64", NumGet(v, 8, "Int64"), "Ptr*", &c)
+        return c
+    }
+
+    ; ControlType(30003) 조건 (여러 개면 OR). 실패하면 0 = 기존 전체 스캔
+    static CondCT(types*) {
+        if !this.Init()                    ; 인자 계산이 Init보다 먼저 실행되는 첫 스캔에서 0이 영구 저장되는 것 방지
+            return 0
+        key := "ct"
+        for t in types
+            key .= "," t
+        if this.conds.Has(key)
+            return this.conds[key]
+        cond := 0
+        try {
+            for t in types {
+                v := Buffer(24, 0), NumPut("UShort", 3, v, 0), NumPut("Int", t, v, 8)   ; VT_I4
+                c := this.MakePropCond(30003, v)
+                if (!cond) {
+                    cond := c
+                } else {
+                    o := 0
+                    ComCall(28, this.uia, "Ptr", cond, "Ptr", c, "Ptr*", &o)          ; CreateOrCondition
+                    ObjRelease(cond), ObjRelease(c), cond := o
+                }
+            }
+        } catch {
+            cond := 0
+        }
+        return this.conds[key] := cond
+    }
+
+    ; NOT(Name == "") : 이름이 있는 요소만
+    static CondNameNotEmpty() {
+        if !this.Init()
+            return 0
+        if this.conds.Has("name")
+            return this.conds["name"]
+        cond := 0, c := 0
+        bstr := DllCall("oleaut32\SysAllocString", "WStr", "", "Ptr")
+        try {
+            v := Buffer(24, 0), NumPut("UShort", 8, v, 0), NumPut("Ptr", bstr, v, 8)   ; VT_BSTR
+            c := this.MakePropCond(30005, v)
+            ComCall(31, this.uia, "Ptr", c, "Ptr*", &cond)                          ; CreateNotCondition
+        } catch {
+            cond := 0
+        }
+        if (c)
+            ObjRelease(c)
+        DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+        return this.conds["name"] := cond
+    }
+
+    ; FindFirst로 조건에 맞는 요소가 있는지만 확인 (scope 1 = 요소 자신 / 4 = 하위 전체)
+    static HasMatch(el, scope, cond) {
+        found := 0
+        if (el && cond)
+            try ComCall(5, el, "Int", scope, "Ptr", cond, "Ptr*", &found)
+        if (found)
+            ObjRelease(found)
+        return found ? true : false
+    }
+
+    ; 자체 점검: 바탕화면 루트 '자신'만 검사 (다른 프로그램 창에 질의하지 않으므로 응답 없는 창이 있어도 멈추지 않음)
+    ;  - 바탕화면(Pane/Window) 조건에는 걸리고, 단추 조건에는 걸리지 않아야 조건 값이 실제로 비교되는 것
+    static CondSelfTest() {
+        ok := false, root := 0
+        try {
+            ComCall(5, this.uia, "Ptr*", &root)                       ; IUIAutomation::GetRootElement
+            ok := this.HasMatch(root, 1, this.CondCT(50033, 50032))
+               && !this.HasMatch(root, 1, this.CondCT(50000))
+               && this.CondNameNotEmpty()
+        }
+        if (root)
+            ObjRelease(root)
+        return ok ? true : false
+    }
+
+    ; 하위 요소 목록 (캐시 요청 사용 가능 시 FindAllBuildCache, 아니면 FindAll) / cond: 조건 필터 (0 = 전체)
+    static FindAllElements(rootEl, cond := 0) {
+        c := cond ? cond : this.trueCond
         arr := 0
         if (this.cacheReq)
-            try ComCall(8, rootEl, "Int", 4, "Ptr", this.trueCond, "Ptr", this.cacheReq, "Ptr*", &arr) ; FindAllBuildCache(TreeScope_Descendants=4)
+            try ComCall(8, rootEl, "Int", 4, "Ptr", c, "Ptr", this.cacheReq, "Ptr*", &arr) ; FindAllBuildCache(TreeScope_Descendants=4)
         if (!arr)
-            try ComCall(6, rootEl, "Int", 4, "Ptr", this.trueCond, "Ptr*", &arr)                       ; FindAll(TreeScope_Descendants=4)
+            try ComCall(6, rootEl, "Int", 4, "Ptr", c, "Ptr*", &arr)                       ; FindAll(TreeScope_Descendants=4)
         return arr
     }
 
-    static WakeChromeAccessibility(chromeHwnd) {
+    ; 크롬 접근성 깨우기 (같은 렌더 화면은 3초에 1회만 / force = 트리가 비어 보일 때 즉시 다시 깨움)
+    ;  - 스캔 자체(ElementFromHandle + FindAll)도 접근성 사용이라 크롬이 접근성을 켠 상태로 유지됨
+    ;    -> 매 스캔마다 창 메시지·COM 왕복을 반복하던 비용 제거
+    static WakeChromeAccessibility(chromeHwnd, force := false) {
         if (!chromeHwnd || !WinExist("ahk_id " chromeHwnd))
             return 0
         renderHwnd := 0
-        try renderHwnd := ControlGetHwnd("Chrome_RenderWidgetHostHWND1", "ahk_id " chromeHwnd)
+        try renderHwnd := ControlGetHwnd("Chrome_RenderWidgetHostHWND1", "ahk_id " chromeHwnd)   ; 활성 탭마다 다를 수 있어 매번 확인
         targetHwnd := renderHwnd ? renderHwnd : chromeHwnd
+        last := this.WokenMap.Has(targetHwnd) ? this.WokenMap[targetHwnd] : 0
+        if (!force && last && (A_TickCount - last) < 3000)
+            return targetHwnd
         try {
             res := 0
             DllCall("SendMessageTimeoutW", "Ptr", targetHwnd, "UInt", 0x003D, "Ptr", 0, "Ptr", 1, "UInt", 0x0002, "UInt", 150, "Ptr*", &res)
@@ -506,18 +623,20 @@ class UIAHelper {
                 if (DllCall("oleacc\AccessibleObjectFromWindow", "Ptr", targetHwnd, "UInt", 0xFFFFFFFC, "Ptr", iid, "Ptr*", &accObj) == 0 && accObj)
                     ObjRelease(accObj)
             }
-            if !this.WokenMap.Has(targetHwnd) {
-                this.WokenMap[targetHwnd] := A_TickCount
-                Sleep(60)
-            }
+            this.WokenMap[targetHwnd] := A_TickCount   ; 마지막으로 깨운 시각
+            if (!last)
+                Sleep(60)                                ; 처음 1회 대기는 기존과 같음
         }
         return targetHwnd
     }
 
-    static GetRootAndArray(chromeHwnd, &rootEl, &arr, &len) {
+    ; cond: 조건 필터 (CondCT / CondNameNotEmpty 결과, 0 = 전체 스캔)
+    static GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, cond := 0) {
         rootEl := 0, arr := 0, len := 0
         if !this.Init()
             return false
+        if (this.filterOK != true)
+            cond := 0
         targetHwnd := this.WakeChromeAccessibility(chromeHwnd)
         if (!targetHwnd)
             return false
@@ -527,23 +646,33 @@ class UIAHelper {
         if (!rootEl)
             return false
         scanStart := A_TickCount
-        arr := this.FindAllElements(rootEl)
+        arr := this.FindAllElements(rootEl, cond)
+        if (!arr && cond) {                ; 조건 검색 자체가 실패하면 기존 전체 스캔으로
+            cond := 0
+            arr := this.FindAllElements(rootEl)
+        }
         if (!arr) {
             ObjRelease(rootEl), rootEl := 0
             return false
         }
         try ComCall(3, arr, "Int*", &len)
-        if (len < 5) {
+        ; 트리가 비어 보이면(크롬 접근성 꺼짐/탭 전환 직후) 다시 깨운 뒤 120ms 후 재스캔
+        ;  - 필터 스캔은 결과가 적은 게 정상일 수 있음 -> 단추가 하나라도 있으면 '접근성 켜짐'으로 보고 재시도 생략
+        emptyTree := (len < 5)
+        if (emptyTree && cond)
+            emptyTree := !this.HasMatch(rootEl, 4, this.CondCT(50000))
+        if (emptyTree) {
             ObjRelease(arr), arr := 0
+            this.WakeChromeAccessibility(chromeHwnd, true)
             Sleep(120)
             scanStart := A_TickCount
-            arr := this.FindAllElements(rootEl)
+            arr := this.FindAllElements(rootEl, cond)
             if (arr)
                 try ComCall(3, arr, "Int*", &len)
         }
         scanMs := A_TickCount - scanStart
         if (scanMs >= 300)   ; 느린 스캔만 기록 (실환경 속도 확인용)
-            Log("UIA  느린 화면 스캔: 요소 " len "개 / " scanMs "ms" (this.cacheReq ? " (캐시)" : " (실시간)"))
+            Log("UIA  느린 화면 스캔: 요소 " len "개 / " scanMs "ms" (this.cacheReq ? " (캐시)" : " (실시간)") (cond ? " 필터" : ""))
         if (!arr || len <= 0) {
             if (arr)
                 ObjRelease(arr), arr := 0
@@ -760,7 +889,7 @@ class UIAHelper {
     ; 1) 특정 이름 및 ControlType을 가진 요소를 1회 탐색하여 좌표/속성 반환
     static FindElement(chromeHwnd, targetName, reqControlType := 0, exact := false, minY := -99999, maxY := 99999, minX := -99999, maxX := 99999) {
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, reqControlType ? this.CondCT(reqControlType) : this.CondNameNotEmpty())
             return 0
 
         found := 0
@@ -795,7 +924,7 @@ class UIAHelper {
     ; 2) 소프트폰 통화중 여부 순수 UIA 판별 (창이 가려져 있어도 DOM 텍스트로 즉시 감지)
     static IsSoftphoneInCall(softHwnd) {
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len, this.CondNameNotEmpty())
             return false
 
         inCall := false
@@ -821,7 +950,7 @@ class UIAHelper {
     ;    - 창 활성화(ActivateWin), 마우스 클릭(Click/ControlClick)을 일절 하지 않고 100% 순수 UIA 패턴(Toggle/Invoke)으로만 백그라운드 제어
     static SoftphoneReserveAndCallWait(softHwnd) {
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len, this.CondCT(50002, 50020, 50000))
             return false
 
         reserveChkEl := 0
@@ -909,7 +1038,7 @@ class UIAHelper {
     static ExtractCustomerInfo(chromeHwnd) {
         res := { phone: "", name: "", ars: "", phoneFromOff: false, verified: false, verifiedOffOnly: false, arsNameY: false }
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondNameNotEmpty())
             return res
 
         ; 화면에 보이는 요소 우선 (콘솔에 남아 있는 이전 고객 워크스페이스의 숨은 요소는 보이는 후보가 없을 때만 사용)
@@ -1024,9 +1153,30 @@ class UIAHelper {
     ; 5) F2 1단계: '구독여부 편집' 연필 단추 또는 이미 열린 '구독계약번호' 입력칸(50004) 단 1회 즉시 탐색
     static FindSubPencil(chromeHwnd, minY, maxY) {
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondNameNotEmpty())
             return 0
+        pt := this.PencilFromArray(arr, len, minY, maxY)
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+        return pt
+    }
 
+    ; 5-0) F2 진입: 연필 단추 확인 + 검색 도구 서랍 상태를 같은 스캔 1회로 판정 (두 판정 사이에 클릭·입력 없음)
+    ;      반환: { pencil: 연필 결과(없으면 0), drawer: 서랍 결과(연필을 찾았을 때만) }
+    static ScanF2Entry(chromeHwnd, minY, maxY) {
+        res := { pencil: 0, drawer: 0 }
+        rootEl := 0, arr := 0, len := 0
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondNameNotEmpty())   ; 두 판정 모두 이름 있는 요소만 사용
+            return res
+        if (res.pencil := this.PencilFromArray(arr, len, minY, maxY))
+            res.drawer := this.DrawerFromArray(arr, len, GetWinRect(chromeHwnd)[2])
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+        return res
+    }
+
+    ; 연필 판정 (스캔 결과 배열에서) - 배열과 루트 해제는 호출부 담당
+    static PencilFromArray(arr, len, minY, maxY) {
         pencilPt   := 0
         editingPt  := 0
         fallbackPt := 0
@@ -1067,8 +1217,6 @@ class UIAHelper {
             }
             ObjRelease(el)
         }
-        ObjRelease(arr)
-        ObjRelease(rootEl)
         return pencilPt ? pencilPt : (editingPt ? editingPt : fallbackPt)
     }
 
@@ -1076,7 +1224,7 @@ class UIAHelper {
     static ScanInlineSubFields(chromeHwnd, minY, maxY) {
         res := { isReady: false, subCombo: 0, yOption: 0, contractEdit: 0 }
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50007, 50004, 50000, 50003))
             return res
 
         Loop len {
@@ -1123,14 +1271,26 @@ class UIAHelper {
 
     ; 6) F2 검색 도구 유틸리티 바 단추 및 서랍 내부 핵심 요소 일괄 스캔
     ;    (검색 도구 단추 / 제품검색 탭 / 증상검색 탭 / Search 입력창 / 초기화 / 저장 / 최소화)
-    static ScanSearchToolDrawer(chromeHwnd) {
-        res := { isOpen: false, isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, resetBtn: 0, saveBtn: 0, minBtn: 0 }
+    ;    - stateTab("prodTab"/"sympTab"): 탭 전환 확인용 -> 그 탭의 선택 상태와 Search 입력값만 추가로 읽음
+    ;      (선택 상태·입력값은 캐시되지 않는 크롬 왕복 호출이라 실제로 쓰는 호출에서만 계산, 그 외에는 -1 / "")
+    ;    - aiRgn({x1,x2,y1,y2}): 같은 스캔에서 이 영역 안의 'AI 추천' 단추도 함께 찾음 (res.aiBtn)
+    static ScanSearchToolDrawer(chromeHwnd, stateTab := "", aiRgn := 0) {
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50019, 50004, 50000))
+            return this.DrawerFromArray(0, 0, 0)
+        res := this.DrawerFromArray(arr, len, GetWinRect(chromeHwnd)[2], stateTab, aiRgn)
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+        return res
+    }
+
+    ; 서랍 판정 (스캔 결과 배열에서) - 배열과 루트 해제는 호출부 담당 / top: 창 상단 Y
+    static DrawerFromArray(arr, len, top, stateTab := "", aiRgn := 0) {
+        res := { isOpen: false, isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, resetBtn: 0, saveBtn: 0, minBtn: 0, aiBtn: 0 }
+        if (!arr)
             return res
 
         ; Y 하한은 창 상단 기준 상대값 (창이 위쪽 보조 모니터 등에 있어도 동일하게 판정)
-        top := GetWinRect(chromeHwnd)[2]
         mins := [], saves := [], resets := []
 
         Loop len {
@@ -1144,7 +1304,8 @@ class UIAHelper {
                 if (ct == 50019 && (name == "제품검색" || name == "증상검색")) {
                     rc := this.GetRect(el)
                     if (rc.w > 0 && rc.h > 0 && rc.y > top + 350) {
-                        rc.selected := this.GetSelectedState(el)   ; 탭 선택 상태 (탭 전환 완료 확인용, -1 = 판정 불가)
+                        ; 탭 선택 상태 (탭 전환 완료 확인용, -1 = 판정 불가/미계산) - 확인 대상 탭만 계산
+                        rc.selected := (stateTab == ((name == "제품검색") ? "prodTab" : "sympTab")) ? this.GetSelectedState(el) : -1
                         if (name == "제품검색")
                             res.prodTab := rc
                         else
@@ -1153,7 +1314,8 @@ class UIAHelper {
                 } else if (ct == 50004 && name == "Search") {
                     rc := this.GetRect(el)
                     if (rc.w > 0 && rc.h > 0 && rc.y > top + 400 && !this.GetIsOffscreen(el)) {
-                        rc.value := Trim(this.GetValue(el))   ; 현재 입력되어 있는 검색어 (같은 검색어 재검색 생략 판정용)
+                        ; 현재 입력되어 있는 검색어 (같은 검색어 재검색 생략 판정용) - 탭 전환 확인 스캔에서만 계산
+                        rc.value := (stateTab != "") ? Trim(this.GetValue(el)) : ""
                         res.searchInput := rc
                     }
                 } else if (ct == 50000) {
@@ -1165,13 +1327,15 @@ class UIAHelper {
                         rc := this.GetRect(el)
                         if (rc.w > 0 && rc.h > 0 && rc.y > top + 450)
                             (name == "최소화") ? mins.Push(rc) : (name == "저장") ? saves.Push(rc) : resets.Push(rc)
+                    } else if (aiRgn && !res.aiBtn && InStr(name, "AI 추천")) {
+                        rc := this.GetRect(el)   ; 상담 창 지정 영역 안의 첫 번째 'AI 추천' 단추만 (다른 패널의 같은 이름 단추 오클릭 방지)
+                        if (rc.w > 0 && rc.h > 0 && rc.cy >= aiRgn.y1 && rc.cy <= aiRgn.y2 && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2)
+                            res.aiBtn := rc
                     }
                 }
             }
             ObjRelease(el)
         }
-        ObjRelease(arr)
-        ObjRelease(rootEl)
 
         ; 다른 유틸리티 패널(메모 등)의 '최소화/저장/초기화' 단추와 구분: 검색 도구 탭(제품검색/증상검색)과 가장 가까운 단추 선택
         anchor := res.prodTab ? res.prodTab : res.sympTab
@@ -1195,12 +1359,14 @@ class UIAHelper {
 
     ; 6-1) 검색 도구 서랍 내 '콘솔 트리(50024)' 결과 목록(2열: 제품중 / 3열: 제품소·증상소) 1회 스캔 (Y 오름차순)
     ;      col: 2 = 중분류(X≈313), 3 = 소분류(X≈584)
-    static ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY) {
+    ;      selIdx: 선택 상태를 계산할 행 번호 (0 = 계산 안 함, 모든 행 selected = -1)
+    ;              (선택 상태는 캐시되지 않는 크롬 왕복 호출이라 호출부가 실제로 쓰는 1개 행만 계산)
+    static ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selIdx := 0) {
         xMin := (col == 2) ? (drawerLeftX + 200) : (drawerLeftX + 480)
         xMax := (col == 2) ? (drawerLeftX + 480) : (drawerLeftX + 900)
         items := []
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50024))
             return items
         Loop len {
             el := 0
@@ -1211,15 +1377,25 @@ class UIAHelper {
                 rc := this.GetRect(el)
                 if (rc.w > 30 && rc.h > 10 && rc.x >= xMin && rc.x < xMax && rc.y >= minY && !this.GetIsOffscreen(el)) {
                     rc.name     := Trim(this.GetName(el))
-                    rc.selected := this.GetSelectedState(el)   ; 1 = 이미 선택된 항목 / 0 = 선택 안 됨 / -1 = 판정 불가
+                    rc.selected := -1                  ; 1 = 이미 선택된 항목 / 0 = 선택 안 됨 / -1 = 판정 불가·미계산
+                    rc.arrIdx   := A_Index - 1         ; 정렬 후 대상 행의 요소를 배열에서 다시 꺼내기 위한 위치
                     items.Push(rc)
                 }
             }
             ObjRelease(el)
         }
+        this.SortByY(items)
+        if (selIdx >= 1 && items.Length >= selIdx) {   ; 배열 해제 전에 대상 행 1개만 선택 상태 판정
+            el := 0
+            try ComCall(4, arr, "Int", items[selIdx].arrIdx, "Ptr*", &el)
+            if (el) {
+                items[selIdx].selected := this.GetSelectedState(el)
+                ObjRelease(el)
+            }
+        }
         ObjRelease(arr)
         ObjRelease(rootEl)
-        return this.SortByY(items)
+        return items
     }
 
     ; 목록 내용 서명 (행 수 + 첫 행 Y + 항목 이름) -> 검색/클릭 전후 목록 갱신 여부 판정용
@@ -1247,7 +1423,7 @@ class UIAHelper {
         Loop {
             if (!IsMacroRunning)
                 return 0
-            items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY)
+            items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, targetIdx)   ; 반환할 대상 행만 선택 상태 계산
             sig := this.TreeSignature(items)
             if (items.Length >= targetIdx && (prevSig == "" || sig != prevSig)) {
                 items[targetIdx].listSig := sig
@@ -1280,6 +1456,47 @@ class UIAHelper {
         return 0
     }
 
+    ; 현재 키보드 포커스 요소의 이름/값 (입력 반영 확인용, 화면 스캔 없이 1회 조회) / 실패 시 false
+    static FocusedNameValue(&name, &value) {
+        name := "", value := ""
+        if !this.Init()
+            return false
+        el := 0
+        try ComCall(8, this.uia, "Ptr*", &el)        ; IUIAutomation::GetFocusedElement
+        if (!el)
+            return false
+        name  := Trim(this.GetBStrProp(el, 23))      ; get_CurrentName
+        value := this.GetValue(el)
+        ObjRelease(el)
+        return true
+    }
+
+    ; 7-0) '상담 결과 추천' 모달 열림 여부만 판정 (편집칸만 받는 가벼운 스캔 - F2 시작 확인 / 배경 감시용)
+    ;      판정 기준은 ScanRecommendModal의 isOpen과 동일 (이름 '처리내용' 편집칸, 창 상단+250 아래, 화면 안)
+    static IsRecommendModalOpen(chromeHwnd) {
+        rootEl := 0, arr := 0, len := 0
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004))
+            return false
+        yMin := GetWinRect(chromeHwnd)[2] + 250
+        found := false
+        Loop len {
+            el := 0
+            ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+            if (!el)
+                continue
+            if (this.GetControlType(el) == 50004 && Trim(this.GetName(el)) == "처리내용") {   ; 필터가 꺼져도 종류를 다시 확인
+                rc := this.GetRect(el)
+                found := (rc.w > 0 && rc.h > 0 && rc.y > yMin && !this.GetIsOffscreen(el))
+            }
+            ObjRelease(el)
+            if (found)
+                break
+        }
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+        return found
+    }
+
     ; 7) '상담 결과 추천' 모달 내부 요소 일괄 스캔
     ;    (1~3번 체크박스 셀 divTableTRColForGeneralD-No / '유/무상' 라디오 그룹 & '무상' 라디오 단추·라벨 / '처리내용' slds-textarea)
     ;    - 배경 상담 화면에도 같은 이름의 요소가 있을 수 있으므로 '처리내용'과 가장 가까운 '유/무상' 그룹을 모달 그룹으로 보고,
@@ -1287,7 +1504,7 @@ class UIAHelper {
     static ScanRecommendModal(chromeHwnd) {
         res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, freeLabel: 0, bodyEdit: 0 }
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004, 50026, 50013, 50020, 50029))
             return res
 
         yMin := GetWinRect(chromeHwnd)[2] + 250   ; 창 상단 기준 상대값
@@ -1372,7 +1589,7 @@ class UIAHelper {
     static ScanSendMessageTab(chromeHwnd, minY := 200) {
         res := { titleEdit: 0, bodyEdit: 0, sendTab: 0 }
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004, 50019))
             return res
 
         Loop len {
@@ -1426,18 +1643,22 @@ SafeGetFileStamp(filePath) {
 ; [세션 상태 영구 보존 및 비상 복구]
 ; Reload(비상 중지) 시에도 고객명, 인입번호, 계약번호, 고정창 핸들이 증발하지 않도록 INI 동기화
 ; ==========================================================
+;  - 값이 바뀐 항목만 기록 (IniWrite는 1회마다 ini 파일 전체를 읽고 다시 씀 -> F1/F2 진행 중 파일 쓰기 최소화)
 SaveSessionState(isEmergencyStopped := false) {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+    static written := Map()   ; 이 실행에서 마지막으로 기록한 값 (리로드 직후 첫 저장은 전부 기록)
     try {
         cNo := (CurrentContractNo == "12345678") ? "" : CurrentContractNo
-        IniWrite(CurrentCustomerName,         HudIniFile, "Session", "CustomerName")
-        IniWrite(CurrentPhoneNumber,          HudIniFile, "Session", "PhoneNumber")
-        IniWrite(CurrentArsType,              HudIniFile, "Session", "ArsType")
-        IniWrite(cNo,                         HudIniFile, "Session", "ContractNo")
-        IniWrite(CurrentProductGroup,         HudIniFile, "Session", "ProductGroup")
-        IniWrite(String(TargetChromeHwnd),    HudIniFile, "Session", "TargetChromeHwnd")
-        IniWrite(String(SoftphoneChromeHwnd), HudIniFile, "Session", "SoftphoneChromeHwnd")
+        exists := FileExist(HudIniFile)   ; 파일이 지워졌으면 전부 다시 기록
+        for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["ArsType", CurrentArsType]
+                 , ["ContractNo", cNo], ["ProductGroup", CurrentProductGroup]
+                 , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]] {
+            if (exists && written.Has(kv[1]) && written[kv[1]] == kv[2])
+                continue
+            IniWrite(kv[2], HudIniFile, "Session", kv[1])
+            written[kv[1]] := kv[2]
+        }
         if (isEmergencyStopped)
             IniWrite("1", HudIniFile, "Session", "EmergencyStopped")
     }
@@ -2201,7 +2422,7 @@ PasteVarText(text) {
     clipBakAll  := ClipboardAll()   ; 붙여넣기 전 클립보드 듀얼 백업 (이력셋 붙여넣기와 동일)
 
     ActivateWin(VarPrevHwnd, 1)
-    ReleaseModifiers(30)
+    ReleaseModifiers(30, true)   ; 창 전환 직후 포커스 안착 대기를 겸하므로 항상 대기
 
     A_Clipboard := text
     ClipWait(0.8)
@@ -2307,7 +2528,7 @@ PasteTemplateText(text) {
     Sleep(80)                   ; 2) 팝업 닫힘 후 작업창 포커스 안착 여유 대기
     ActivateWin(PrevHwnd, 1)
 
-    ReleaseModifiers(50)        ; 3) 물리 보조키 완전 해제
+    ReleaseModifiers(50, true)  ; 3) 물리 보조키 완전 해제 (창 전환 직후 포커스 안착 대기를 겸하므로 항상 대기)
 
     A_Clipboard := text         ; 4) 클립보드 주입 & 시스템 체인 등록 여유 대기
     ClipWait(0.8)
@@ -2441,6 +2662,9 @@ ProcessFirstChromeData() {
     ; [중복 실행 방지] 다른 매크로 진행 중 동시 실행으로 인한 입력 꼬임 차단
     if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
         return
+
+    ; 새 고객 응대 시작 -> 이전 고객의 상담 결과 추천 창 감시 중지 (배경 화면 스캔 부하 제거)
+    StopRecommendWatcher()
 
     ; [직전 고객 화면 재확인 중 F1] 재확인을 멈추고, 아직 통화중이면 현재 화면 그대로 즉시 수동 기록 (같은 고객 재인입 포함)
     ;  통화가 이미 끝났으면 아래 일반 경로(업무예약 + 콜대기)로 그대로 진행
@@ -2647,10 +2871,15 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
             Send("^1")
             Sleep(fast ? 120 : 180)
 
-            maxTry := fast ? 10 : 4
-            Loop maxTry {
+            ; 화면 갱신 대기는 '시간'과 '기존 반복 횟수'를 둘 다 채울 때까지 (스캔이 빨라져도, 느려져도 기존보다 덜 기다리지 않도록)
+            ;  - 빠른 모드 4초 + 10회 / 일반 모드 1.6초 + 4회
+            ;  - 스캔 '시작' 기준 200ms 주기, 단 크롬 부하 방지를 위해 스캔 사이 최소 100ms 휴식
+            tryStart  := A_TickCount
+            tryWindow := fast ? 4000 : 1600
+            Loop {
                 if (!IsMacroRunning)
                     return
+                scanTick := A_TickCount
                 uiaInfo := UIAHelper.ExtractCustomerInfo(targetHwnd)
                 if (uiaInfo.phone != "" && (!fast || (uiaInfo.phone != prevPhone && !uiaInfo.phoneFromOff))) {
                     phoneNum := uiaInfo.phone
@@ -2661,8 +2890,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
                     bannerOffOnly := uiaInfo.verifiedOffOnly
                     break
                 }
-                if (A_Index < maxTry)
-                    Sleep(200)
+                if ((A_TickCount - tryStart) >= tryWindow && A_Index >= (fast ? 10 : 4))
+                    break
+                Sleep(Max(100, 200 - (A_TickCount - scanTick)))
             }
         }
 
@@ -2690,14 +2920,19 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
         }
 
         ; [고객명 / ARS 구분 / ARS 확인 문구 누락 보완] 인입번호는 먼저 렌더링됐지만 나머지 표시가 늦는 경우 추가 확인
-        ;  - 고객명·ARS 구분: 최대 1초
-        ;  - ARS 확인 문구: 'ARS 이름 일치여부'가 Y인데 문구가 아직 안 보이면 최대 1.6초
+        ;  - '시간'과 '기존 반복 횟수'를 둘 다 채울 때까지 (스캔이 빨라져도, 느려져도 기존보다 덜 기다리지 않도록)
+        ;  - 고객명·ARS 구분: 1.5초 + 5회
+        ;  - ARS 확인 문구: 'ARS 이름 일치여부'가 Y인데 문구가 아직 안 보이면 3초 + 8회 (늦게 뜨는 확인 고객의 '(미확인)' 오표기 방지)
         ;    (Y가 아니면 문구가 뜨지 않는 고객이므로 기다리지 않음 -> 미확인 고객 기록이 느려지지 않도록)
+        supStart := 0
         if (custName == "" || arsType == "" || (!verified && arsNameY)) {
-            Loop 8 {
+            supStart := A_TickCount
+            scanTick := supStart
+            Loop {
                 if (!IsMacroRunning)
                     return
-                Sleep(200)
+                Sleep(Max(100, 200 - (A_TickCount - scanTick)))   ; 스캔 '시작' 기준 200ms 주기 (최소 100ms 휴식)
+                scanTick := A_TickCount
                 more := UIAHelper.ExtractCustomerInfo(targetHwnd)
                 if (more.phone != phoneNum)   ; 화면이 다른 고객으로 바뀌었으면 보완 중단
                     break
@@ -2710,9 +2945,13 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
                 bannerOffOnly := (!verified && (bannerOffOnly || more.verifiedOffOnly))
                 if (!arsNameY)
                     arsNameY := more.arsNameY
-                if (!verified && arsNameY)   ; 문구를 기다리는 중이면 1.6초까지 계속
+                el := A_TickCount - supStart
+                if (!verified && arsNameY) {   ; 문구를 기다리는 중이면 3초 + 8회까지 계속
+                    if (el >= 3000 && A_Index >= 8)
+                        break
                     continue
-                if ((custName != "" && arsType != "") || A_Index >= 5)
+                }
+                if ((custName != "" && arsType != "") || (el >= 1500 && A_Index >= 5))
                     break
             }
         }
@@ -2722,7 +2961,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
         ;  - 실행 로그에는 고객명 없이 확인 여부만 기록
         recName := FormatRecordName(custName, verified)
         Log("F1   ARS 확인 문구 " (verified ? "있음" : (bannerOffOnly ? "화면 밖에만 있음(스크롤/숨은 화면)" : "없음") " -> (미확인) 표기")
-            . " / ARS 이름 일치여부 " (arsNameY ? "Y" : "Y 아님"))
+            . " / ARS 이름 일치여부 " (arsNameY ? "Y" : "Y 아님") " / 보완 " (supStart ? A_TickCount - supStart : 0) "ms")
 
         ; [세션 전역 변수에 할당]
         CurrentCustomerName := custName
@@ -2888,12 +3127,9 @@ ProcessStep3_Salesforce() {
 
     ; [상담 결과 추천 모달 즉시 감지 (순수 UIA)] 모달이 이미 떠 있는 상태라면 추천 메뉴로 직행
     chkHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_exe chrome.exe")
-    if (chkHwnd) {
-        modalChk := UIAHelper.ScanRecommendModal(chkHwnd)
-        if (modalChk.isOpen) {
-            ShowRecommendMenu()
-            return
-        }
+    if (chkHwnd && UIAHelper.IsRecommendModalOpen(chkHwnd)) {   ; 열림 여부만 보는 가벼운 스캔 (편집칸만)
+        ShowRecommendMenu()
+        return
     }
 
     ; -------------------------------------------------------------
@@ -2942,17 +3178,23 @@ ProcessStep3_Salesforce() {
             if (extractedNo != CurrentContractNo)   ; 다른 계약번호 -> 이전 계약의 제품군 잔여값 제거 (오른쪽 셀 복사 실패 시 이전 제품 오검색 방지)
                 CurrentProductGroup := ""
             CurrentContractNo := extractedNo
-            Sleep(60)
             Tip("🚀 [F2 가동] 2. 오른쪽 셀(제품군)로 이동 중...", 0)
             SendEvent("{Right down}")
             Sleep(40)
             SendEvent("{Right up}")
-            Sleep(120) ; 엑셀 등에서 셀 이동 렌더링 및 선택 안정화 대기
+            Sleep(40)
 
+            ; 셀 이동은 복사 값으로 확인: 아직 계약번호 셀이 복사되면(이동 미반영) 기존 대기(120ms)만큼 더 기다려 1회 재복사
+            ;  (그래도 같으면 계약번호를 제품군으로 쓰지 않음)
             Tip("🚀 [F2 가동] 3. 제품군 복사 중...", 0)
-            if ((p := CopySelection(0.4)) != "")
+            p := CopySelection(0.4)
+            if (p != "" && p == v) {
+                Log("F2   셀 이동 미반영 -> 재복사")
+                Sleep(120)
+                p := CopySelection(0.4)
+            }
+            if (p != "" && p != v)
                 CurrentProductGroup := Trim(p, " `t`r`n")
-            Sleep(60)
         } else {
             labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})\s*/\s*([^\r\n/]+)"
             labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})(?!\d)"
@@ -3068,7 +3310,9 @@ ProcessStep3_Salesforce() {
         sfY2 := rect[4] - 100
 
         ; 1번 탭 렌더링이 끝나 단추가 보이는 즉시 진행 (최대 1.5초)
-        uiaPencil := WaitUntil(() => UIAHelper.FindSubPencil(chromeHwnd, sfY1, sfY2), 1500, 100)
+        ;  - 같은 스캔에서 검색 도구 서랍 상태도 함께 판정 (1-1단계 재스캔 생략)
+        entry := 0
+        uiaPencil := WaitUntil(() => (entry := UIAHelper.ScanF2Entry(chromeHwnd, sfY1, sfY2)).pencil, 1500, 100)
         if (!uiaPencil) {
             Tip("❌ '구독여부 편집' 단추 미발견으로 F2 취소됨", 2000)
             return
@@ -3081,8 +3325,9 @@ ProcessStep3_Salesforce() {
         ;  - 서랍이 열려 있으면 구독여부 연필/드롭다운 영역을 가려 클릭이 서랍으로 들어가므로 먼저 최소화
         ;  - 닫혀 있으면 이 스캔 결과('검색 도구' 단추 좌표)를 4단계에서 그대로 재사용 (추가 스캔 없음)
         ;  - 상담 화면이 아니면(연필 단추 없음) 위에서 이미 중단되므로 서랍을 괜히 접지 않음
+        ;  - 연필을 찾은 스캔과 같은 스캔 결과 사용 (1번 탭 전환이 반영된 화면, 두 판정 사이 클릭·입력 없음)
         ; ---------------------------------------------------------
-        drawer := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
+        drawer := entry.drawer
         searchToolX := drawer.utilityBtn ? drawer.utilityBtn.cx : 0
         searchToolY := drawer.utilityBtn ? drawer.utilityBtn.cy : 0
         drawerNeedRescan := false
@@ -3164,9 +3409,21 @@ ProcessStep3_Salesforce() {
         }
 
         Send("^a")
-        Sleep(80)
+        Sleep(80)                 ; 유지 (^a 선택 완료는 확인할 조건 없음)
         SendText(CurrentContractNo)
-        Sleep(250) ; [여유 대기] 계약번호 입력 완료 대기 (250ms)
+        ; [입력 반영 확인] 포커스가 '구독계약번호' 입력칸이고 값이 계약번호와 같으면 즉시 진행 (최대 = 기존 고정 대기 250ms)
+        ;  - 확인하지 못해도 재입력/중단 없이 기존처럼 250ms 뒤 진행 (로그에 계약번호 값은 남기지 않음)
+        cnoTyped := CurrentContractNo
+        cnoTick  := A_TickCount
+        ContractTyped() {
+            if !UIAHelper.FocusedNameValue(&focName, &focVal)
+                return 0
+            return (focName == "구독계약번호" && RegExReplace(focVal, "\D") == cnoTyped) ? 1 : 0
+        }
+        if WaitUntil(ContractTyped, 250, 30)
+            Log("UIA  계약번호 입력 반영 확인 (" (A_TickCount - cnoTick) "ms)")
+        else
+            Log("UIA  계약번호 입력 반영 미확인 -> 기존 대기 후 진행")
 
         ; ---------------------------------------------------------
         ; [4단계] 하단 유틸리티 바 '검색 도구' 순수 UIA 제어
@@ -3188,8 +3445,8 @@ ProcessStep3_Salesforce() {
                 return
             }
 
-            SafeClick(searchToolX, searchToolY, 65, 300) ; 검색 도구 서랍 열기
-            WaitUntil(() => (drawer := UIAHelper.ScanSearchToolDrawer(chromeHwnd)).prodTab, 1500, 100)   ; '제품검색' 탭이 보이는 즉시 진행
+            SafeClick(searchToolX, searchToolY, 65, 300) ; 검색 도구 서랍 열기 (300ms: 서랍 애니메이션 안착 - 확인할 조건 없음)
+            WaitUntil(() => (drawer := UIAHelper.ScanSearchToolDrawer(chromeHwnd)).prodTab, 1500, 50)   ; '제품검색' 탭이 보이는 즉시 진행
         }
 
         ; ---------------------------------------------------------
@@ -3270,11 +3527,10 @@ ProcessStep3_Salesforce() {
         ;  - 같은 중분류를 다시 눌러 소분류가 똑같이 다시 그려진 경우: 클릭 후 그 중분류가 '선택됨'으로 확인되면 현재 목록 인정
         ;  (실측: 검색 도구 목록(slds-tree)은 선택 항목을 UIA 선택 상태 / aria-selected=true 로 정확히 노출)
         Log("UIA  제품(중) '" midItem.name "' 선택상태=" midItem.selected)
-        subBefore := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
         if (midItem.selected == 1) {
-            subPrevSig := ""
+            subPrevSig := ""   ; 이미 선택된 중분류 -> 소분류 목록이 이미 해당 기준이므로 사전 스캔 생략
         } else {
-            subPrevSig := UIAHelper.TreeSignature(subBefore)
+            subPrevSig := UIAHelper.TreeSignature(UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY))   ; 클릭 직전에만 기록
             SafeClick(midItem.cx, midItem.cy, 65, 200)
         }
 
@@ -3285,7 +3541,7 @@ ProcessStep3_Salesforce() {
         subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 2000, subPrevSig)
         if (!subItem && subPrevSig != "") {
             ; 소분류 목록이 그대로 -> 방금 클릭한 중분류가 '선택됨'으로 확인될 때만 현재 목록 인정 (클릭 미반영 시 이전 목록 오선택 방지)
-            midNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY)
+            midNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, prodInfo.midIndex)   ; 확인할 중분류 행만 선택 상태 계산
             if (midNow.Length >= prodInfo.midIndex && midNow[prodInfo.midIndex].name == midItem.name && midNow[prodInfo.midIndex].selected == 1) {
                 subNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
                 if (subNow.Length >= prodInfo.subIndex)
@@ -3374,23 +3630,22 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         rect := GetWinRect(chromeHwnd)
 
         ; ---------------------------------------------------------
-        ; [8단계] AI 추천 단추 순수 UIA 탐색 (미발견 시 즉시 스킵)
-        ;         상담 창 좌상단 기준 X +340~+960 / Y +140~+610 범위만 탐색 (다른 패널의 'AI 추천' 단추 오클릭 방지)
-        ; ---------------------------------------------------------
-        if (uiaAi := UIAHelper.FindElement(chromeHwnd, "AI 추천", 50000, false, rect[2] + 140, rect[2] + 610, rect[1] + 340, rect[1] + 960)) {
-            Tip("💡 [F2] AI 추천 적용 중...", 0)
-            SafeClick(uiaAi.cx, uiaAi.cy, 65, 500) ; [여유 대기] AI 추천 클릭 및 로딩 대기 (500ms)
-        }
-
-        ; ---------------------------------------------------------
-        ; [8-1단계] 검색 도구 서랍 좌표 재확인
-        ;  - 증상 선택 대기(시간제한 없음) 중 스크롤/창 이동, AI 추천 후 레이아웃 변경 대비 -> 새 좌표 우선, 미발견 항목만 1부 좌표 사용
+        ; [8단계] AI 추천 단추 + 검색 도구 서랍 좌표를 스캔 1회로 확인 (AI 추천 미발견 시 즉시 스킵)
+        ;  - AI 추천은 상담 창 좌상단 기준 X +340~+960 / Y +140~+610 범위만 인정 (다른 패널의 'AI 추천' 단추 오클릭 방지)
+        ;  - 증상 선택 대기(시간제한 없음) 중 스크롤/창 이동 대비 -> 새 좌표 우선, 미발견 항목만 1부 좌표 사용
+        ;  - AI 추천을 누른 경우에만 레이아웃 변경 대비 서랍 재스캔 (누르지 않았으면 같은 스캔 결과 사용)
         ;  - 그 사이 서랍이 닫혔으면 다시 열고, 끝내 못 찾으면 엉뚱한 곳 클릭 없이 중단
         ; ---------------------------------------------------------
-        drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
+        aiRgn := { x1: rect[1] + 340, x2: rect[1] + 960, y1: rect[2] + 140, y2: rect[2] + 610 }
+        drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)
+        if (drawerNow.aiBtn) {
+            Tip("💡 [F2] AI 추천 적용 중...", 0)
+            SafeClick(drawerNow.aiBtn.cx, drawerNow.aiBtn.cy, 65, 500) ; [여유 대기] AI 추천 클릭 및 로딩 대기 (500ms)
+            drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
+        }
         if (!drawerNow.isSearchOpen && drawerNow.utilityBtn) {
             SafeClick(drawerNow.utilityBtn.cx, drawerNow.utilityBtn.cy, 65, 300)
-            WaitUntil(() => (drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)).sympTab, 1500, 100)   ; '증상검색' 탭이 보이는 즉시 진행
+            WaitUntil(() => (drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)).sympTab, 1500, 50)   ; '증상검색' 탭이 보이는 즉시 진행
         }
         if (!drawerNow.sympTab) {
             Tip("⚠️ 검색 도구 서랍을 찾지 못해 F2 2부(증상 입력)를 중단합니다.", 3000)
@@ -3486,8 +3741,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         else if (Step3Context.searchToolX)
             SafeClick(Step3Context.searchToolX, Step3Context.searchToolY, 65, 200)
         else
-            SafeClick(symptomInputX + 675, symptomInputY - 100, 65, 200)
-        Sleep(250) ; [안착 딜레이]
+            SafeClick(symptomInputX + 675, symptomInputY - 100, 65, 200)   ; (최소화 클릭 뒤 200ms 안착 대기 포함 - 이후에는 클릭/입력 없음)
 
         Tip("🎉 [F2 완료] " prodInfo.mid " / " symptomInfo.name " 저장 완료!`n⏳ 상담 결과 추천 모달 대기 중...", 2500, "🎉 [F2 완료] " ProductLogLabel(prodInfo) " / " symptomInfo.name " 저장 완료")
         StartRecommendWatcher()
@@ -3538,8 +3792,7 @@ WatchRecommendModal() {
     if (!chromeHwnd || !WinExist("ahk_id " chromeHwnd))
         return
 
-    modal := UIAHelper.ScanRecommendModal(chromeHwnd)
-    if (modal.isOpen) {
+    if UIAHelper.IsRecommendModalOpen(chromeHwnd) {   ; 열림 여부만 보는 가벼운 스캔 (편집칸만)
         StopRecommendWatcher()
         ShowRecommendMenu()
     }
@@ -3547,6 +3800,10 @@ WatchRecommendModal() {
 
 ShowRecommendMenu() {
     global TargetChromeHwnd
+
+    ; F2 수동 호출로 메뉴를 띄운 경우에도 감시 중지 (감시가 계속 돌면 추천 선택 후 열린 이력셋 팝업을
+    ;  추천 메뉴로 다시 덮어써, F1 입력 시 체크박스를 다시 클릭하는 오입력이 생길 수 있음)
+    StopRecommendWatcher()
 
     chromeHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("A")
 
@@ -3676,7 +3933,7 @@ ProcessRecommendSelect(choice) {
 WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 1500) {
     last := 0
     IsSwitched() {
-        last := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
+        last := UIAHelper.ScanSearchToolDrawer(chromeHwnd, tabKey)   ; 확인 대상 탭의 선택 상태와 입력값만 추가로 읽음
         tab := last.%tabKey%
         if (!tab || !last.searchInput)
             return 0
@@ -3686,7 +3943,7 @@ WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 1500) {
             return last
         return 0
     }
-    if (r := WaitUntil(IsSwitched, timeoutMs, 100)) {
+    if (r := WaitUntil(IsSwitched, timeoutMs, 50)) {
         Log("UIA  검색 도구 탭 전환 확인: " tabKey " (선택상태 " r.%tabKey%.selected ", " (A_TickCount - clickTick) "ms)")
         return r
     }
@@ -3750,6 +4007,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
     Sleep(80)
 
     BeginMacro("F3 발송업무")
+    StopRecommendWatcher()   ; 발송업무 단계 -> 상담 결과 추천 창 감시 중지 (필요하면 F2로 추천 메뉴 수동 호출)
     MouseGetPos(&origX, &origY)
     clipBackedUp := false
 
