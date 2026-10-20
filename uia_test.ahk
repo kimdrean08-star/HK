@@ -4,10 +4,12 @@
 ; ==========================================================
 ; [UIA 하이브리드 제어 테스트 도구 (uia_test.ahk)]
 ;  - 기존 스크립트(salesforce_auto.ahk)와 독립적으로 실행 가능한 UIA 진단/제어 테스터
-;  - F1 : 현재 크롬 창(세일즈포스/소프트폰) 내부 요소 자동 스캔 테스트
-;  - F2 : 현재 마우스 커서 아래의 웹 요소(UIA 속성/좌표) 실시간 정밀 분석
-;  - F3 : 소프트폰 UIA 직접 제어 테스트 (업무예약 체크 + 콜대기 클릭)
-;  - F4 : 진단 결과 클립보드 복사
+;  - F9  : 현재 크롬 창(세일즈포스/소프트폰) 내부 요소 자동 스캔 테스트
+;  - F10 : 현재 마우스 커서 아래의 웹 요소(UIA 속성/좌표) 실시간 정밀 분석
+;  - F11 : 소프트폰 UIA 직접 제어 테스트 (업무예약 체크 + 콜대기 클릭)
+;  - 결과 복사: [결과 복사] 단추 또는 테스터 창이 활성일 때 Ctrl+C
+;  - 종료: 테스터 창이 활성일 때 Esc (또는 창 닫기)
+;  ※ 업무 스크립트(salesforce_auto_v4.ahk)의 F1~F4 / Esc(비상 중지)와 겹치지 않도록 단축키 분리
 ; ==========================================================
 CoordMode("Mouse", "Screen")
 
@@ -246,12 +248,12 @@ TestGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
 TestGui.Add("Text", "x15 y12 w650", "🔬 Chrome UIAutomation (UIA) 실시간 감지 & 제어 테스트")
 
 TestGui.SetFont("s9 norm cCCCCCC", "Malgun Gothic")
-TestGui.Add("Text", "x15 y38 w650", "• [F1] 활성(또는 크롬) 창 전체 핵심 요소 스캔   |   • [F2] 마우스 커서 아래 요소 정밀 분석`n• [F3] 소프트폰 '업무예약 체크 + 콜대기' UIA 직접 제어 테스트   |   • [F4] 결과 복사   |   • [Esc] 종료")
+TestGui.Add("Text", "x15 y38 w650", "• [F9] 활성(또는 크롬) 창 전체 핵심 요소 스캔   |   • [F10] 마우스 커서 아래 요소 정밀 분석`n• [F11] 소프트폰 '업무예약 체크 + 콜대기' UIA 직접 제어 테스트   |   • 결과 복사: 단추 / 이 창에서 Ctrl+C   |   • 이 창에서 [Esc] 종료")
 
-btnScan  := TestGui.Add("Button", "x15 y82 w155 h30", "[F1] 크롬 창 스캔")
-btnPoint := TestGui.Add("Button", "x180 y82 w165 h30", "[F2] 마우스 위치 분석")
-btnSoft  := TestGui.Add("Button", "x355 y82 w165 h30", "[F3] 소프트폰 제어 테스트")
-btnCopy  := TestGui.Add("Button", "x530 y82 w135 h30", "[F4] 결과 복사")
+btnScan  := TestGui.Add("Button", "x15 y82 w155 h30", "[F9] 크롬 창 스캔")
+btnPoint := TestGui.Add("Button", "x180 y82 w165 h30", "[F10] 마우스 위치 분석")
+btnSoft  := TestGui.Add("Button", "x355 y82 w165 h30", "[F11] 소프트폰 제어 테스트")
+btnCopy  := TestGui.Add("Button", "x530 y82 w135 h30", "결과 복사")
 
 btnScan.OnEvent("Click", (*) => RunWindowScanTest())
 btnPoint.OnEvent("Click", (*) => RunPointInspectTest())
@@ -260,7 +262,7 @@ btnCopy.OnEvent("Click", (*) => CopyLogToClipboard())
 
 TestGui.SetFont("s9 norm cWhite", "Consolas")
 global LogEdit := TestGui.Add("Edit", "x15 y122 w650 h380 ReadOnly Multi VScroll Background121212",
-    "대기 중...`r`n`r`n1) 세일즈포스 상담창 또는 소프트폰 크롬 창을 띄워둔 상태에서 [F1] 키를 눌러보세요.`r`n2) 특정 버튼/입력칸 위에 마우스를 올리고 [F2] 키를 누르면 해당 요소의 UIA 정보가 표시됩니다.")
+    "대기 중...`r`n`r`n1) 세일즈포스 상담창 또는 소프트폰 크롬 창을 띄워둔 상태에서 [F9] 키를 눌러보세요.`r`n2) 특정 버튼/입력칸 위에 마우스를 올리고 [F10] 키를 누르면 해당 요소의 UIA 정보가 표시됩니다.")
 
 TestGui.OnEvent("Close", (*) => ExitApp())
 TestGui.Show("w680 h518")
@@ -278,7 +280,7 @@ CopyLogToClipboard() {
 }
 
 ; ==========================================================
-; [F1] 크롬 창 전체 핵심 요소(소프트폰 / 세일즈포스) 스캔 테스트
+; [F9] 크롬 창 전체 핵심 요소(소프트폰 / 세일즈포스) 스캔 테스트
 ; ==========================================================
 RunWindowScanTest() {
     chromeList := WinGetList("ahk_exe chrome.exe")
@@ -392,12 +394,12 @@ RunWindowScanTest() {
     elapsed := A_TickCount - t0
     out .= "`n============================================================`n"
     out .= "⏱️ 총 스캔 소요시간: " elapsed " ms`n"
-    out .= "💡 팁: [F4]를 누르면 이 결과를 복사하여 채팅창에 붙여넣을 수 있습니다."
+    out .= "💡 팁: [결과 복사] 단추(또는 이 창에서 Ctrl+C)로 이 결과를 복사하여 채팅창에 붙여넣을 수 있습니다."
     SetLog(out)
 }
 
 ; ==========================================================
-; [F2] 현재 마우스 커서 아래의 UIA 요소 정밀 분석
+; [F10] 현재 마우스 커서 아래의 UIA 요소 정밀 분석
 ; ==========================================================
 RunPointInspectTest() {
     MouseGetPos(&mx, &my, &winHwnd)
@@ -461,7 +463,7 @@ RunPointInspectTest() {
 }
 
 ; ==========================================================
-; [F3] 소프트폰 UIA 직접 제어 테스트 (업무예약 체크 + 콜대기 클릭)
+; [F11] 소프트폰 UIA 직접 제어 테스트 (업무예약 체크 + 콜대기 클릭)
 ; ==========================================================
 RunSoftphoneControlTest() {
     softHwnd := WinExist("Softphone ahk_exe chrome.exe")
@@ -617,8 +619,12 @@ RunSoftphoneControlTest() {
     SetLog(out)
 }
 
-$F1:: RunWindowScanTest()
-$F2:: RunPointInspectTest()
-$F3:: RunSoftphoneControlTest()
-$F4:: CopyLogToClipboard()
+$F9::  RunWindowScanTest()
+$F10:: RunPointInspectTest()
+$F11:: RunSoftphoneControlTest()
+
+; 결과 복사 / 종료는 테스터 창이 활성일 때만 (다른 창에서의 Ctrl+C, 업무 스크립트의 Esc 비상 중지를 가로채지 않도록)
+#HotIf WinActive("ahk_id " TestGui.Hwnd)
+^c:: CopyLogToClipboard()
 Esc:: ExitApp()
+#HotIf
