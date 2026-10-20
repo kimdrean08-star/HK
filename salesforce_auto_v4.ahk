@@ -27,6 +27,7 @@ HandleGlobalError(thrown, mode) {
     global IsMacroRunning, IsConfirming
     try BlockInput("MouseMoveOff")
     ToolTip()
+    try Log("ERR  " (IsObject(thrown) ? (thrown.Message " | " thrown.What " | 줄 " thrown.Line) : String(thrown)) " (mode=" mode ")")
     ; 계속 진행 가능한 오류(mode = "Return": 오류창에서 '계속' 선택 시 매크로가 이어서 실행됨)는 플래그 유지
     ; (플래그를 풀면 실행 중인 매크로의 SafeClick만 거부되고 뒤따르는 키 입력은 그대로 나가는 사고 위험)
     if (mode != "Return") {
@@ -46,6 +47,10 @@ global HistoryTemplateFile  := A_ScriptDir "\이력셋.txt"
 global SymptomListFile      := A_ScriptDir "\증상목록.txt"
 global SendMessageFile      := A_ScriptDir "\발송문구.txt"
 global HudIniFile           := A_ScriptDir "\hud_config.ini"
+
+; [단계별 실행 로그] logs\auto_YYYYMMDD.log (14일 보관 / hud_config.ini [Debug] Log=0 으로 끄기)
+global LogDir               := A_ScriptDir "\logs"
+global LogEnabled           := true
 
 ; [업무.txt 전용 메모장 창 식별] 파일명 기준 (GetWorkNotepadHwnd에서 "업무.txt - 메모장" / "업무 - 메모장" 제목만 정확히 매칭)
 SplitPath(WorkFilePath, &WorkFileName, , , &WorkFileNameNoExt)
@@ -141,6 +146,9 @@ global SendContentText :=
 ; ==========================================================
 ; [스크립트 시작 초기화]
 ; ==========================================================
+try LogEnabled := (IniRead(HudIniFile, "Debug", "Log", "1") != "0")
+CleanupOldLogs(14)
+Log("==== 스크립트 시작 (v4, AHK " A_AhkVersion ", DPI " A_ScreenDPI ", 화면 " A_ScreenWidth "x" A_ScreenHeight ") ====")
 LoadProductMap()
 LoadHistoryTemplates()
 LoadSymptomList()
@@ -301,6 +309,7 @@ $F12 up:: return
 EmergencyStopMacro() {
     global IsMacroRunning, Step3Context, Step4ClipBakAll, Step4ClipBakText
     try BlockInput("MouseMoveOff")
+    Log("STOP 비상 중지 (진행 중 매크로 강제 종료 후 리로드)")
     IsMacroRunning := false
     Step3Context := {}
     StopRecommendWatcher()
@@ -366,8 +375,42 @@ $F12:: {
 Tip(msg, ms := 2000) {
     ToolTip(msg)
     SetTimer(HideTip, (ms > 0) ? -ms : 0)
+    ; 진행/경고 문구는 실행 로그에도 기록 (고객명이 포함되는 완료 문구 ✅ 는 제외)
+    if (SubStr(msg, 1, 1) != "✅")
+        Log("TIP  " msg)
 }
 HideTip() => ToolTip()
+
+; ==========================================================
+; [단계별 실행 로그] 실환경 오동작 원인 파악용 (어느 단계에서 무엇을 찾았고 얼마나 걸렸는지)
+;  - 개인정보 보호: 7자리 이상 숫자(전화번호/계약번호)는 가운데를 *** 로 가림, 고객명은 기록하지 않음
+; ==========================================================
+Log(msg) {
+    global LogEnabled, LogDir
+    if (!LogEnabled)
+        return
+    try {
+        if !DirExist(LogDir)
+            DirCreate(LogDir)
+        line := FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / "))
+        FileAppend(line "`n", LogDir "\auto_" FormatTime(, "yyyyMMdd") ".log", "UTF-8")
+    }
+}
+
+; 7자리 이상 숫자열의 가운데를 가림 (01092858012 -> 010***12)
+MaskDigits(s) => RegExReplace(s, "(?<!\d)(\d{3})\d{2,}(\d{2})(?!\d)", "$1***$2")
+
+; 보관 기간이 지난 로그 파일 정리
+CleanupOldLogs(keepDays := 14) {
+    global LogDir
+    if !DirExist(LogDir)
+        return
+    limit := DateAdd(A_Now, -keepDays, "Days")
+    Loop Files LogDir "\auto_*.log" {
+        if (A_LoopFileTimeModified < limit)
+            try FileDelete(A_LoopFileFullPath)
+    }
+}
 
 ; 물리 보조키(Alt/Ctrl/Shift) 및 F1~F11 실행키 간섭 100% 해제 (손을 떼는 순간 0ms 즉시 통과)
 ReleaseModifiers(waitMs := 50) {
