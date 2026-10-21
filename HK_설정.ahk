@@ -31,6 +31,19 @@ TV	TV	1	1
 정수기	정수기	1	1
 통돌이	세탁기	1	2
 광파오븐	광파오븐	1	1
+스탠드에어컨(2in1)	에어컨	2	1
+일반냉장고	냉장고	2	4
+스타일러	스타일러	1	2
+양문형	냉장고	2	1
+벽걸이에어컨	에어컨	2	3
+제습기	제습/가습기	1	1
+가습기	제습/가습기	1	2
+워시콤보	세탁기	1	1
+바스에어시스템	환기시스템	1	1
+세탁기(드럼스팀)	세탁기	1	1
+스탠드에어컨(싱글)	에어컨	2	2
+상업용스탠드에어컨	에어컨	1	3
+워시타워컴팩트	워시타워	1	1
 
 
 
@@ -158,13 +171,14 @@ BeginMacro(name) {
     IsMacroRunning := true
     MacroName      := name
     MacroStartTick := A_TickCount
+    UIAHelper.scanCount := 0, UIAHelper.scanMsTotal := 0
     Log("RUN  [" name "] 시작")
 }
 
 EndMacro() {
     global IsMacroRunning, MacroName, MacroStartTick
-    if (IsMacroRunning && MacroName != "")
-        Log("RUN  [" MacroName "] 종료 (" (A_TickCount - MacroStartTick) "ms)")
+    if (IsMacroRunning && MacroName != "")   ; 소요시간 + 그중 화면 스캔 횟수/합계 (속도 개선 판단용)
+        Log("RUN  [" MacroName "] 종료 (" (A_TickCount - MacroStartTick) "ms / 스캔 " UIAHelper.scanCount "회 " UIAHelper.scanMsTotal "ms)")
     IsMacroRunning := false
     MacroName      := ""
 }
@@ -460,6 +474,7 @@ class UIAHelper {
     static WokenMap := Map()
     static conds    := Map()     ; 조건 필터 캐시 (ControlType 조합 / 이름 있음)
     static filterOK := -1        ; 조건 필터 자체 점검 결과 (true = 사용 / false = 기존 전체 스캔)
+    static scanCount := 0, scanMsTotal := 0   ; 매크로 1회 동안의 화면 스캔 횟수/합계 ms (BeginMacro에서 초기화, EndMacro에서 기록)
 
     static Init() {
         if (this.uia)
@@ -637,6 +652,13 @@ class UIAHelper {
             return false
         if (this.filterOK != true)
             cond := 0
+        callStart := A_TickCount
+        ok := this.GetRootAndArrayInner(chromeHwnd, &rootEl, &arr, &len, cond)
+        this.scanCount++, this.scanMsTotal += A_TickCount - callStart   ; 깨우기 + 루트 + 목록 받기 전체 시간 (실행 로그용)
+        return ok
+    }
+
+    static GetRootAndArrayInner(chromeHwnd, &rootEl, &arr, &len, cond) {
         targetHwnd := this.WakeChromeAccessibility(chromeHwnd)
         if (!targetHwnd)
             return false
@@ -948,14 +970,17 @@ class UIAHelper {
 
     ; 3) 소프트폰 '업무예약' 체크상태 확인 후 ON 전환 + '콜대기' 실행
     ;    - 창 활성화(ActivateWin), 마우스 클릭(Click/ControlClick)을 일절 하지 않고 100% 순수 UIA 패턴(Toggle/Invoke)으로만 백그라운드 제어
+    ;    - 같은 스캔에서 통화중 여부도 판정 (IsSoftphoneInCall과 같은 기준) -> 통화중이면 업무예약/콜대기를 건드리지 않고 2 반환
+    ;      (통화중 표시는 요소 종류가 정해져 있지 않으므로 '이름 있는 요소' 조건으로 받음)
     static SoftphoneReserveAndCallWait(softHwnd) {
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len, this.CondCT(50002, 50020, 50000))
+        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len, this.CondNameNotEmpty())
             return false
 
         reserveChkEl := 0
         reserveTxtEl := 0
         waitBtnEl    := 0
+        inCall       := false
 
         Loop len {
             el := 0
@@ -963,6 +988,11 @@ class UIAHelper {
             if (!el)
                 continue
             name := this.GetName(el)
+            if (InStr(name, "통화중") || InStr(name, "전화끊기")) {   ; 통화중 -> 소프트폰 제어 없이 즉시 종료
+                inCall := true
+                ObjRelease(el)
+                break
+            }
             ct   := this.GetControlType(el)
 
             if InStr(name, "업무예약") {
@@ -979,6 +1009,13 @@ class UIAHelper {
         }
         ObjRelease(arr)
         ObjRelease(rootEl)
+
+        if (inCall) {
+            for e in [reserveChkEl, reserveTxtEl, waitBtnEl]
+                if (e)
+                    ObjRelease(e)
+            return 2                          ; 2 = 이미 통화중
+        }
 
         if (!reserveChkEl && !reserveTxtEl && !waitBtnEl)
             return false
@@ -1010,12 +1047,12 @@ class UIAHelper {
             ObjRelease(reserveTxtEl)
 
         ; (2) 콜대기 단추 실행 (순수 UIA Invoke)
-        ;     반환값: 1 = 콜대기 실행 성공 / -1 = 업무예약만 처리되고 콜대기 단추 미발견 또는 실행 실패
+        ;     반환값: 1 = 콜대기 실행 성공 / -1 = 업무예약만 처리되고 콜대기 단추 미발견 또는 실행 실패 / 2 = 이미 통화중(위)
+        ;     (실행 뒤 고정 대기 없음: 이후 동작은 200ms 주기의 통화 연결 감시뿐)
         waitOk := false
         if (waitBtnEl) {
             waitOk := this.Invoke(waitBtnEl)
             ObjRelease(waitBtnEl)
-            Sleep(80)
         }
         return waitOk ? 1 : -1
     }
@@ -1456,21 +1493,6 @@ class UIAHelper {
         return 0
     }
 
-    ; 현재 키보드 포커스 요소의 이름/값 (입력 반영 확인용, 화면 스캔 없이 1회 조회) / 실패 시 false
-    static FocusedNameValue(&name, &value) {
-        name := "", value := ""
-        if !this.Init()
-            return false
-        el := 0
-        try ComCall(8, this.uia, "Ptr*", &el)        ; IUIAutomation::GetFocusedElement
-        if (!el)
-            return false
-        name  := Trim(this.GetBStrProp(el, 23))      ; get_CurrentName
-        value := this.GetValue(el)
-        ObjRelease(el)
-        return true
-    }
-
     ; 7-0) '상담 결과 추천' 모달 열림 여부만 판정 (편집칸만 받는 가벼운 스캔 - F2 시작 확인 / 배경 감시용)
     ;      판정 기준은 ScanRecommendModal의 isOpen과 동일 (이름 '처리내용' 편집칸, 창 상단+250 아래, 화면 안)
     static IsRecommendModalOpen(chromeHwnd) {
@@ -1664,12 +1686,29 @@ SaveSessionState(isEmergencyStopped := false) {
     }
 }
 
+; [직전 검색 결과 기억 저장] F2 '같은 검색 결과 재사용' 판정 기준을 스크립트 재시작 후에도 유지
+;  - kind: "Prod"(제품 검색) / "Symp"(증상 검색), last: { term: 검색어, sig: 목록 서명(행 수 + 항목 이름) }
+;  - 재사용 조건(입력칸 검색어 + 화면 목록이 이 기록과 완전히 같을 때만)은 그대로 -> 재시작 직후 같은 검색어 재검색으로
+;    목록이 안 바뀌어 갱신 확인 대기(제품(중) 2.5초 + 제품(소) 2초)를 끝까지 채우던 지연 제거
+;  - 제품명/증상명만 기록 (고객 정보 없음)
+SaveLastSearch(kind, last) {
+    global HudIniFile
+    try {
+        IniWrite(last.term, HudIniFile, "Search", kind "Term")
+        IniWrite(last.sig,  HudIniFile, "Search", kind "Sig")
+    }
+}
+
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+    global LastProdSearch, LastSympSearch
     wasEmergencyStopped := false
     try {
         if FileExist(HudIniFile) {
+            LastProdSearch := { term: IniRead(HudIniFile, "Search", "ProdTerm", ""), sig: IniRead(HudIniFile, "Search", "ProdSig", "") }
+            LastSympSearch := { term: IniRead(HudIniFile, "Search", "SympTerm", ""), sig: IniRead(HudIniFile, "Search", "SympSig", "") }
+
             CurrentCustomerName  := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
             CurrentPhoneNumber   := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
             CurrentArsType       := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
@@ -2421,17 +2460,23 @@ PasteVarText(text) {
     clipBakText := A_Clipboard
     clipBakAll  := ClipboardAll()   ; 붙여넣기 전 클립보드 듀얼 백업 (이력셋 붙여넣기와 동일)
 
-    ActivateWin(VarPrevHwnd, 1)
-    ReleaseModifiers(30, true)   ; 창 전환 직후 포커스 안착 대기를 겸하므로 항상 대기
-
-    A_Clipboard := text
+    A_Clipboard := text             ; 클립보드 먼저 주입 -> 등록 여유 대기(50ms)를 창 전환/보조키 정리 시간과 겹침
     ClipWait(0.8)
-    Sleep(50)
+    clipTick := A_TickCount
+
+    wasActive := WinActive("ahk_id " VarPrevHwnd)
+    ActivateWin(VarPrevHwnd, 1)
+    actTick := A_TickCount
+    ReleaseModifiers(30, true)   ; 창 전환 직후 포커스 안착 대기를 겸하므로 항상 대기
+    Sleep(Max(0, 50 - (A_TickCount - clipTick)))   ; 클립보드 주입 후 ^v까지 최소 50ms (기존과 동일)
+    if (!wasActive)                                ; 창을 실제로 전환한 경우 활성화 후 ^v까지 기존과 같은 최소 80ms
+        Sleep(Max(0, 80 - (A_TickCount - actTick)))
 
     Send("^v")
     Sleep(350) ; 브라우저/에디터가 클립보드 내용을 읽어들일 때까지 대기 후 복원
 
     SafeRestoreClipboard(clipBakAll, clipBakText)
+    WaitSelectKeysUp()   ; 선택 F키를 아직 누르고 있으면 뗄 때까지 대기 (자동 반복으로 F키 본래 기능 재실행 방지)
 }
 
 VarPick(which) {
@@ -2525,19 +2570,36 @@ PasteTemplateText(text) {
     clipBakText := A_Clipboard
     clipBakAll  := ClipboardAll() ; 1) 붙여넣기 전 클립보드 듀얼 백업
 
-    Sleep(80)                   ; 2) 팝업 닫힘 후 작업창 포커스 안착 여유 대기
-    ActivateWin(PrevHwnd, 1)
-
-    ReleaseModifiers(50, true)  ; 3) 물리 보조키 완전 해제 (창 전환 직후 포커스 안착 대기를 겸하므로 항상 대기)
-
-    A_Clipboard := text         ; 4) 클립보드 주입 & 시스템 체인 등록 여유 대기
+    A_Clipboard := text         ; 2) 클립보드 먼저 주입 -> 등록 여유 대기(100ms)를 포커스/보조키 정리 시간과 겹침
     ClipWait(0.8)
-    Sleep(100)
+    clipTick := A_TickCount
+
+    actTick := 0
+    if !WinActive("ahk_id " PrevHwnd) {   ; 3) 이력셋 팝업은 포커스를 가져가지 않음(NA) -> 작업창이 이미 활성이면 안착 대기 불필요
+        Sleep(80)               ;    팝업 닫힘 후 작업창 포커스 안착 여유 대기
+        ActivateWin(PrevHwnd, 1)
+        actTick := A_TickCount
+    }
+
+    ReleaseModifiers(50, true)  ; 4) 물리 보조키 완전 해제 (창 전환 직후 포커스 안착 대기를 겸하므로 항상 대기)
+    Sleep(Max(0, 100 - (A_TickCount - clipTick)))   ;    클립보드 주입 후 ^v까지 최소 100ms (기존과 동일)
+    if (actTick)                                     ;    창을 실제로 전환한 경우 활성화 후 ^v까지 기존과 같은 최소 150ms
+        Sleep(Max(0, 150 - (A_TickCount - actTick)))
 
     Send("^v")                  ; 5) 확실하고 깊은 붙여넣기
     Sleep(350) ; [여유 대기] 브라우저/에디터가 클립보드 본문을 100% 읽어들일 때까지 대기 (350ms)
 
     SafeRestoreClipboard(clipBakAll, clipBakText) ; 6) 이전 클립보드 무손실 안전 복구
+    WaitSelectKeysUp()                            ; 7) 선택 F키를 아직 누르고 있으면 뗄 때까지 대기 (자동 반복으로 F키 본래 기능 재실행 방지)
+}
+
+; 팝업 선택용 F1~F12를 누르고 있으면 뗄 때까지 대기 (최대 1초씩)
+;  - 붙여넣기 스레드가 끝난 뒤에도 키를 계속 누르고 있으면 키 자동 반복이 팝업이 닫힌 상태의 F키 기능(F1 = 고객정보 추출 등)을 실행할 수 있음
+WaitSelectKeysUp() {
+    Loop 12 {
+        if GetKeyState("F" A_Index, "P")
+            KeyWait("F" A_Index, "T1")
+    }
 }
 
 ; ##########################################################
@@ -2691,15 +2753,14 @@ ProcessFirstChromeData() {
         return
     }
 
-    ; [통화중 여부 우선 체크] 이미 통화중 상태라면 소프트폰 제어 없이 즉시 고객정보 추출 진행
-    if IsSoftphoneInCall(softHwnd) {
+    ; 창 활성화(ActivateWin)나 마우스 이동을 일절 하지 않고 100% 백그라운드 UIA로 업무예약 체크 + 콜대기 실행
+    ;  - 통화중 여부도 같은 스캔 1회에서 판정 (통화중이면 소프트폰 제어 없이 즉시 고객정보 추출)
+    ;  (반환값 1 = 콜대기 실행 성공 / -1 = 콜대기 단추 미발견·실행 실패 / 0 = 소프트폰 요소 없음 / 2 = 이미 통화중)
+    callWaitRes := SoftphoneReserveAndCallWait(softHwnd)
+    if (callWaitRes == 2) {
         ExtractCustomerInfo(false)
         return
     }
-
-    ; 통화중이 아닐 때: 창 활성화(ActivateWin)나 마우스 이동을 일절 하지 않고 100% 백그라운드 UIA로 업무예약 체크 + 콜대기 실행
-    ;  (반환값 1 = 콜대기 실행 성공 / -1 = 콜대기 단추 미발견·실행 실패 / 0 = 소프트폰 요소 없음)
-    callWaitRes := SoftphoneReserveAndCallWait(softHwnd)
     if (!callWaitRes) {
         Tip("⚠️ 소프트폰 UIA 요소를 찾지 못했습니다. (소프트폰 화면인지 확인해주세요)", 2500)
         return
@@ -2765,14 +2826,14 @@ WatchSoftphoneCall() {
 
 ; ==========================================================
 ; [F1 보조] 통화 연결 감지 후 화면이 아직 직전 고객일 때 백그라운드 재확인
-;  - 창 활성화/탭 전환/키 입력 없이 UIA로 인입번호만 1초마다 읽음 (최대 10초)
+;  - 창 활성화/탭 전환/키 입력 없이 UIA로 인입번호만 0.5초마다 읽음 (최대 10초)
 ;  - 다른 매크로 진행 중이거나 팝업(증상 선택 등)이 열려 있으면 그 주기는 건너뜀
 ;  - 새 인입번호가 보이면 고객정보 추출(F1 본작업) 1회 실행 / F1: 즉시 수동 진행, Esc: 취소
 ; ==========================================================
 StartStalePhoneRecheck(targetHwnd, prevPhone) {
     global StaleRecheck
     StaleRecheck := { active: true, hwnd: targetHwnd, prevPhone: prevPhone, startTick: A_TickCount }
-    SetTimer(StalePhoneRecheckTick, 1000)
+    SetTimer(StalePhoneRecheckTick, 500)
     Tip("⏳ 화면이 아직 직전 고객(" prevPhone ") 정보입니다. 최대 10초간 화면 갱신을 확인합니다.`n(F1: 지금 수동 기록 / Esc: 확인 취소)", 0)
 }
 
@@ -2807,8 +2868,9 @@ StalePhoneRecheckTick() {
     ; 화면에 보이는 요소의 새 인입번호일 때만 자동 기록 (숨은 이전 워크스페이스 번호 제외)
     info := UIAHelper.ExtractCustomerInfo(StaleRecheck.hwnd)
     if (info.phone != "" && !info.phoneFromOff && info.phone != StaleRecheck.prevPhone) {
+        recheckHwnd := StaleRecheck.hwnd
         StopStalePhoneRecheck()
-        ExtractCustomerInfo(true)
+        ExtractCustomerInfo(true, false, info, recheckHwnd)   ; 방금 읽은 화면으로 1차 추출을 대신함 (1차 조건은 그대로 다시 검사)
     }
 }
 
@@ -2818,7 +2880,8 @@ StalePhoneRecheckTick() {
 ;  - 2차 (탭 전환 후 UIA 폴링): 1번 탭이 아니거나 콜 인입 화면 로딩 중일 때만 창 활성화 + Ctrl+1 후 UIA 재추출
 ;  - (Ctrl+A / Ctrl+C 전체 복사 및 여백 클릭 선택해제 작업 완전 제거됨)
 ; ==========================================================
-ExtractCustomerInfo(fast := false, fromWatcher := false) {
+;  - preInfo/preHwnd: 직전 고객 화면 재확인 틱이 방금 읽은 화면 정보 (같은 창이면 1차 스캔 대신 사용, 1차 조건은 그대로 검사)
+ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0) {
     global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, IsMacroRunning
 
@@ -2847,7 +2910,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
         ; [1차 시도: 창 활성화(ActivateWin) 및 키 입력 없이 백그라운드 UIA 즉시 추출]
         ; 메인 상담창이 이미 1번 탭에 있으면 창 전환조차 없이 0.02초 만에 추출 완료!
         ; ---------------------------------------------------------
-        uiaInfo := UIAHelper.ExtractCustomerInfo(targetHwnd)
+        uiaInfo := (IsObject(preInfo) && preHwnd == targetHwnd) ? preInfo : UIAHelper.ExtractCustomerInfo(targetHwnd)
         if (uiaInfo.phone != "" && (!fast || (uiaInfo.phone != prevPhone && !uiaInfo.phoneFromOff))) {   ; 빠른 모드: 화면 밖(이전 워크스페이스일 수 있는) 번호는 자동 기록 안 함
             phoneNum := uiaInfo.phone
             custName := uiaInfo.name
@@ -2986,8 +3049,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false) {
         ;    (상담 창 활성화에 실패하면 소프트폰 등 다른 크롬 창에 Ctrl+2가 들어가지 않도록 탭 이동 생략)
         if ActivateWin(targetHwnd) {
             Sleep(80)
+            t0 := ""
+            try t0 := WinGetTitle("ahk_id " targetHwnd)
             Send("^2")
-            Sleep(150)
+            WaitUntil(() => WinTitleChanged(targetHwnd, t0), 200, 15)   ; 2번 탭으로 바뀌어 창 제목이 달라지는 즉시 진행 (기존 고정 150ms)
         }
 
         ; [최종 클립보드에 전화번호(인입번호) 보존]
@@ -3062,7 +3127,8 @@ FormatRecordName(name, verified) {
 ; [메모장 기록] 업무.txt 최상단에 인입 정보 1줄 추가
 ; ==========================================================
 WriteToNotepad(phone, name, ars) {
-    global WorkFilePath
+    global WorkFilePath, IsMacroRunning
+    static pasteCheck := true   ; 이 PC 메모장에서 붙여넣기 완료를 본문으로 확인할 수 있는지 (확인 불가가 확실하면 이후 고정 대기)
 
     lineText := phone . (name != "" ? " " name : "") . (ars != "" ? " " ars : "")
 
@@ -3085,7 +3151,7 @@ WriteToNotepad(phone, name, ars) {
     }
 
     Sleep(80)
-    A_Clipboard := lineText
+    A_Clipboard := lineText "`r`n"   ; 줄바꿈까지 한 번에 붙여넣기 ({Enter}와 앞뒤 대기 생략, Enter가 붙여넣기보다 먼저 처리돼 줄 순서가 꼬이는 위험 제거)
     ClipWait(1)
 
     ; WinActivate 전환 시 메모장 상단 메뉴바(Alt 모드: 파일/편집/보기)로 포커스가 빠지는 현상을 해제하기 위해
@@ -3101,12 +3167,47 @@ WriteToNotepad(phone, name, ars) {
     Sleep(80)
 
     SendInput("^{Home}")
-    Sleep(80)
+    Sleep(80)                            ; 유지: 커서가 맨 앞으로 간 뒤 붙여넣기 (어긋나면 기존 기록 중간에 끼어듦)
+
+    ; [붙여넣기 완료 확인] 메모장 본문 맨 앞이 기록한 줄로 바뀌면 즉시 진행 (확인할 수 없는 환경은 기존과 같은 고정 대기)
+    ctl := "", before := ""
+    if (pasteCheck) {
+        for c in ["RichEditD2DPT1", "Edit1"] {   ; Win11 신형 메모장 / 구형 메모장
+            try {
+                before := ControlGetText(c, "ahk_id " noteHwnd)
+                ctl := c
+                break
+            }
+        }
+    }
     SendInput("^v")
-    Sleep(60)
-    SendInput("{Enter}")
-    Sleep(80)
-    return ""   ; 성공 (실패 시 오류 문구 반환 -> 호출부에서 안내)
+    if (ctl != "") {
+        if WaitUntil(() => NotePasted(ctl, noteHwnd, before, lineText), 300, 15)
+            return ""                    ; 성공 (실패 시 오류 문구 반환 -> 호출부에서 안내)
+        Sleep(140)                       ; 확인이 늦으면 기존과 같은 대기 후 한 번 더 확인
+        if (IsMacroRunning && !NotePasted(ctl, noteHwnd, before, lineText)) {
+            pasteCheck := false          ; 이 메모장에서는 본문 확인 불가(탭이 여러 개인 메모장 등) -> 이후 고정 대기
+            Log("NOTE 업무.txt 붙여넣기 확인 불가 -> 이후 고정 대기")
+        }
+        return ""
+    }
+    Sleep(140)                           ; 확인 불가 환경: 기존(60 + 80)과 같은 대기
+    return ""
+}
+
+; 메모장 본문이 붙여넣기 전과 달라졌고 맨 앞이 기록한 줄인지
+NotePasted(ctl, hwnd, before, line) {
+    try {
+        t := ControlGetText(ctl, "ahk_id " hwnd)
+        return (t != before && InStr(t, line) == 1)
+    }
+    return false
+}
+
+; 창 제목이 t0와 달라졌는지 (창이 사라졌으면 true -> 대기 종료)
+WinTitleChanged(hwnd, t0) {
+    try return WinGetTitle("ahk_id " hwnd) != t0
+    return true
 }
 
 ; ##########################################################
@@ -3409,21 +3510,11 @@ ProcessStep3_Salesforce() {
         }
 
         Send("^a")
-        Sleep(80)                 ; 유지 (^a 선택 완료는 확인할 조건 없음)
+        Sleep(80)
         SendText(CurrentContractNo)
-        ; [입력 반영 확인] 포커스가 '구독계약번호' 입력칸이고 값이 계약번호와 같으면 즉시 진행 (최대 = 기존 고정 대기 250ms)
-        ;  - 확인하지 못해도 재입력/중단 없이 기존처럼 250ms 뒤 진행 (로그에 계약번호 값은 남기지 않음)
-        cnoTyped := CurrentContractNo
-        cnoTick  := A_TickCount
-        ContractTyped() {
-            if !UIAHelper.FocusedNameValue(&focName, &focVal)
-                return 0
-            return (focName == "구독계약번호" && RegExReplace(focVal, "\D") == cnoTyped) ? 1 : 0
-        }
-        if WaitUntil(ContractTyped, 250, 30)
-            Log("UIA  계약번호 입력 반영 확인 (" (A_TickCount - cnoTick) "ms)")
-        else
-            Log("UIA  계약번호 입력 반영 미확인 -> 기존 대기 후 진행")
+        ; [여유 대기] 계약번호 입력 완료 대기 (250ms)
+        ;  (입력칸 값 확인으로 바꿔 봤으나 입력 직후 크롬 조회가 느려 실측 375ms로 오히려 길어져 고정 대기 유지)
+        Sleep(250)
 
         ; ---------------------------------------------------------
         ; [4단계] 하단 유틸리티 바 '검색 도구' 순수 UIA 제어
@@ -3520,7 +3611,10 @@ ProcessStep3_Salesforce() {
             Tip("⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2를 중단합니다. (검색어: " prodInfo.mid ")", 3500, "⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2 중단 (검색어: " ProductLogLabel(prodInfo) ")")
             return
         }
-        LastProdSearch := { term: prodInfo.mid, sig: midItem.listSig }   ; 이번 검색어로 확정된 목록 기록 (다음 F2 재사용 판정)
+        newLast := { term: prodInfo.mid, sig: midItem.listSig }   ; 이번 검색어로 확정된 목록 기록 (다음 F2 재사용 판정)
+        if (newLast.term != LastProdSearch.term || newLast.sig != LastProdSearch.sig)
+            SaveLastSearch("Prod", newLast)                       ; 바뀐 경우에만 파일에 기록 (재시작 후에도 유지)
+        LastProdSearch := newLast
 
         ; 이미 '선택됨' 상태인 중분류면 재클릭 생략 + 소분류 목록 갱신 확인 생략 (소분류 목록이 이미 해당 중분류 기준)
         ; 그 외에는 클릭 전 제품(소) 목록 서명 기록 -> 클릭한 중분류의 소분류 목록으로 갱신된 뒤에만 선택
@@ -3617,6 +3711,8 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
     prodInfo   := Step3Context.prodInfo
 
     ; 1) 크롬 창 다시 활성화 (실패 시 컨텍스트/클립보드 정리 후 종료)
+    wasMin := false
+    try wasMin := (WinGetMinMax("ahk_id " chromeHwnd) == -1)
     if !ActivateWin(chromeHwnd) {
         EndMacro()
         RestoreStep3Clipboard()
@@ -3624,7 +3720,12 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         Tip("⚠️ 크롬 창 재활성화에 실패했습니다. F2를 다시 눌러주세요.", 2000)
         return
     }
-    Sleep(120) ; [보수적 안전 딜레이] 크롬 창 포커스 안정화 (120ms)
+    ; [포커스 안정화] 활성화 후 '첫 클릭'까지 최소 120ms 보장 (그 사이 UIA 스캔은 포커스와 무관하므로 겹쳐서 진행)
+    ;  - 최소화 복원 시에는 레이아웃 재계산 대비 기존처럼 바로 120ms 대기
+    actTick := A_TickCount
+    if (wasMin)
+        Sleep(120)
+    FocusSettle() => Sleep(Max(0, 120 - (A_TickCount - actTick)))
 
     try {
         rect := GetWinRect(chromeHwnd)
@@ -3640,10 +3741,12 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)
         if (drawerNow.aiBtn) {
             Tip("💡 [F2] AI 추천 적용 중...", 0)
+            FocusSettle()
             SafeClick(drawerNow.aiBtn.cx, drawerNow.aiBtn.cy, 65, 500) ; [여유 대기] AI 추천 클릭 및 로딩 대기 (500ms)
             drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)
         }
         if (!drawerNow.isSearchOpen && drawerNow.utilityBtn) {
+            FocusSettle()
             SafeClick(drawerNow.utilityBtn.cx, drawerNow.utilityBtn.cy, 65, 300)
             WaitUntil(() => (drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd)).sympTab, 1500, 50)   ; '증상검색' 탭이 보이는 즉시 진행
         }
@@ -3660,6 +3763,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ; [9단계] '증상검색' 탭(SRH_Symp__item) 클릭 (UIA 직접 좌표)
         ; ---------------------------------------------------------
         Tip("🔍 [F2] 증상검색 탭 선택", 0)
+        FocusSettle()
         clickTick := A_TickCount
         SafeClick(drawerNow.sympTab.cx, drawerNow.sympTab.cy, 65, 120)
 
@@ -3717,7 +3821,10 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             Tip("⚠️ 증상 소분류 목록을 찾지 못해 저장 전에 중단합니다. (검색어: " symptomInfo.keyword ")", 3500)
             return
         }
-        LastSympSearch := { term: symptomInfo.keyword, sig: sympItem.listSig }   ; 이번 키워드로 확정된 목록 기록
+        newLast := { term: symptomInfo.keyword, sig: sympItem.listSig }   ; 이번 키워드로 확정된 목록 기록
+        if (newLast.term != LastSympSearch.term || newLast.sig != LastSympSearch.sig)
+            SaveLastSearch("Symp", newLast)                               ; 바뀐 경우에만 파일에 기록 (재시작 후에도 유지)
+        LastSympSearch := newLast
         SafeClick(sympItem.cx, sympItem.cy, 65, 250)
 
         ; ---------------------------------------------------------
@@ -3889,7 +3996,7 @@ ProcessRecommendSelect(choice) {
     bodyX := modal.bodyEdit ? (modal.bodyEdit.x + 80) : 0
     bodyY := modal.bodyEdit ? modal.bodyEdit.cy       : 0
 
-    freeNotConfirmed := false
+    needFreeCheck := false
     BeginMacro("상담결과 추천 선택")
     try {
         if (cbX != 0 && cbY != 0) {
@@ -3900,12 +4007,8 @@ ProcessRecommendSelect(choice) {
         if (muX != 0 && muY != 0) {
             Tip("📌 [상담결과] '무상' 선택 중...", 0)
             SafeClick(muX, muY, 85, 120)
-            ; 선택 결과 재확인 (라디오의 선택 상태를 읽을 수 있을 때만 판정: 0 = 미선택)
-            if (modal.freeRadio) {
-                check := UIAHelper.ScanRecommendModal(chromeHwnd)
-                if (check.freeRadio && check.freeRadio.selected == 0)
-                    freeNotConfirmed := true
-            }
+            ; 선택 결과 재확인은 안내용이라 이력셋 팝업을 먼저 띄운 뒤 수행 (라디오 선택 상태를 읽을 수 있을 때만)
+            needFreeCheck := (modal.freeRadio ? true : false)
         }
 
         if (bodyX != 0 && bodyY != 0) {
@@ -3920,7 +4023,18 @@ ProcessRecommendSelect(choice) {
 
     ; 4) 처리내용에 이력셋 팝업 메뉴 즉시 실행
     ShowHistoryMenu()
-    if (freeNotConfirmed)
+    ; '무상' 재확인은 별도 스레드에서 (이 핫키 스레드가 스캔 동안 붙잡혀 있으면 이력셋 팝업의 F키 입력이 버려짐)
+    if (needFreeCheck)
+        SetTimer(CheckFreeRadioAfterPopup.Bind(chromeHwnd), -1)
+}
+
+; '무상' 라디오 선택 재확인 (안내용, 읽기 전용) - 0 = 미선택이 확실할 때만 안내
+CheckFreeRadioAfterPopup(chromeHwnd) {
+    global IsMacroRunning
+    if (IsMacroRunning)   ; 이미 이력셋 붙여넣기 등이 진행 중이면 생략
+        return
+    check := UIAHelper.ScanRecommendModal(chromeHwnd)
+    if (check.freeRadio && check.freeRadio.selected == 0)
         Tip("⚠️ '무상' 선택이 확인되지 않았습니다. 상담 결과 추천 창에서 직접 확인해주세요.", 3500)
 }
 
@@ -4000,11 +4114,18 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
 
     ; [🚨 치명적 결함 방어] 세일즈포스 전담 상담 창 필수 활성화 (타 문서 데이터 파괴 방지)
     targetHwnd := GetTargetChromeHwnd()
+    wasMin := false
+    try wasMin := (targetHwnd && WinGetMinMax("ahk_id " targetHwnd) == -1)
     if (!targetHwnd || !ActivateWin(targetHwnd)) {
         Tip("⚠️ 세일즈포스 상담 창을 찾을 수 없습니다. (F6 또는 Alt+Q로 먼저 고정해주세요)", 2500)
         return
     }
-    Sleep(80)
+    ; [포커스 안정화] 활성화 후 '첫 클릭'까지 최소 80ms 보장 (그 사이 UIA 스캔은 포커스와 무관하므로 겹쳐서 진행)
+    ;  - 최소화 복원 시에는 기존처럼 바로 80ms 대기
+    actTick := A_TickCount
+    if (wasMin)
+        Sleep(80)
+    FocusSettle() => Sleep(Max(0, 80 - (A_TickCount - actTick)))
 
     BeginMacro("F3 발송업무")
     StopRecommendWatcher()   ; 발송업무 단계 -> 상담 결과 추천 창 감시 중지 (필요하면 F2로 추천 메뉴 수동 호출)
@@ -4034,6 +4155,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
         ; 만약 '발송업무' 탭이 아직 열려있지 않아 '제목' 입력칸이 안 보이면 UIA로 '발송업무' 탭을 먼저 자동 클릭 후
         ; '제목' 입력칸이 나타날 때까지 최대 1.5초 폴링 (탭 내용 지연 렌더링 대응)
         if (!sendUIA.titleEdit && sendUIA.sendTab) {
+            FocusSettle()
             SafeClick(sendUIA.sendTab.cx, sendUIA.sendTab.cy, 50, 200)
             WaitUntil(() => (sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY)).titleEdit, 1500, 100)
         }
@@ -4063,6 +4185,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
         ; ---------------------------------------------------------
         ; [1단계] 제목 입력칸 자동 클릭 및 제목 텍스트 입력
         ; ---------------------------------------------------------
+        FocusSettle()
         if !SafeClick(titleBoxX, titleBoxY, 50, 100)   ; 클릭이 거부되면(중지 등) 뒤따르는 ^a{Backspace} 입력도 보내지 않음
             return
 
@@ -4073,7 +4196,14 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
 
         ; ---------------------------------------------------------
         ; [2단계] 내용 입력칸 포커스 진입 (UIA '내용' slds-textarea 직접 클릭 1순위 + Tab 2순위) & 내용 전문 입력
+        ;  - 내용 문구는 클릭 전에 클립보드에 먼저 넣어 두어, 클립보드 안착 대기(80ms)를 클릭·지우기 시간과 겹침
+        ;    (클릭·Tab·^a{Backspace}는 클립보드를 읽지 않음 / ^v까지 최소 80ms는 그대로 보장)
         ; ---------------------------------------------------------
+        A_Clipboard := ""
+        A_Clipboard := finalContentText
+        ClipWait(1.0)
+        clipTick := A_TickCount
+
         if (bodyBoxX != 0 && bodyBoxY >= startY) {
             if !SafeClick(bodyBoxX, bodyBoxY, 50, 100)
                 return
@@ -4085,10 +4215,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
         Send("^a{Backspace}")
         Sleep(60)
 
-        A_Clipboard := ""
-        A_Clipboard := finalContentText
-        ClipWait(1.0)
-        Sleep(80)  ; 클립보드 시스템 체인 안착 대기
+        Sleep(Max(0, 80 - (A_TickCount - clipTick)))  ; 클립보드 시스템 체인 안착 대기 (주입 후 최소 80ms)
         Send("^v")
         Sleep(100)
 
