@@ -22,6 +22,9 @@ SetTitleMatchMode(2)
 CoordMode("Mouse", "Screen")
 SendMode("Event")            ; SendInput 실행 중 키보드 훅이 일시 해제되어 F1(도움말)/F5(새로고침)가 새어나가는 현상 원천 차단
 SetKeyDelay(-1, -1)          ; Event 모드에서도 0ms 딜레이로 초고속 키 전송 유지
+SetStoreCapsLockMode(false)  ; 키 전송 때 CapsLock을 껐다 켜지 않음 (기본값은 전송마다 토글 -> 표시등 깜빡임/복원 누락)
+                             ;  - 글자 입력(SendText)은 유니코드 문자로 직접 보내 CapsLock 영향 없음
+                             ;  - Ctrl+C/V/A, Enter, Tab 같은 단축키는 CapsLock과 무관
 SetDefaultMouseSpeed(0)      ; 마우스 순간이동 (딜레이 0ms)
 SetControlDelay(10)          ; 크롬 프로세스 메시지 펌프 데드락 방지 (10ms 안정 딜레이)
 SetWinDelay(10)              ; WinActivate 창 전환 메시지 안정화 대기
