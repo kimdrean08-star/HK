@@ -257,12 +257,12 @@ TestGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
 TestGui.Add("Text", "x15 y12 w650", "🔬 Chrome UIAutomation (UIA) 실시간 감지 & 제어 테스트")
 
 TestGui.SetFont("s9 norm cCCCCCC", "Malgun Gothic")
-TestGui.Add("Text", "x15 y38 w650", "• [F9] 활성(또는 크롬) 창 전체 핵심 요소 스캔   |   • [F10] 마우스 커서 아래 요소 정밀 분석`n• [F11] 소프트폰 '업무예약 체크 + 콜대기' UIA 직접 제어 테스트   |   • 결과 복사: 단추 / 이 창에서 Ctrl+C   |   • 이 창에서 [Esc] 종료")
+TestGui.Add("Text", "x15 y38 w650", "• [F9] 활성(또는 크롬) 창 전체 핵심 요소 스캔   |   • [F10] 마우스 커서 아래 요소 정밀 분석`n• [F11] 소프트폰 제어 테스트   |   • [Ctrl+F9] v5 점검 스냅샷   |   • [Ctrl+F10] 5초 변화 기록`n• 결과 복사: 단추 / 이 창에서 Ctrl+C   |   • 이 창에서 [Esc] 종료")
 
-btnScan  := TestGui.Add("Button", "x15 y82 w155 h30", "[F9] 크롬 창 스캔")
-btnPoint := TestGui.Add("Button", "x180 y82 w165 h30", "[F10] 마우스 위치 분석")
-btnSoft  := TestGui.Add("Button", "x355 y82 w165 h30", "[F11] 소프트폰 제어 테스트")
-btnCopy  := TestGui.Add("Button", "x530 y82 w135 h30", "결과 복사")
+btnScan  := TestGui.Add("Button", "x15 y92 w155 h30", "[F9] 크롬 창 스캔")
+btnPoint := TestGui.Add("Button", "x180 y92 w165 h30", "[F10] 마우스 위치 분석")
+btnSoft  := TestGui.Add("Button", "x355 y92 w165 h30", "[F11] 소프트폰 제어 테스트")
+btnCopy  := TestGui.Add("Button", "x530 y92 w135 h30", "결과 복사")
 
 btnScan.OnEvent("Click", (*) => RunWindowScanTest())
 btnPoint.OnEvent("Click", (*) => RunPointInspectTest())
@@ -270,11 +270,11 @@ btnSoft.OnEvent("Click", (*) => RunSoftphoneControlTest())
 btnCopy.OnEvent("Click", (*) => CopyLogToClipboard())
 
 TestGui.SetFont("s9 norm cWhite", "Consolas")
-global LogEdit := TestGui.Add("Edit", "x15 y122 w650 h380 ReadOnly Multi VScroll Background121212",
+global LogEdit := TestGui.Add("Edit", "x15 y132 w650 h380 ReadOnly Multi VScroll Background121212",
     "대기 중...`r`n`r`n1) 세일즈포스 상담창 또는 소프트폰 크롬 창을 띄워둔 상태에서 [F9] 키를 눌러보세요.`r`n2) 특정 버튼/입력칸 위에 마우스를 올리고 [F10] 키를 누르면 해당 요소의 UIA 정보가 표시됩니다.")
 
 TestGui.OnEvent("Close", (*) => ExitApp())
-TestGui.Show("w680 h518")
+TestGui.Show("w680 h528")
 
 SetLog(text) {
     global LogEdit
@@ -630,9 +630,313 @@ RunSoftphoneControlTest() {
     SetLog(out)
 }
 
+; ==========================================================
+; [Ctrl+F9] v5 점검 스냅샷 / [Ctrl+F10] 5초 변화 기록
+;  - v5 개선(PC 환경 독립 / 전산 지연 대비)에 필요한 실제 화면 값을 한 번에 수집
+;  - 개인정보 보호: 입력칸 값은 숫자를 *로 가리고, 40자 넘는 글은 글자 수만 표시 / 창 제목은 표시하지 않음
+; ==========================================================
+global V5Names := ["구독여부 편집", "구독여부", "구독계약번호", "구독계약번호 편집", "검색 도구", "제품검색", "증상검색", "Search"
+                 , "최소화", "저장", "초기화", "처리내용", "무상", "유상", "제목", "내용", "발송업무", "Y", "N", "--없음--"]
+global V5Contains := ["AI 추천", "유/무상"]
+global V5Keywords := ["저장", "완료", "성공", "오류", "실패", "추천", "처리되었습니다", "되었습니다", "Saved", "Success", "Error"]
+
+V5Mask(s) {
+    s := RegExReplace(s, "\d", "*")
+    s := RegExReplace(s, "[\r\n]+", " ")
+    return (StrLen(s) > 40) ? "(" StrLen(s) "자)" : s
+}
+
+V5TargetChrome() {
+    h := WinActive("ahk_exe chrome.exe")
+    try {
+        if (h && !InStr(WinGetTitle("ahk_id " h), "Softphone"))
+            return h
+    }
+    for hwnd in WinGetList("ahk_exe chrome.exe") {
+        try {
+            t := WinGetTitle("ahk_id " hwnd)
+            if (t != "" && !InStr(t, "Softphone") && (InStr(t, "콜센터") || InStr(t, "Salesforce")))
+                return hwnd
+        }
+    }
+    return 0
+}
+
+; 캐시 요청 (이름/종류/좌표/화면밖/클래스/사용가능/ARIA 역할/ARIA 속성/항목 상태)
+V5CacheRequest() {
+    static cr := 0
+    if (cr)
+        return cr
+    UIAHelper.Init()
+    try {
+        ComCall(20, UIAHelper.uia, "Ptr*", &c := 0)
+        for pid in [30005, 30003, 30001, 30022, 30012, 30010, 30101, 30102, 30026]
+            ComCall(3, c, "Int", pid)
+        cr := c
+    }
+    return cr
+}
+
+V5CachedStr(el, idx) {
+    bstr := 0
+    try ComCall(idx, el, "Ptr*", &bstr)
+    if (!bstr)
+        return ""
+    s := StrGet(bstr, "UTF-16"), DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+    return s
+}
+V5CachedInt(el, idx, def := -1) {
+    v := def
+    try ComCall(idx, el, "Int*", &v)
+    return v
+}
+V5CachedRect(el) {
+    rc := Buffer(16, 0)
+    try ComCall(75, el, "Ptr", rc)
+    l := NumGet(rc, 0, "Int"), t := NumGet(rc, 4, "Int"), r := NumGet(rc, 8, "Int"), b := NumGet(rc, 12, "Int")
+    return { x: l, y: t, w: r - l, h: b - t }
+}
+
+; 패턴 상태 (캐시 안 됨 - 일치한 요소에만 호출)
+V5ExpandState(el) {          ; 0 접힘 / 1 펼침 / 2 일부 / 3 해당없음 / -1 패턴 없음
+    pat := 0, v := -1
+    try ComCall(16, el, "Int", 10005, "Ptr*", &pat)
+    if (pat) {
+        try ComCall(5, pat, "Int*", &v)
+        ObjRelease(pat)
+    }
+    return v
+}
+V5ValueInfo(el) {            ; 값(가림) / 읽기전용 여부, 패턴 없으면 "-"
+    pat := 0
+    try ComCall(16, el, "Int", 10002, "Ptr*", &pat)
+    if (!pat)
+        return "-"
+    bstr := 0, ro := -1
+    try ComCall(4, pat, "Ptr*", &bstr)
+    try ComCall(5, pat, "Int*", &ro)
+    ObjRelease(pat)
+    v := ""
+    if (bstr)
+        v := StrGet(bstr, "UTF-16"), DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+    return "'" V5Mask(v) "' ro=" ro
+}
+
+V5IsTarget(name) {
+    global V5Names, V5Contains
+    for n in V5Names
+        if (name == n)
+            return true
+    for n in V5Contains
+        if InStr(name, n)
+            return true
+    return false
+}
+
+; 대상 창의 요소 목록 (캐시 포함) -> [{el(해제 필요), name, ct, rc, off, cls, en, role, aria, stat}]
+V5Collect(hwnd, &rootRect) {
+    items := []
+    renderHwnd := UIAHelper.WakeChromeAccessibility(hwnd)
+    rootEl := UIAHelper.ElementFromHandle(renderHwnd ? renderHwnd : hwnd)
+    if (!rootEl)
+        return items
+    rootRect := UIAHelper.GetRect(rootEl)
+    arr := 0
+    try ComCall(8, rootEl, "Int", 4, "Ptr", UIAHelper.trueCond, "Ptr", V5CacheRequest(), "Ptr*", &arr)
+    ObjRelease(rootEl)
+    if (!arr)
+        return items
+    len := 0
+    ComCall(3, arr, "Int*", &len)
+    Loop len {
+        el := 0
+        try ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+        if (!el)
+            continue
+        items.Push({ el: el, name: Trim(V5CachedStr(el, 55)), ct: V5CachedInt(el, 53, 0), rc: V5CachedRect(el)
+                   , off: V5CachedInt(el, 70), cls: V5CachedStr(el, 62), en: V5CachedInt(el, 60)
+                   , role: V5CachedStr(el, 77), aria: V5CachedStr(el, 78), stat: V5CachedStr(el, 74) })
+    }
+    ObjRelease(arr)
+    return items
+}
+V5Release(items) {
+    for it in items
+        try ObjRelease(it.el)
+}
+
+V5Line(it, wx, wy) {
+    s := "[" it.ct "] '" V5Mask(it.name) "' 창기준(" (it.rc.x - wx) "," (it.rc.y - wy) " " it.rc.w "x" it.rc.h ")"
+    s .= " 화면밖=" it.off " 사용가능=" it.en
+    if (it.role != "")
+        s .= " role=" it.role
+    if (it.aria != "")
+        s .= " aria=" it.aria
+    if (it.stat != "")
+        s .= " 상태=" it.stat
+    if (it.cls != "")
+        s .= " class=" SubStr(it.cls, 1, 50)
+    return s
+}
+
+RunV5Snapshot() {
+    hwnd := V5TargetChrome()
+    if (!hwnd) {
+        SetLog("⚠️ 세일즈포스 크롬 창을 찾지 못했습니다. 상담창을 클릭한 뒤 Ctrl+F9를 눌러주세요.")
+        return
+    }
+    t0 := A_TickCount
+    out := "=== 🧪 v5 점검 스냅샷 (" FormatTime(, "HH:mm:ss") ") ===`n"
+    ; 1) 환경
+    WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " hwnd)
+    out .= "[환경] AHK " A_AhkVersion " " (A_PtrSize * 8) "비트 / 시스템 DPI " A_ScreenDPI " / 주 화면 " A_ScreenWidth "x" A_ScreenHeight "`n"
+    winDpi := 0
+    try winDpi := DllCall("GetDpiForWindow", "Ptr", hwnd, "UInt")
+    out .= "[환경] 크롬 창 " wx "," wy " " ww "x" wh " / 최대화=" WinGetMinMax("ahk_id " hwnd) " / 창 DPI " winDpi "`n"
+    Loop MonitorGetCount() {
+        MonitorGet(A_Index, &ml, &mt, &mr, &mb)
+        hMon := DllCall("MonitorFromPoint", "Int64", (((mt + mb) // 2) << 32) | (((ml + mr) // 2) & 0xFFFFFFFF), "UInt", 2, "Ptr")
+        dx := 0, dy := 0
+        try DllCall("shcore\GetDpiForMonitor", "Ptr", hMon, "Int", 0, "UInt*", &dx, "UInt*", &dy)
+        out .= "[환경] 모니터" A_Index (A_Index == MonitorGetPrimary() ? "(주)" : "") ": " ml "," mt " " (mr - ml) "x" (mb - mt) " DPI " dx "`n"
+    }
+    items := V5Collect(hwnd, &rootRect)
+    out .= "[환경] 웹 화면 영역(창기준) " (rootRect.x - wx) "," (rootRect.y - wy) " " rootRect.w "x" rootRect.h " / 요소 " items.Length "개`n"
+
+    ; 2) 핵심 요소
+    out .= "`n[핵심 요소] (펼침: 0 접힘/1 펼침/-1 없음, 값은 숫자 가림)`n"
+    found := 0
+    for it in items {
+        if !V5IsTarget(it.name)
+            continue
+        found++
+        line := "  • " V5Line(it, wx, wy)
+        exp := V5ExpandState(it.el)
+        if (exp != -1)
+            line .= " 펼침=" exp
+        if (it.ct == 50004 || it.ct == 50003 || it.ct == 50000) {
+            vi := V5ValueInfo(it.el)
+            if (vi != "-")
+                line .= " 값=" vi
+        }
+        sel := UIAHelper.GetSelectionState(it.el)
+        if (sel != -1)
+            line .= " 선택=" sel
+        tg := UIAHelper.GetToggleState(it.el)
+        if (tg != -1)
+            line .= " 체크=" tg
+        out .= line "`n"
+    }
+    if (!found)
+        out .= "  (해당 이름의 요소 없음)`n"
+
+    ; 3) 목록 (트리 항목 / 옵션) / 추천 표 셀 / 라디오
+    out .= "`n[목록 항목: 트리(50024) / 옵션(50007)]`n"
+    n := 0
+    for it in items {
+        if (it.ct != 50024 && it.ct != 50007)
+            continue
+        if (++n > 60) {
+            out .= "  ... (60개까지만 표시)`n"
+            break
+        }
+        line := "  • " V5Line(it, wx, wy)
+        sel := UIAHelper.GetSelectionState(it.el)
+        if (sel != -1)
+            line .= " 선택=" sel
+        out .= line "`n"
+    }
+    if (!n)
+        out .= "  (없음)`n"
+    out .= "`n[상담결과 추천 표 셀 / 라디오]`n"
+    n := 0
+    for it in items {
+        if !((it.ct == 50029 && InStr(it.cls, "divTableTRColForGeneralD")) || it.ct == 50013)
+            continue
+        line := "  • " V5Line(it, wx, wy)
+        sel := UIAHelper.GetSelectionState(it.el)
+        if (sel != -1)
+            line .= " 선택=" sel
+        out .= line "`n"
+        n++
+    }
+    if (!n)
+        out .= "  (없음)`n"
+    V5Release(items)
+    out .= "`n⏱️ " (A_TickCount - t0) "ms  |  💡 [결과 복사]로 복사해 보내주세요 (고객 이름이 보이면 가려주세요)"
+    SetLog(out)
+}
+
+; [Ctrl+F10] 누른 뒤 5초 동안 화면 변화 기록 (저장 / AI 추천 / 서랍 열기 / 드롭다운 열기 직후에 사용)
+RunV5ChangeRecord() {
+    hwnd := V5TargetChrome()
+    if (!hwnd) {
+        SetLog("⚠️ 세일즈포스 크롬 창을 찾지 못했습니다.")
+        return
+    }
+    SetLog("⏺️ 5초 동안 화면 변화를 기록합니다... 지금 확인할 동작(저장/AI 추천/서랍 열기/드롭다운 열기)을 하세요.")
+    WinGetPos(&wx, &wy, , , "ahk_id " hwnd)
+    prev := Map(), events := [], samples := 0
+    t0 := A_TickCount
+    while ((A_TickCount - t0) < 5000) {
+        ts := A_TickCount - t0
+        items := V5Collect(hwnd, &rr)
+        cur := Map()
+        idx := Map()
+        for it in items {
+            keep := V5IsTarget(it.name) || it.ct == 50024 || it.ct == 50007
+            if (!keep && (it.ct == 50020 || it.ct == 50025) && StrLen(it.name) <= 40) {
+                for k in V5Keywords
+                    if InStr(it.name, k) {
+                        keep := true
+                        break
+                    }
+            }
+            if (!keep)
+                continue
+            base := it.ct "|" it.name
+            idx[base] := (idx.Has(base) ? idx[base] : 0) + 1
+            key := base "#" idx[base]
+            st := (it.rc.x - wx) "," (it.rc.y - wy) " " it.rc.w "x" it.rc.h " 밖=" it.off " 사용=" it.en " aria=" it.aria " 상태=" it.stat
+            if (V5IsTarget(it.name)) {
+                exp := V5ExpandState(it.el)
+                if (exp != -1)
+                    st .= " 펼침=" exp
+            }
+            cur[key] := st
+        }
+        V5Release(items)
+        samples++
+        if (samples == 1) {
+            events.Push(Format("{:5}ms  기준 상태: 대상 요소 {}개", ts, cur.Count))
+        } else {
+            for k, st in cur {
+                if !prev.Has(k)
+                    events.Push(Format("{:5}ms  + 나타남  [{}] {}", ts, V5Mask(k), st))
+                else if (prev[k] != st)
+                    events.Push(Format("{:5}ms  ~ 바뀜    [{}] {}  (이전: {})", ts, V5Mask(k), st, prev[k]))
+            }
+            for k, st in prev
+                if !cur.Has(k)
+                    events.Push(Format("{:5}ms  - 사라짐  [{}]", ts, V5Mask(k)))
+        }
+        prev := cur
+        Sleep(50)
+    }
+    out := "=== ⏺️ 5초 변화 기록 (" FormatTime(, "HH:mm:ss") ", 표본 " samples "회) ===`n"
+    for e in events
+        out .= e "`n"
+    if (events.Length <= 1)
+        out .= "(변화 없음)`n"
+    out .= "`n💡 [결과 복사]로 복사해 보내주세요"
+    SetLog(out)
+}
+
 $F9::  RunWindowScanTest()
 $F10:: RunPointInspectTest()
 $F11:: RunSoftphoneControlTest()
+$^F9::  RunV5Snapshot()
+$^F10:: RunV5ChangeRecord()
 
 ; 결과 복사 / 종료는 테스터 창이 활성일 때만 (다른 창에서의 Ctrl+C, 업무 스크립트의 Esc 비상 중지를 가로채지 않도록)
 #HotIf WinActive("ahk_id " TestGui.Hwnd)
