@@ -148,9 +148,10 @@ global RecommendWatchPeriod    := 350     ; 감시 현재 주기(ms) - 스캔 �
 ; 검색 도구 서랍의 직전 성공 검색 기록 (같은 검색어 + 같은 목록일 때만 재검색 생략)
 global LastProdSearch    := { term: "", sig: "" }
 global LastSympSearch    := { term: "", sig: "" }
-; 직전 F2가 제품(소)를 고를 때 쓴 목록 (term = 그때 누른 제품(중) "검색어|행 번호|행 이름", sig = 그 제품(소) 목록 서명)
+; 제품(중)마다 F2가 제품(소)를 고를 때 쓴 목록 (키 = 제품(중) "검색어|행 번호|행 이름", 값 = 그 제품(소) 목록 서명)
 ;  -> 같은 제품(중)을 다시 눌러 제품(소) 목록이 똑같이 다시 그려진 경우(목록 변화 없음)만 그 목록을 인정하는 기준
-global LastSubList       := { term: "", sig: "" }
+;  - 제품(중)마다 따로 기억 -> 중간에 다른 제품을 수동으로 처리해도 그 제품(중)의 목록이면 알아봄 (상태 파일 [SubLists] 구역, 제품 이름만)
+global SubListMemo       := Map()
 global RegGuide          := { active: false, startTick: 0, lastHwnd: 0, lastMissing: "" }   ; 시작 시 창 등록 안내 상태
 
 ; 증상 매핑 목록 (HK_설정_v5.txt [증상목록] 구역과 실시간 동기화, 기본 6종 fallback)
@@ -1938,11 +1939,13 @@ class UIAHelper {
     ; 펼침 상태 (드롭다운/콤보): 1 = 펼쳐짐 / 0 = 접힘(확실) / -1 = 판정 불가
     ;  - 펼침/접힘 방식(ExpandCollapsePattern: 0 접힘 / 1 펼침 / 2 일부 펼침 / 3 하위 없음)과 ARIA 속성(expanded=true/false)을 함께 봄
     ;  - 두 값이 서로 다르면 판정 불가 (접힘이 확실할 때만 다시 누르도록 - 열려 있는 드롭다운을 누르면 닫혀 버림)
-    ;  - 캐시되지 않는 크롬 왕복 호출이라 필요한 경우(드롭다운 옵션이 끝내 안 보일 때)에만 호출
-    static GetExpandState(el) {
+    ;  - 캐시되지 않는 크롬 왕복 호출이라 필요한 경우(드롭다운 옵션이 끝내 안 보일 때 / 첫 클릭 전 진단 기록)에만 호출
+    ;  - p·a: 두 방식 각각의 값 (1 / 0 / -1, 실행 로그 진단용)
+    static GetExpandState(el, &p := -1, &a := -1) {
+        p := -1, a := -1
         if (!el)
             return -1
-        p := -1, pat := 0
+        pat := 0
         try ComCall(16, el, "Int", 10005, "Ptr*", &pat)   ; UIA_ExpandCollapsePatternId = 10005
         if (pat) {
             st := -1
@@ -2569,7 +2572,10 @@ class UIAHelper {
                     rc := this.GetRect(el)
                     if (rc.w > 40 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
                         rc.value     := Trim(this.GetValue(el))   ; 현재 선택값 (예: "Y" / "--없음--")
-                        rc.expanded  := wantExpand ? this.GetExpandState(el) : -1
+                        ep := -1, ea := -1
+                        rc.expanded  := wantExpand ? this.GetExpandState(el, &ep, &ea) : -1
+                        rc.expP      := ep   ; 펼침 방식(패턴) 값 / ARIA 값 따로 (진단 로그용, 안 읽었으면 -1)
+                        rc.expA      := ea
                         res.subCombo := rc
                         res.isReady  := true
                     }
@@ -3213,7 +3219,6 @@ NoteWriteFail(what) {
 
 ; [직전 검색 결과 기억 저장] F2 '같은 검색 결과 재사용' 판정 기준을 스크립트 재시작 후에도 유지
 ;  - kind: "Prod"(제품 검색) / "Symp"(증상 검색), last: { term: 검색어, sig: 목록 서명(행 수 + 항목 이름) }
-;          "Sub"(제품(소) 목록), last: { term: 그때 누른 제품(중) "검색어|행 번호|행 이름", sig: 제품(소) 목록 서명 }
 ;  - 재사용 조건(입력칸 검색어 + 화면 목록이 이 기록과 완전히 같을 때만)은 그대로 -> 재시작 직후 같은 검색어 재검색으로
 ;    목록이 안 바뀌어 갱신 확인 대기(제품(중) 2.5초 + 제품(소) 2초)를 끝까지 채우던 지연 제거
 ;  - 제품명/증상명만 기록 (고객 정보 없음)
@@ -3227,16 +3232,47 @@ SaveLastSearch(kind, last) {
     }
 }
 
+; [제품(소) 목록 기억 저장] 제품(중) 키("검색어|행 번호|행 이름")별 제품(소) 목록 서명 -> 상태 파일 [SubLists] 구역 (제품 이름만)
+;  - 바뀐 경우에만 기록 / 너무 많이 쌓이지 않도록 100개까지 (제품 매핑은 수십 개)
+RememberSubList(key, sig) {
+    global SubListMemo, HudIniFile
+    if (key == "" || sig == "" || InStr(key, "=") || (SubListMemo.Has(key) && SubListMemo[key] == sig))
+        return
+    if (!SubListMemo.Has(key) && SubListMemo.Count >= 100)
+        return
+    SubListMemo[key] := sig
+    try IniWrite(sig, HudIniFile, "SubLists", key)
+    catch
+        NoteWriteFail("제품(소) 목록 기억")
+}
+
+; [제품(소) 목록 기억 읽기] 시작 시 [SubLists] 구역 전체 + 예전 한 칸 기록(Search 구역 SubTerm/SubSig)도 옮겨 담음
+LoadSubListMemo() {
+    global SubListMemo, HudIniFile
+    SubListMemo := Map()
+    sec := ""
+    try sec := IniRead(HudIniFile, "SubLists")
+    Loop Parse, sec, "`n", "`r" {
+        if (p := InStr(A_LoopField, "="))
+            SubListMemo[SubStr(A_LoopField, 1, p - 1)] := SubStr(A_LoopField, p + 1)
+    }
+    oldKey := "", oldSig := ""
+    try oldKey := IniRead(HudIniFile, "Search", "SubTerm", "")
+    try oldSig := IniRead(HudIniFile, "Search", "SubSig", "")
+    if (oldKey != "" && oldSig != "" && !SubListMemo.Has(oldKey))
+        SubListMemo[oldKey] := oldSig
+}
+
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
-    global LastProdSearch, LastSympSearch, LastSubList, LastRecordedPhone
+    global LastProdSearch, LastSympSearch, LastRecordedPhone
     wasEmergencyStopped := false
     try {
         if FileExist(HudIniFile) {
             LastProdSearch := { term: IniRead(HudIniFile, "Search", "ProdTerm", ""), sig: IniRead(HudIniFile, "Search", "ProdSig", "") }
             LastSympSearch := { term: IniRead(HudIniFile, "Search", "SympTerm", ""), sig: IniRead(HudIniFile, "Search", "SympSig", "") }
-            LastSubList    := { term: IniRead(HudIniFile, "Search", "SubTerm", ""),  sig: IniRead(HudIniFile, "Search", "SubSig", "") }
+            LoadSubListMemo()
 
             CurrentCustomerName  := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
             CurrentPhoneNumber   := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
@@ -5230,7 +5266,7 @@ ScrollLockStopMsg() {
 ProcessStep3_Salesforce() {
     global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
     global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
-    global LastProdSearch, LastSubList
+    global LastProdSearch, SubListMemo
 
     ; [중복 실행 방지] 다른 매크로(Alt+`/Alt+3 등)가 진행 중이면 동시 실행으로 인한 입력 꼬임 차단
     if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
@@ -5603,7 +5639,15 @@ ProcessStep3_Salesforce() {
             if !SafeClick(pencilX, pencilY, 65, 200) ; 1) 연필 클릭 (클릭 거부 시 이후 입력도 보내지 않음)
                 return
         }
-        WaitUntil(() => ((inline := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], false, true)).subCombo || inline.contractEdit), 3000)
+        ; 편집칸 대기 스캔 횟수·시간 (아래 첫 콤보 클릭 진단 기록용) / 콤보 펼침 상태도 함께 읽음 (콤보 1개만 크롬 왕복 3회 - 진단 기록용)
+        inlineStat := { n: 0, t0: A_TickCount }
+        InlineReady() {
+            inlineStat.n += 1
+            inline := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], true, true)
+            return (inline.subCombo || inline.contractEdit)
+        }
+        WaitUntil(InlineReady, 3000)
+        inlineStat.ms := A_TickCount - inlineStat.t0
         if (!inline.contractEdit && uiaPencil.contractEdit)
             inline.contractEdit := uiaPencil.contractEdit
         ; 편집칸 대기 스캔에서 추천 창이 보임 -> 콤보를 누르지 않음 (편집칸을 못 찾은 경우도 추천 창 안내 우선)
@@ -5651,40 +5695,95 @@ ProcessStep3_Salesforce() {
             F2StepNote(" (이미 Y)")
         } else if (!yOpt) {
             contractVal := ""                       ; 콤보를 열었다 -> 계약번호 칸 값은 다시 확인한 값만 인정 ('Y'를 고르면 아래에서 다시 읽음)
+            ; [진단 기록] 첫 콤보 클릭 직전 상태 (첫 클릭이 먹지 않는 일이 다시 생기면 원인 구분용: 무시 / 위치 어긋남 / 이미 펼쳐짐, 개인정보 없음)
+            sc0 := inline.subCombo
+            Log("F2   구독여부 콤보 첫 클릭: 편집칸 대기 " inlineStat.n "회 " inlineStat.ms "ms / 콤보 " (comboGuess ? "추정 " : "") comboX "," comboY
+                . (sc0 ? " " sc0.w "x" sc0.h " / 펼침 패턴 " sc0.expP " aria " sc0.expA " / 값 '" sc0.value "'" : ""))
+            firstX := comboX, firstY := comboY
             if !SafeClick(comboX, comboY, 65, 60)   ; 펼침 안착 고정 대기 대신 아래에서 'Y' 옵션 위치가 멈출 때까지 확인
                 return
+            yStat := { n: 0, t0: A_TickCount, logged: false }   ; 'Y' 대기 스캔 횟수 / 마지막 콤보 클릭 시각 ('Y'가 처음 보인 시점 기록용)
 
             ; 드롭다운 내부 'Y' 옵션(ControlType: 50007, slds-listbox__option, 중심: 832, 689)이 나타나고
-            ; 펼침 애니메이션이 끝나 위치가 멈출 때까지 조건 대기 (연속 두 번 스캔한 위치가 2px 이내로 같으면 그 좌표, 최대 3초)
+            ; 펼침 애니메이션이 끝나 위치가 멈출 때까지 조건 대기 (연속 두 번 스캔한 위치가 2px 이내로 같으면 그 좌표)
             ScanSubYOption() {
+                yStat.n += 1
                 s := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])
                 if (s.contractEdit)
                     inline.contractEdit := s.contractEdit
                 if (s.subCombo)
                     inline.subCombo := s.subCombo
-                return IsSubYOption(s.yOption) ? s.yOption : 0
+                if !IsSubYOption(s.yOption)
+                    return 0
+                if (!yStat.logged) {   ; 'Y'가 처음 보인 시점 (아래 1초 확인 기준이 맞는지 실측용)
+                    yStat.logged := true
+                    Log("F2   'Y' 옵션 처음 보임: 콤보 클릭 뒤 " (A_TickCount - yStat.t0) "ms (대기 스캔 " yStat.n "회째)")
+                }
+                return s.yOption
             }
-            yOpt := WaitStableRect(ScanSubYOption, 3000, &ySeen)
-
-            ; [펼침 재확인] 3초 동안 'Y' 옵션이 한 번도 안 보이면(콤보 클릭이 무시된 경우 등) 구독여부 콤보의 펼침 상태를 읽어
-            ;  '접힘'이 확실할 때만 1회 다시 클릭 (열려 있는데 다시 누르면 닫혀 버리므로, 상태를 읽을 수 없거나 펼쳐져 있으면 다시 누르지 않음)
-            ;  - 콤보는 UIA로 찾은 실제 콤보만 다시 누름 (추정 좌표로는 다시 누르지 않음)
-            if (!yOpt && !ySeen && IsMacroRunning && !(inline.subCombo && inline.subCombo.value == "Y")) {
+            ; [펼침 상태 확인] 콤보·계약번호 칸 좌표도 함께 갱신 -> 반환: 2 = 'Y' 보임 / 1 펼침 / 0 접힘(확실) / -1 판정 불가(콤보 없음 포함)
+            ReadComboState() {
                 chk := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], true)
-                expandSt := chk.subCombo ? chk.subCombo.expanded : -1
-                Log("F2   'Y' 옵션 미표시 -> 구독여부 콤보 펼침 상태 " expandSt " (1 펼침 / 0 접힘 / -1 판정 불가)")
-                if (chk.subCombo)
-                    inline.subCombo := chk.subCombo
                 if (chk.contractEdit)
                     inline.contractEdit := chk.contractEdit
-                if (expandSt == 0 && chk.subCombo.value != "Y") {
-                    if RecModalBlocks("구독여부 'Y' 선택", false)   ; 재클릭 전 (펼침 확인 스캔 결과 - 'Y'가 안 보인 원인이 추천 창일 수 있음)
+                if (!chk.subCombo)
+                    return -1
+                inline.subCombo := chk.subCombo
+                return IsSubYOption(chk.yOption) ? 2 : chk.subCombo.expanded
+            }
+            ; [재클릭 1회] 콤보가 '접힘'으로 확인됐을 때만 (UIA로 찾은 실제 콤보 좌표로 / 추정 좌표로는 다시 누르지 않음)
+            ;  - 반환: true = 다시 누름 / false = 중단 (호출부는 바로 return)
+            ReclickCombo(why) {
+                if RecModalBlocks("구독여부 'Y' 선택", false)   ; 재클릭 전 (펼침 확인 스캔 결과 - 'Y'가 안 보인 원인이 추천 창일 수 있음)
+                    return false
+                comboX := inline.subCombo.cx, comboY := inline.subCombo.cy, comboGuess := false   ; 'Y' 옵션 인정 기준도 실제 콤보 기준으로
+                Log("RETRY 구독여부 콤보 재클릭 (" why ", 첫 클릭 대비 dx " (comboX - firstX) " dy " (comboY - firstY) ")")
+                if !SafeClick(comboX, comboY, 65, 60)
+                    return false
+                yStat.t0 := A_TickCount
+                return true
+            }
+            NotYValue() => !(inline.subCombo && inline.subCombo.value == "Y")
+
+            ; [1단계] 클릭 뒤 1초 동안 'Y' 대기 (평소 0.3~0.5초에 보임)
+            retried := false
+            yOpt := WaitStableRect(ScanSubYOption, 1000, &ySeen)
+            ; [헛대기 줄이기] 1초 동안 'Y'가 한 번도 안 보이면 바로 펼침 상태 확인 (기존: 3초를 다 기다린 뒤 확인)
+            ;  - 0.2초 간격으로 2회 연속 '접힘(0)'일 때만 1회 다시 누름 (첫 클릭이 늦게 처리되는 중이면 두 클릭이 겹쳐 닫힐 수 있어 한 번 더 확인)
+            ;  - '펼침'·판정 불가·'Y' 보임이면 다시 누르지 않고 기존처럼 3초까지 기다림
+            if (!yOpt && !ySeen && IsMacroRunning && NotYValue()) {
+                st1 := ReadComboState(), st2 := ""
+                if (st1 == 0) {
+                    Sleep(200)
+                    st2 := ReadComboState()
+                }
+                Log("F2   'Y' 옵션 1초 미표시 -> 구독여부 콤보 펼침 상태 " st1 (st2 != "" ? " / 0.2초 뒤 " st2 : "") " (2 Y 보임 / 1 펼침 / 0 접힘 / -1 판정 불가)")
+                if (st1 == 0 && st2 == 0 && NotYValue()) {
+                    if !ReclickCombo("1초 시점 접힘 2회 확인")
                         return
-                    comboX := chk.subCombo.cx, comboY := chk.subCombo.cy, comboGuess := false   ; 'Y' 옵션 인정 기준도 실제 콤보 기준으로
-                    Log("RETRY 구독여부 콤보 재클릭 (접힘 확인)")
-                    if !SafeClick(comboX, comboY, 65, 60)
+                    retried := true
+                }
+            }
+            ; [2단계] 남은 대기: 다시 눌렀으면 그때부터 3초 / 아니면 첫 클릭 기준 3초가 되도록 2초 더 (기존 한도)
+            if (!yOpt && IsMacroRunning) {
+                ySeen2 := false
+                yOpt := WaitStableRect(ScanSubYOption, retried ? 3000 : 2000, &ySeen2)
+                ySeen := (ySeen || ySeen2)
+            }
+            ; [최종 확인] 1초 시점에 다시 누르지 않았고 3초 동안 'Y'가 한 번도 안 보였으면 기존처럼 펼침 상태를 읽어 '접힘'일 때만 1회 다시 누름
+            if (!yOpt && !ySeen && !retried && IsMacroRunning && NotYValue()) {
+                expandSt := ReadComboState()
+                Log("F2   'Y' 옵션 미표시 -> 구독여부 콤보 펼침 상태 " expandSt " (2 Y 보임 / 1 펼침 / 0 접힘 / -1 판정 불가)")
+                if (expandSt == 0 && NotYValue()) {
+                    if !ReclickCombo("접힘 확인")
                         return
-                    yOpt := WaitStableRect(ScanSubYOption, 3000, &ySeen)
+                    ySeen3 := false
+                    yOpt := WaitStableRect(ScanSubYOption, 3000, &ySeen3)
+                    ySeen := (ySeen || ySeen3)
+                } else if (expandSt == 2) {   ; 확인하는 사이 'Y'가 보임 -> 위치가 멈출 때까지 한 번 더 대기
+                    ySeen4 := false
+                    yOpt := WaitStableRect(ScanSubYOption, 1500, &ySeen4)
+                    ySeen := true
                 }
             }
         }
@@ -5920,15 +6019,16 @@ ProcessStep3_Salesforce() {
         Tip("🎯 [F2] 제품(소) 선택", 0)
         F2Step("제품(소) 선택")
         ; [같은 제품(중) 목록 인정] 방금 누른 중분류가 '선택됨'으로 확인됐고, 클릭 전 제품(소) 목록이
-        ;  직전 F2가 '같은 제품(중)'에서 고른 제품(소) 목록과 똑같으면 -> 목록이 그대로여도(같은 목록이 다시 그려짐) 0.6초 뒤 그 목록 사용
-        ;  (기존: 4초 동안 바뀌기를 기다린 뒤 '이전 목록'으로 보고 중단)
+        ;  F2가 예전에 '같은 제품(중)'에서 고른 제품(소) 목록(제품(중)마다 기억)과 똑같으면 -> 목록이 그대로여도(같은 목록이 다시 그려짐) 0.6초 뒤 그 목록 사용
+        ;  (기존: 4초 동안 바뀌기를 기다린 뒤 '이전 목록'으로 보고 중단 - 중간에 같은 제품을 수동으로 처리해 둔 경우 등)
         ;  - 처음 보는 목록이면 다른 제품(중)(직전 고객) 목록일 수 있으므로 기존처럼 바뀔 때까지 기다림 (최대 4초)
         ;  - '같은 제품(중)' = 검색어 + 행 번호 + 행 이름이 모두 같음 (이름만 같은 다른 중분류의 목록을 받지 않도록)
         ;  - 목록이 그대로면 0.6초에 인정 / 다시 그리는 중(빈 목록·스캔 실패)이면 새 목록이 보일 때까지 기존 한도(4초)까지 기다림
         subKey  := prodInfo.mid "|" prodInfo.midIndex "|" midItem.name
-        subSame := (midSt == 1 && subPrevSig != "" && LastSubList.term == subKey && LastSubList.sig == subPrevSig)
+        subMemo := SubListMemo.Has(subKey) ? SubListMemo[subKey] : ""
+        subSame := (midSt == 1 && subPrevSig != "" && subMemo == subPrevSig)
         if (subSame)
-            Log("UIA  제품(소) 클릭 전 목록 = 직전 같은 제품(중)의 목록 -> 목록 변화가 없어도 인정")
+            Log("UIA  제품(소) 클릭 전 목록 = 기억해 둔 같은 제품(중)의 목록 -> 목록 변화가 없어도 인정")
         subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 4000, subPrevSig, "", subSame, "", subSame ? 600 : 0)   ; 갱신되는 즉시 진행
         if (!subItem && subPrevSig != "" && midSelBefore == -1) {
             ; 소분류 목록이 그대로 -> 클릭 전 선택 상태를 몰랐던(-1) 중분류만 대체 판정 허용
@@ -5941,7 +6041,7 @@ ProcessStep3_Salesforce() {
                 subNow2 := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
                 if (subNow.Length >= prodInfo.subIndex && UIAHelper.TreeSignature(subNow2) == UIAHelper.TreeSignature(subNow)) {
                     subItem := subNow2[prodInfo.subIndex]
-                    subItem.listSig := UIAHelper.TreeSignature(subNow2)   ; 아래 '직전 제품(소) 목록' 기록용
+                    subItem.listSig := UIAHelper.TreeSignature(subNow2)   ; 아래 '제품(소) 목록 기억' 기록용
                 }
             }
         }
@@ -5949,15 +6049,29 @@ ProcessStep3_Salesforce() {
             return
         if (!subItem) {
             ; [멈춘 이유 기록] 다음 원인 확인용 (제품 이름만, 고객 정보 없음)
-            ;  - 목록이 끝까지 클릭 전과 같았는지 / 바뀌었지만 행이 모자랐는지 / 스캔 실패인지 + 제품(중) 클릭 뒤 선택 상태 + 직전 같은 제품(중) 목록과 같았는지
+            ;  - 목록이 끝까지 클릭 전과 같았는지 / 바뀌었지만 행이 모자랐는지 / 스캔 실패인지 + 제품(중) 클릭 뒤 선택 상태 + 기억해 둔 같은 제품(중) 목록과 같았는지
             subEnd := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
+            endOk  := UIAHelper.lastScanOk
             endSig := UIAHelper.TreeSignature(subEnd)
-            Log("UIA  제품(소) 못 고름: 목록 " (!UIAHelper.lastScanOk ? "스캔 실패"
-                    : (subPrevSig != "" && endSig == subPrevSig) ? "클릭 전과 같음(" subEnd.Length "행)"
+            sameAsBefore := (endOk && subPrevSig != "" && endSig == subPrevSig)
+            listUsable   := (sameAsBefore && subEnd.Length >= prodInfo.subIndex)   ; 그대로인 목록에 고를 행이 있음 (빈 목록·행 부족이면 다시 눌러도 진행 안 됨)
+            Log("UIA  제품(소) 못 고름: 목록 " (!endOk ? "스캔 실패"
+                    : sameAsBefore ? "클릭 전과 같음(" subEnd.Length "행)"
                     : subEnd.Length "행 (필요 " prodInfo.subIndex "번째)")
                 . " / 제품(중) '" midItem.name "' 클릭 전 선택상태 " midSelBefore " -> 클릭 뒤 " midSt
-                . " / 직전 같은 제품(중) 목록 " ((LastSubList.term != subKey) ? "기록 없음" : (LastSubList.sig == subPrevSig) ? "같음" : "다름"))
-            Tip("⚠️ 제품(소) 목록에서 " prodInfo.subIndex "번째 항목을 찾지 못해 F2를 중단합니다." TreeMixedHint(), 3500)
+                . " / 기억해 둔 같은 제품(중) 목록 " ((subMemo == "") ? "없음" : (subMemo == subPrevSig) ? "같음" : "다름"))
+            ; [멈춤 안내] 제품(중)은 선택됐는데 제품(소) 목록이 클릭 전 그대로 = 이미 그 제품(중)의 목록이 떠 있었을 가능성
+            ;  (중간에 같은 제품을 수동으로 처리해 둔 경우 등 - 처음 보는 목록이라 다른 제품 목록일 수도 있어 자동으로 고르지 않음)
+            ;  -> 기억이 없을 때만: 목록을 확인하고 F2를 한 번 더 누르면 이어서 진행 (제품(중)이 이미 선택돼 있어 지금 목록에서 고름)
+            ;  - 기억해 둔 그 제품(중)의 목록과 '다르면' 지금 목록은 다른 제품 목록이 거의 확실 -> 다시 누르라고 하지 않고 직접 선택 안내
+            if (listUsable && midSt == 1 && subMemo == "")
+                Tip("⚠️ 제품(중) '" midItem.name "'을 눌렀는데 제품(소) 목록이 바뀌지 않아 F2를 멈췄습니다.`n"
+                    . "제품(소) 목록이 '" midItem.name "' 목록이 맞으면 F2를 한 번 더 누르면 이어서 진행됩니다.", 5000)
+            else if (listUsable && midSt == 1)
+                Tip("⚠️ 제품(소) 목록이 기억해 둔 '" midItem.name "' 목록과 달라 F2를 멈췄습니다.`n"
+                    . "(다른 제품 목록이 남아 있을 수 있습니다) 제품(소)를 직접 선택해 주세요.", 5000)
+            else
+                Tip("⚠️ 제품(소) 목록에서 " prodInfo.subIndex "번째 항목을 찾지 못해 F2를 중단합니다." TreeMixedHint(), 3500)
             return
         }
         Log("UIA  제품(소) 선택상태=" subItem.selected " / 열 x+" (subItem.x - drawerLeftX))
@@ -5969,12 +6083,12 @@ ProcessStep3_Salesforce() {
             Tip("⚠️ 제품(소) '" subItem.name "' 선택이 확인되지 않아 F2를 중단합니다.`n제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500)
             return
         }
-        ; [직전 제품(소) 목록 기록] 제품(소) 선택이 확인된 경우만 (다음 F2에서 같은 제품(중)의 같은 목록이 다시 그려졌을 때 인정 기준)
-        ;  - 바뀐 경우에만 파일에 기록 (재시작 뒤에도 유지 / 제품 이름만)
-        if (subSt == 1 && subItem.HasOwnProp("listSig") && (LastSubList.term != subKey || LastSubList.sig != subItem.listSig)) {
-            LastSubList := { term: subKey, sig: subItem.listSig }
-            SaveLastSearch("Sub", LastSubList)
-        }
+        ; [제품(소) 목록 기억] 제품(소) 선택이 확인되고, 제품(중) 클릭 뒤 목록이 실제로 바뀐 것을 본 경우만
+        ;  (다음 F2에서 같은 제품(중)의 같은 목록이 다시 그려졌을 때 인정 기준 / 제품(중)마다 따로, 바뀐 경우에만 파일에 기록, 제품 이름만)
+        ;  - '이미 선택됨'으로 시작했거나(클릭 전 목록 기준 없음) 목록 변화 없이 받은 목록은 기억하지 않음
+        ;    -> 다른 제품 목록이 남아 있던 화면을 그 제품(중)의 목록으로 잘못 기억하지 않도록 (평소 F2는 저장 뒤 목록이 비워져 있어 여기서 기억됨)
+        if (subSt == 1 && subItem.HasOwnProp("listSig") && subPrevSig != "" && subItem.listSig != subPrevSig)
+            RememberSubList(subKey, subItem.listSig)
         F2Step("증상 선택 (팝업)", false)   ; 제품(소)까지 완료 -> 2부는 이 기록에 이어서 진행 단계를 남김
 
         ; [제품 선택 완료] 2부(증상 선택)로 넘기기 위한 컨텍스트 보관 (UIA 서랍 요소 좌표 포함)
