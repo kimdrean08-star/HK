@@ -1158,7 +1158,7 @@ class UIAHelper {
                 }
 
                 ; (2-1) ARS 본인확인 안내 문구: [텍스트] "ARS를 통해 이름 및 전화번호가 확인된 고객입니다."
-                ;       (확인되지 않은 고객은 고객명 인사말과 이 문구가 아예 표시되지 않음 -> F1 기록 시 '이름(미확인)')
+                ;       (확인된 고객만 이 문구가 보임 -> F1 기록 시 '이름(확인)' / 확인되지 않은 고객은 이름만)
                 if (!res.verified && this.IsArsVerifiedText(txt)) {
                     if !this.GetIsOffscreen(el)
                         res.verified := true
@@ -1220,7 +1220,7 @@ class UIAHelper {
             res.ars := off.ars
         ; ARS 확인 문구는 화면에 보이는 것만 인정 (인입번호를 화면 밖에서 가져온 경우에도 합치지 않음)
         ;  - 화면 밖 문구는 스크롤로 가려진 현재 고객 것인지, 콘솔에 숨은 다른 고객 워크스페이스 것인지 구분할 수 없음
-        ;    -> 애매하면 미확인 (확인된 고객을 미확인으로 적는 쪽이 본인확인을 건너뛰는 쪽보다 안전)
+        ;    -> 애매하면 '(확인)'을 붙이지 않음 (확인된 고객에 표기가 빠지는 쪽이 본인확인을 건너뛰는 쪽보다 안전)
         res.verifiedOffOnly := (!res.verified && off.verified)
         if (res.name == "" && fallbackName != "")
             res.name := fallbackName
@@ -3056,7 +3056,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ; [고객명 / ARS 구분 / ARS 확인 문구 누락 보완] 인입번호는 먼저 렌더링됐지만 나머지 표시가 늦는 경우 추가 확인
         ;  - '시간'과 '기존 반복 횟수'를 둘 다 채울 때까지 (스캔이 빨라져도, 느려져도 기존보다 덜 기다리지 않도록)
         ;  - 고객명·ARS 구분: 1.5초 + 5회
-        ;  - ARS 확인 문구: 'ARS 이름 일치여부'가 Y인데 문구가 아직 안 보이면 3초 + 8회 (늦게 뜨는 확인 고객의 '(미확인)' 오표기 방지)
+        ;  - ARS 확인 문구: 'ARS 이름 일치여부'가 Y인데 문구가 아직 안 보이면 3초 + 8회 (늦게 뜨는 확인 고객의 '(확인)' 누락 방지)
         ;    (Y가 아니면 문구가 뜨지 않는 고객이므로 기다리지 않음 -> 미확인 고객 기록이 느려지지 않도록)
         supStart := 0
         if (custName == "" || arsType == "" || (!verified && arsNameY)) {
@@ -3090,11 +3090,12 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             }
         }
 
-        ; [ARS 본인확인 표기] 안내 문구("ARS를 통해 이름 및 전화번호가 확인된 고객입니다")가 없으면 업무.txt에 '이름(미확인)'으로 기록
-        ;  - 세션 변수(CurrentCustomerName)에는 이름만 저장 -> HUD / 이력셋 {고객명} 치환 / F4 변수 붙여넣기에는 (미확인)이 붙지 않음
+        ; [ARS 본인확인 표기] 안내 문구("ARS를 통해 이름 및 전화번호가 확인된 고객입니다")가 보이면 업무.txt에 '이름(확인)'으로 기록
+        ;  - 문구가 없거나 화면 밖에만 있으면(애매하면) 이름만 기록 (확인 표기 없음)
+        ;  - 세션 변수(CurrentCustomerName)에는 이름만 저장 -> HUD / 이력셋 {고객명} 치환 / F4 변수 붙여넣기에는 (확인)이 붙지 않음
         ;  - 실행 로그에는 고객명 없이 확인 여부만 기록
         recName := FormatRecordName(custName, verified)
-        Log("F1   ARS 확인 문구 " (verified ? "있음" : (bannerOffOnly ? "화면 밖에만 있음(스크롤/숨은 화면)" : "없음") " -> (미확인) 표기")
+        Log("F1   ARS 확인 문구 " (verified ? "있음 -> (확인) 표기" : (bannerOffOnly ? "화면 밖에만 있음(스크롤/숨은 화면)" : "없음") " -> 표기 없음")
             . " / ARS 이름 일치여부 " (arsNameY ? "Y" : "Y 아님") " / 보완 " (supStart ? A_TickCount - supStart : 0) "ms")
 
         ; [세션 전역 변수에 할당]
@@ -3186,12 +3187,10 @@ GetSoftphoneChromeHwnd() {
     return WinExist("Softphone ahk_exe chrome.exe")
 }
 
-; 업무.txt에 기록할 고객명: ARS 확인 문구가 있으면 이름 그대로, 없으면 "이름(미확인)"
-;  (이름을 못 읽은 미확인 고객은 글자 그대로 "이름(미확인)")
+; 업무.txt에 기록할 고객명: ARS 확인 문구가 있으면 "이름(확인)", 없으면 이름만 (표기 없음)
+;  (애매하면 확인 표기를 붙이지 않음 / 확인됐는데 이름을 못 읽은 경우는 "(확인)"만)
 FormatRecordName(name, verified) {
-    if (verified)
-        return name
-    return (name != "" ? name : "이름") "(미확인)"
+    return verified ? name "(확인)" : name
 }
 
 ; ==========================================================
