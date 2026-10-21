@@ -2465,10 +2465,10 @@ ShowSendOptionMenu() {
         onCancel: (*) => Tip("❌ 발송업무 취소됨", 1000),
         rows: [
             { text: "포함 문구: " prodPreview, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
-            { key: "F1", text: "[F1]  납부방법 변경 포함",            color: "81C784", stepY: 28, action: (*) => ExecuteStep4_SendMessage(true, false) },
-            { key: "F2", text: "[F2]  미포함",                        color: "4FC3F7", stepY: 32, action: (*) => ExecuteStep4_SendMessage(false, false) },
-            { key: "F3", text: "[F3]  납부방법 변경 포함 (변수삭제)", color: "FF8A80", stepY: 28, action: (*) => ExecuteStep4_SendMessage(true, true) },
-            { key: "F4", text: "[F4]  미포함 (변수삭제)",             color: "FFAB91", stepY: 32, action: (*) => ExecuteStep4_SendMessage(false, true) }
+            { key: "F1", text: "[F1]  미포함",                        color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) },
+            { key: "F2", text: "[F2]  납부방법 변경 포함",            color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) },
+            { key: "F3", text: "[F3]  미포함 (변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true) },
+            { key: "F4", text: "[F4]  납부방법 변경 포함 (변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true) }
         ]
     })
 }
@@ -3959,7 +3959,7 @@ WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 1500) {
 ; ##########################################################
 
 ; ==========================================================
-; [3번 기능 (F3)] 발송업무 팝업 ([F1] 납부방법 변경 포함 / [F2] 미포함) -> 제목/내용 자동 입력 (순수 UIA)
+; [3번 기능 (F3)] 발송업무 팝업 ([F1] 미포함 / [F2] 납부방법 변경 포함 / [F3]·[F4] 같은 순서 + 변수삭제) -> 제목/내용 자동 입력 (순수 UIA)
 ; ==========================================================
 ProcessStep4_SendMessage() {
     global IsMacroRunning
