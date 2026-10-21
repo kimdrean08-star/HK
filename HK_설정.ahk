@@ -434,13 +434,21 @@ SafeClick(x, y, holdMs := 85, postWait := 120) {
     if (!IsMacroRunning || (x == 0 && y == 0))   ; 매크로 중단 또는 좌표 미확보(탐색 실패) 시 즉시 탈출
         return false
 
+    ; 0) [가림 방지] 항상 위 HUD가 클릭 지점을 가리면 클릭하는 동안만 숨김 (HUD가 클릭을 받아 포커스를 가져가는 사고 방지)
+    ;    + 클릭 뒤 활성 창이 바뀌었는지 확인 (아래 8단계) - 다른 창이 클릭을 받아 앞으로 나왔으면 뒤따르는 입력 전에 중지
+    ;    (화면 워터마크 등 투명 오버레이 창 때문에 '그 지점의 창' 판별은 PC마다 틀릴 수 있어 쓰지 않음)
+    activeBefore := WinActive("A")
+    hudHidden := HideHudIfCovers(x, y)
+
     ; 1) 하드웨어 커서 및 AHK 마우스 동시 정밀 이동 (오차 0px 보장)
     DllCall("SetCursorPos", "int", x, "int", y)
     MouseMove(x, y, 0)
     Sleep(50)               ; 2) 브라우저 LWC 컴포넌트에 pointerenter/mouseover 상태 확실히 전달
 
-    if (!IsMacroRunning)
+    if (!IsMacroRunning) {
+        ShowHudAgain(&hudHidden)
         return false
+    }
 
     actualHold := Max(holdMs, 85) ; 최소 85ms 이상 깊은 누름 보장 (LWC 클릭 씹힘 0% 방어)
 
@@ -452,10 +460,55 @@ SafeClick(x, y, holdMs := 85, postWait := 120) {
         Click(x, y, "up")   ; 6) 명시적 목표 좌표(x, y)에 마우스 버튼 뗌
     } finally {
         try BlockInput("MouseMoveOff") ; 마우스 제어권 즉각 복귀 (사용자 마우스 이동 보장)
+        ShowHudAgain(&hudHidden)       ; 클릭 동안 숨긴 HUD 다시 표시 (포커스 이동 없음)
     }
 
     Sleep(postWait)         ; 7) 컴포넌트 렌더링 안정화 대기
+
+    ; 8) [포커스 확인] 클릭 뒤 다른 창이 앞으로 나왔으면(그 창이 클릭을 받음) 뒤따르는 입력이 그 창에 들어가기 전에 중지
+    if (activeBefore && IsMacroRunning && !WinActive("ahk_id " activeBefore)) {
+        StopForFocusLost(WinActive("A"))
+        return false
+    }
     return true
+}
+
+; 항상 위 HUD가 (x, y)를 가리면 숨기고 true 반환 (클릭 후 ShowHudAgain으로 복구)
+;  - HUD 위치는 스크립트가 직접 알 수 있으므로 화면 판별 없이 정확함
+HideHudIfCovers(x, y) {
+    global HudGui
+    if !IsObject(HudGui)
+        return false
+    try {
+        if !DllCall("IsWindowVisible", "Ptr", HudGui.Hwnd)
+            return false
+        WinGetPos(&hx, &hy, &hw, &hh, "ahk_id " HudGui.Hwnd)
+        if (x >= hx - 2 && x < hx + hw + 2 && y >= hy - 2 && y < hy + hh + 2) {
+            HudGui.Hide()
+            return true
+        }
+    }
+    return false
+}
+
+; HideHudIfCovers가 숨긴 HUD 다시 표시 (NoActivate: 작업 창 포커스 유지)
+ShowHudAgain(&hudHidden) {
+    global HudGui
+    if (hudHidden && IsObject(HudGui))
+        try HudGui.Show("NoActivate")
+    hudHidden := false
+}
+
+; 클릭 뒤 다른 창이 앞으로 나왔을 때: 그 창에 입력이 들어가지 않도록 안내 후 비상 중지 (클립보드 복원 + 리로드)
+;  - 로그에는 그 창의 프로그램/종류만 기록 (창 제목은 고객 정보가 있을 수 있어 기록하지 않음)
+StopForFocusLost(nowHwnd) {
+    info := "알 수 없음"
+    try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
+    Log("STOP 클릭 뒤 다른 창(" info ")이 앞으로 나와 중지")
+    ToolTip()
+    MsgBox("⚠️ 클릭한 뒤 다른 창(" info ")이 앞으로 나와 작업을 멈췄습니다.`n(다른 창이 클릭 위치를 가렸거나 포커스를 가져감)`n`n"
+        . "그 창을 옮기거나 닫은 뒤 다시 실행해 주세요.`n(확인을 누르면 스크립트가 다시 시작됩니다)", "작업 창 포커스 잃음", "Icon! 0x40000")
+    EmergencyStopMacro()
 }
 
 ; ##########################################################
@@ -2472,6 +2525,15 @@ PasteVarText(text) {
     if (!wasActive)                                ; 창을 실제로 전환한 경우 활성화 후 ^v까지 기존과 같은 최소 80ms
         Sleep(Max(0, 80 - (A_TickCount - actTick)))
 
+    ; [안전장치] 붙여넣기 직전 원래 작업 창이 활성인지 확인 (다른 창/스크립트 창에 붙여넣기 방지)
+    if (VarPrevHwnd && !WinActive("ahk_id " VarPrevHwnd)) {
+        SafeRestoreClipboard(clipBakAll, clipBakText)
+        Log("PASTE 작업 창이 활성 창이 아니어서 변수 붙여넣기 생략")
+        Tip("⚠️ 작업 창이 앞에 있지 않아 붙여넣지 않았습니다.`n붙여넣을 칸을 클릭한 뒤 F4로 다시 선택해주세요.", 3000)
+        WaitSelectKeysUp()
+        return
+    }
+
     Send("^v")
     Sleep(350) ; 브라우저/에디터가 클립보드 내용을 읽어들일 때까지 대기 후 복원
 
@@ -2585,6 +2647,15 @@ PasteTemplateText(text) {
     Sleep(Max(0, 100 - (A_TickCount - clipTick)))   ;    클립보드 주입 후 ^v까지 최소 100ms (기존과 동일)
     if (actTick)                                     ;    창을 실제로 전환한 경우 활성화 후 ^v까지 기존과 같은 최소 150ms
         Sleep(Max(0, 150 - (A_TickCount - actTick)))
+
+    ; [안전장치] 붙여넣기 직전 원래 작업 창이 활성인지 확인 (다른 창/스크립트 창에 붙여넣기 방지)
+    if (PrevHwnd && !WinActive("ahk_id " PrevHwnd)) {
+        SafeRestoreClipboard(clipBakAll, clipBakText)
+        Log("PASTE 작업 창이 활성 창이 아니어서 이력셋 붙여넣기 생략")
+        Tip("⚠️ 작업 창이 앞에 있지 않아 붙여넣지 않았습니다.`n붙여넣을 칸을 클릭한 뒤 F4로 다시 선택해주세요.", 3000)
+        WaitSelectKeysUp()
+        return
+    }
 
     Send("^v")                  ; 5) 확실하고 깊은 붙여넣기
     Sleep(350) ; [여유 대기] 브라우저/에디터가 클립보드 본문을 100% 읽어들일 때까지 대기 (350ms)
@@ -3156,15 +3227,38 @@ WriteToNotepad(phone, name, ars) {
 
     ; WinActivate 전환 시 메모장 상단 메뉴바(Alt 모드: 파일/편집/보기)로 포커스가 빠지는 현상을 해제하기 위해
     ; 메모장 본문 텍스트 영역 내부를 1회 직접 클릭하여 입력 커서(Caret)를 본문에 확실히 고정
+    ;  - 항상 위 HUD가 클릭 지점을 가리면 클릭하는 동안만 숨김 (HUD가 클릭을 받으면 포커스를 가져가
+    ;    Ctrl+Home/붙여넣기가 스크립트 창으로 들어가고, Ctrl+V가 오토핫키 '변수 보기' 창을 띄움 - 실제 발생)
     MouseGetPos(&mOrigX, &mOrigY)
     try {
         WinGetPos(&nwX, &nwY, &nwW, &nwH, "ahk_id " noteHwnd)
         clickX := nwX + Max(80, Min(150, nwW // 2))
         clickY := nwY + Max(115, Min(160, nwH // 2))
+        hudHidden := HideHudIfCovers(clickX, clickY)
         Click(clickX, clickY)
+        ShowHudAgain(&hudHidden)
         MouseMove(mOrigX, mOrigY, 0)
     }
     Sleep(80)
+
+    ; [안전장치] 키 입력 직전 메모장이 실제 활성 창인지 확인 (다른 창이 클릭을 받아 앞으로 나왔으면 그 창에 입력하지 않음)
+    ;  -> 메모장을 다시 앞으로 꺼내 본문으로 포커스를 옮긴 뒤 기록, 그래도 안 되면 기록하지 않고 안내 (기록할 줄은 클립보드에)
+    if !WinActive("ahk_id " noteHwnd) {
+        lostTo := "알 수 없음"
+        try lostTo := WinGetProcessName("A") " / " WinGetClass("A")
+        Log("NOTE 본문 클릭 뒤 다른 창(" lostTo ")이 앞으로 나옴 -> 메모장 다시 활성화")
+        if !(ActivateWin(noteHwnd, 1) && WinActive("ahk_id " noteHwnd)) {
+            Log("NOTE 메모장이 활성 창이 아니어서 기록하지 않음")
+            return "업무.txt 메모장이 앞으로 나오지 않아(다른 창이 포커스를 가져감) 고객 정보를 기록하지 않았습니다."
+        }
+        for c in ["RichEditD2DPT1", "Edit1"] {   ; 클릭 없이 본문으로 포커스 이동 (Win11 신형 / 구형 메모장)
+            try {
+                ControlFocus(c, "ahk_id " noteHwnd)
+                break
+            }
+        }
+        Sleep(80)
+    }
 
     SendInput("^{Home}")
     Sleep(80)                            ; 유지: 커서가 맨 앞으로 간 뒤 붙여넣기 (어긋나면 기존 기록 중간에 끼어듦)
