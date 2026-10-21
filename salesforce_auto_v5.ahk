@@ -6002,7 +6002,9 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         if RecModalBlocks("[저장] 클릭")
             return
         saveTick := A_TickCount
-        if !SafeClick(saveX, saveY, 65, 550)
+        ; [클릭 뒤 대기 80ms] 저장은 세일즈포스가 따로(병렬로) 처리하므로 바로 서랍을 접어도 됨 (사용자 확인, 기존 550ms)
+        ;  (업무 PC 실측 ⑪: 저장 뒤 약 1~1.5초에 서랍 검색 목록이 비워짐 - 그 전에 접어도 저장은 그대로 진행)
+        if !SafeClick(saveX, saveY, 65, 80)
             return
         finished := true   ; 저장 단추까지 누름 -> 이후 결과는 아래 완료/미확인 안내가 알려 줌 (중단 안내 대상 아님)
         F2ProgCommit()
