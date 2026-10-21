@@ -123,6 +123,7 @@ global RecommendWatchStartTick := 0
 ; 검색 도구 서랍의 직전 성공 검색 기록 (같은 검색어 + 같은 목록일 때만 재검색 생략)
 global LastProdSearch    := { term: "", sig: "" }
 global LastSympSearch    := { term: "", sig: "" }
+global RegGuide          := { active: false, startTick: 0, lastHwnd: 0, lastMissing: "" }   ; 시작 시 창 등록(F6) 안내 상태
 
 ; 증상 매핑 목록 (HK_설정.ahk [증상목록] 구역과 실시간 동기화, 기본 6종 fallback)
 global SymptomList := [
@@ -176,6 +177,8 @@ else if (A_ScreenDPI != 96)
     Tip("⚠️ 디스플레이 배율이 100%가 아닙니다 (현재 " Round(A_ScreenDPI / 96 * 100) "%).`n일부 보정 좌표가 어긋날 수 있으니 배율 100%로 설정해주세요.", 5000)
 else
     Tip("✅ [v4 순수 UIA] 가동 준비 완료 (F1:인입추출, F2:상담입력, F3:발송업무, F4:이력셋/변수, F6:창등록, F7:HUD, F8:일시정지, F12:새로고침)", 3000)
+; 메인 상담창/소프트폰 창 등록이 빠져 있으면(재부팅·크롬 재시작 후) 시작 직후 F6 등록 안내 자동 진행
+SetTimer(StartupWindowRegistration, -(wasStopped ? 2200 : 3200))
 
 ; ==========================================================
 ; [메인 단축키 (F1 ~ F8 단독 실행 + 팝업 오픈 시 F1 ~ F11 선택 자동 전환)]
@@ -253,6 +256,73 @@ RegisterLockedWindow(hwnd, kind) {
         SaveSessionState()
         Tip("📞 [소프트폰 창 등록 완료] F1 실행 시 업무예약 체크 & 콜대기가 백그라운드에서 진행됩니다.", 2500)
     }
+}
+
+; ==========================================================
+; [시작 시 창 등록(F6) 안내] 등록은 창 고유 번호(핸들)로 저장되므로 재부팅·크롬 재시작 후에는 다시 등록해야 함
+;  - 메인 상담창 / 소프트폰 창 중 등록이 빠진 것이 있으면 스크립트 시작 직후 안내 시작
+;  - 크롬 창을 클릭(활성화)하는 즉시 F6 등록 메뉴를 띄움 (F1: 메인 상담창 / F2: 소프트폰)
+;  - 둘 다 등록되면 자동 종료 / Esc: 안내 끄기(나중에 F6으로 직접 등록) / 5분이 지나면 자동 종료
+;  - 같은 창에서 메뉴를 Esc로 닫으면 그 창은 다시 묻지 않음 (다른 크롬 창을 클릭하면 다시 안내)
+;  - F12 새로고침·비상 중지처럼 창이 그대로면 등록이 복원되므로 묻지 않음
+; ==========================================================
+StartupWindowRegistration() {
+    global RegGuide
+    missing := MissingRegistrations()
+    if (missing == "")
+        return
+    RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0, lastMissing: missing }
+    Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
+    Tip("📌 [창 등록 필요] " missing " 창이 등록되지 않았습니다.`n등록할 크롬 창을 클릭하면 등록 메뉴가 열립니다.`n(Esc: 나중에 F6으로 직접 등록)", 8000)
+    SetTimer(RegGuideTick, 300)
+}
+
+; 등록이 빠진 창 이름 ("" = 모두 등록됨) - 제목으로 찾는 예비 경로는 등록으로 치지 않음
+MissingRegistrations() {
+    global TargetChromeHwnd, SoftphoneChromeHwnd
+    s := ""
+    if !(TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd))
+        s .= "메인 상담창"
+    if !(SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd))
+        s .= (s != "" ? " / " : "") "소프트폰"
+    return s
+}
+
+StopRegGuide(msg := "") {
+    global RegGuide
+    SetTimer(RegGuideTick, 0)
+    RegGuide.active := false
+    if (msg != "")
+        Tip(msg, 3000)
+}
+
+RegGuideTick() {
+    global RegGuide, IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd
+    if (!RegGuide.active) {
+        SetTimer(RegGuideTick, 0)
+        return
+    }
+    if (PopupManager.IsOpen || IsMacroRunning || IsConfirming)   ; 등록 메뉴(또는 다른 팝업/작업) 진행 중이면 대기
+        return
+    missing := MissingRegistrations()
+    if (missing == "") {
+        Log("REG  창 등록 완료")
+        StopRegGuide("✅ [창 등록 완료] 메인 상담창과 소프트폰 창이 모두 등록되었습니다.")
+        return
+    }
+    if ((A_TickCount - RegGuide.startTick) > 300000) {
+        StopRegGuide("ℹ️ 창 등록 안내를 마칩니다. 필요하면 크롬 창을 클릭하고 F6을 눌러 등록하세요.")
+        return
+    }
+    if (missing != RegGuide.lastMissing) {   ; 하나 등록됨 -> 남은 창 안내
+        RegGuide.lastMissing := missing
+        Tip("📌 [창 등록] 이제 " missing " 창을 클릭하면 등록 메뉴가 열립니다. (Esc: 나중에)", 6000)
+    }
+    hwnd := WinActive("ahk_exe chrome.exe")
+    if (!hwnd || hwnd == RegGuide.lastHwnd || hwnd == TargetChromeHwnd || hwnd == SoftphoneChromeHwnd)
+        return
+    RegGuide.lastHwnd := hwnd
+    ShowWindowLockMenu(hwnd)
 }
 
 
@@ -344,7 +414,7 @@ EmergencyStopMacro() {
 }
 
 ~*Esc:: {
-    global IsMacroRunning, IsWaitingCall, IsConfirming, StaleRecheck
+    global IsMacroRunning, IsWaitingCall, IsConfirming, StaleRecheck, RegGuide
     if (IsConfirming)     ; F2 계약번호 확인창의 Esc는 확인창 취소로만 동작 (비상 중지 / 콜대기 취소 X)
         return
     if (IsMacroRunning) {
@@ -355,6 +425,8 @@ EmergencyStopMacro() {
     } else if (StaleRecheck.active) {
         StopStalePhoneRecheck()
         Tip("❌ [F1] 직전 고객 화면 재확인이 취소되었습니다.", 1500)
+    } else if (RegGuide.active) {
+        StopRegGuide("ℹ️ 창 등록 안내를 껐습니다. 필요하면 크롬 창을 클릭하고 F6을 눌러 등록하세요.")
     }
 }
 
