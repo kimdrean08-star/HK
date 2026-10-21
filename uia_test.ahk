@@ -257,7 +257,7 @@ TestGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
 TestGui.Add("Text", "x15 y12 w650", "🔬 Chrome UIAutomation (UIA) 실시간 감지 & 제어 테스트")
 
 TestGui.SetFont("s9 norm cCCCCCC", "Malgun Gothic")
-TestGui.Add("Text", "x15 y38 w650", "• [F9] 활성(또는 크롬) 창 전체 핵심 요소 스캔   |   • [F10] 마우스 커서 아래 요소 정밀 분석`n• [F11] 소프트폰 제어 테스트   |   • [Ctrl+F9] v5 점검 스냅샷   |   • [Ctrl+F10] 5초 변화 기록`n• 결과 복사: 단추 / 이 창에서 Ctrl+C   |   • 이 창에서 [Esc] 종료")
+TestGui.Add("Text", "x15 y38 w650", "• [F9] 활성(또는 크롬) 창 전체 핵심 요소 스캔   |   • [F10] 마우스 커서 아래 요소 정밀 분석`n• [F11] 소프트폰 제어 테스트   |   • [Ctrl+F9] v5 점검 스냅샷   |   • [Ctrl+F10] 5초 변화 기록 (Ctrl+Shift+F10 = 15초)`n• [Ctrl+F11] CSMS 점검 (CSMS 탭을 앞에 띄운 뒤)   |   • 결과 복사: 단추 / 이 창에서 Ctrl+C   |   • 이 창에서 [Esc] 종료")
 
 btnScan  := TestGui.Add("Button", "x15 y92 w155 h30", "[F9] 크롬 창 스캔")
 btnPoint := TestGui.Add("Button", "x180 y92 w165 h30", "[F10] 마우스 위치 분석")
@@ -733,8 +733,54 @@ V5IsTarget(name) {
     return false
 }
 
+; [변화 기록용 조건] 단추·콤보·입력칸·라디오·탭·트리·대화상자·탭 패널 + role=option/alert/status 만 (상담 대화 목록 수천 개를 빼서 표본 간격 단축)
+;  실패하면 0 -> 전체 스캔
+V5RecCond() {
+    static cond := -1
+    if (cond != -1)
+        return cond
+    cond := 0
+    try UIAHelper.Init()
+    if (A_PtrSize != 8 || UIAHelper.uia == "")   ; 32비트 VARIANT 전달 방식은 다름 -> 전체 스캔
+        return cond := 0
+    acc := 0
+    try {
+        specs := []
+        for t in [50000, 50003, 50004, 50013, 50019, 50024, 50026, 50032, 50033]
+            specs.Push([30003, t])
+        for r in ["option", "alert", "status"]
+            specs.Push([30101, r])                                                  ; AriaRole
+        for sp in specs {
+            v := Buffer(24, 0), bstr := 0
+            if IsInteger(sp[2]) {
+                NumPut("UShort", 3, v, 0), NumPut("Int", sp[2], v, 8)               ; VT_I4
+            } else {
+                bstr := DllCall("oleaut32\SysAllocString", "WStr", sp[2], "Ptr")
+                NumPut("UShort", 8, v, 0), NumPut("Ptr", bstr, v, 8)                ; VT_BSTR
+            }
+            c := 0
+            ComCall(23, UIAHelper.uia, "Int", sp[1], "Ptr", v, "Ptr*", &c)          ; CreatePropertyCondition
+            if (bstr)
+                DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+            if (!acc) {
+                acc := c
+            } else {
+                o := 0
+                ComCall(28, UIAHelper.uia, "Ptr", acc, "Ptr", c, "Ptr*", &o)        ; CreateOrCondition
+                ObjRelease(acc), ObjRelease(c), acc := o
+            }
+        }
+    } catch {
+        if (acc)
+            ObjRelease(acc)
+        acc := 0
+    }
+    return cond := acc
+}
+
 ; 대상 창의 요소 목록 (캐시 포함) -> [{el(해제 필요), name, ct, rc, off, cls, en, role, aria, stat}]
-V5Collect(hwnd, &rootRect) {
+;  cond: 0 = 전체 (스냅샷) / 조건 = 그 조건에 맞는 요소만 (변화 기록)
+V5Collect(hwnd, &rootRect, cond := 0) {
     items := []
     renderHwnd := UIAHelper.WakeChromeAccessibility(hwnd)
     rootEl := UIAHelper.ElementFromHandle(renderHwnd ? renderHwnd : hwnd)
@@ -742,7 +788,7 @@ V5Collect(hwnd, &rootRect) {
         return items
     rootRect := UIAHelper.GetRect(rootEl)
     arr := 0
-    try ComCall(8, rootEl, "Int", 4, "Ptr", UIAHelper.trueCond, "Ptr", V5CacheRequest(), "Ptr*", &arr)
+    try ComCall(8, rootEl, "Int", 4, "Ptr", cond ? cond : UIAHelper.trueCond, "Ptr", V5CacheRequest(), "Ptr*", &arr)
     ObjRelease(rootEl)
     if (!arr)
         return items
@@ -830,14 +876,31 @@ RunV5Snapshot() {
     if (!found)
         out .= "  (해당 이름의 요소 없음)`n"
 
-    ; 3) 목록 (트리 항목 / 옵션) / 추천 표 셀 / 라디오
-    out .= "`n[목록 항목: 트리(50024) / 옵션(50007)]`n"
+    ; 3) 목록: 서랍 트리 항목(50024)을 먼저 따로 (옵션·목록 줄에 밀려 안 보이던 문제), 그다음 드롭다운 옵션(role=option)만
+    out .= "`n[서랍 목록: 트리 항목(50024)]`n"
     n := 0
     for it in items {
-        if (it.ct != 50024 && it.ct != 50007)
+        if (it.ct != 50024)
             continue
         if (++n > 60) {
             out .= "  ... (60개까지만 표시)`n"
+            break
+        }
+        line := "  • " V5Line(it, wx, wy)
+        sel := UIAHelper.GetSelectionState(it.el)
+        if (sel != -1)
+            line .= " 선택=" sel
+        out .= line "`n"
+    }
+    if (!n)
+        out .= "  (없음)`n"
+    out .= "`n[드롭다운 옵션: 50007 role=option]`n"
+    n := 0
+    for it in items {
+        if (it.ct != 50007 || it.role != "option")
+            continue
+        if (++n > 40) {
+            out .= "  ... (40개까지만 표시)`n"
             break
         }
         line := "  • " V5Line(it, wx, wy)
@@ -854,6 +917,8 @@ RunV5Snapshot() {
         if !((it.ct == 50029 && InStr(it.cls, "divTableTRColForGeneralD")) || it.ct == 50013)
             continue
         line := "  • " V5Line(it, wx, wy)
+        if (it.ct == 50029 && RegExMatch(it.cls, "divTableTRColForGeneral\S*", &mc))   ; 50자에서 잘리는 class 중 열 구분 부분만 따로
+            line .= " 열=" mc[0]
         sel := UIAHelper.GetSelectionState(it.el)
         if (sel != -1)
             line .= " 선택=" sel
@@ -867,25 +932,29 @@ RunV5Snapshot() {
     SetLog(out)
 }
 
-; [Ctrl+F10] 누른 뒤 5초 동안 화면 변화 기록 (저장 / AI 추천 / 서랍 열기 / 드롭다운 열기 직후에 사용)
-RunV5ChangeRecord() {
+; [Ctrl+F10] 누른 뒤 5초 동안 화면 변화 기록 (저장 / 서랍 열기 / 드롭다운 열기 직후에 사용)
+; [Ctrl+Shift+F10] 15초 기록 (AI 추천처럼 결과가 5초 넘게 걸리는 동작용)
+RunV5ChangeRecord(durMs := 5000) {
     hwnd := V5TargetChrome()
     if (!hwnd) {
         SetLog("⚠️ 세일즈포스 크롬 창을 찾지 못했습니다.")
         return
     }
-    SetLog("⏺️ 5초 동안 화면 변화를 기록합니다... 지금 확인할 동작(저장/AI 추천/서랍 열기/드롭다운 열기)을 하세요.")
+    SetLog("⏺️ " (durMs // 1000) "초 동안 화면 변화를 기록합니다... 지금 확인할 동작(저장/AI 추천/서랍 열기/드롭다운 열기)을 하세요.")
     WinGetPos(&wx, &wy, , , "ahk_id " hwnd)
-    prev := Map(), events := [], samples := 0
+    prev := Map(), names := Map(), events := [], samples := 0
+    recCond := V5RecCond()   ; 필요한 종류만 (실패하면 0 = 전체 스캔)
     t0 := A_TickCount
-    while ((A_TickCount - t0) < 5000) {
+    while ((A_TickCount - t0) < durMs) {
         ts := A_TickCount - t0
-        items := V5Collect(hwnd, &rr)
+        items := V5Collect(hwnd, &rr, recCond)
         cur := Map()
         idx := Map()
         for it in items {
-            keep := V5IsTarget(it.name) || it.ct == 50024 || it.ct == 50007
-            if (!keep && (it.ct == 50020 || it.ct == 50025) && StrLen(it.name) <= 40) {
+            ; 목록 항목(50007)은 드롭다운 옵션(role=option)만 - 상담 대화 목록·필드 줄(고객 정보 값이 이름에 섞임)은 기록하지 않음
+            keep := (it.ct == 50007) ? (it.role == "option")
+                  : (V5IsTarget(it.name) || it.ct == 50024 || it.ct == 50032 || it.ct == 50033)
+            if (!keep && StrLen(it.name) <= 40 && (it.ct == 50020 || it.ct == 50025 || it.role == "alert" || it.role == "status")) {
                 for k in V5Keywords
                     if InStr(it.name, k) {
                         keep := true
@@ -897,6 +966,7 @@ RunV5ChangeRecord() {
             base := it.ct "|" it.name
             idx[base] := (idx.Has(base) ? idx[base] : 0) + 1
             key := base "#" idx[base]
+            names[key] := "[" it.ct "] '" V5Mask(it.name) "' #" idx[base]   ; 종류 번호·순번은 가리지 않고 이름만 가림
             st := (it.rc.x - wx) "," (it.rc.y - wy) " " it.rc.w "x" it.rc.h " 밖=" it.off " 사용=" it.en " aria=" it.aria " 상태=" it.stat
             if (V5IsTarget(it.name)) {
                 exp := V5ExpandState(it.el)
@@ -912,18 +982,18 @@ RunV5ChangeRecord() {
         } else {
             for k, st in cur {
                 if !prev.Has(k)
-                    events.Push(Format("{:5}ms  + 나타남  [{}] {}", ts, V5Mask(k), st))
+                    events.Push(Format("{:5}ms  + 나타남  {} {}", ts, names[k], st))
                 else if (prev[k] != st)
-                    events.Push(Format("{:5}ms  ~ 바뀜    [{}] {}  (이전: {})", ts, V5Mask(k), st, prev[k]))
+                    events.Push(Format("{:5}ms  ~ 바뀜    {} {}  (이전: {})", ts, names[k], st, prev[k]))
             }
             for k, st in prev
                 if !cur.Has(k)
-                    events.Push(Format("{:5}ms  - 사라짐  [{}]", ts, V5Mask(k)))
+                    events.Push(Format("{:5}ms  - 사라짐  {}", ts, names[k]))
         }
         prev := cur
         Sleep(50)
     }
-    out := "=== ⏺️ 5초 변화 기록 (" FormatTime(, "HH:mm:ss") ", 표본 " samples "회) ===`n"
+    out := "=== ⏺️ " (durMs // 1000) "초 변화 기록 (" FormatTime(, "HH:mm:ss") ", 표본 " samples "회) ===`n"
     for e in events
         out .= e "`n"
     if (events.Length <= 1)
@@ -932,11 +1002,213 @@ RunV5ChangeRecord() {
     SetLog(out)
 }
 
+; ==========================================================
+; [Ctrl+F11] CSMS 점검 스냅샷 (읽기 전용 - 클릭·입력 없음)
+;  - 지금 앞에 있는 크롬 탭(CSMS 탭을 눌러 앞에 띄운 상태)의 화면 구조를 읽어, 세일즈포스처럼 화면 읽기(UIA)로 제어할 수 있는지 판단
+;    (크롬은 '앞에 있는 탭'만 화면 읽기에 보여 줌)
+;  - 확인 항목: 요소 종류별 개수 / 문서·프레임 / 입력칸(값 읽기·쓰기 가능 여부) / 콤보 / 단추(누르기 패턴) / 체크·라디오 / 탭·메뉴 / 링크 / 표 머리글
+;  - 개인정보 보호: 입력칸 값은 '빈 값 / 숫자 N자 / 글자 N자'만 / 숫자는 * / 40자 넘는 이름은 글자 수만
+;                  / 사람 이름처럼 보이는 2~4자 한글(흔한 화면 단어 제외)은 가림 / 창 제목은 표시하지 않음 / 일반 글(50020)은 개수만
+; ==========================================================
+global CsUiWords := "조회 저장 검색 닫기 확인 취소 등록 수정 삭제 초기화 출력 신규 선택 이전 다음 메뉴 전체 고객 상담 접수 이력 계약 해지 변경 설정 "
+    . "처리 완료 담당 메모 주소 이름 성명 고객명 전화 휴대폰 연락처 번호 상태 구분 유형 내용 제목 일자 날짜 시간 금액 결과 사유 비고 첨부 파일 엑셀 "
+    . "인쇄 추가 적용 복사 이동 열기 보기 상세 목록 로그 도움말 공지 알림 요청 승인 반려 발송 문자 통화 녹취 접수번호 계약번호 제품 모델 증상 방문 "
+    . "예약 일정 기사 센터 지점 부서 사번 회원 가입 납부 요금 청구 결제 카드 계좌 은행 렌탈 구독 케어 서비스 해지문의 문의 답변 이관 종결 진행 대기 "
+    . "닫힘 열림 메인 화면 새로고침 업무 공통 기본 정보 고객정보 상담이력 계약정보 처리내용 접수내용 메시지 템플릿 예 아니오 사용 미사용 동의 거부 편집"
+
+; 이름 가림: 한글 덩어리마다 흔한 화면 단어 목록(CsUiWords)에 있으면 그대로, 없으면 글자 수만 (허용 목록 방식)
+;  - '콜센터-김춘우' -> '(한글3자)-(한글3자)', '홍길동 고객님' -> '(한글3자) (한글3자)' / 숫자는 * / 40자 초과는 글자 수만
+CsMask(s) {
+    global CsUiWords
+    s := V5Mask(Trim(s))
+    if RegExMatch(s, "^\(\d+자\)$")        ; 40자 초과 -> 이미 글자 수만
+        return s
+    out := "", pos := 1
+    while RegExMatch(s, "[가-힣]+", &m, pos) {
+        out .= SubStr(s, pos, m.Pos - pos)
+        out .= InStr(" " CsUiWords " ", " " m[0] " ") ? m[0] : "(한글" m.Len "자)"
+        pos := m.Pos + m.Len
+    }
+    return out SubStr(s, pos)
+}
+
+CsHasPat(el, pid) {          ; 패턴 지원 여부 (10000 누르기 / 10002 값 / 10005 펼침 / 10010 선택 / 10015 체크)
+    pat := 0
+    try ComCall(16, el, "Int", pid, "Ptr*", &pat)
+    if (pat) {
+        ObjRelease(pat)
+        return true
+    }
+    return false
+}
+
+CsValueInfo(el) {            ; 값 패턴: 내용 대신 '빈 값 / 숫자 N자 / 글자 N자' + 읽기전용 여부
+    pat := 0
+    try ComCall(16, el, "Int", 10002, "Ptr*", &pat)
+    if (!pat)
+        return "값패턴=없음"
+    bstr := 0, ro := -1
+    try ComCall(4, pat, "Ptr*", &bstr)     ; get_CurrentValue
+    try ComCall(5, pat, "Int*", &ro)       ; get_CurrentIsReadOnly
+    ObjRelease(pat)
+    v := ""
+    if (bstr)
+        v := StrGet(bstr, "UTF-16"), DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+    kind := (v == "") ? "빈 값" : RegExMatch(v, "^[\d\s\-.,:/]+$") ? "숫자 " StrLen(v) "자" : "글자 " StrLen(v) "자"
+    return "값=" kind " 읽기전용=" ro
+}
+
+CsTargetChrome(&hasCsms) {
+    hasCsms := false
+    h := WinActive("ahk_exe chrome.exe")
+    try {
+        if (h && !InStr(WinGetTitle("ahk_id " h), "Softphone")) {
+            hasCsms := InStr(WinGetTitle("ahk_id " h), "CSMS") ? true : false
+            return h
+        }
+    }
+    for hwnd in WinGetList("ahk_exe chrome.exe") {
+        try {
+            if InStr(WinGetTitle("ahk_id " hwnd), "CSMS") {
+                hasCsms := true
+                return hwnd
+            }
+        }
+    }
+    return 0
+}
+
+RunCsmsSnapshot() {
+    hwnd := CsTargetChrome(&hasCsms)
+    if (!hwnd) {
+        SetLog("⚠️ 크롬 창을 찾지 못했습니다. CSMS 탭을 눌러 앞에 띄운 뒤 Ctrl+F11을 눌러주세요.")
+        return
+    }
+    ; 세일즈포스 탭이 앞에 있으면 읽지 않음 (상담 화면의 고객 정보가 결과에 섞이지 않도록 - 제목에 CSMS가 없는 CSMS 화면은 막지 않음)
+    t := ""
+    try t := WinGetTitle("ahk_id " hwnd)
+    if (!hasCsms && (t == "" || RegExMatch(t, "i)Salesforce|콜센터"))) {
+        SetLog("⚠️ 앞에 있는 탭이 CSMS가 아닙니다(세일즈포스). CSMS 탭을 눌러 앞에 띄운 뒤 Ctrl+F11을 눌러주세요.")
+        return
+    }
+    SetLog("🧪 CSMS 화면 구조를 읽는 중... (요소가 많으면 몇 초 걸립니다)")
+    t0 := A_TickCount
+    WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " hwnd)
+    items := V5Collect(hwnd, &rootRect)
+    scanMs := A_TickCount - t0
+
+    ctName := Map(50000, "단추", 50002, "체크", 50003, "콤보", 50004, "입력칸", 50005, "링크", 50006, "그림", 50007, "목록항목", 50008, "목록"
+        , 50009, "메뉴", 50010, "메뉴줄", 50011, "메뉴항목", 50013, "라디오", 50014, "스크롤", 50018, "탭묶음", 50019, "탭", 50020, "글"
+        , 50021, "도구줄", 50023, "트리", 50024, "트리항목", 50025, "사용자정의", 50026, "그룹", 50028, "격자", 50029, "칸", 50030, "문서"
+        , 50031, "분할단추", 50032, "창", 50033, "구역", 50034, "머리글", 50035, "머리글칸", 50036, "표", 50037, "제목줄")
+    counts := Map()
+    for it in items
+        counts[it.ct] := (counts.Has(it.ct) ? counts[it.ct] : 0) + 1
+
+    out := "=== 🧪 CSMS 점검 스냅샷 (" FormatTime(, "HH:mm:ss") ") ===`n"
+    out .= "[환경] 대상: 앞에 있는 크롬 창 (제목에 CSMS " (hasCsms ? "있음" : "없음 - CSMS 탭이 앞에 있는지 확인") ") / 창 " wx "," wy " " ww "x" wh "`n"
+    out .= "[환경] 웹 화면 영역(창기준) " (rootRect.x - wx) "," (rootRect.y - wy) " " rootRect.w "x" rootRect.h " / 요소 " items.Length "개 / 읽기 " scanMs "ms`n"
+    if (items.Length < 10)
+        out .= "⚠️ 요소가 거의 없습니다. 화면 읽기가 막혀 있거나(플러그인·그림 화면) 탭이 아직 그려지지 않았을 수 있습니다. 탭을 한 번 클릭한 뒤 다시 눌러보세요.`n"
+
+    ; 요소 종류별 개수 (많은 순)
+    arrC := []
+    for ct, n in counts
+        arrC.Push({ ct: ct, n: n })
+    Loop arrC.Length - 1 {             ; 많은 순 정렬 (개수가 적어 단순 정렬)
+        i := A_Index
+        Loop arrC.Length - i
+            if (arrC[A_Index].n < arrC[A_Index + 1].n)
+                tmp := arrC[A_Index], arrC[A_Index] := arrC[A_Index + 1], arrC[A_Index + 1] := tmp
+    }
+    line := ""
+    for c in arrC
+        line .= (line != "" ? ", " : "") (ctName.Has(c.ct) ? ctName[c.ct] : c.ct) " " c.n
+    out .= "[종류별 개수] " line "`n"
+
+    ; 목록 출력 도우미: 화면 안 요소 먼저, 최대 cap개
+    Section(title, ctList, cap, extraFn := 0) {
+        sel := []
+        for pass in [0, 1] {
+            for it in items {
+                ok := false
+                for c in ctList
+                    if (it.ct == c) {
+                        ok := true
+                        break
+                    }
+                ; 목록 항목(50007)은 드롭다운 옵션(role=option)만 (필드 줄·대화 문장처럼 고객 정보가 섞인 줄 제외 - 변화 기록과 같은 기준)
+                if (ok && ((it.off == 1) == (pass == 1)) && (it.ct != 50007 || it.role == "option"))
+                    sel.Push(it)
+            }
+        }
+        total := sel.Length
+        res := "`n[" title "] " total "개" (total > cap ? " (화면 안 먼저 " cap "개까지 표시)" : "") "`n"
+        for it in sel {
+            if (A_Index > cap)
+                break
+            s := "  • [" it.ct "] '" CsMask(it.name) "' 창기준(" (it.rc.x - wx) "," (it.rc.y - wy) " " it.rc.w "x" it.rc.h ") 밖=" it.off " 사용=" it.en
+            if (it.role != "")
+                s .= " role=" it.role
+            if (extraFn)
+                s .= " " extraFn(it)
+            res .= s "`n"
+        }
+        return res
+    }
+
+    out .= Section("문서·프레임", [50030], 10)
+    out .= Section("입력칸", [50004], 40, (it) => CsValueInfo(it.el))
+    out .= Section("콤보", [50003], 30, (it) => "펼침=" V5ExpandState(it.el) " " CsValueInfo(it.el))
+    out .= Section("단추", [50000, 50031], 60, (it) => "누르기=" (CsHasPat(it.el, 10000) ? "가능" : "없음"))
+    out .= Section("체크·라디오", [50002, 50013], 30, (it) => "체크=" UIAHelper.GetToggleState(it.el) " 선택=" UIAHelper.GetSelectionState(it.el))
+    out .= Section("탭·메뉴", [50019, 50011], 40, (it) => "선택=" UIAHelper.GetSelectionState(it.el) " 누르기=" (CsHasPat(it.el, 10000) ? "가능" : "없음"))
+    out .= Section("링크", [50005], 40, (it) => "누르기=" (CsHasPat(it.el, 10000) ? "가능" : "없음"))
+    out .= Section("표 머리글", [50035], 40)
+    out .= Section("드롭다운 옵션·트리 항목", [50007, 50024], 25, (it) => "선택=" UIAHelper.GetSelectionState(it.el))
+
+    ; 표 요약 (칸 내용은 출력하지 않음)
+    nTable := (counts.Has(50036) ? counts[50036] : 0) + (counts.Has(50028) ? counts[50028] : 0)
+    nRow := 0, nCell := 0
+    for it in items {
+        if (it.role == "row")
+            nRow++
+        else if (it.role == "gridcell" || it.role == "cell")
+            nCell++
+    }
+    out .= "`n[표 요약] 표·격자 " nTable "개 / 행(role=row) " nRow "개 / 칸(role=cell·gridcell) " nCell "개 (칸 내용은 표시하지 않음)`n"
+
+    ; 제어 가능 여부 요약
+    eTot := 0, eVal := 0, eRw := 0, bTot := 0, bInv := 0
+    for it in items {
+        if (it.ct == 50004) {
+            eTot++
+            vi := CsValueInfo(it.el)
+            if !InStr(vi, "없음")
+                eVal++
+            if InStr(vi, "읽기전용=0")
+                eRw++
+        } else if (it.ct == 50000 && bTot < 300) {
+            bTot++
+            if CsHasPat(it.el, 10000)
+                bInv++
+        }
+    }
+    out .= "[제어 가능 요약] 입력칸 " eTot "개 중 값 읽기 가능 " eVal "개 / 값 쓰기 가능(읽기전용 아님) " eRw "개"
+         . " / 단추 " bTot "개 중 누르기 패턴 " bInv "개`n"
+    out .= "[참고] 일반 글(50020) " (counts.Has(50020) ? counts[50020] : 0) "개는 고객 정보가 섞일 수 있어 내용을 표시하지 않습니다.`n"
+    V5Release(items)
+    out .= "`n⏱️ 전체 " (A_TickCount - t0) "ms  |  💡 [결과 복사]로 복사해 보내주세요 (고객 이름·번호가 보이면 가려주세요)"
+    SetLog(out)
+}
+
 $F9::  RunWindowScanTest()
 $F10:: RunPointInspectTest()
 $F11:: RunSoftphoneControlTest()
 $^F9::  RunV5Snapshot()
 $^F10:: RunV5ChangeRecord()
+$^+F10:: RunV5ChangeRecord(15000)
+$^F11:: RunCsmsSnapshot()
 
 ; 결과 복사 / 종료는 테스터 창이 활성일 때만 (다른 창에서의 Ctrl+C, 업무 스크립트의 Esc 비상 중지를 가로채지 않도록)
 #HotIf WinActive("ahk_id " TestGui.Hwnd)
