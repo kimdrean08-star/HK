@@ -112,7 +112,7 @@ global HudTextCtrl          := ""
 ; 전담 상담 세일즈포스 크롬 창 고정 ID (Lock-on)
 global TargetChromeHwnd     := 0
 
-; 소프트폰(LGE 서비스 Softphone) 전용 크롬 창 고정 ID (F6 -> [F2]로 등록)
+; 소프트폰(LGE 서비스 Softphone) 전용 크롬 창 고정 ID (시작 시 등록 안내 또는 Alt+Q -> [F2]로 등록)
 global SoftphoneChromeHwnd  := 0
 
 ; F1 콜 대기 -> 통화중 감시 상태
@@ -148,7 +148,10 @@ global RecommendWatchPeriod    := 350     ; 감시 현재 주기(ms) - 스캔 �
 ; 검색 도구 서랍의 직전 성공 검색 기록 (같은 검색어 + 같은 목록일 때만 재검색 생략)
 global LastProdSearch    := { term: "", sig: "" }
 global LastSympSearch    := { term: "", sig: "" }
-global RegGuide          := { active: false, startTick: 0, lastHwnd: 0, lastMissing: "" }   ; 시작 시 창 등록(F6) 안내 상태
+; 직전 F2가 제품(소)를 고를 때 쓴 목록 (term = 그때 누른 제품(중) "검색어|행 번호|행 이름", sig = 그 제품(소) 목록 서명)
+;  -> 같은 제품(중)을 다시 눌러 제품(소) 목록이 똑같이 다시 그려진 경우(목록 변화 없음)만 그 목록을 인정하는 기준
+global LastSubList       := { term: "", sig: "" }
+global RegGuide          := { active: false, startTick: 0, lastHwnd: 0, lastMissing: "" }   ; 시작 시 창 등록 안내 상태
 
 ; 증상 매핑 목록 (HK_설정_v5.txt [증상목록] 구역과 실시간 동기화, 기본 6종 fallback)
 global SymptomList := [
@@ -249,22 +252,22 @@ else if (A_ScreenDPI != 96)
     ;  - 크롬 창이 시스템 배율과 다른 모니터에 있거나 웹 화면 배율이 지원 범위 밖이면 클릭 전에 안내 후 중단 (CheckClickEnv)
     Tip("ℹ️ 디스플레이 배율 " Round(A_ScreenDPI / 96 * 100) "% PC입니다. 화면 기준을 배율에 맞춰 환산해 동작합니다.`n(업무 PC와 다른 화면에서는 위치를 추정해 누르지 않고 안내 후 멈춥니다. 처음 몇 번은 결과를 직접 확인해 주세요)`n(Ctrl+F6: 자가 진단 점검표)", 6000)
 else
-    Tip("✅ [v5] 가동 준비 완료 (F1:인입추출, F2:상담입력, F3:발송업무, F4:이력셋/변수, F6:창등록, F7:HUD, F8:일시정지, F12:새로고침, Ctrl+F6:자가진단)", 3000)
-; 메인 상담창/소프트폰 창 등록이 빠져 있으면(재부팅·크롬 재시작 후) 시작 직후 F6 등록 안내 자동 진행
+    Tip("✅ [v5] 가동 준비 완료 (F1:인입추출, F2:상담입력, F3:발송업무, F4:이력셋/변수, F8:일시정지+HUD, F12:새로고침, Alt+Q:창등록, Ctrl+F6:자가진단)", 3000)
+; 메인 상담창/소프트폰 창 등록이 빠져 있으면(재부팅·크롬 재시작 후) 시작 직후 창 등록 안내 자동 진행
 SetTimer(StartupWindowRegistration, -(wasStopped ? 2200 : 3200))
 
 ; ==========================================================
-; [메인 단축키 (F1 ~ F8 단독 실행 + 팝업 오픈 시 F1 ~ F11 선택 자동 전환)]
+; [메인 단축키 (F1 ~ F4 · F8 단독 실행 + 팝업 오픈 시 F1 ~ F12 선택 자동 전환)]
 ; F1  (Alt+`)   : [1단계] 고객정보 추출 -> 메모장 기록 -> 2번 탭 이동
 ; F2  (Alt+1)   : [2단계] 세일즈포스 상담 입력 12단계 완결
 ; F3  (Alt+3)   : [3단계] 발송 제목 & 내용 초고속 자동 입력
 ; F4  (Alt+2/4) : [4단계] 이력셋 템플릿 & 상담 세션 변수 통합 다크 팝업
 ; F5            : (기본 기능 유지 - 브라우저/시스템 새로고침)
+; F6 · F7       : (기본 기능 유지 - 선택 팝업이 열려 있을 때만 6·7번 항목 선택)
 ; F9 ~ F11      : (기본 기능 유지 - 엑셀 F9 다시 계산 / F10 메뉴 / 크롬 F11 전체 화면 등, 선택 팝업이 열려 있을 때만 9~11번 항목 선택)
-;                 (F5·F9~F11 포함 모든 F키는 자동화 진행 중에만 막음 - 진행 중 새로 고침·메뉴 열림 방지)
-; F6  (Alt+Q)   : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창)
-; F7            : HUD 온/오프 토글 (드래그로 위치 이동)
-; F8            : 자동화 일시정지 / 활성화 토글
+;                 (F5~F7·F9~F11 포함 모든 F키는 자동화 진행 중에만 막음 - 진행 중 새로 고침·메뉴 열림 방지)
+; Alt+Q         : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창) - 평소에는 시작 시 등록 안내로 등록 (F6 단축키는 없앰)
+; F8            : 자동화 일시정지 / 활성화 토글 + HUD 숨김 / 표시 (기존 F7 HUD 토글을 합침, HUD는 드래그로 위치 이동)
 ; F12           : 스크립트 새로고침 (Reload)
 ; Ctrl+F6       : 자가 진단 점검표 (창 등록·배율·모니터·설정 파일·업무.txt·로그 폴더·AHK 버전을 OK/주의로 표시, 매크로 실행 중에는 무시)
 ; Esc           : [비상정지] 매크로 동작 중 즉시 강제 올스톱 & 스크립트 리셋
@@ -278,14 +281,14 @@ LockTargetChrome() {
         return
     }
     if !WinActive("ahk_group SfBrowser") {   ; 허용 브라우저(크롬) 창만 등록 (BrowserCfg)
-        Tip("⚠️ 등록할 크롬(Chrome) 창을 클릭한 상태에서 F6 또는 Alt+Q를 눌러주세요.", 2500)
+        Tip("⚠️ 등록할 크롬(Chrome) 창을 클릭한 상태에서 Alt+Q를 눌러주세요.", 2500)
         return
     }
     ShowWindowLockMenu(WinActive("A"))
 }
 
 ; ==========================================================
-; [F6 창 등록 팝업] 현재 활성 크롬 창을 메인 상담창 또는 소프트폰 창으로 등록
+; [창 등록 팝업 (Alt+Q / 시작 시 등록 안내)] 현재 활성 크롬 창을 메인 상담창 또는 소프트폰 창으로 등록
 ; ==========================================================
 ShowWindowLockMenu(hwnd) {
     global TargetChromeHwnd, SoftphoneChromeHwnd
@@ -302,7 +305,6 @@ ShowWindowLockMenu(hwnd) {
         title: "크롬 창 등록",
         header: "=== 📌 크롬 창 등록 ===",
         width: 380,
-        toggleKey: "F6",
         footer: "[F1 / F2] 선택   |   [Esc] 닫기",
         rows: [
             { text: "대상: " shortTitle, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
@@ -335,10 +337,10 @@ RegisterLockedWindow(hwnd, kind) {
 }
 
 ; ==========================================================
-; [시작 시 창 등록(F6) 안내] 등록은 창 고유 번호(핸들)로 저장되므로 재부팅·크롬 재시작 후에는 다시 등록해야 함
+; [시작 시 창 등록 안내] 등록은 창 고유 번호(핸들)로 저장되므로 재부팅·크롬 재시작 후에는 다시 등록해야 함
 ;  - 메인 상담창 / 소프트폰 창 중 등록이 빠진 것이 있으면 스크립트 시작 직후 안내 시작
-;  - 크롬 창을 클릭(활성화)하는 즉시 F6 등록 메뉴를 띄움 (F1: 메인 상담창 / F2: 소프트폰)
-;  - 둘 다 등록되면 자동 종료 / Esc: 안내 끄기(나중에 F6으로 직접 등록) / 5분이 지나면 자동 종료
+;  - 크롬 창을 클릭(활성화)하는 즉시 창 등록 메뉴를 띄움 (F1: 메인 상담창 / F2: 소프트폰)
+;  - 둘 다 등록되면 자동 종료 / Esc: 안내 끄기(나중에 Alt+Q로 직접 등록) / 5분이 지나면 자동 종료
 ;  - 같은 창에서 메뉴를 Esc로 닫으면 그 창은 다시 묻지 않음 (다른 크롬 창을 클릭하면 다시 안내)
 ;  - F12 새로고침·비상 중지처럼 창이 그대로면 등록이 복원되므로 묻지 않음
 ; ==========================================================
@@ -349,7 +351,7 @@ StartupWindowRegistration() {
         return
     RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0, lastMissing: missing }
     Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
-    Tip("📌 [창 등록 필요] " missing " 창이 등록되지 않았습니다.`n등록할 크롬 창을 클릭하면 등록 메뉴가 열립니다.`n(Esc: 나중에 F6으로 직접 등록)", 8000)
+    Tip("📌 [창 등록 필요] " missing " 창이 등록되지 않았습니다.`n등록할 크롬 창을 클릭하면 등록 메뉴가 열립니다.`n(Esc: 나중에 Alt+Q로 직접 등록)", 8000)
     SetTimer(RegGuideTick, 300)
 }
 
@@ -387,7 +389,7 @@ RegGuideTick() {
         return
     }
     if ((A_TickCount - RegGuide.startTick) > 300000) {
-        StopRegGuide("ℹ️ 창 등록 안내를 마칩니다. 필요하면 크롬 창을 클릭하고 F6을 눌러 등록하세요.")
+        StopRegGuide("ℹ️ 창 등록 안내를 마칩니다. 필요하면 크롬 창을 클릭하고 Alt+Q를 눌러 등록하세요.")
         return
     }
     if (missing != RegGuide.lastMissing) {   ; 하나 등록됨 -> 남은 창 안내
@@ -437,12 +439,12 @@ RunSelfDiagnosis() {
             try mm := WinGetMinMax("ahk_id " TargetChromeHwnd)
             Row(true, "메인 상담창", "등록됨" (mm == -1 ? " (최소화 상태 - F2 때 자동 복원)" : ""))
         } else {
-            Row(false, "메인 상담창", "미등록 -> 상담 크롬 창을 클릭하고 F6 -> [F1]" (mainH ? " (지금은 제목으로 찾은 창으로 임시 동작)" : ""))
+            Row(false, "메인 상담창", "미등록 -> 상담 크롬 창을 클릭하고 Alt+Q -> [F1]" (mainH ? " (지금은 제목으로 찾은 창으로 임시 동작)" : ""))
         }
         if (SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd))
             Row(true, "소프트폰 창", "등록됨")
         else
-            Row(false, "소프트폰 창", "미등록 -> 소프트폰 크롬 창을 클릭하고 F6 -> [F2]" (softH ? " (지금은 제목으로 찾은 창으로 임시 동작)" : ""))
+            Row(false, "소프트폰 창", "미등록 -> 소프트폰 크롬 창을 클릭하고 Alt+Q -> [F2]" (softH ? " (지금은 제목으로 찾은 창으로 임시 동작)" : ""))
 
         ; 2) 화면 배율 (크롬이 있는 모니터 배율 / 웹 화면 배율 = 모니터 배율 x 크롬 확대 - F2 실행 때 측정 / 창 크기)
         if (mainH) {
@@ -654,17 +656,14 @@ $F1::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F1")  : ProcessFirstChrom
 $F2::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F2")  : ProcessStep3_Salesforce()
 $F3::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F3")  : ProcessStep4_SendMessage()
 $F4::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F4")  : ShowHistoryMenu()
-$F6::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F6")  : LockTargetChrome()
-$F7::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F7")  : ToggleHud()
 
-; 스크립트가 쓰는 F키(F1~F4·F6~F8·F12)의 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F1 도움말 등 원천 차단)
-;  (쓰지 않는 F5·F9~F11은 풀어 둠 - 아래 '팝업 오픈 시 보조 핫키'에서 팝업이 열려 있을 때만 사용, 사용자 요청)
+; 스크립트가 쓰는 F키(F1~F4·F8·F12)의 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F1 도움말 등 원천 차단)
+;  (쓰지 않는 F5·F6·F7·F9~F11은 풀어 둠 - 아래 '팝업 오픈 시 보조 핫키'에서 팝업이 열려 있을 때만 사용, 사용자 요청)
+;  - F6(창 등록)은 시작 시 등록 안내 + Alt+Q로 대신 / F7(HUD)은 F8(일시정지)에 합침 (2026-10-21 사용자 요청)
 $F1 up::
 $F2 up::
 $F3 up::
 $F4 up::
-$F6 up::
-$F7 up::
 $F8 up::
 $F12 up:: return
 
@@ -723,20 +722,22 @@ EmergencyStopMacro() {
         StopStalePhoneRecheck()
         Tip("❌ [F1] 직전 고객 화면 재확인이 취소되었습니다.", 1500)
     } else if (RegGuide.active) {
-        StopRegGuide("ℹ️ 창 등록 안내를 껐습니다. 필요하면 크롬 창을 클릭하고 F6을 눌러 등록하세요.")
+        StopRegGuide("ℹ️ 창 등록 안내를 껐습니다. 필요하면 크롬 창을 클릭하고 Alt+Q를 눌러 등록하세요.")
     }
 }
 
+; F8: 자동화 일시정지 / 가동 + HUD 숨김 / 표시 (기존 F7 HUD 토글을 합침 - HUD가 보이면 가동 중, 안 보이면 일시정지)
 $F8:: {
     if (!A_IsSuspended && PopupManager.IsOpen) {
         PopupManager.HandleKey("F8")
         return
     }
     Suspend(-1)
+    SetHudVisible(!A_IsSuspended)
     if (A_IsSuspended)
-        Tip("⏸️ [자동화 일시정지] 단축키가 잠시 중단되었습니다.`n(다시 켜려면 F8을 누르세요)", 2500)
+        Tip("⏸️ [자동화 일시정지] 단축키가 잠시 중단되고 HUD를 숨겼습니다.`n(다시 켜려면 F8을 누르세요)", 2500)
     else
-        Tip("▶️ [자동화 가동] 단축키가 다시 정상 작동합니다!", 2000)
+        Tip("▶️ [자동화 가동] 단축키가 다시 정상 작동합니다! (HUD 표시)", 2000)
 }
 
 $F12:: {
@@ -751,13 +752,15 @@ $F12:: {
 #SuspendExempt false
 
 ; ==========================================================
-; [팝업 오픈 시 보조 핫키 (F5 / F9 ~ F12 / Esc)]
-;  - F9·F10·F11: 스크립트는 선택 팝업(증상 등 9~11번 항목)이 열려 있을 때만 사용 -> 평소에는 다른 프로그램의 원래 기능 그대로
+; [팝업 오픈 시 보조 핫키 (F5 / F6 / F7 / F9 ~ F12 / Esc)]
+;  - F6·F7·F9·F10·F11: 스크립트는 선택 팝업(6·7·9~11번 항목)이 열려 있을 때만 사용 -> 평소에는 다른 프로그램의 원래 기능 그대로
 ;    팝업에서 누른 키는 뗄 때 신호도 흡수 (누르는 순간 팝업이 닫혀도 떼는 신호만 프로그램에 가서 F10 메뉴줄이 열리지 않도록)
 ; ==========================================================
 #HotIf PopupManager.IsOpen
 $F5:: PopupManager.HandleKey("F5")
 $F5 up:: return
+$F6::  PopupFKey("F6")
+$F7::  PopupFKey("F7")
 $F9::  PopupFKey("F9")
 $F10:: PopupFKey("F10")
 $F11:: PopupFKey("F11")
@@ -765,12 +768,14 @@ $F12:: PopupManager.HandleKey("F12")
 $F12 up:: return
 Esc:: PopupManager.Cancel()
 #HotIf PopupFKey("", true)
+$F6 up::
+$F7 up::
 $F9 up::
 $F10 up::
 $F11 up:: PopupFKey("", false, true)
 #HotIf
 
-; 팝업에서 F9~F11을 누름(k) / 그 키를 뗄 때 흡수할지 확인(checkUp) / 뗀 뒤 정리(releaseUp)
+; 팝업에서 F6·F7·F9~F11을 누름(k) / 그 키를 뗄 때 흡수할지 확인(checkUp) / 뗀 뒤 정리(releaseUp)
 ;  - #HotIf 판정 중의 A_ThisHotkey = 판정 중인 단축키 이름 ("$F9 up" 등)
 ;  - 눌린 기록은 3초 뒤 무효 (자동화 진행 중 차단 단축키가 대신 뗌 신호를 받아 기록이 남은 경우, 다음 평소 F키를 막지 않도록)
 PopupFKey(k, checkUp := false, releaseUp := false) {
@@ -1283,7 +1288,7 @@ ExtractCurrentWorkBlock(text, phone) {
 
 ; ==========================================================
 ; [허용 브라우저] 세일즈포스·소프트폰을 여는 브라우저 = 크롬만
-;  - 창 등록(F6)·등록 창 복원·상담창/소프트폰 자동 탐색·붙여넣기 확인의 창 조건을 이 목록 하나로 통일 ("ahk_group SfBrowser")
+;  - 창 등록(Alt+Q·시작 시 안내)·등록 창 복원·상담창/소프트폰 자동 탐색·붙여넣기 확인의 창 조건을 이 목록 하나로 통일 ("ahk_group SfBrowser")
 ;  - 다른 브라우저(엣지·웨일 등)는 화면 스캔과 접근성 깨우기 경로가 검증되지 않아 넣지 않음
 ;    (접근성 깨우기의 IAccessible 요청은 목록과 무관하게 크롬 전용 유지 - WakeChromeAccessibility 참고)
 ; ==========================================================
@@ -2349,6 +2354,71 @@ class UIAHelper {
         return res
     }
 
+    ; 4-1) F1 마무리: 2번 탭(CSMS) 화면에서 하단 '고객 통합 관리' 탭 + 전화번호 입력칸 + '조회' 단추 찾기 (화면에 보이는 것만)
+    ;      - 하단 탭: 이름 '고객 통합 관리' 탭(50019, MUI 탭) - 여럿이면 가장 아래 것 / 선택 상태(1 선택 / 0 아님 / -1 판정 불가)도 읽음
+    ;        (업무 PC 실측 2026-10-21: -1,1000 127x32 화면 맨 아래, 선택=1 + aria selected=true)
+    ;      - 입력칸: 이름 '입력하세요.' 편집칸(50004, MUI 입력칸) / 단추: 이름 '조회'(50000)
+    ;      - 입력칸·단추 짝: 같은 줄(세로 중심 차 12px x 웹 배율 이내) + 입력칸이 단추 왼쪽
+    ;        (업무 PC 실측 2026-10-21: 입력칸 1346,224 110x18 / 조회 1822,217 56x32 -> 중심 거리 449px)
+    ;        짝이 여럿이면 실측 거리(449px x 웹 배율)에 가장 가까운 짝
+    ;      - 반환: { tab, tabSel, input, button, count(짝 개수), dx(중심 거리) } - 못 찾은 항목은 0 (값·이름 외 개인정보 없음)
+    static ScanCsmsPhoneSearch(chromeHwnd) {
+        res := { tab: 0, tabSel: -1, input: 0, button: 0, count: 0, dx: 0 }
+        rootEl := 0, arr := 0, len := 0
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004, 50000, 50019))
+            return res
+        inputs := [], buttons := [], tabEl := 0
+        Loop len {
+            el := 0
+            ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+            if (!el)
+                continue
+            keep := false
+            ct := this.GetControlType(el)
+            if (ct == 50004 || ct == 50000 || ct == 50019) {
+                name := Trim(this.GetName(el))
+                if ((ct == 50004 && name == "입력하세요.") || (ct == 50000 && name == "조회") || (ct == 50019 && name == "고객 통합 관리")) {
+                    rc := this.GetRect(el)
+                    if (rc.w > 0 && rc.h > 0 && !this.GetIsOffscreen(el)) {
+                        if (ct == 50004)
+                            inputs.Push(rc)
+                        else if (ct == 50000)
+                            buttons.Push(rc)
+                        else if (!res.tab || rc.cy > res.tab.cy) {   ; 하단 탭 = 가장 아래 것 (선택 상태는 고른 탭만 아래에서 읽음)
+                            if (tabEl)
+                                ObjRelease(tabEl)
+                            res.tab := rc, tabEl := el, keep := true
+                        }
+                    }
+                }
+            }
+            if (!keep)
+                ObjRelease(el)
+        }
+        if (tabEl) {
+            res.tabSel := this.GetSelectedState(tabEl)
+            ObjRelease(tabEl)
+        }
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+
+        s := this.ScaleOf(chromeHwnd)
+        bestScore := 0
+        for b in buttons {
+            for e in inputs {
+                if (Abs(e.cy - b.cy) > Round(12 * s) || e.x + e.w > b.x + 2)
+                    continue
+                res.count++
+                score := Abs((b.cx - e.cx) - Round(449 * s))
+                if (!res.input || score < bestScore)
+                    res.input := e, res.button := b, bestScore := score
+            }
+        }
+        if (res.input)
+            res.dx := res.button.cx - res.input.cx
+        return res
+    }
+
     ; 5) F2 1단계: '구독여부 편집' 연필 단추 또는 이미 열린 '구독계약번호' 입력칸(50004) 단 1회 즉시 탐색
     static FindSubPencil(chromeHwnd, minY, maxY) {
         rootEl := 0, arr := 0, len := 0
@@ -2741,11 +2811,13 @@ class UIAHelper {
     ;                     (탭 패널 교체·검색이 늦어 이전 고객 목록이 화면에 남은 경우 오선택 방지)
     ;        - 바뀐 목록이 검색어와 맞지 않으면(예: '제습/가습기' -> 제습기/가습기) 같은 목록이 2회 연속 보일 때만 채택
     ;          (목록을 그리는 중간 상태 배제 / 검색어가 행 이름에 들어 있거나 검색어가 없는 목록은 지금처럼 즉시 채택)
-    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs := 1500, prevSig := "", keyword := "", acceptUnchanged := false, staleSig := "") {
+    ;      unchangedAtMs : '변경 없음' 인정 시점을 따로 줄 때 (0 = 한도의 절반) - 제품(소) '같은 제품(중) 목록' 인정은 0.6초
+    ;                      (목록이 다시 그려지는 중이면 인정 시점이 지나도 새 목록을 한도까지 기다림)
+    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs := 1500, prevSig := "", keyword := "", acceptUnchanged := false, staleSig := "", unchangedAtMs := 0) {
         global IsMacroRunning
         targetIdx := Max(1, targetIdx)
         startTick := A_TickCount
-        unchangedMs := timeoutMs // 2   ; '변경 없음' 인정 시점 (상향 전 원래 한도: 제품(중)·증상 2.5초)
+        unchangedMs := unchangedAtMs ? unchangedAtMs : timeoutMs // 2   ; '변경 없음' 인정 시점 (기본: 상향 전 원래 한도 - 제품(중)·증상 2.5초)
         items := []
         sig := ""
         candSig := ""                   ; 검색어와 맞지 않는 새 목록 서명 (다음 스캔에서 같으면 채택)
@@ -3141,6 +3213,7 @@ NoteWriteFail(what) {
 
 ; [직전 검색 결과 기억 저장] F2 '같은 검색 결과 재사용' 판정 기준을 스크립트 재시작 후에도 유지
 ;  - kind: "Prod"(제품 검색) / "Symp"(증상 검색), last: { term: 검색어, sig: 목록 서명(행 수 + 항목 이름) }
+;          "Sub"(제품(소) 목록), last: { term: 그때 누른 제품(중) "검색어|행 번호|행 이름", sig: 제품(소) 목록 서명 }
 ;  - 재사용 조건(입력칸 검색어 + 화면 목록이 이 기록과 완전히 같을 때만)은 그대로 -> 재시작 직후 같은 검색어 재검색으로
 ;    목록이 안 바뀌어 갱신 확인 대기(제품(중) 2.5초 + 제품(소) 2초)를 끝까지 채우던 지연 제거
 ;  - 제품명/증상명만 기록 (고객 정보 없음)
@@ -3157,12 +3230,13 @@ SaveLastSearch(kind, last) {
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
-    global LastProdSearch, LastSympSearch, LastRecordedPhone
+    global LastProdSearch, LastSympSearch, LastSubList, LastRecordedPhone
     wasEmergencyStopped := false
     try {
         if FileExist(HudIniFile) {
             LastProdSearch := { term: IniRead(HudIniFile, "Search", "ProdTerm", ""), sig: IniRead(HudIniFile, "Search", "ProdSig", "") }
             LastSympSearch := { term: IniRead(HudIniFile, "Search", "SympTerm", ""), sig: IniRead(HudIniFile, "Search", "SympSig", "") }
+            LastSubList    := { term: IniRead(HudIniFile, "Search", "SubTerm", ""),  sig: IniRead(HudIniFile, "Search", "SubSig", "") }
 
             CurrentCustomerName  := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
             CurrentPhoneNumber   := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
@@ -4288,26 +4362,23 @@ UpdateHud() {
         , CurrentProductGroup != "" ? CurrentProductGroup : "미선택")
 }
 
-ToggleHud() {
+; [HUD 표시 / 숨김] F8 일시정지와 함께 바뀜 (기존 F7 HUD 토글을 F8에 합침 - 2026-10-21 사용자 요청)
+;  - 일시정지 = HUD 숨김 / 가동 = HUD 표시 -> HUD가 보이는지로 자동화 상태를 알 수 있음
+;  - 숨길 때 현재 위치 저장 / 다시 보일 때 최신 상담 정보로 갱신 (안내 문구는 F8이 표시)
+SetHudVisible(show) {
     global IsHudVisible, HudGui
     if (HudGui == "") {
-        CreateHudGui()
-        IsHudVisible := true
-        Tip("📊 [HUD] 켜짐 (드래그로 원하는 위치로 이동 가능)", 1500)
-        return
-    }
-
-    IsHudVisible := !IsHudVisible
-    if (IsHudVisible) {
+        if (show)
+            CreateHudGui()
+    } else if (show) {
         HudGui.Show("NoActivate")
         WinSetTransparent(170, HudGui)
         UpdateHud()
-        Tip("📊 [HUD] 켜짐", 1500)
     } else {
         SaveHudPosition()
         HudGui.Hide()
-        Tip("📊 [HUD] 숨김", 1500)
     }
+    IsHudVisible := show
 }
 
 ; ##########################################################
@@ -4349,7 +4420,7 @@ ProcessFirstChromeData() {
     ; 소프트폰 창이 없으면 명확히 안내 후 중단
     softHwnd := GetSoftphoneChromeHwnd()
     if (!softHwnd) {
-        MsgBox("⚠️ 소프트폰 창을 찾을 수 없습니다.`n`n[소프트폰 등록 방법]`n1. 소프트폰 크롬 창을 마우스로 클릭하여 활성화`n2. F6 (또는 Alt+Q) 누름`n3. [F2] 소프트폰 창으로 등록 선택`n`n등록 후 F1을 다시 눌러주세요.", "소프트폰 등록 필요", "Icon!")
+        MsgBox("⚠️ 소프트폰 창을 찾을 수 없습니다.`n`n[소프트폰 등록 방법]`n1. 소프트폰 크롬 창을 마우스로 클릭하여 활성화`n2. Alt+Q 누름`n3. [F2] 소프트폰 창으로 등록 선택`n`n등록 후 F1을 다시 눌러주세요.", "소프트폰 등록 필요", "Icon!")
         return
     }
 
@@ -4577,8 +4648,8 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 
         targetHwnd := GetTargetChromeHwnd()
         if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
-            EndMacro()   ; 안내창 표시 중 F6 등록·Esc가 정상 동작하도록 해제 (곧바로 종료)
-            MsgBox("실행 중인 크롬 브라우저를 찾을 수 없습니다.`n(F6 또는 Alt+Q로 메인 상담창을 먼저 등록해주세요)", "알림", "Icon!")
+            EndMacro()   ; 안내창 표시 중 Alt+Q 등록·Esc가 정상 동작하도록 해제 (곧바로 종료)
+            MsgBox("실행 중인 크롬 브라우저를 찾을 수 없습니다.`n(Alt+Q로 메인 상담창을 먼저 등록해주세요)", "알림", "Icon!")
             return
         }
 
@@ -4763,6 +4834,11 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             return
         }
 
+        ; [최종 클립보드에 전화번호(인입번호) 보존] 업무.txt 기록 확인 직후 바로 (기록 줄에는 고객 이름이 있음)
+        ;  - 아래 CSMS 단계(최대 수 초) 중 Esc·포커스 잃음으로 멈춰도 클립보드에 이름이 든 기록 줄이 남지 않도록
+        ;  - CSMS 입력은 SendText라 클립보드를 쓰지 않음
+        A_Clipboard := phoneNum
+
         ; 3) 상담 크롬 창 다시 활성화 -> 2번 탭으로 이동 (Ctrl + 2)
         ;    (상담 창 활성화에 실패하면 소프트폰 등 다른 크롬 창에 Ctrl+2가 들어가지 않도록 탭 이동 생략)
         if ActivateWin(targetHwnd) {
@@ -4774,12 +4850,16 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             ;  - 한도는 200ms 유지: 1번·2번 탭 제목이 같은 화면이면 조건이 끝내 맞지 않아 F1마다 한도만큼 늦어지므로 기록만 남김
             if !WaitUntil(() => WinTitleChanged(targetHwnd, t0), 200, 15)
                 Log("F1   2번 탭 이동(창 제목 변화) 확인 안 됨")
-        }
+            ; 4) 2번 탭(CSMS) 전화번호 입력칸에 인입번호 입력 -> '조회' 클릭 (못 하면 안내만 - 업무.txt 기록은 이미 끝남)
+            csmsErr := CsmsSearchPhone(targetHwnd, phoneNum)
+        } else
+            csmsErr := "상담 창 활성화 실패"
 
-        ; [최종 클립보드에 전화번호(인입번호) 보존]
-        A_Clipboard := phoneNum
-
-        Tip("✅ [F1 완료] " pasteResult, 2000)
+        if (csmsErr != "") {
+            Log("F1   CSMS 전화번호 조회 안 함: " csmsErr)   ; 번호는 남기지 않음
+            Tip("✅ [F1 완료] " pasteResult "`n⚠️ CSMS 조회는 하지 못했습니다 (" csmsErr ")`n전화번호는 클립보드에 있습니다.", 4000)
+        } else
+            Tip("✅ [F1 완료] " pasteResult " / CSMS 조회", 2000)
     }
     finally {
         EndMacro()
@@ -4787,19 +4867,80 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 }
 
 ; ==========================================================
+; [F1 마무리] 2번 탭(CSMS) 전화번호 입력칸에 인입번호 입력 -> '조회' 단추 클릭 (2026-10-21 사용자 요청)
+;  - 화면 읽기(UIA)로 찾은 탭·칸·단추만 누름 (UIAHelper.ScanCsmsPhoneSearch)
+;  - 창 제목에 CSMS가 있을 때만 (2번 탭으로 바뀌지 않았으면 다른 화면에 입력하지 않음)
+;  - 클릭 전 화면 환경 점검(CheckClickEnv - F2·F3·상담결과와 같은 기준): 배율이 다른 모니터 등이면 누르지 않음
+;  - 하단 탭이 '고객 통합 관리'로 선택돼 있는지 먼저 확인 -> 아니면 누르지 않고 안내만 (다른 하단 탭 화면을 자동으로 바꾸지 않음)
+;  - 입력칸('입력하세요.' + 같은 줄 오른쪽 '조회')에 커서가 들어갔는지 확인한 뒤 ^a + 번호 입력 (기존 값은 덮어씀)
+;  - 입력칸 값(숫자만 비교)이 인입번호와 같은 것을 확인한 뒤에만 '조회' 클릭 (확인 못 하면 누르지 않음)
+;  - 반환: "" = '조회' 누름 / 그 외 = 건너뛴 이유 (안내·로그용, 번호 없음)
+; ==========================================================
+CsmsSearchPhone(targetHwnd, phoneNum) {
+    global IsMacroRunning
+    IsCsmsTab() {
+        t := ""
+        try t := WinGetTitle("ahk_id " targetHwnd)
+        return InStr(t, "CSMS")
+    }
+    ; [클릭 전 화면 환경 점검] 배율이 다른 다중 모니터 / 웹 화면 배율 지원 범위 밖이면 누르지 않음 (CheckClickEnv가 ENV 로그를 남김)
+    if (CheckClickEnv(targetHwnd) != "")
+        return "화면 배율이 업무 PC와 달라 누르지 않음"
+    Tip("🔎 [F1] CSMS 전화번호 조회 중...", 0)
+    ; 2번 탭 화면 읽기가 준비되어 '고객 통합 관리' 탭(선택됨) + 입력칸·조회 단추가 보이는 즉시 진행
+    ;  - 그 탭이 '선택 안 됨'이 확실(0)하면 바로 끝냄 / 선택 상태를 아직 못 읽으면(-1) 계속 확인
+    ;  (최대 3초 - 탭 전환 직후 크롬 화면 읽기가 늦게 열리는 경우 대비)
+    sc := 0
+    Settled(s) => s.tab && (s.tabSel == 0 || (s.tabSel == 1 && s.input))
+    if !WaitUntil(() => (IsCsmsTab() && Settled(sc := UIAHelper.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, 3000, 100) {
+        if (!IsMacroRunning)
+            return "중지됨"
+        if !IsCsmsTab()
+            return "2번 탭이 CSMS가 아님"
+        if (!IsObject(sc) || !sc.tab)
+            return "하단 '고객 통합 관리' 탭을 찾지 못함"
+        if (sc.tabSel != 1)
+            return "하단 '고객 통합 관리' 탭의 선택 상태를 확인하지 못함"
+        return "전화번호 입력칸·조회 단추를 찾지 못함"
+    }
+    ; [하단 탭 확인] '고객 통합 관리'가 선택돼 있지 않으면 누르지 않고 안내만 (다른 하단 탭에서 하던 작업 화면을 바꾸지 않음)
+    if (sc.tabSel != 1) {
+        Log("F1   CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 입력 안 함")
+        return "하단 탭이 '고객 통합 관리'가 아님"
+    }
+    pair := sc
+    Log("F1   CSMS 입력칸·조회 짝 " pair.count "개 / 중심 거리 " pair.dx "px (업무 PC 실측 449)")
+    if !SafeClick(pair.input.cx, pair.input.cy, 65, 50)
+        return IsMacroRunning ? "입력칸 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+    ; [포커스 확인] 커서가 그 입력칸이면 바로 진행 / 포커스를 읽을 수 없으면 기존(F2 계약번호 칸)처럼 진행 / 최대 1초
+    fn := "", fv := ""
+    if !WaitUntil(() => (!UIAHelper.GetFocused(&fn, &fv, false) || fn == "입력하세요."), 1000, 50, 2)
+        return IsMacroRunning ? "입력칸에 커서가 들어가지 않음" : "중지됨"
+    Send("^a")
+    Sleep(50)
+    SendText(phoneNum)
+    ; [입력 확인] 커서가 있는 칸의 값이 인입번호와 같을 때만 '조회' (하이픈 등 서식은 무시하고 숫자만 비교)
+    if !WaitUntil(() => (UIAHelper.GetFocused(&fn, &fv, true) && RegExReplace(fv, "\D") == phoneNum), 1000, 50, 2)
+        return IsMacroRunning ? "입력된 번호를 확인하지 못해 '조회'는 누르지 않음" : "중지됨"
+    if !SafeClick(pair.button.cx, pair.button.cy, 65, 50)
+        return IsMacroRunning ? "'조회' 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+    return ""
+}
+
+; ==========================================================
 ; [공통 함수] 세일즈포스 상담 전담 크롬 창 스마트 탐색 & 고정(Lock-on)
-; (오직 Alt+Q / F6 키로만 TargetChromeHwnd가 등록/변경됩니다)
+; (오직 Alt+Q / 시작 시 창 등록 안내로만 TargetChromeHwnd가 등록/변경됩니다)
 ; ==========================================================
 GetTargetChromeHwnd() {
     global TargetChromeHwnd, SoftphoneChromeHwnd
 
-    ; 1) Alt+Q / F6으로 사용자가 명시적으로 고정한 상담창이 있으면 무조건 1순위 반환
+    ; 1) Alt+Q / 시작 시 창 등록 안내로 사용자가 명시적으로 고정한 상담창이 있으면 무조건 1순위 반환
     if (TargetChromeHwnd != 0 && WinExist("ahk_id " TargetChromeHwnd))
         return TargetChromeHwnd
 
     ; 2) 미고정 시 임시 탐색 (TargetChromeHwnd 변수는 임의로 변경하지 않음)
     ;    창 제목에 '콜센터' 또는 'Salesforce'가 포함된 크롬 창만 후보 (Softphone/AI상담비서 제외)
-    ;    -> Gmail 등 무관한 크롬 창에 F2/F3 입력이 들어가는 사고 방지 (조건에 맞는 창이 없으면 0 반환 -> 호출부에서 F6 등록 안내)
+    ;    -> Gmail 등 무관한 크롬 창에 F2/F3 입력이 들어가는 사고 방지 (조건에 맞는 창이 없으면 0 반환 -> 호출부에서 Alt+Q 등록 안내)
     ;   2-0) 정상 크기 + 주 모니터(창 중심 기준)의 상담창 최우선 (기존: X >= -10 = '보조 모니터는 왼쪽' 가정 -> 보조 모니터가 오른쪽인 PC에서도 동작)
     ;   2-1) 그 외 첫 번째 상담창 (최소화 상태 포함 - 복원은 ActivateWin이 담당)
     sfMainWin := 0
@@ -4830,7 +4971,7 @@ GetTargetChromeHwnd() {
 
 ; ==========================================================
 ; [공통 함수] 소프트폰 크롬 창 탐색
-; 1순위: F6 -> [F2]로 등록한 창 / 2순위: 제목에 'Softphone'이 포함된 크롬 창 (변수는 임의 변경하지 않음)
+; 1순위: 창 등록 메뉴(Alt+Q·시작 시 안내) [F2]로 등록한 창 / 2순위: 제목에 'Softphone'이 포함된 크롬 창 (변수는 임의 변경하지 않음)
 ; ==========================================================
 GetSoftphoneChromeHwnd() {
     global SoftphoneChromeHwnd
@@ -5089,7 +5230,7 @@ ScrollLockStopMsg() {
 ProcessStep3_Salesforce() {
     global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
     global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
-    global LastProdSearch
+    global LastProdSearch, LastSubList
 
     ; [중복 실행 방지] 다른 매크로(Alt+`/Alt+3 등)가 진행 중이면 동시 실행으로 인한 입력 꼬임 차단
     if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
@@ -5305,7 +5446,7 @@ ProcessStep3_Salesforce() {
         if !ActivateWin(chromeHwnd) {
             EndMacro()
             RestoreStep3Clipboard()
-            Tip("⚠️ 상담 크롬 창 없음 (F6 또는 Alt+Q로 상담창을 먼저 고정해주세요)", 2500)
+            Tip("⚠️ 상담 크롬 창 없음 (Alt+Q로 상담창을 먼저 고정해주세요)", 2500)
             return
         }
         Sleep(50)
@@ -5748,6 +5889,7 @@ ProcessStep3_Salesforce() {
         ;  (실측: 검색 도구 목록(slds-tree)은 선택 항목을 UIA 선택 상태 / aria-selected=true 로 정확히 노출)
         Log("UIA  제품(중) '" midItem.name "' 선택상태=" midItem.selected " / 열 x+" (midItem.x - drawerLeftX))
         midSelBefore := midItem.selected   ; 클릭 전 선택 상태 (1 선택됨 / 0 선택 안 됨이 확실 / -1 판정 불가) -> 아래 제품(소) 대체 판정에 사용
+        midSt := midItem.selected          ; 클릭 뒤 선택 상태 (ClickTreeItemVerified: 1 확인 / -1·-2 판정 불가 - 누르지 않았으면 클릭 전 상태)
         if (midItem.selected == 1) {
             subPrevSig := ""   ; 이미 선택된 중분류 -> 소분류 목록이 이미 해당 기준이므로 사전 스캔 생략
             F2StepNote(" (이미 선택됨)")
@@ -5760,8 +5902,16 @@ ProcessStep3_Salesforce() {
             subPrevSig := UIAHelper.TreeSignature(subBefore)
             if RecModalBlocks("제품(중) 선택", false)
                 return
-            if !SafeClick(midItem.cx, midItem.cy, 65, 80)
+            ; [중분류 선택 확인] 클릭 뒤 그 행이 '선택됨'으로 바뀌었는지 확인 -> 안 바뀌면 1회 다시 누름 (제품(소)·증상 행과 같은 방식)
+            ;  - 검색 결과가 막 다시 그려진 직후의 클릭이 먹지 않아 제품(소) 목록이 끝내 안 바뀌고 멈추던 경우 대비
+            ;  - 평소에는 선택이 바로 확인되어 스캔 1~2회(약 0.1~0.3초)만 더함
+            midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY, 80)
+            if (midSt == -3 || (midSt == -4 && RecModalBlocks("제품(중) 선택", false)))
                 return
+            if (midSt == 0) {
+                Tip("⚠️ 제품(중) '" midItem.name "' 선택이 확인되지 않아 F2를 중단합니다.`n제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500)
+                return
+            }
         }
 
         ; ---------------------------------------------------------
@@ -5769,7 +5919,17 @@ ProcessStep3_Salesforce() {
         ; ---------------------------------------------------------
         Tip("🎯 [F2] 제품(소) 선택", 0)
         F2Step("제품(소) 선택")
-        subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 4000, subPrevSig)   ; 갱신 대기 최대 4초 (갱신되는 즉시 진행)
+        ; [같은 제품(중) 목록 인정] 방금 누른 중분류가 '선택됨'으로 확인됐고, 클릭 전 제품(소) 목록이
+        ;  직전 F2가 '같은 제품(중)'에서 고른 제품(소) 목록과 똑같으면 -> 목록이 그대로여도(같은 목록이 다시 그려짐) 0.6초 뒤 그 목록 사용
+        ;  (기존: 4초 동안 바뀌기를 기다린 뒤 '이전 목록'으로 보고 중단)
+        ;  - 처음 보는 목록이면 다른 제품(중)(직전 고객) 목록일 수 있으므로 기존처럼 바뀔 때까지 기다림 (최대 4초)
+        ;  - '같은 제품(중)' = 검색어 + 행 번호 + 행 이름이 모두 같음 (이름만 같은 다른 중분류의 목록을 받지 않도록)
+        ;  - 목록이 그대로면 0.6초에 인정 / 다시 그리는 중(빈 목록·스캔 실패)이면 새 목록이 보일 때까지 기존 한도(4초)까지 기다림
+        subKey  := prodInfo.mid "|" prodInfo.midIndex "|" midItem.name
+        subSame := (midSt == 1 && subPrevSig != "" && LastSubList.term == subKey && LastSubList.sig == subPrevSig)
+        if (subSame)
+            Log("UIA  제품(소) 클릭 전 목록 = 직전 같은 제품(중)의 목록 -> 목록 변화가 없어도 인정")
+        subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 4000, subPrevSig, "", subSame, "", subSame ? 600 : 0)   ; 갱신되는 즉시 진행
         if (!subItem && subPrevSig != "" && midSelBefore == -1) {
             ; 소분류 목록이 그대로 -> 클릭 전 선택 상태를 몰랐던(-1) 중분류만 대체 판정 허용
             ;  (클릭 전 '선택 안 됨(0)'이 확실했던 중분류를 눌렀는데 목록이 그대로면 그 목록은 이전 중분류(직전 고객)의 것 -> 쓰지 않음)
@@ -5779,15 +5939,24 @@ ProcessStep3_Salesforce() {
                 subNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
                 Sleep(500)
                 subNow2 := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
-                if (subNow.Length >= prodInfo.subIndex && UIAHelper.TreeSignature(subNow2) == UIAHelper.TreeSignature(subNow))
+                if (subNow.Length >= prodInfo.subIndex && UIAHelper.TreeSignature(subNow2) == UIAHelper.TreeSignature(subNow)) {
                     subItem := subNow2[prodInfo.subIndex]
+                    subItem.listSig := UIAHelper.TreeSignature(subNow2)   ; 아래 '직전 제품(소) 목록' 기록용
+                }
             }
-        } else if (!subItem && subPrevSig != "") {
-            Log("UIA  제품(소) 목록 미갱신: 클릭 전 '선택 안 됨'이던 중분류라 이전 목록을 쓰지 않음")
         }
         if RecModalBlocks("제품(소) 선택", false)
             return
         if (!subItem) {
+            ; [멈춘 이유 기록] 다음 원인 확인용 (제품 이름만, 고객 정보 없음)
+            ;  - 목록이 끝까지 클릭 전과 같았는지 / 바뀌었지만 행이 모자랐는지 / 스캔 실패인지 + 제품(중) 클릭 뒤 선택 상태 + 직전 같은 제품(중) 목록과 같았는지
+            subEnd := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
+            endSig := UIAHelper.TreeSignature(subEnd)
+            Log("UIA  제품(소) 못 고름: 목록 " (!UIAHelper.lastScanOk ? "스캔 실패"
+                    : (subPrevSig != "" && endSig == subPrevSig) ? "클릭 전과 같음(" subEnd.Length "행)"
+                    : subEnd.Length "행 (필요 " prodInfo.subIndex "번째)")
+                . " / 제품(중) '" midItem.name "' 클릭 전 선택상태 " midSelBefore " -> 클릭 뒤 " midSt
+                . " / 직전 같은 제품(중) 목록 " ((LastSubList.term != subKey) ? "기록 없음" : (LastSubList.sig == subPrevSig) ? "같음" : "다름"))
             Tip("⚠️ 제품(소) 목록에서 " prodInfo.subIndex "번째 항목을 찾지 못해 F2를 중단합니다." TreeMixedHint(), 3500)
             return
         }
@@ -5799,6 +5968,12 @@ ProcessStep3_Salesforce() {
         if (subSt == 0) {
             Tip("⚠️ 제품(소) '" subItem.name "' 선택이 확인되지 않아 F2를 중단합니다.`n제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500)
             return
+        }
+        ; [직전 제품(소) 목록 기록] 제품(소) 선택이 확인된 경우만 (다음 F2에서 같은 제품(중)의 같은 목록이 다시 그려졌을 때 인정 기준)
+        ;  - 바뀐 경우에만 파일에 기록 (재시작 뒤에도 유지 / 제품 이름만)
+        if (subSt == 1 && subItem.HasOwnProp("listSig") && (LastSubList.term != subKey || LastSubList.sig != subItem.listSig)) {
+            LastSubList := { term: subKey, sig: subItem.listSig }
+            SaveLastSearch("Sub", LastSubList)
         }
         F2Step("증상 선택 (팝업)", false)   ; 제품(소)까지 완료 -> 2부는 이 기록에 이어서 진행 단계를 남김
 
@@ -6588,7 +6763,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
     wasMin := false
     try wasMin := (targetHwnd && WinGetMinMax("ahk_id " targetHwnd) == -1)
     if (!targetHwnd || !ActivateWin(targetHwnd)) {
-        Tip("⚠️ 세일즈포스 상담 창을 찾을 수 없습니다. (F6 또는 Alt+Q로 먼저 고정해주세요)", 2500)
+        Tip("⚠️ 세일즈포스 상담 창을 찾을 수 없습니다. (Alt+Q로 먼저 고정해주세요)", 2500)
         return
     }
     ; [클릭 전 화면 환경 점검] 배율이 다른 다중 모니터 / 웹 화면 배율 지원 범위 밖이면 제목·내용 클릭 전에 중단 (실행 표시 전이라 정리할 상태 없음)
