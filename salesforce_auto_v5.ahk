@@ -91,6 +91,11 @@ global CurrentPhoneNumber   := ""  ; 인입번호
 global CurrentArsType       := ""  ; ARS 구분
 global CurrentContractNo    := ""  ; 계약번호
 global CurrentProductGroup  := ""  ; 제품군
+; [통화 연결 때 '이전 고객 화면' 판단 기준] (빠른 모드 F1에서 화면 번호가 이 값들과 같으면 아직 이전 고객으로 보고 기록하지 않음)
+;  - LastRecordedPhone: 마지막으로 F1이 기록한 인입번호 - 변수삭제(ResetSessionVariables)로 지우지 않음 (상태 파일에 유지)
+;  - CallWaitBasePhone: F1 콜대기를 누르기 직전 상담 창에 보이던 인입번호 (1번 탭이 앞에 있을 때만 읽힘 / 기록 성공 시 비움)
+global LastRecordedPhone    := ""
+global CallWaitBasePhone    := ""
 
 ; 클립보드 원본 백업 (F2 1부 -> 2부 구간 유지 및 F3 무손실 복원용)
 global Step3ClipBak         := ""
@@ -115,7 +120,7 @@ global IsWaitingCall        := false
 global WaitCallStartTick    := 0
 global WatchCallPeriod      := 200  ; 통화 연결 감시 현재 주기(ms) - 소프트폰 스캔 시간에 맞춰 조정 (StartSoftphoneCallWatcher에서 200으로 되돌림)
 ; 통화 연결 감지 후 화면이 아직 직전 고객이거나(kind "samePhone") 인입번호가 아직 안 보일 때(kind "noPhone") 백그라운드 재확인 상태 (약 10초)
-global StaleRecheck         := { active: false, hwnd: 0, prevPhone: "", startTick: 0, checks: 0, kind: "samePhone" }
+global StaleRecheck         := { active: false, hwnd: 0, shownPhone: "", startTick: 0, checks: 0, kind: "samePhone" }
 
 ; 매크로 동작 실행 상태 플래그 (Esc 비상 중지용) - BeginMacro / EndMacro로만 켜고 끔
 global IsMacroRunning       := false
@@ -255,6 +260,8 @@ SetTimer(StartupWindowRegistration, -(wasStopped ? 2200 : 3200))
 ; F3  (Alt+3)   : [3단계] 발송 제목 & 내용 초고속 자동 입력
 ; F4  (Alt+2/4) : [4단계] 이력셋 템플릿 & 상담 세션 변수 통합 다크 팝업
 ; F5            : (기본 기능 유지 - 브라우저/시스템 새로고침)
+; F9 ~ F11      : (기본 기능 유지 - 엑셀 F9 다시 계산 / F10 메뉴 / 크롬 F11 전체 화면 등, 선택 팝업이 열려 있을 때만 9~11번 항목 선택)
+;                 (F5·F9~F11 포함 모든 F키는 자동화 진행 중에만 막음 - 진행 중 새로 고침·메뉴 열림 방지)
 ; F6  (Alt+Q)   : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창)
 ; F7            : HUD 온/오프 토글 (드래그로 위치 이동)
 ; F8            : 자동화 일시정지 / 활성화 토글
@@ -649,11 +656,9 @@ $F3::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F3")  : ProcessStep4_Send
 $F4::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F4")  : ShowHistoryMenu()
 $F6::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F6")  : LockTargetChrome()
 $F7::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F7")  : ToggleHud()
-$F9::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F9")  : ""
-$F10:: (PopupManager.IsOpen) ? PopupManager.HandleKey("F10") : ""
-$F11:: (PopupManager.IsOpen) ? PopupManager.HandleKey("F11") : ""
 
-; F1~F12 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F10 메뉴바 호출, F1 도움말 등 원천 차단 / F5는 기본 새로고침 허용)
+; 스크립트가 쓰는 F키(F1~F4·F6~F8·F12)의 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F1 도움말 등 원천 차단)
+;  (쓰지 않는 F5·F9~F11은 풀어 둠 - 아래 '팝업 오픈 시 보조 핫키'에서 팝업이 열려 있을 때만 사용, 사용자 요청)
 $F1 up::
 $F2 up::
 $F3 up::
@@ -661,9 +666,6 @@ $F4 up::
 $F6 up::
 $F7 up::
 $F8 up::
-$F9 up::
-$F10 up::
-$F11 up::
 $F12 up:: return
 
 ; 기존 Alt 조합 단축키도 보조 호환 유지
@@ -749,15 +751,41 @@ $F12:: {
 #SuspendExempt false
 
 ; ==========================================================
-; [팝업 오픈 시 보조 핫키 (F5 / F12 / Esc)]
+; [팝업 오픈 시 보조 핫키 (F5 / F9 ~ F12 / Esc)]
+;  - F9·F10·F11: 스크립트는 선택 팝업(증상 등 9~11번 항목)이 열려 있을 때만 사용 -> 평소에는 다른 프로그램의 원래 기능 그대로
+;    팝업에서 누른 키는 뗄 때 신호도 흡수 (누르는 순간 팝업이 닫혀도 떼는 신호만 프로그램에 가서 F10 메뉴줄이 열리지 않도록)
 ; ==========================================================
 #HotIf PopupManager.IsOpen
 $F5:: PopupManager.HandleKey("F5")
 $F5 up:: return
+$F9::  PopupFKey("F9")
+$F10:: PopupFKey("F10")
+$F11:: PopupFKey("F11")
 $F12:: PopupManager.HandleKey("F12")
 $F12 up:: return
 Esc:: PopupManager.Cancel()
+#HotIf PopupFKey("", true)
+$F9 up::
+$F10 up::
+$F11 up:: PopupFKey("", false, true)
 #HotIf
+
+; 팝업에서 F9~F11을 누름(k) / 그 키를 뗄 때 흡수할지 확인(checkUp) / 뗀 뒤 정리(releaseUp)
+;  - #HotIf 판정 중의 A_ThisHotkey = 판정 중인 단축키 이름 ("$F9 up" 등)
+;  - 눌린 기록은 3초 뒤 무효 (자동화 진행 중 차단 단축키가 대신 뗌 신호를 받아 기록이 남은 경우, 다음 평소 F키를 막지 않도록)
+PopupFKey(k, checkUp := false, releaseUp := false) {
+    static pend := Map()
+    key := RegExReplace(A_ThisHotkey, "i)^\$|\s+up$")
+    if (checkUp)
+        return (pend.Has(key) && A_TickCount - pend[key] < 3000)
+    if (releaseUp) {
+        if pend.Has(key)
+            pend.Delete(key)
+        return
+    }
+    pend[k] := A_TickCount
+    PopupManager.HandleKey(k)
+}
 
 ; ==========================================================
 ; ## 이하 공통 코드 (v4의 HK_설정.ahk 코드 부분을 이 파일에 합침, 자동 실행 코드 없음)
@@ -3057,7 +3085,7 @@ SafeGetFileStamp(filePath) {
 SaveSessionState(isEmergencyStopped := false) {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
-    global IsMacroRunning, SessionDirty
+    global IsMacroRunning, SessionDirty, LastRecordedPhone
     static written := Map()   ; 이 실행에서 마지막으로 기록한 값 (리로드 직후 첫 저장은 전부 기록)
     if (IsMacroRunning && !isEmergencyStopped) {
         SessionDirty := true
@@ -3066,7 +3094,7 @@ SaveSessionState(isEmergencyStopped := false) {
     try {
         cNo := (CurrentContractNo == "12345678") ? "" : CurrentContractNo
         exists := FileExist(HudIniFile)   ; 파일이 지워졌으면 전부 다시 기록
-        for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["ArsType", CurrentArsType]
+        for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone], ["ArsType", CurrentArsType]
                  , ["ContractNo", cNo], ["ProductGroup", CurrentProductGroup]
                  , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]] {
             if (exists && written.Has(kv[1]) && written[kv[1]] == kv[2])
@@ -3129,7 +3157,7 @@ SaveLastSearch(kind, last) {
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
-    global LastProdSearch, LastSympSearch
+    global LastProdSearch, LastSympSearch, LastRecordedPhone
     wasEmergencyStopped := false
     try {
         if FileExist(HudIniFile) {
@@ -3138,6 +3166,7 @@ LoadSessionState() {
 
             CurrentCustomerName  := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
             CurrentPhoneNumber   := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
+            LastRecordedPhone    := IniRead(HudIniFile, "Session", "LastPhone", CurrentPhoneNumber)   ; 예전 상태 파일(항목 없음)은 현재 인입번호로 시작
             CurrentArsType       := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
             CurrentContractNo    := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)
             if (CurrentContractNo == "12345678")
@@ -3173,6 +3202,8 @@ LoadSessionState() {
 
 ; ==========================================================
 ; [세션 변수 초기화 함수]
+;  - 마지막 F1 기록 번호(LastRecordedPhone)는 지우지 않음
+;    (변수삭제 뒤 다음 통화 연결 때 화면에 남은 이전 고객을 새 고객으로 기록하는 것 방지)
 ; ==========================================================
 ResetSessionVariables() {
     global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
@@ -4288,7 +4319,7 @@ ToggleHud() {
 ;                -> 소프트폰 '통화중' UIA 감지 즉시 고객정보 무클립보드 추출 & 메모장 기록
 ; ==========================================================
 ProcessFirstChromeData() {
-    global IsMacroRunning, IsWaitingCall, StaleRecheck
+    global IsMacroRunning, IsWaitingCall, StaleRecheck, CallWaitBasePhone
 
     ; [중복 실행 방지] 다른 매크로 진행 중 동시 실행으로 인한 입력 꼬임 차단
     if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
@@ -4329,6 +4360,17 @@ ProcessFirstChromeData() {
     ;    (그동안 F키 흡수 / F2·F3·F4 붙여넣기·통화 감지가 끼어들지 못함 / Esc 비상 중지 동작)
     BeginMacro("F1 업무예약·콜대기")
     try {
+        ; [이전 고객 화면 기준] 콜대기를 누르기 '전'에 상담 창에 보이는 인입번호를 기억 (창 활성화·키 입력 없이 읽기만)
+        ;  - 콜대기 전이라 새 통화가 배정되지 않은 화면 -> 통화 연결 때 화면 번호가 이 값 그대로면 아직 이전 고객
+        ;    (F1 없이 처리한 이전 고객도 걸러짐 / 마지막 F1 기록 번호는 LastRecordedPhone으로 따로 비교)
+        ;  - 크롬은 앞에 있는 탭만 읽히므로 2번 탭(CSMS)이 앞에 있으면 비어 있음 / 최소화된 창은 읽지 않음 (콜대기가 늦어지지 않도록)
+        CallWaitBasePhone := ""
+        sfHwnd := GetTargetChromeHwnd()
+        minMax := -1
+        if (sfHwnd)
+            try minMax := WinGetMinMax("ahk_id " sfHwnd)
+        if (minMax != -1)
+            CallWaitBasePhone := UIAHelper.ExtractCustomerInfo(sfHwnd).phone
         callWaitRes := SoftphoneReserveAndCallWait(softHwnd)
         ; 소프트폰 요소를 하나도 못 찾음(스캔 실패 포함) = 아무것도 누르지 않은 상태 -> 0.3초 뒤 1회만 다시 스캔 (지연 대비)
         if (!callWaitRes && IsMacroRunning) {
@@ -4339,6 +4381,9 @@ ProcessFirstChromeData() {
     } finally {
         EndMacro()
     }
+    ; 콜대기를 직접 누르지 못했으면(이미 통화중 / 이미 콜대기 중이었을 수 있음) 위 기준 번호는 새 고객 화면일 수 있어 쓰지 않음
+    if (callWaitRes != 1)
+        CallWaitBasePhone := ""
     if (callWaitRes == 2) {
         ExtractCustomerInfo(false)
         return
@@ -4430,15 +4475,23 @@ WatchSoftphoneCall() {
 ;  - 끝내는 기준: 10초가 지나고 실제로 12회 이상 확인했을 때 (건너뛴 주기는 세지 않음, 최대 30초)
 ;  - 새 인입번호가 보이면 고객정보 추출(F1 본작업) 1회 실행 / F1: 즉시 수동 진행, Esc: 취소
 ; ==========================================================
-StartStalePhoneRecheck(targetHwnd, prevPhone, kind := "samePhone") {
+;  - shownPhone: 화면에 남아 있는 이전 고객 번호 (안내 표시용 / "noPhone"은 빈 값)
+StartStalePhoneRecheck(targetHwnd, shownPhone, kind := "samePhone") {
     global StaleRecheck
-    StaleRecheck := { active: true, hwnd: targetHwnd, prevPhone: prevPhone, startTick: A_TickCount, checks: 0, kind: kind }
+    StaleRecheck := { active: true, hwnd: targetHwnd, shownPhone: shownPhone, startTick: A_TickCount, checks: 0, kind: kind }
     SetTimer(StalePhoneRecheckTick, 500)
     if (kind == "noPhone")
         Tip("⏳ 상담 화면에 인입번호가 아직 보이지 않습니다. 약 10초간 화면 갱신을 확인합니다.`n(F1: 지금 수동 기록 / Esc: 확인 취소)", 0)
     else
-        Tip("⏳ 화면이 아직 직전 고객(" prevPhone ") 정보입니다. 약 10초간 화면 갱신을 확인합니다.`n(F1: 지금 수동 기록 / Esc: 확인 취소)", 0
+        Tip("⏳ 화면이 아직 직전 고객(" shownPhone ") 정보입니다. 약 10초간 화면 갱신을 확인합니다.`n(F1: 지금 수동 기록 / Esc: 확인 취소)", 0
             , "⏳ 화면이 아직 직전 고객 정보 -> 약 10초간 화면 갱신 확인")   ; 로그에는 전화번호를 남기지 않음
+}
+
+; [통화 연결 때 '이전 고객 화면' 번호인지] 빠른 모드(새 통화) F1과 직전 고객 화면 재확인이 같은 기준으로 판단
+;  - 현재 인입번호 / 마지막 F1 기록 번호(변수삭제로 지우지 않음) / 콜대기 직전 화면 번호 중 하나와 같으면 이전 고객
+IsOldCustomerPhone(phone) {
+    global CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
+    return (phone != "" && (phone == CurrentPhoneNumber || phone == LastRecordedPhone || phone == CallWaitBasePhone))
 }
 
 StopStalePhoneRecheck() {
@@ -4471,7 +4524,7 @@ StalePhoneRecheckTick() {
         if (rc.kind == "noPhone")
             Tip("⚠️ 상담 화면에 인입번호가 보이지 않아 기록하지 않았습니다.`n메인 상담창 1번 탭 화면을 확인한 뒤 F1을 눌러주세요.", 4000)
         else
-            Tip("⚠️ 화면의 인입번호가 직전 고객(" rc.prevPhone ")과 같아 기록하지 않았습니다.`n같은 고객의 재인입이면 F1을 눌러주세요.", 4000
+            Tip("⚠️ 화면의 인입번호가 직전 고객(" rc.shownPhone ")과 같아 기록하지 않았습니다.`n같은 고객의 재인입이면 F1을 눌러주세요.", 4000
                 , "⚠️ 화면의 인입번호가 직전 고객과 같아 기록하지 않음 (재확인 종료)")   ; 로그에는 전화번호를 남기지 않음
         return
     }
@@ -4495,7 +4548,7 @@ StalePhoneRecheckTick() {
     info := UIAHelper.ExtractCustomerInfo(rc.hwnd)
     if !StillMine()
         return
-    if (info.phone != "" && !info.phoneFromOff && info.phone != rc.prevPhone) {
+    if (info.phone != "" && !info.phoneFromOff && !IsOldCustomerPhone(info.phone)) {
         recheckHwnd := rc.hwnd
         StopStalePhoneRecheck()
         ExtractCustomerInfo(true, false, info, recheckHwnd)   ; 방금 읽은 화면으로 1차 추출을 대신함 (1차 조건은 그대로 다시 검사)
@@ -4510,7 +4563,7 @@ StalePhoneRecheckTick() {
 ; ==========================================================
 ;  - preInfo/preHwnd: 직전 고객 화면 재확인 틱이 방금 읽은 화면 정보 (같은 창이면 1차 스캔 대신 사용, 1차 조건은 그대로 검사)
 ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0) {
-    global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType
+    global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone, CallWaitBasePhone
     global CurrentContractNo, CurrentProductGroup, IsMacroRunning, IsConfirming
 
     if !CanStartMacro(true)   ; 다른 매크로 진행 중이면 조용히 무시 (통화 감지/재확인 타이머에서도 호출됨)
@@ -4529,7 +4582,8 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             return
         }
 
-        prevPhone := CurrentPhoneNumber
+        ; 빠른 모드(새 통화)에서는 화면 번호가 이전 고객 번호(IsOldCustomerPhone)면 받지 않음
+        ;  - 변수삭제로 현재 인입번호가 비어 있어도 마지막 F1 기록 번호·콜대기 직전 화면 번호로 비교
         phoneNum := "", custName := "", arsType := ""
         verified := false, arsNameY := false   ; ARS 본인확인 안내 문구 표시 여부 / ARS 이름 일치여부 Y
         bannerOffOnly := false                 ; 문구가 화면 밖에만 있었는지 (실행 로그 안내용)
@@ -4539,7 +4593,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ; 메인 상담창이 이미 1번 탭에 있으면 창 전환조차 없이 0.02초 만에 추출 완료!
         ; ---------------------------------------------------------
         uiaInfo := (IsObject(preInfo) && preHwnd == targetHwnd) ? preInfo : UIAHelper.ExtractCustomerInfo(targetHwnd)
-        if (uiaInfo.phone != "" && (!fast || (uiaInfo.phone != prevPhone && !uiaInfo.phoneFromOff))) {   ; 빠른 모드: 화면 밖(이전 워크스페이스일 수 있는) 번호는 자동 기록 안 함
+        if (uiaInfo.phone != "" && (!fast || (!IsOldCustomerPhone(uiaInfo.phone) && !uiaInfo.phoneFromOff))) {   ; 빠른 모드: 화면 밖(이전 워크스페이스일 수 있는) 번호는 자동 기록 안 함
             phoneNum := uiaInfo.phone
             custName := uiaInfo.name
             arsType  := uiaInfo.ars
@@ -4572,7 +4626,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
                     return
                 scanTick := A_TickCount
                 uiaInfo := UIAHelper.ExtractCustomerInfo(targetHwnd)
-                if (uiaInfo.phone != "" && (!fast || (uiaInfo.phone != prevPhone && !uiaInfo.phoneFromOff))) {
+                if (uiaInfo.phone != "" && (!fast || (!IsOldCustomerPhone(uiaInfo.phone) && !uiaInfo.phoneFromOff))) {
                     phoneNum := uiaInfo.phone
                     custName := uiaInfo.name
                     arsType  := uiaInfo.ars
@@ -4590,7 +4644,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         if (phoneNum == "") {
             ; 빠른 모드(통화 연결 자동 감지 / 콜대기 중 F1)에서 화면이 아직 직전 고객 번호 그대로면 이전 고객 정보를 다시 기록하지 않음
             ; (같은 고객 재인입은 F1을 다시 누르면 일반 모드로 그대로 기록됨)
-            if (fast && uiaInfo.phone != "" && uiaInfo.phone == prevPhone) {
+            if (fast && IsOldCustomerPhone(uiaInfo.phone)) {
                 ; 새 통화가 연결된 상태이므로 직전 고객의 계약번호/제품군은 더 이상 사용하지 않음 (F2에서 이전 계약번호 오입력 방지)
                 ; (인입번호는 다음 확인 때 '직전 고객' 비교 기준으로 유지)
                 CurrentContractNo   := ""
@@ -4599,10 +4653,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
                 UpdateHud()
                 ; 통화 연결 자동 감지에서 온 경우: 창 활성화/키 입력 없이 백그라운드로 화면 갱신을 최대 10초간 재확인
                 if (fromWatcher) {
-                    StartStalePhoneRecheck(targetHwnd, prevPhone, "samePhone")
+                    StartStalePhoneRecheck(targetHwnd, uiaInfo.phone, "samePhone")
                     return
                 }
-                Tip("⚠️ 화면의 인입번호가 직전 고객(" prevPhone ")과 같아 기록하지 않았습니다.`n같은 고객의 재인입이면 F1을 한 번 더 눌러주세요.", 4000
+                Tip("⚠️ 화면의 인입번호가 직전 고객(" uiaInfo.phone ")과 같아 기록하지 않았습니다.`n같은 고객의 재인입이면 F1을 한 번 더 눌러주세요.", 4000
                     , "⚠️ 화면의 인입번호가 직전 고객과 같아 기록하지 않음")   ; 로그에는 전화번호를 남기지 않음
                 return
             }
@@ -4616,7 +4670,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             }
             ; 통화 연결 자동 감지인데 인입번호가 아직 안 보임(상담 화면 로딩 중) -> 안내창 대신 창 조작 없이 백그라운드 재확인
             if (fromWatcher) {
-                StartStalePhoneRecheck(targetHwnd, prevPhone, "noPhone")
+                StartStalePhoneRecheck(targetHwnd, "", "noPhone")
                 return
             }
             EndMacro()
@@ -4677,6 +4731,8 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ; [세션 전역 변수에 할당]
         CurrentCustomerName := custName
         CurrentPhoneNumber  := phoneNum
+        LastRecordedPhone   := phoneNum   ; 다음 통화 연결 때 '이전 고객 화면' 비교 기준 (변수삭제로 지우지 않음)
+        CallWaitBasePhone   := ""         ; 이번 콜대기의 기준 화면 번호는 기록이 끝났으므로 더 쓰지 않음
         CurrentArsType      := arsType
         CurrentContractNo   := ""   ; 신규 상담 시작 시 이전 계약번호 잔여 초기화
         CurrentProductGroup := ""   ; 신규 상담 시작 시 이전 제품군 잔여 초기화

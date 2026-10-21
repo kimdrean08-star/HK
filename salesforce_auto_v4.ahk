@@ -190,6 +190,8 @@ SetTimer(StartupWindowRegistration, -(wasStopped ? 2200 : 3200))
 ; F3  (Alt+3)   : [3단계] 발송 제목 & 내용 초고속 자동 입력
 ; F4  (Alt+2/4) : [4단계] 이력셋 템플릿 & 상담 세션 변수 통합 다크 팝업
 ; F5            : (기본 기능 유지 - 브라우저/시스템 새로고침)
+; F9 ~ F11      : (기본 기능 유지 - 엑셀 F9 다시 계산 / F10 메뉴 / 크롬 F11 전체 화면 등, 선택 팝업이 열려 있을 때만 9~11번 항목 선택)
+;                 (F5·F9~F11 포함 모든 F키는 자동화 진행 중에만 막음 - 진행 중 새로 고침·메뉴 열림 방지)
 ; F6  (Alt+Q)   : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창)
 ; F7            : HUD 온/오프 토글 (드래그로 위치 이동)
 ; F8            : 자동화 일시정지 / 활성화 토글
@@ -364,11 +366,9 @@ $F3::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F3")  : ProcessStep4_Send
 $F4::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F4")  : ShowHistoryMenu()
 $F6::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F6")  : LockTargetChrome()
 $F7::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F7")  : ToggleHud()
-$F9::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F9")  : ""
-$F10:: (PopupManager.IsOpen) ? PopupManager.HandleKey("F10") : ""
-$F11:: (PopupManager.IsOpen) ? PopupManager.HandleKey("F11") : ""
 
-; F1~F12 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F10 메뉴바 호출, F1 도움말 등 원천 차단 / F5는 기본 새로고침 허용)
+; 스크립트가 쓰는 F키(F1~F4·F6~F8·F12)의 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F1 도움말 등 원천 차단)
+;  (쓰지 않는 F5·F9~F11은 풀어 둠 - 아래 '팝업 오픈 시 보조 핫키'에서 팝업이 열려 있을 때만 사용, 사용자 요청)
 $F1 up::
 $F2 up::
 $F3 up::
@@ -376,9 +376,6 @@ $F4 up::
 $F6 up::
 $F7 up::
 $F8 up::
-$F9 up::
-$F10 up::
-$F11 up::
 $F12 up:: return
 
 ; 기존 Alt 조합 단축키도 보조 호환 유지
@@ -457,15 +454,41 @@ $F12:: {
 #SuspendExempt false
 
 ; ==========================================================
-; [팝업 오픈 시 보조 핫키 (F5 / F12 / Esc)]
+; [팝업 오픈 시 보조 핫키 (F5 / F9 ~ F12 / Esc)]
+;  - F9·F10·F11: 스크립트는 선택 팝업(증상 등 9~11번 항목)이 열려 있을 때만 사용 -> 평소에는 다른 프로그램의 원래 기능 그대로
+;    팝업에서 누른 키는 뗄 때 신호도 흡수 (누르는 순간 팝업이 닫혀도 떼는 신호만 프로그램에 가서 F10 메뉴줄이 열리지 않도록)
 ; ==========================================================
 #HotIf PopupManager.IsOpen
 $F5:: PopupManager.HandleKey("F5")
 $F5 up:: return
+$F9::  PopupFKey("F9")
+$F10:: PopupFKey("F10")
+$F11:: PopupFKey("F11")
 $F12:: PopupManager.HandleKey("F12")
 $F12 up:: return
 Esc:: PopupManager.Cancel()
+#HotIf PopupFKey("", true)
+$F9 up::
+$F10 up::
+$F11 up:: PopupFKey("", false, true)
 #HotIf
+
+; 팝업에서 F9~F11을 누름(k) / 그 키를 뗄 때 흡수할지 확인(checkUp) / 뗀 뒤 정리(releaseUp)
+;  - #HotIf 판정 중의 A_ThisHotkey = 판정 중인 단축키 이름 ("$F9 up" 등)
+;  - 눌린 기록은 3초 뒤 무효 (자동화 진행 중 차단 단축키가 대신 뗌 신호를 받아 기록이 남은 경우, 다음 평소 F키를 막지 않도록)
+PopupFKey(k, checkUp := false, releaseUp := false) {
+    static pend := Map()
+    key := RegExReplace(A_ThisHotkey, "i)^\$|\s+up$")
+    if (checkUp)
+        return (pend.Has(key) && A_TickCount - pend[key] < 3000)
+    if (releaseUp) {
+        if pend.Has(key)
+            pend.Delete(key)
+        return
+    }
+    pend[k] := A_TickCount
+    PopupManager.HandleKey(k)
+}
 
 ; ==========================================================
 ; [설정 + 공통 코드] 같은 폴더의 HK_설정.ahk (설정 구역 + 함수/클래스 정의, 자동 실행 코드 없음)
