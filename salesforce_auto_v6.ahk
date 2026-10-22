@@ -134,6 +134,10 @@ global IsMacroRunning       := false
 global MacroName            := ""   ; 실행 중 매크로 이름 (로그용)
 global MacroStartTick       := 0    ; 실행 시작 시각 (소요시간 로그용)
 global SessionDirty         := false ; 매크로 진행 중 미뤄 둔 세션 상태(hud_config.ini) 기록이 있음 -> EndMacro에서 한 번에 기록
+; 마우스 원래 위치 (자동 클릭을 처음 하기 직전 위치 - RememberMouseHome / EndMacro가 RestoreMouseHome으로 되돌림)
+global MouseHomeX           := 0
+global MouseHomeY           := 0
+global MouseHomeSaved       := false ; 이번 작업에서 위치를 기억했는지 (BeginMacro에서 지움 / 클릭이 없던 작업은 마우스를 건드리지 않음)
 
 ; F2 계약번호 확인창(MsgBox) 표시 중 플래그 (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과)
 global IsConfirming         := false
@@ -725,10 +729,11 @@ CanStartMacro(quiet := false) {
 }
 
 BeginMacro(name) {
-    global IsMacroRunning, MacroName, MacroStartTick
+    global IsMacroRunning, MacroName, MacroStartTick, MouseHomeSaved
     IsMacroRunning := true
     MacroName      := name
     MacroStartTick := A_TickCount
+    MouseHomeSaved := false   ; 마우스 원래 위치는 이번 작업에서 처음 클릭할 때 새로 기억 (RememberMouseHome)
     UIAHelper.scanCount := 0, UIAHelper.scanMsTotal := 0
     Log("RUN  [" name "] 시작")
 }
@@ -739,8 +744,34 @@ EndMacro() {
         Log("RUN  [" MacroName "] 종료 (" (A_TickCount - MacroStartTick) "ms / 스캔 " UIAHelper.scanCount "회 " UIAHelper.scanMsTotal "ms)")
     IsMacroRunning := false
     MacroName      := ""
+    RestoreMouseHome()   ; 자동 클릭을 했으면 처음 클릭 직전 위치로 마우스 복귀 (클릭이 없던 작업은 그대로)
     if (SessionDirty)   ; 진행 중 미뤄 둔 세션 상태(hud_config.ini)를 끝난 뒤 한 번에 기록
         SessionDirty := false, SaveSessionState()
+}
+
+; ==========================================================
+; [마우스 위치 기억·복귀] (2026-10-22 사용자 요청)
+;  - 자동 클릭(SafeClick·메모장 본문 클릭)을 '처음 하기 직전' 마우스 위치를 기억하고, 작업이 끝나면(EndMacro) 그 위치로 되돌림
+;  - 작업을 시작한 때(F1을 누른 때·F2 1부 시작)가 아니라 실제로 마우스를 쓰기 직전에 기억
+;    -> 콜대기·증상 선택처럼 오래 기다리는 동안 사용자가 옮긴 위치가 아니라 오래된 위치로 튀던 문제 방지
+;       (기존: F2 2부는 1부 시작 때 위치로 복귀 / F1 CSMS 조회·추천 선택은 복귀 없이 마지막 클릭 자리에 남음)
+;  - 한 작업 안에서는 처음 한 번만 기억 (중간 클릭 사이에 기억 위치를 바꾸지 않음) / 클릭이 없던 작업은 마우스를 건드리지 않음
+;  - 비상 중지(Esc)는 새로고침으로 끝나 복귀하지 않음 (기존과 같음)
+; ==========================================================
+RememberMouseHome() {
+    global MouseHomeX, MouseHomeY, MouseHomeSaved
+    if (MouseHomeSaved)
+        return
+    MouseGetPos(&MouseHomeX, &MouseHomeY)
+    MouseHomeSaved := true
+}
+
+RestoreMouseHome() {
+    global MouseHomeX, MouseHomeY, MouseHomeSaved
+    if (!MouseHomeSaved)
+        return
+    MouseHomeSaved := false
+    MouseMove(MouseHomeX, MouseHomeY, 0)
 }
 
 ; ==========================================================
@@ -1231,6 +1262,7 @@ SafeClick(x, y, holdMs := 85, postWait := 120) {
     ;    (화면 워터마크 등 투명 오버레이 창 때문에 '그 지점의 창' 판별은 PC마다 틀릴 수 있어 쓰지 않음)
     activeBefore := WinActive("A")
     hudHidden := HideHudIfCovers(x, y)
+    RememberMouseHome()     ; 이번 작업의 첫 클릭이면 지금 마우스 위치를 기억 (작업이 끝나면 EndMacro가 이 위치로 되돌림)
 
     ; 1) 하드웨어 커서 및 AHK 마우스 동시 정밀 이동 (오차 0px 보장)
     DllCall("SetCursorPos", "int", x, "int", y)
@@ -1328,6 +1360,7 @@ class UIAHelper {
     static treeScrolled := false ; 마지막 서랍 목록 스캔에서 목록이 아래로 스크롤되어 위쪽 행이 가려졌는지 (행 번호가 밀려 선택 안 함)
     static lastReserveOk := true ; 마지막 SoftphoneReserveAndCallWait의 업무예약 체크 확인 결과 (false = 체크 상태를 확인하지 못함 -> 안내)
     static recModalSeen := false ; 마지막 서랍·목록 스캔에서 '상담 결과 추천' 창(화면 전체 대화상자)이 보였는지 (F2 클릭 전 가림 확인용, RecModalBlocks)
+    static rawWalker  := 0       ; 부모 요소를 거슬러 올라가는 트리 탐색기 (IUIAutomation::get_RawViewWalker - F2 스크롤 영역 맨 위로, 처음 쓸 때 받음)
 
     ; 웹 화면 배율 = 크롬 창이 있는 모니터 배율 (5% 이내는 1.0 - 업무 PC = 1.0) / 창 영역 + 배율 묶음 (서랍 판정 기준선 환산용)
     ;  - v5는 F2 시작 때 잰 값을 창별로 기억했지만, 크롬 확대 기준값이 실측 전(0)이라 그 값도 늘 모니터 배율과 같았음 -> v6는 바로 계산
@@ -2189,14 +2222,18 @@ class UIAHelper {
     ;                          (오른쪽 상담 대화 목록 줄·글 수천 개를 빼서 가볍게 - 업무 PC 실측 ⑤ 요소 3083개 / 서랍 판정에 필요한 종류는 모두 포함)
     ;      full = true : 이름 있는 요소 전부 (줄 안 편집 단추·'구독계약번호 편집' 같은 보조 단추 포함 - 기존과 같은 판정)
     ;      (v5의 단독 연필 탐색 FindSubPencil은 쓰는 곳이 없어 v6에서 뺌)
+    ;      pencilHidden: 연필을 못 찾았지만 '구독여부 편집' 단추·'구독계약번호' 칸이 기준 범위 밖(위로 스크롤됨·머리글 밑·화면 밖)에 있음
+    ;                    -> 호출부가 그 스크롤 영역을 맨 위로 되돌린 뒤 다시 찾음 (2026-10-22 사용자 요청 - UIAHelper.ScrollToTopFor)
     static ScanF2Entry(chromeHwnd, minY, maxY, full := false) {
-        res := { pencil: 0, drawer: 0 }
+        res := { pencil: 0, drawer: 0, pencilHidden: false }
         rootEl := 0, arr := 0, len := 0
         if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, full ? this.CondNameNotEmpty() : this.CondCT(50000, 50004, 50019, 50032))
             return res
-        pt := this.PencilFromArray(arr, len, minY, maxY)
+        hidden := false
+        pt := this.PencilFromArray(arr, len, minY, maxY, &hidden)
         if (pt && (full || pt.source == "UIA_구독여부편집" || pt.source == "UIA_이미편집모드"))   ; 가벼운 읽기는 1순위 결과만 (보조 단추 우선순위는 full에서 기존대로)
             res.pencil := pt
+        res.pencilHidden := (!res.pencil && hidden)
         if (res.pencil)
             res.drawer := this.DrawerFromArray(arr, len, this.Geo(chromeHwnd))
         ObjRelease(arr)
@@ -2210,7 +2247,9 @@ class UIAHelper {
     ;     -> 라이트닝은 어느 연필을 눌러도 레코드 전체가 편집 모드로 열리므로 화면에서 찾은 실제 단추만 누름)
     ;  - v5의 마지막 보조 경로('구독여부' 라벨 +326 추정 좌표)는 v6에서 뺌 -> 실제 단추를 못 찾으면 0 (호출부가 안내 후 중단)
     ;  - 이미 편집 중이면 x·y는 계약번호 칸 중심 (연필은 누르지 않음 - 호출부가 alreadyEditing으로 건너뜀)
-    static PencilFromArray(arr, len, minY, maxY) {
+    ;  - hidden: '구독여부 편집' 단추나 '구독계약번호' 칸이 있지만 기준 범위(minY~maxY) 밖 (화면 밖 요소도 실제 위치로 읽힘)
+    static PencilFromArray(arr, len, minY, maxY, &hidden := false) {
+        hidden     := false
         pencilPt   := 0
         editingPt  := 0
         btnPt      := 0   ; '구독계약번호 편집' 실제 단추
@@ -2231,13 +2270,16 @@ class UIAHelper {
                         ObjRelease(el)
                         break
                     }
+                    if (rc.w > 0)
+                        hidden := true
                 }
                 ; 1-2순위: 이미 연필이 눌려 인라인 편집 모드가 열려 있는 상태 ([편집(50004)] "구독계약번호")
                 if (!editingPt && ct == 50004 && name == "구독계약번호") {
                     rc := this.GetRect(el)
                     if (rc.w > 50 && rc.cy >= minY && rc.cy <= maxY) {
                         editingPt := { x: rc.cx, y: rc.cy, h: rc.h, alreadyEditing: true, contractEdit: rc, source: "UIA_이미편집모드" }
-                    }
+                    } else if (rc.w > 50)
+                        hidden := true
                 }
                 ; 2순위 재료: [그룹(50007)] '구독여부'로 시작하고 '편집'으로 끝나는 한 줄 컨테이너 + 그 안의 '편집' 단추 (단추 이름이 달라진 경우 대비)
                 if (ct == 50007 && RegExMatch(name, "^구독여부.*편집$")) {
@@ -2904,6 +2946,207 @@ class UIAHelper {
                     res.drawerRc := d
         return res
     }
+
+    ; 8-1) F3: 스크롤 때문에 화면 밖(위·아래)에 있는 '발송업무'를 화면 안으로 (2026-10-22 사용자 요청 - 보통 페이지를 아래로 내린 채 F3를 누름)
+    ;    - 크롬에 '이 요소가 보이도록 스크롤' 요청만 함 (UIA ScrollItemPattern.ScrollIntoView - 클릭·키 입력 없음, 안쪽 스크롤 영역도 크롬이 함께 움직임)
+    ;      크롬은 요소가 이미 보이면 움직이지 않고, 안 보이면 화면 가운데로 옮김
+    ;    - 대상 고르기 (minY·tabMinY는 ScanSendMessageTab과 같은 기준 - 그 아래에 보여야 '보임'):
+    ;      · '발송업무' 탭 패널(50033 - 탭이 선택돼 있을 때만 있음)이 있으면 그 안의 '제목' 칸 -> 보이면 '내용' 칸 중 안 보이는 것
+    ;        (칸 하나를 가운데로 옮기면 패널 높이(업무 PC 실측 433px) 안의 다른 칸도 함께 보임 / 패널 안 칸을 못 찾으면 패널 자체)
+    ;        (패널 밖 같은 이름 칸 = 상담 화면 편집 모드의 다른 '제목' 칸 등은 대상이 아님 - 좌표는 화면 밖이어도 실제 위치로 읽힘)
+    ;      · 패널이 없으면(탭 선택 안 됨) '발송업무' 탭이 안 보일 때 그 탭 -> 호출부가 기존처럼 탭을 누르고, 필요하면 다시 호출
+    ;    - 반환: 스크롤을 요청한 대상 이름("제목 칸" / "내용 칸" / "패널" / "탭") / "" = 할 것 없음·못 찾음·요청 실패
+    static ScrollSendIntoView(chromeHwnd, minY, tabMinY) {
+        rootEl := 0, arr := 0, len := 0
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004, 50019, 50033))
+            return ""
+        panel := 0, tab := 0, titles := [], bodies := []   ; 각 항목 = { el, rc, off }
+        Loop len {
+            el := 0
+            ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+            if (!el)
+                continue
+            keep := false
+            ct := this.GetControlType(el)
+            name := (ct == 50004 || ct == 50019 || ct == 50033) ? Trim(this.GetName(el)) : ""
+            if ((ct == 50033 && name == "발송업무" && !panel) || (ct == 50019 && name == "발송업무" && !tab)
+                || (ct == 50004 && (name == "제목" || name == "내용"))) {
+                rc := this.GetRect(el)
+                if (rc.w > 0 && rc.h > 0 && (ct != 50004 || rc.w > 100)) {   ; 편집칸은 ScanSendMessageTab과 같은 너비 기준
+                    item := { el: el, rc: rc, off: this.GetIsOffscreen(el) }, keep := true
+                    if (ct == 50033)
+                        panel := item
+                    else if (ct == 50019)
+                        tab := item
+                    else
+                        (name == "제목") ? titles.Push(item) : bodies.Push(item)
+                }
+            }
+            if (!keep)
+                ObjRelease(el)
+        }
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+
+        Hidden(it, lim) => (it.off || it.rc.cy < lim)
+        InPanel(it) => (it.rc.cx >= panel.rc.x && it.rc.cx <= panel.rc.x + panel.rc.w && it.rc.cy >= panel.rc.y && it.rc.cy <= panel.rc.y + panel.rc.h)
+        FirstInPanel(list) {
+            for it in list
+                if InPanel(it)
+                    return it
+            return 0
+        }
+        target := 0, what := ""
+        if (panel) {
+            t := FirstInPanel(titles), b := FirstInPanel(bodies)
+            if (t && Hidden(t, minY))
+                target := t, what := "제목 칸"
+            else if (b && Hidden(b, minY))
+                target := b, what := "내용 칸"
+            else if (!t || !b)
+                target := panel, what := "패널"
+        } else if (tab && Hidden(tab, tabMinY ? tabMinY : minY)) {
+            target := tab, what := "탭"
+        }
+        if (target) {
+            pat := 0
+            try ComCall(16, target.el, "Int", 10017, "Ptr*", &pat)   ; UIA_ScrollItemPatternId = 10017
+            if (!pat) {
+                Log("UIA  발송업무 " what " 스크롤 요청 미지원 (ScrollItemPattern 없음)")
+                what := ""
+            } else {
+                try {
+                    ComCall(3, pat)                                    ; IUIAutomationScrollItemPattern::ScrollIntoView
+                } catch {
+                    Log("UIA  발송업무 " what " 스크롤 요청 실패")
+                    what := ""
+                }
+                ObjRelease(pat)
+            }
+        }
+        for it in [panel, tab]
+            if (it)
+                ObjRelease(it.el)
+        for list in [titles, bodies]
+            for it in list
+                ObjRelease(it.el)
+        return what
+    }
+
+    ; 8-2) F2: 대상 요소를 담은 스크롤 영역을 맨 위로 (2026-10-22 사용자 요청 - 페이지를 내린 채 F2를 눌러도 구독여부·AI 추천을 찾도록)
+    ;    - F2의 위치 기준(연필 창 상단+190 ~ 하단-100 / AI 추천 영역 x 340~960·y 190~610)은 모두 페이지 '맨 위' 화면에서 실측한 값
+    ;      -> 요소를 화면 가운데로 끌어오지 않고(가운데는 AI 추천 영역 아래일 수 있음) 실측 때와 같은 '맨 위'로 되돌린 뒤 기존 기준 그대로 다시 찾음
+    ;    - 머리글 밑에 가려진 요소도 처리: 연필을 누르면 페이지가 122px 내려가 'AI 추천'이 머리글 밑(y 121)에 들어간 실측이 있는데,
+    ;      크롬은 고정 머리글에 가려진 요소를 '보임'으로 봐서 ScrollIntoView(F3 방식)로는 움직이지 않음
+    ;    - 방법: 대상의 조상 중 아래로 스크롤돼 있는 영역(UIA ScrollPattern)을 모두 맨 위로 (SetScrollPercent - 클릭·키 입력 없음)
+    ;      스크롤 영역을 하나도 못 움직였으면(크롬이 노출하지 않음 등) 대상이 화면 밖일 때만 ScrollIntoView(화면 가운데로)로 대신함
+    ;    - cond: 스캔 조건 필터 / matchFn(ct, name, rc) => 우선순위 (0 = 대상 아님, 작을수록 먼저 - 같으면 가장 위 요소)
+    ;    - 반환: "맨 위로 n곳" / "가운데로" / "" (대상 없음·이미 맨 위·스크롤 못 함)
+    static ScrollToTopFor(chromeHwnd, cond, matchFn) {
+        rootEl := 0, arr := 0, len := 0
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, cond)
+            return ""
+        best := 0, bestPri := 0, bestRc := 0
+        Loop len {
+            el := 0
+            ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+            if (!el)
+                continue
+            keep := false
+            name := Trim(this.GetName(el))
+            if (name != "") {
+                ct := this.GetControlType(el)
+                rc := this.GetRect(el)
+                pri := (rc.w > 0 && rc.h > 0) ? matchFn(ct, name, rc) : 0
+                if (pri && (!best || pri < bestPri || (pri == bestPri && rc.cy < bestRc.cy))) {
+                    if (best)
+                        ObjRelease(best)
+                    best := el, bestPri := pri, bestRc := rc, keep := true
+                }
+            }
+            if (!keep)
+                ObjRelease(el)
+        }
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+        if (!best)
+            return ""
+        n := this.ScrollAncestorsTop(best)
+        what := n ? "맨 위로 " n "곳" : ""
+        if (!n && this.GetIsOffscreen(best)) {
+            pat := 0
+            try ComCall(16, best, "Int", 10017, "Ptr*", &pat)   ; UIA_ScrollItemPatternId = 10017
+            if (pat) {
+                try {
+                    ComCall(3, pat)                                ; ScrollIntoView
+                    what := "가운데로"
+                }
+                ObjRelease(pat)
+            }
+        }
+        ObjRelease(best)
+        return what
+    }
+
+    ; 요소의 조상을 거슬러 올라가며 아래로 스크롤돼 있는 영역을 맨 위로 (반환: 맨 위로 요청한 영역 수 - 같은 영역을 다시 요청한 것도 셈)
+    ;  - ScrollPattern(10004): get_CurrentVerticallyScrollable = vtable 10 / get_CurrentVerticalScrollPercent = 6 / SetScrollPercent = 4
+    ;    (가로는 그대로: UIA_ScrollPatternNoScroll = -1)
+    ;  - 바깥 영역부터 요청 (개발 PC 크롬 시험: 페이지 전체와 안쪽 영역이 둘 다 내려가 있을 때 안쪽부터 요청하면 바깥 요청이 반영되지 않음)
+    ;    + 요청 뒤 다시 확인해 아직 내려가 있는 영역이 있으면 한 번 더 (최대 3회, 사이 50ms)
+    ;  - 창 핸들이 있는 요소(크롬 화면 창·브라우저 창)에 닿으면 멈춤 = 웹 화면 안의 영역만 / 최대 100단계
+    ;  - 대상 요소(el)는 호출부가 해제
+    static ScrollAncestorsTop(el) {
+        if (!this.rawWalker) {
+            w := 0
+            try ComCall(16, this.uia, "Ptr*", &w)                   ; IUIAutomation::get_RawViewWalker
+            this.rawWalker := w
+        }
+        if (!this.rawWalker)
+            return 0
+        n := 0
+        Loop 3 {
+            if (A_Index > 1)
+                Sleep(50)
+            pats := []                                              ; 아래로 스크롤돼 있는 조상 영역 (안쪽 -> 바깥 순)
+            cur := el
+            ObjAddRef(cur)
+            Loop 100 {
+                parent := 0
+                try ComCall(3, this.rawWalker, "Ptr", cur, "Ptr*", &parent)   ; IUIAutomationTreeWalker::GetParentElement
+                ObjRelease(cur), cur := parent
+                if (!cur)
+                    break
+                hw := 0
+                try ComCall(36, cur, "Ptr*", &hw)                   ; get_CurrentNativeWindowHandle
+                if (hw)
+                    break
+                pat := 0
+                try ComCall(16, cur, "Int", 10004, "Ptr*", &pat)    ; UIA_ScrollPatternId = 10004
+                if (pat) {
+                    vs := 0, vp := -1.0
+                    try ComCall(10, pat, "Int*", &vs)
+                    try ComCall(6, pat, "Double*", &vp)
+                    if (vs && vp > 0)
+                        pats.Push(pat)
+                    else
+                        ObjRelease(pat)
+                }
+            }
+            if (cur)
+                ObjRelease(cur)
+            if (!pats.Length)
+                break
+            Loop pats.Length {                                      ; 바깥 영역부터
+                pat := pats[pats.Length - A_Index + 1]
+                try {
+                    ComCall(4, pat, "Double", -1.0, "Double", 0.0)
+                    n++
+                }
+                ObjRelease(pat)
+            }
+        }
+        return n
+    }
 }
 
 ; ##########################################################
@@ -3553,6 +3796,7 @@ class PopupManager {
     static HeldKeys   := Map()   ; 팝업이 뜰 때 이미 누르고 있던 F키 (뗄 때까지 그 키의 자동 반복 입력은 선택으로 쓰지 않음 - PopupHeldKeysTick)
     static BusyCount  := 0       ; 팝업에서 고른 작업이 실행 중인 수 (HandleKey가 fn을 실행하는 동안 1 이상)
     static ActionKey  := ""      ; 그 작업을 고른 키 (예: "F12" - 작업 중 그 키의 자동 반복이 전역 F12(비상 중지)로 가지 않도록)
+    static Alpha      := 225     ; 팝업 불투명도 (0 = 완전 투명 ~ 255 = 불투명 / 225 ≈ 88%, 뒤 화면이 살짝 비침 - HUD는 170) - 더 비치게 하려면 숫자를 낮춤
 
     static IsOpen => (this.ActiveId != "" && this.ActiveGui != "")
     ; 팝업에서 고른 작업이 실행 중인지 (팝업은 이미 닫혔지만 그 작업이 창 활성화 등으로 매크로 시작(BeginMacro) 전인 구간 포함)
@@ -3652,6 +3896,7 @@ class PopupManager {
         g.SetFont("s9 c888888", "Malgun Gothic")
         g.Add("Text", "x15 y" (curY + 6) " w" (width - 30) " Center", footer)
         g.Show("w" width " h" (curY + 36) (noActivate ? " NA" : "") " " posOpt)
+        try WinSetTransparent(this.Alpha, g)   ; 반투명 (Alpha - 255면 기존과 같은 불투명 / 실패해도 팝업은 그대로 동작)
         if (prevCancel != "")      ; 바꾼(닫은) 팝업의 onCancel (위 설명)
             prevCancel()
         return true
@@ -4787,7 +5032,8 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;  - 화면 읽기(UIA)로 찾은 탭·칸·단추만 누름 (UIAHelper.ScanCsmsPhoneSearch)
 ;  - 창 제목에 CSMS가 있을 때만 (2번 탭으로 바뀌지 않았으면 다른 화면에 입력하지 않음)
 ;  - 클릭 전 화면 환경 점검(CheckClickEnv - F2·F3·상담결과와 같은 기준): 배율이 다른 모니터 등이면 누르지 않음
-;  - 하단 탭이 '고객 통합 관리'로 선택돼 있는지 먼저 확인 -> 아니면 누르지 않고 안내만 (다른 하단 탭 화면을 자동으로 바꾸지 않음)
+;  - 하단 탭이 '고객 통합 관리'로 선택돼 있는지 먼저 확인 -> 다른 하단 탭이 선택돼 있으면 '고객 통합 관리' 탭을 눌러 옮긴 뒤 진행
+;    (2026-10-22 사용자 요청 - v5·v6 처음에는 확인만 하고 안내 후 멈췄음 / 탭이 닫혀 있거나 화면에 안 보이면 누르지 않고 안내)
 ;  - 입력칸('입력하세요.' + 같은 줄 오른쪽 '조회')에 커서가 들어갔는지 확인한 뒤 ^a + 번호 입력 (기존 값은 덮어씀)
 ;  - 입력칸 값(숫자만 비교)이 인입번호와 같은 것을 확인한 뒤에만 '조회' 클릭 (확인 못 하면 누르지 않음)
 ;  - 반환: "" = '조회' 누름 / 그 외 = 건너뛴 이유 (안내·로그용, 번호 없음)
@@ -4804,10 +5050,11 @@ CsmsSearchPhone(targetHwnd, phoneNum) {
         return "화면 배율이 업무 PC와 달라 누르지 않음"
     Tip("🔎 [F1] CSMS 전화번호 조회 중...", 0)
     ; 2번 탭 화면 읽기가 준비되어 '고객 통합 관리' 탭(선택됨) + 입력칸·조회 단추가 보이는 즉시 진행
-    ;  - 그 탭이 '선택 안 됨'이 확실(0)하면 바로 끝냄 / 선택 상태를 아직 못 읽으면(-1) 계속 확인
+    ;  - 그 탭이 '선택 안 됨'이 확실(0)하면 바로 다음 단계(탭 누르기)로 / 선택 상태를 아직 못 읽으면(-1) 계속 확인
     ;  (최대 3초 - 탭 전환 직후 크롬 화면 읽기가 늦게 열리는 경우 대비)
     sc := 0
     Settled(s) => s.tab && (s.tabSel == 0 || (s.tabSel == 1 && s.input))
+    Switched(s) => s.tab && s.tabSel == 1 && s.input   ; 아래 [하단 탭 이동] 뒤 확인용
     if !WaitUntil(() => (IsCsmsTab() && Settled(sc := UIAHelper.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, 3000, 100) {
         if (!IsMacroRunning)
             return "중지됨"
@@ -4819,10 +5066,16 @@ CsmsSearchPhone(targetHwnd, phoneNum) {
             return "하단 '고객 통합 관리' 탭의 선택 상태를 확인하지 못함"
         return "전화번호 입력칸·조회 단추를 찾지 못함"
     }
-    ; [하단 탭 확인] '고객 통합 관리'가 선택돼 있지 않으면 누르지 않고 안내만 (다른 하단 탭에서 하던 작업 화면을 바꾸지 않음)
+    ; [하단 탭 이동] 다른 하단 탭이 선택돼 있으면 '고객 통합 관리' 탭을 눌러 옮김 (2026-10-22 사용자 요청)
+    ;  - 화면 읽기로 찾은 탭(화면에 보이는 것 중 가장 아래)만 누름 - 다른 하단 탭은 닫지 않고 선택만 바뀜
+    ;  - 누른 뒤 그 탭이 '선택됨' + 입력칸·조회 단추가 보일 때까지 확인 (최대 3초) -> 확인 못 하면 입력하지 않고 안내
+    ;    (안 보이는 탭 화면의 입력칸은 읽히지 않으므로, 바뀐 뒤 찾은 입력칸·조회 단추는 '고객 통합 관리' 화면 것)
     if (sc.tabSel != 1) {
-        Log("F1   CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 입력 안 함")
-        return "하단 탭이 '고객 통합 관리'가 아님"
+        Log("F1   CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름")
+        if !SafeClick(sc.tab.cx, sc.tab.cy, 65, 50)
+            return IsMacroRunning ? "하단 탭 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+        if !WaitUntil(() => (IsCsmsTab() && Switched(sc := UIAHelper.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, 3000, 100)
+            return IsMacroRunning ? "하단 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함" : "중지됨"
     }
     pair := sc
     Log("F1   CSMS 입력칸·조회 짝 " pair.count "개 / 중심 거리 " pair.dx "px (업무 PC 실측 449)")
@@ -4912,7 +5165,7 @@ GetSoftphoneChromeHwnd() {
 ;  - 기록 확인은 매번 시도 (한 번 늦었다고 이후 확인을 끄지 않음 / 확인되지 않으면 '성공'으로 넘기지 않음)
 ; ==========================================================
 WriteToNotepad(phone, name, ars, &pasteSent := false) {
-    global WorkFilePath, IsMacroRunning, LastPasteTick
+    global WorkFilePath, IsMacroRunning, LastPasteTick, MouseHomeX, MouseHomeY
     pasteSent := false
 
     lineText := phone . (name != "" ? " " name : "") . (ars != "" ? " " ars : "")
@@ -4945,7 +5198,8 @@ WriteToNotepad(phone, name, ars, &pasteSent := false) {
     ; 메모장 본문 텍스트 영역 내부를 1회 직접 클릭하여 입력 커서(Caret)를 본문에 확실히 고정
     ;  - 항상 위 HUD가 클릭 지점을 가리면 클릭하는 동안만 숨김 (HUD가 클릭을 받으면 포커스를 가져가
     ;    Ctrl+Home/붙여넣기가 스크립트 창으로 들어가고, Ctrl+V가 오토핫키 '변수 보기' 창을 띄움 - 실제 발생)
-    MouseGetPos(&mOrigX, &mOrigY)
+    ;  - 마우스는 클릭 직전 위치를 기억(RememberMouseHome)했다가 클릭 뒤 바로 되돌림 (이어지는 CSMS 클릭이 있어도 작업 끝에 같은 위치로 복귀)
+    RememberMouseHome()
     eb := NoteEditCtl(noteHwnd)          ; 화면에 보이는 본문 컨트롤 (못 찾으면 0 -> 기존 지점·기존 컨트롤 이름 사용)
     try {
         WinGetPos(&nwX, &nwY, &nwW, &nwH, "ahk_id " noteHwnd)
@@ -4960,7 +5214,7 @@ WriteToNotepad(phone, name, ars, &pasteSent := false) {
         hudHidden := HideHudIfCovers(clickX, clickY)
         Click(clickX, clickY)
         ShowHudAgain(&hudHidden)
-        MouseMove(mOrigX, mOrigY, 0)
+        MouseMove(MouseHomeX, MouseHomeY, 0)
     }
     Sleep(80)
 
@@ -5380,10 +5634,8 @@ ProcessStep3_Salesforce() {
         throw gapErr
     }
 
-    ; -------------------------------------------------------------
-    ; [마우스 위치 기억 (마우스 잠금 제거됨)] 현재 마우스 위치 기억
-    ; -------------------------------------------------------------
-    MouseGetPos(&origX, &origY)
+    ; [마우스 위치] 여기서 기억하지 않음 - 첫 클릭 직전에 SafeClick이 기억(RememberMouseHome)하고, 끝나면 EndMacro가 되돌림
+    ;  (증상 선택 팝업을 띄우기 전에는 아래에서 바로 되돌림)
 
     try {
         rect := GetWinRect(chromeHwnd)
@@ -5403,10 +5655,26 @@ ProcessStep3_Salesforce() {
         entry := 0
         ;  - 평소에는 가벼운 읽기(단추·입력칸·탭·대화상자만)로 대기 / 끝내 못 찾으면 이름 있는 요소 전부로 1회 (보조 경로 - 단추 이름이 다른 화면 대비)
         entryFull := false   ; 보조 경로로 찾았으면 이후 서랍 접힘 확인도 같은 읽기로
-        uiaPencil := WaitUntil(() => (entry := UIAHelper.ScanF2Entry(chromeHwnd, sfY1, sfY2)).pencil, 3000, 100)
+        ; [스크롤된 화면 대응] (2026-10-22 사용자 요청 - 페이지를 내린 채 F2를 눌러도 구독여부를 찾도록)
+        ;  - '구독여부 편집' 단추(또는 이미 열린 '구독계약번호' 칸)가 있는데 기준 범위 밖(위로 스크롤됨·머리글 밑·화면 밖)이면
+        ;    그 단추를 담은 스크롤 영역을 맨 위로 되돌림(UIAHelper.ScrollToTopFor - 클릭·키 입력 없음) -> 다음 확인에서 기준 범위 그대로 찾음
+        ;    (sfY1~sfY2는 맨 위 화면 실측 기준: 업무 PC 기본 위치 cy 545~757)
+        ;  - 최대 2회: 두 번째는 이미 맨 위인데도 범위 밖(창이 낮음 등)이고 화면 밖이면 단추를 화면 가운데로 끌어옴
+        ;  - 단추가 아예 없으면(탭 전환 중·다른 화면) 스크롤하지 않음 -> 기존처럼 기다린 뒤 '미발견' 안내
+        pencilScrolls := 0
+        PencilMatch(ct, name, rc) => (ct == 50000 && name == "구독여부 편집") ? 1 : (ct == 50004 && name == "구독계약번호" && rc.w > 50) ? 2 : 0
+        PencilScan(full) {
+            entry := UIAHelper.ScanF2Entry(chromeHwnd, sfY1, sfY2, full)
+            if (!entry.pencil && entry.pencilHidden && pencilScrolls < 2 && IsMacroRunning) {
+                pencilScrolls += 1
+                scrollHow := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50004), PencilMatch)
+                Log("F2   구독여부 편집 단추가 기준 범위 밖(스크롤됨) -> " (scrollHow != "" ? "스크롤 영역 " scrollHow : "움직일 스크롤 영역 없음"))
+            }
+            return entry.pencil
+        }
+        uiaPencil := WaitUntil(() => PencilScan(false), 3000, 100)
         if (!uiaPencil && IsMacroRunning) {
-            entry := UIAHelper.ScanF2Entry(chromeHwnd, sfY1, sfY2, true)
-            if (uiaPencil := entry.pencil)
+            if (uiaPencil := PencilScan(true))
                 entryFull := true
         }
         if (!uiaPencil && IsMacroRunning && WinActive("ahk_id " chromeHwnd)) {
@@ -5414,7 +5682,7 @@ ProcessStep3_Salesforce() {
             ;  (상담 창이 앞에 있을 때만 / 클릭·토글 동작은 다시 하지 않음 / 드문 경로라 보조 경로까지 포함한 읽기로)
             Log("RETRY ^1 재전송 ('구독여부 편집' 단추 미발견)")
             Send("^1")
-            uiaPencil := WaitUntil(() => (entry := UIAHelper.ScanF2Entry(chromeHwnd, sfY1, sfY2, true)).pencil, 3000, 100)
+            uiaPencil := WaitUntil(() => PencilScan(true), 3000, 100)
             entryFull := uiaPencil ? true : false
         }
         if (!uiaPencil) {
@@ -5956,8 +6224,6 @@ ProcessStep3_Salesforce() {
         ; [제품 선택 완료] 2부(증상 선택)로 넘기기 위한 컨텍스트 보관 (UIA 서랍 요소 좌표 포함)
         Step3Context := {
             chromeHwnd:  chromeHwnd,
-            origX:       origX,
-            origY:       origY,
             searchToolX: searchToolX,
             searchToolY: searchToolY,
             prodTabX:    prodTabX,
@@ -5971,8 +6237,9 @@ ProcessStep3_Salesforce() {
             prodInfo:    prodInfo
         }
 
-        ; 마우스 원래 위치 복귀 (사용자가 자유롭게 메뉴 선택 가능)
-        MouseMove(origX, origY, 0)
+        ; 마우스 원래 위치(1부 첫 클릭 직전) 복귀 (사용자가 자유롭게 메뉴 선택 가능)
+        ;  - 2부는 증상을 고른 뒤 첫 클릭 직전 위치를 새로 기억함 (기존: 1부 시작 때 위치로 복귀 -> 증상 선택을 오래 기다리면 오래된 위치로 튐)
+        RestoreMouseHome()
 
         ; [중간 안내 & 증상 선택 다크 팝업 표시]
         Tip("📋 [F2] 증상 선택 (F1 ~ F6)", 2000)
@@ -5983,9 +6250,8 @@ ProcessStep3_Salesforce() {
         ; [안전 복귀] 증상 선택 대기 상태가 아니면(중단/실패) 마우스 복귀 & 클립보드 원본 복구
         ;  + 중단 안내에 '어디까지 완료 / 어디서 중단' 덧붙임 (F2ShowAbortNotice)
         ; ---------------------------------------------------------
-        EndMacro()
+        EndMacro()   ; 마우스 복귀 포함 (클릭을 했을 때만)
         if (!PopupManager.IsActive("symptom")) {
-            MouseMove(origX, origY, 0)
             RestoreStep3Clipboard()
             Step3Context := {}
             F2ShowAbortNotice()
@@ -6007,8 +6273,6 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
     BeginMacro("F2 상담입력 2부")
 
     chromeHwnd := Step3Context.chromeHwnd
-    origX      := Step3Context.origX
-    origY      := Step3Context.origY
     prodInfo   := Step3Context.prodInfo
     modalUp    := false   ; [저장] 클릭 직후 추천 창이 이미 떠 있었는지 (저장 반영 미확인 안내 + 추천 메뉴 표시)
     finished   := false   ; 저장 단추까지 누르고 끝까지 진행했는지 (아니면 finally에서 중단 안내에 진행 단계를 덧붙임)
@@ -6052,6 +6316,21 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)
         if RecModalBlocks("AI 추천 클릭")   ; 이미 추천 창(= AI 추천 결과)이 떠 있음 -> AI 추천을 다시 누르지 않고 추천 메뉴로
             return
+        ; [스크롤된 화면 대응] (2026-10-22 사용자 요청 - 페이지를 내린 채여도 AI 추천을 누르도록)
+        ;  - 영역 밖에 'AI 추천' 단추가 있으면 그 단추를 담은 스크롤 영역을 맨 위로 되돌린 뒤 같은 영역 기준으로 다시 찾음 (최대 1초)
+        ;    (영역은 맨 위 화면 실측값이라 기준은 그대로 / 가로 범위 안의 단추만 대상 - 다른 패널 스크롤은 건드리지 않음)
+        ;  - 연필을 누르면 세일즈포스가 페이지를 122px 내려 'AI 추천'이 머리글 밑(y 121)에 들어가 건너뛰던 실측 경우도 여기서 처리
+        ;  - 되돌려도 영역 밖이면 기존처럼 건너뜀 (가운데로 끌어오지 않음 - 영역 밖 단추를 누르지 않는 안전 기준 유지)
+        AiMatch(ct, name, rc) => (ct == 50000 && InStr(name, "AI 추천") && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2) ? 1 : 0
+        if (!drawerNow.aiBtn && drawerNow.aiOutside && IsMacroRunning) {
+            aiScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000), AiMatch)
+            Log("F2   AI 추천 단추가 영역 밖 -> " (aiScroll != "" ? "스크롤 영역 " aiScroll : "움직일 스크롤 영역 없음"))
+            if (aiScroll != "") {
+                WaitUntil(() => (drawerNow := UIAHelper.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)).aiBtn, 1000, 50, 2)
+                if RecModalBlocks("AI 추천 클릭")   ; 다시 확인하는 동안 추천 창이 뜸
+                    return
+            }
+        }
         aiSkipped := !drawerNow.aiBtn
         if (drawerNow.aiBtn) {
             Tip("💡 [F2] AI 추천 적용 중...", 0)
@@ -6263,11 +6542,10 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
     }
     finally {
         ; ---------------------------------------------------------
-        ; [안전 복귀] 원래 마우스 위치로 0ms 복귀 & 이전 클립보드 원본 완전 복구
+        ; [안전 복귀] 원래 마우스 위치(2부 첫 클릭 직전)로 0ms 복귀(EndMacro) & 이전 클립보드 원본 완전 복구
         ;  + 저장 단추 전에 멈췄으면 중단 안내에 '어디까지 완료 / 어디서 중단' 덧붙임 (1부 기록에 이어서)
         ; ---------------------------------------------------------
         EndMacro()
-        MouseMove(origX, origY, 0)
         RestoreStep3Clipboard()
         Step3Context := {}
         if (!finished)
@@ -6780,7 +7058,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
 
     BeginMacro("F3 발송업무")
     StopRecommendWatcher()   ; 발송업무 단계 -> 상담 결과 추천 창 감시 중지 (필요하면 F2로 추천 메뉴 수동 호출)
-    MouseGetPos(&origX, &origY)
+    ; [마우스 위치] 첫 클릭 직전에 SafeClick이 기억하고 끝나면 EndMacro가 되돌림 (RememberMouseHome)
     clipBackedUp := false
     bodyWasEmpty := false   ; 내용 칸이 시작할 때 비어 있었는지 (그래야 '붙여넣기 확인됨'이 지우기 전 내용이 아닌 새 붙여넣기임을 보장)
 
@@ -6814,21 +7092,55 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
         if (sendUIA.recModal && RecModalStop("발송업무 입력"))
             return
 
+        ; [화면 밖 발송업무 끌어오기] (2026-10-22 사용자 요청 - 보통 페이지를 아래로 내린 채 F3를 눌러 '발송업무' 탭·칸이 화면 위로 밀려나 있음)
+        ;  - 제목·내용 칸이 둘 다 보이지 않으면 크롬에 '보이도록 스크롤'을 요청(UIAHelper.ScrollSendIntoView)한 뒤 다시 확인
+        ;    (최대 3초 - 보이는 즉시 진행 / 클릭·키 입력 없음 / 이미 보이는 것은 크롬이 움직이지 않음)
+        ;  - 탭이 선택 안 된 상태면 탭만 보이게 함 -> 아래 기존 단계가 탭을 누름 -> 그 뒤에도 칸이 화면 밖(대개 '내용' 칸이 아래로 잘림)이면 한 번 더
+        ;  - 요청을 지원하지 않거나 대상을 못 찾으면 기존처럼 진행 (칸을 못 찾으면 안내 후 중단)
+        ScrollToSend() {
+            scrollWhat := UIAHelper.ScrollSendIntoView(targetHwnd, startY, tabMinY)
+            if (scrollWhat == "")
+                return 0
+            Log("F3   발송업무 " scrollWhat "이 화면 밖 -> 보이도록 스크롤 요청")
+            scrollScan := 0
+            WaitUntil(() => ((scrollScan := UIAHelper.ScanSendMessageTab(targetHwnd, startY, false, tabMinY)).titleEdit && scrollScan.bodyEdit)
+                || (scrollWhat == "탭" && scrollScan.sendTab) || scrollScan.recModal, 3000, 50)
+            return scrollScan
+        }
+        ;  - 탭은 보이는데 칸이 하나도 안 보이면(탭 선택 안 됨 - 예전부터 되던 경우) 끌어오지 않고 바로 아래 단계가 탭을 누름 (화면 읽기 1회 절약)
+        tabOnly := (sendUIA.sendTab && !sendUIA.titleEdit && !sendUIA.bodyEdit)
+        if (!(sendUIA.titleEdit && sendUIA.bodyEdit) && !tabOnly && (scrolled := ScrollToSend()))
+            sendUIA := scrolled
+        if (sendUIA.recModal && RecModalStop("발송업무 입력"))   ; 스크롤 뒤 확인하는 동안 추천 창이 뜸
+            return
+
         ; 만약 '발송업무' 탭이 아직 열려있지 않아 '제목' 입력칸이 안 보이면 UIA로 '발송업무' 탭을 먼저 자동 클릭 후
         ; '제목' 입력칸이 나타날 때까지 최대 3초 폴링 (탭 내용 지연 렌더링 대응, 보이는 즉시 진행)
+        ;  - '제목' 칸만 보여도 기다림을 끝냄: 탭을 화면 가운데로 끌어온 뒤 누르면 '내용' 칸이 화면 아래로 잘릴 수 있어
+        ;    둘 다 기다리면 3초를 다 채움 -> 아래 [한 번 더 끌어오기]가 '내용' 칸을 보이게 하거나 그려질 때까지 기다림
         ;  - [재시도 1회] 그래도 안 보이고 '발송업무' 탭이 '선택 안 됨(0)'으로 확실할 때만 한 번 더 누름
         ;    (탭 선택은 다시 눌러도 결과가 같은 동작 / 선택 상태를 읽을 수 없으면 누르지 않음)
+        tabClicked := false
         if (!sendUIA.titleEdit && sendUIA.sendTab) {
             FocusSettle()
-            SafeClick(sendUIA.sendTab.cx, sendUIA.sendTab.cy, 50, 60)
-            if (!WaitUntil(() => (sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY, false, tabMinY)).titleEdit && sendUIA.bodyEdit, 3000, 100) && IsMacroRunning) {   ; 제목·내용 칸이 둘 다 보일 때
+            tabClicked := SafeClick(sendUIA.sendTab.cx, sendUIA.sendTab.cy, 50, 60)
+            if (!WaitUntil(() => (sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY, false, tabMinY)).titleEdit, 3000, 100) && IsMacroRunning) {   ; '제목' 칸이 보일 때
                 sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY, true, tabMinY)
                 if (!sendUIA.recModal && !sendUIA.titleEdit && sendUIA.sendTab && sendUIA.sendTab.selected == 0) {
                     Log("RETRY 발송업무 탭 재클릭 (선택 안 됨 확인)")
                     if SafeClick(sendUIA.sendTab.cx, sendUIA.sendTab.cy, 50, 60)
-                        WaitUntil(() => (sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY, false, tabMinY)).titleEdit && sendUIA.bodyEdit, 3000, 100)
+                        WaitUntil(() => (sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY, false, tabMinY)).titleEdit, 3000, 100)
                 }
             }
+        }
+        ; [한 번 더 끌어오기] 탭을 누른 뒤에도 제목·내용 칸이 둘 다 보이지 않으면 (탭 패널이 생긴 뒤라 이번에는 칸 자체를 보이게 함)
+        ;  - '내용' 칸이 아직 그려지지 않았으면 패널을 대상으로 요청하고(보이면 움직이지 않음) 최대 3초 기다림 (기존 '둘 다 보일 때까지 3초'와 같은 한도)
+        ;  - 스크롤 요청을 못 했으면(지원 안 함 등) '제목' 칸이 보일 때만 기존처럼 둘 다 보일 때까지 최대 3초 기다림
+        if (tabClicked && IsMacroRunning && !sendUIA.recModal && !(sendUIA.titleEdit && sendUIA.bodyEdit)) {
+            if (scrolled := ScrollToSend())
+                sendUIA := scrolled
+            else if (sendUIA.titleEdit)
+                WaitUntil(() => (sendUIA := UIAHelper.ScanSendMessageTab(targetHwnd, startY, false, tabMinY)).titleEdit && sendUIA.bodyEdit, 3000, 100)
         }
         if (sendUIA.recModal && RecModalStop("제목 입력"))   ; 탭을 누른 뒤 대기하는 동안 추천 창이 뜸
             return
@@ -6928,10 +7240,9 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
     }
     finally {
         ; ---------------------------------------------------------
-        ; [안전 복귀] 원래 마우스 위치 복귀 & 이전 클립보드 무손실 복원
+        ; [안전 복귀] 원래 마우스 위치(첫 클릭 직전) 복귀(EndMacro) & 이전 클립보드 무손실 복원
         ; ---------------------------------------------------------
         EndMacro()
-        MouseMove(origX, origY, 0)
         ; 브라우저의 클립보드 핸들 닫힘 및 렌더링 안정화 대기 150ms -> 붙여넣기가 끝난 것이 확실하면 생략
         ;  - 0 = 확인 안 됨(이미 0.7초 여유를 둠) / 1 + 내용 칸이 처음에 비어 있었음 = 새 붙여넣기가 들어간 것이 확실 -> 바로 복원
         ;  - 1인데 내용 칸에 처음부터 글이 있었음(다시 실행 등) = 지우기 전 내용을 본 것일 수 있음 / -1 / 붙여넣기 전에 끝남 -> 기존처럼 150ms
