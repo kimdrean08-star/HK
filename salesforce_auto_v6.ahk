@@ -277,7 +277,7 @@ SetTimer(StartupWindowRegistration, -(wasStopped ? 2200 : 3200))
 ; [메인 단축키 (F1 ~ F4 · F8 단독 실행 + 팝업 오픈 시 F1 ~ F12 선택 자동 전환)]
 ; F1            : [1단계] 고객정보 추출 -> 메모장 기록 -> 2번 탭 이동
 ; F2            : [2단계] 세일즈포스 상담 입력 12단계 완결
-; F3            : [3단계] 발송 제목 & 내용 초고속 자동 입력
+; F3            : [3단계] 발송 제목 & 내용 초고속 자동 입력 (팝업 [F3]·[F4]는 '보내기'까지 누르고 발송 확인 뒤 변수삭제)
 ; F4            : [4단계] 이력셋 템플릿 & 상담 세션 변수 통합 다크 팝업
 ;                 (v5까지의 옛 Alt 단축키 Alt+` / Alt+1~4 는 v6에서 없앰 - F1~F4 사용)
 ; F5            : (기본 기능 유지 - 브라우저/시스템 새로고침)
@@ -2912,13 +2912,16 @@ class UIAHelper {
     ;      패널을 못 찾으면 0 (호출부가 '발송업무' 탭을 눌러 다시 확인, 그래도 없으면 안내 후 중단 - 상담 화면의 같은 이름 칸을 덮어쓰지 않음)
     ;    - tabMinY: '발송업무' 탭만 따로 쓰는 위쪽 한계 (0 = minY) - 편집 모드에서 페이지가 올라가 탭이 머리글 바로 아래(창 기준 cy 191)에 있는 실측 대응
     ;    - recModal: 같은 스캔에서 '상담 결과 추천' 창(화면 전체 대화상자)이 보였는지 (F3 클릭 전 가림 확인용, 추가 스캔 없음)
-    static ScanSendMessageTab(chromeHwnd, minY := 200, wantTabState := false, tabMinY := 0) {
-        res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0 }
+    ;    - wantSend: F3 '보내기' 단계용 (F3PressSend) - 패널 안 [단추] "보내기"(sendBtn, 사용 가능 여부 enabled)와 '제목' 칸 값(titleEdit.text·hasText)도 읽음
+    ;      (단추까지 받아 와 요소가 늘어나므로 그 단계에서만 / sendBtnCount: 패널 안 '보내기' 단추 수 - 정확히 1개일 때만 sendBtn)
+    static ScanSendMessageTab(chromeHwnd, minY := 200, wantTabState := false, tabMinY := 0, wantSend := false) {
+        res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0, sendBtn: 0, sendBtnCount: 0 }
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004, 50019, 50033, 50032))
+        cond := wantSend ? this.CondCT(50000, 50004, 50019, 50033, 50032) : this.CondCT(50004, 50019, 50033, 50032)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, cond)
             return res
 
-        titles := [], bodies := [], panels := [], dlgs := [], dTabs := []
+        titles := [], bodies := [], panels := [], dlgs := [], dTabs := [], sendBtns := []
         Loop len {
             el := 0
             ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
@@ -2932,7 +2935,19 @@ class UIAHelper {
                     if (rc.w > 100 && rc.h > 0 && rc.cy >= minY && !this.GetIsOffscreen(el)) {
                         if (name == "내용")   ; 내용 칸이 처음부터 비어 있었는지 (F3 끝 '붙여넣기 확인'을 믿을 수 있는지 판정 - 값 자체는 쓰지 않음)
                             rc.hasText := (Trim(this.GetValue(el)) != "")
+                        else if (wantSend)    ; '보내기' 전 제목 확인 / 보낸 뒤 칸이 비워졌는지 확인용
+                            rc.text := this.GetValue(el), rc.hasText := (Trim(rc.text) != "")
                         (name == "제목") ? titles.Push(rc) : bodies.Push(rc)
+                    }
+                }
+            } else if (ct == 50000) { ; Button (wantSend일 때만 받아 옴)
+                if (Trim(this.GetName(el)) == "보내기") {
+                    rc := this.GetRect(el)
+                    if (rc.w > 0 && rc.h > 0) {
+                        en := -1
+                        try ComCall(28, el, "Int*", &en)   ; get_CurrentIsEnabled (1 사용 가능 / 0 사용 불가 / -1 판정 불가)
+                        rc.enabled := en
+                        sendBtns.Push(rc)
                     }
                 }
             } else if (ct == 50033) { ; TabPanel ('발송업무' 탭 내용 영역)
@@ -2979,7 +2994,17 @@ class UIAHelper {
         }
         res.titleEdit := FirstIn(titles)
         res.bodyEdit  := FirstIn(bodies)
-        for d in dlgs                          ; 탭이 들어 있는 서랍 창 = 열린 '검색 도구' 서랍 영역 (F3 클릭 지점 가림 확인용)
+        ; '보내기' 단추: '발송업무' 패널 안의 것만, 정확히 1개일 때만 (화면 밖이어도 요소에 바로 동작을 보내므로 위치는 따지지 않음)
+        inBtns := []
+        for rc in sendBtns
+            for p in panels
+                if InPanel(rc, p) {
+                    inBtns.Push(rc)
+                    break
+                }
+        res.sendBtnCount := inBtns.Length
+        res.sendBtn := (inBtns.Length == 1) ? inBtns[1] : 0
+        for d in dlgs                         ; 탭이 들어 있는 서랍 창 = 열린 '검색 도구' 서랍 영역 (F3 클릭 지점 가림 확인용)
             for t in dTabs
                 if (t.cx >= d.x && t.cx <= d.x + d.w && t.cy >= d.y && t.cy <= d.y + d.h)
                     res.drawerRc := d
@@ -4190,7 +4215,7 @@ class PopupManager {
 
         ; [누르고 있던 F키 무시] 팝업을 연 F키(또는 팝업이 뜰 때 이미 누르고 있던 F키)는 뗄 때까지 선택으로 쓰지 않음
         ;  - 키를 길게 누르면 자동 반복 입력이 방금 열린 팝업의 같은 번호 항목을 바로 실행하던 문제 방지
-        ;    (예: F3 길게 -> 발송 문구 [F3] '미포함(변수삭제)' 입력 / F4 길게 -> 이력셋 [F4] 붙여넣기 / 추천 선택 F1 길게 -> 이력셋 [F1] 붙여넣기)
+        ;    (예: F3 길게 -> 발송 문구 [F3] '미포함(보내기 + 변수삭제)' 입력·발송 / F4 길게 -> 이력셋 [F4] 붙여넣기 / 추천 선택 F1 길게 -> 이력셋 [F1] 붙여넣기)
         ;  - 30ms마다 실제 키 상태를 확인해 뗀 키는 목록에서 뺌 (PopupHeldKeysTick) -> 한 번 뗐다 다시 누르면 평소처럼 선택
         this.HeldKeys := Map()
         Loop 12 {
@@ -4522,6 +4547,8 @@ WaitSelectKeysUpAbsorb(name) {
 
 ; ==========================================================
 ; [F3 실행 시] 납부방법 변경 포함 여부 & 변수삭제 통합 선택 팝업 (F1 ~ F4)
+;  - [F3]·[F4]는 제목·내용 입력 뒤 '보내기' 단추까지 누르고, 발송이 확인되면 변수삭제 (2026-10-22 사용자 요청 - F3PressSend)
+;  - [F1]·[F2]는 기존처럼 입력만 (보내기는 직접)
 ; ==========================================================
 ShowSendOptionMenu() {
     global CurrentProductGroup
@@ -4538,10 +4565,10 @@ ShowSendOptionMenu() {
         onCancel: (*) => Tip("❌ 발송업무 취소됨", 1000),
         rows: [
             { text: "포함 문구: " prodPreview, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
-            { key: "F1", text: "[F1]  미포함",                        color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) },
-            { key: "F2", text: "[F2]  납부방법 변경 포함",            color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) },
-            { key: "F3", text: "[F3]  미포함 (변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true) },
-            { key: "F4", text: "[F4]  납부방법 변경 포함 (변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true) }
+            { key: "F1", text: "[F1]  미포함",                                 color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) },
+            { key: "F2", text: "[F2]  납부방법 변경 포함",                     color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) },
+            { key: "F3", text: "[F3]  미포함 (보내기 + 변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true, true) },
+            { key: "F4", text: "[F4]  납부방법 변경 포함 (보내기 + 변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true, true) }
         ]
     })
 }
@@ -7391,7 +7418,8 @@ WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 3000) {
 ; ##########################################################
 
 ; ==========================================================
-; [3번 기능 (F3)] 발송업무 팝업 ([F1] 미포함 / [F2] 납부방법 변경 포함 / [F3]·[F4] 같은 순서 + 변수삭제) -> 제목/내용 자동 입력 (순수 UIA)
+; [3번 기능 (F3)] 발송업무 팝업 ([F1] 미포함 / [F2] 납부방법 변경 포함 / [F3]·[F4] 같은 순서 + 보내기 + 변수삭제) -> 제목/내용 자동 입력 (순수 UIA)
+;  - [F3]·[F4]: 입력 뒤 '보내기' 단추까지 누르고 발송(제목·내용 칸 비워짐)이 확인되면 변수삭제 (F3PressSend)
 ; ==========================================================
 ProcessStep4_SendMessage() {
     global IsMacroRunning
@@ -7419,7 +7447,8 @@ BuildSendContentText(includePaymentChange := false) {
     return SendContentText "`n`n" paymentLine
 }
 
-ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
+; pressSend: 입력 뒤 '보내기'까지 누름 (팝업 [F3]·[F4]) - 발송이 확인될 때만 변수삭제, 아니면 안내만 하고 변수는 그대로
+ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false, pressSend := false) {
     global SendTitleText, SendContentText, IsMacroRunning
     global Step4ClipBakText, Step4ClipBakAll, AiClickTick, RecShownTick
 
@@ -7632,6 +7661,14 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
         ; 붙여넣기 + 반영 확인 (내용칸 값에 본문 첫 줄이 들어간 것을 확인한 다음 finally에서 복원 / 기존 고정 100ms는 최소 대기로 유지)
         pasteRes := PasteAndConfirm(finalContentText, 100, false)   ; 칸을 방금 비웠으므로 붙여넣기 전 값 읽기 생략 (기존과 같은 판정)
         okDone := (pasteRes != 0)   ; 확인 안 됨(0)이면 완료 표시와 변수삭제를 하지 않음 (확인할 수 없는 칸(-1)은 기존처럼 완료)
+
+        ; ---------------------------------------------------------
+        ; [3단계] '보내기' 단추 (팝업 [F3]·[F4]만 - 2026-10-22 사용자 요청)
+        ;  - 실제로 고객에게 보내는 되돌릴 수 없는 동작이라 누르기 전 확인을 모두 통과할 때만, 한 번만 누름 (F3PressSend)
+        ;  - 클립보드는 기존처럼 finally에서 복원 (보내기 확인까지 1~2초 늦어짐 - 내용 붙여넣기는 위에서 확인 끝남)
+        ; ---------------------------------------------------------
+        if (pressSend && okDone && IsMacroRunning)
+            sendRes := F3PressSend(targetHwnd, startY, tabMinY, pasteRes)
     }
     finally {
         ; ---------------------------------------------------------
@@ -7651,15 +7688,97 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false) {
     ; 클립보드 복원 실패 안내가 완료(또는 확인 안 됨) 문구에 덮여 사라지지 않도록 함께 표시
     clipWarn := (IsSet(clipRestored) && !clipRestored) ? "`n⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요." : ""
     if (IsSet(pasteRes) && pasteRes == 0) {
-        Tip("⚠️ 발송 내용이 붙은 것을 확인하지 못했습니다. 내용칸을 확인해주세요." (resetVars ? "`n(변수삭제는 하지 않았습니다)" : "") clipWarn, 3500)
+        Tip("⚠️ 발송 내용이 붙은 것을 확인하지 못했습니다. 내용칸을 확인해주세요."
+            . (pressSend ? "`n('보내기'는 누르지 않았고 변수삭제도 하지 않았습니다)" : resetVars ? "`n(변수삭제는 하지 않았습니다)" : "") clipWarn, 3500)
         return
     }
     if (IsSet(okDone) && okDone) {
-        if (resetVars) {
+        if (pressSend) {
+            ; 보내기 단계: 클릭을 못 해 멈췄으면(안내창은 SafeClick이 띄움) 또는 그 전에 중지됐으면 그대로 끝 / 안 눌렀거나 발송 확인이 안 되면 안내만 (변수 그대로)
+            if (!IsSet(sendRes) || sendRes.state == "stopped")
+                return
+            if (sendRes.state != "sent") {
+                Tip(sendRes.msg clipWarn, 6000)
+                return
+            }
+            if (resetVars)
+                ResetSessionVariables()
+            Tip("🎉 [F3 완료] 제목 & 내용 입력 + 📨 보내기" (resetVars ? " + 🧹 변수삭제" : "") " 완료!" clipWarn, clipWarn != "" ? 3000 : 2000)
+        } else if (resetVars) {
             ResetSessionVariables()
             Tip("🎉 [F3 완료] 제목 & 내용 자동 입력 + 🧹 변수삭제 완료!" clipWarn, clipWarn != "" ? 3000 : 2000)
         } else {
             Tip("🎉 [F3 완료] 제목 & 내용 자동 입력 완료!" clipWarn, clipWarn != "" ? 3000 : 1500)
         }
     }
+}
+
+; ==========================================================
+; [F3 보내기] 제목·내용 입력이 끝난 '발송업무' 탭의 '보내기' 단추를 누르고, 제목·내용 칸이 비워지는 것으로 발송을 확인
+;  (2026-10-22 사용자 요청 - 발송 문구 팝업 [F3]·[F4]만)
+;  - 단추: '발송업무' 탭 패널 안 [단추] "보내기" (slds-button slds-button_brand, 사용자 PC 실측 71x33 - 부모가 '발송업무' 패널)
+;  - 실제로 고객에게 보내는 되돌릴 수 없는 동작이라 누르기 전에 아래를 모두 확인하고, 하나라도 아니면 누르지 않고 안내만 함:
+;    · 내용 붙여넣기가 확인됨 (PasteAndConfirm 1 - 확인할 수 없는 칸(-1)이면 누르지 않음)
+;    · 다시 읽은 '제목' 칸 값이 발송 제목(설정 [발송문구])과 같고, '내용' 칸에 글이 있음
+;    · 상담 결과 추천 창이 떠 있지 않음 (떠 있으면 클릭이 그 창에 들어갈 수 있음)
+;    · 패널 안 '보내기' 단추가 정확히 1개이고 사용 가능 (그려지는 중·사용 불가면 1초까지 기다림)
+;  - 성공 확인: 누른 뒤 제목·내용 칸이 둘 다 비워질 때까지 최대 6초 (사용자 확인 2026-10-22: 보내면 두 칸이 비워짐 / 비워지는 즉시 진행)
+;  - 한 번만 누름: 확인이 안 돼도 다시 누르지 않음 (두 번 발송 방지) -> 화면을 확인하라는 안내만
+;  - 클릭을 못 하면 SafeClick이 멈춤 안내창을 띄움 (BgStopNote: 제목·내용 입력은 끝났다는 것 + 보내기가 됐는지 확인 후 직접)
+;  - 반환: { state, msg }  state = "sent" 발송 확인 / "skip" 누르지 않음 / "unconfirmed" 눌렀지만 확인 안 됨 / "stopped" 클릭 실패·중지로 멈춤
+;          msg = 안내 문구 (skip·unconfirmed - 호출부가 표시, 변수삭제는 하지 않음)
+; ==========================================================
+F3PressSend(hwnd, startY, tabMinY, pasteRes) {
+    global SendTitleText, BgStopNote
+    Norm(s) => Trim(RegExReplace(s, "\s+", " "))
+    keep := "`n(제목·내용은 입력돼 있습니다 / 변수삭제는 하지 않았습니다)"
+    Skip(why, logWhy) {
+        Log("F3   보내기 안 누름: " logWhy)
+        return { state: "skip", msg: "⚠️ " why "`n확인한 뒤 '보내기'를 직접 눌러 주세요." keep }
+    }
+    if (pasteRes != 1)
+        return Skip("내용이 들어간 것을 확인할 수 없어 '보내기'는 누르지 않았습니다.", "내용 붙여넣기 확인 불가(" pasteRes ")")
+    if (Norm(SendTitleText) == "")
+        return Skip("발송 제목(설정 [발송문구])이 비어 있어 '보내기'는 누르지 않았습니다.", "발송 제목 빈 값")
+
+    ; 누르기 전 다시 읽기: 추천 창이 떴거나, 단추가 사용 가능해질 때까지 (최대 1초 - 평소 첫 확인에서 바로 통과)
+    s := 0
+    WaitUntil(() => (s := UIAHelper.ScanSendMessageTab(hwnd, startY, false, tabMinY, true)).recModal
+                    || (s.sendBtn && s.sendBtn.enabled != 0), 1000, 100)
+    if (!IsObject(s))
+        return { state: "stopped", msg: "" }     ; 첫 확인 전에 중지됨 (Esc 등)
+    if (s.recModal)
+        return Skip("상담 결과 추천 창이 떠 있어 '보내기'는 누르지 않았습니다. 추천 창을 먼저 처리해 주세요.", "추천 창 열림")
+    if (!s.titleEdit || !s.bodyEdit)
+        return Skip("제목·내용 칸을 다시 확인하지 못해 '보내기'는 누르지 않았습니다.", "제목·내용 칸 다시 찾기 실패")
+    if (Norm(s.titleEdit.text) !== Norm(SendTitleText))
+        return Skip("'제목' 칸 값이 발송 제목과 달라 '보내기'는 누르지 않았습니다.", "제목 값 다름(" StrLen(s.titleEdit.text) "자)")
+    if (!s.bodyEdit.hasText)
+        return Skip("'내용' 칸이 비어 있어 '보내기'는 누르지 않았습니다.", "내용 칸 빈 값")
+    if (!s.sendBtn)
+        return Skip("'보내기' 단추를 " (s.sendBtnCount ? "여러 개(" s.sendBtnCount ") 찾아" : "찾지 못해") " 누르지 않았습니다.", "보내기 단추 " s.sendBtnCount "개")
+    if (s.sendBtn.enabled == 0)
+        return Skip("'보내기' 단추가 눌리지 않는 상태(사용 불가)라 누르지 않았습니다.", "보내기 단추 사용 불가")
+
+    ; 누름 (한 번만) - 클릭을 못 하면 SafeClick이 아래 메모를 붙여 멈춤 안내
+    BgStopNote := "제목·내용 입력은 끝났습니다. '보내기'가 눌렸는지(제목·내용 칸이 비워졌는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요. (변수삭제는 하지 않았습니다)"
+    WinGetPos(&wx, &wy, , , "ahk_id " hwnd)
+    Log("F3   보내기 클릭 (창 기준 " (s.sendBtn.cx - wx) "," (s.sendBtn.cy - wy) " / 사용 가능 " s.sendBtn.enabled ")")
+    Tip("📨 [F3] '보내기' 누르고 발송 확인 중...", 0)
+    if !SafeClick(s.sendBtn.cx, s.sendBtn.cy, 50, 60, s.sendBtn)
+        return { state: "stopped", msg: "" }
+
+    ; 발송 확인: 제목·내용 칸이 둘 다 비워짐 (칸을 잠깐 못 찾는 다시 그리기 중에는 계속 기다림)
+    t0 := A_TickCount, e := 0
+    emptied := WaitUntil(() => ((e := UIAHelper.ScanSendMessageTab(hwnd, startY, false, tabMinY, true)).titleEdit && e.bodyEdit
+                               && !e.titleEdit.hasText && !e.bodyEdit.hasText), 6000, 150)
+    if (emptied) {
+        Log("F3   보내기 뒤 제목·내용 칸 비워짐 확인 (" (A_TickCount - t0) "ms)")
+        return { state: "sent", msg: "" }
+    }
+    Log("F3   보내기 뒤 " (A_TickCount - t0) "ms 안에 칸 비워짐 확인 안 됨 ("
+        . (!IsObject(e) ? "확인 전 중지" : "제목 " (e.titleEdit ? (e.titleEdit.hasText ? "남음" : "빔") : "못 찾음")
+        . " / 내용 " (e.bodyEdit ? (e.bodyEdit.hasText ? "남음" : "빔") : "못 찾음")) ")")
+    return { state: "unconfirmed"
+           , msg: "⚠️ '보내기'를 눌렀지만 제목·내용 칸이 비워지는 것을 확인하지 못했습니다.`n발송됐는지 화면을 확인해 주세요. (다시 누르지 않았습니다 / 변수삭제는 하지 않았습니다)" }
 }
