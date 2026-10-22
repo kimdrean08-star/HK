@@ -7,6 +7,7 @@
 ;                          (업무 PC 파일 이름 HK.ahk - 2026-10-22 사용자 확인 / 개발 PC 이름은 salesforce_auto_v6.ahk)
 ;                          -> 코드를 업데이트할 때는 이 파일만 바꾸면 됨 (Ctrl+F 로 "## [파트" 검색하면 각 파트로 이동)
 ;  - HK_설정.txt          : 설정 (제품매핑/증상목록/이력셋/발송문구) - 일반 텍스트, 코드 업데이트 때 그대로 둠
+;  ※ 버전: 아래 [전역 변수]의 ScriptVersion (세 자리 '판.기능.수정') - 시작 툴팁·로그 파일 이름에 찍힘 (2026-10-22 사용자 요청)
 ;                          (v5의 HK_설정_v5.txt 와 내용·형식이 같음 - 그 내용을 이 이름으로 복사해 두면 됨)
 ;  ※ hud_config.ini 는 실행 중 자동으로 만들어지는 상태 저장 파일 (v4·v5와 같은 폴더면 창 등록·세션 정보 공유)
 ;     (이 폴더에 쓸 수 없으면 hud_config.ini 와 logs 는 %AppData%\SalesforceAuto 에 만들어짐)
@@ -113,12 +114,20 @@ HandleGlobalError(thrown, mode) {
 ; ==========================================================
 ; [전역 변수 - 최상단 일괄 선언 (슈퍼글로벌)]
 ; ==========================================================
+; [버전] 2026-10-22 사용자 요청 - 업무 PC로 넘기는 코드를 바꿀 때마다 올림 (세 자리 '판.기능.수정', 사용자 선택)
+;  - 판: v6 -> v7 같은 새 판 / 기능: 기능 추가·동작 변경 / 수정: 작은 고침 (동작은 같음)
+;  - 바꿀 곳은 이 한 줄뿐: 시작 안내 툴팁·로그 시작 줄·로그 파일 이름(logs\auto_날짜_v버전.log)에 함께 찍힘
+;    -> 업무 PC에서 F12 뒤 툴팁·로그로 '지금 도는 코드가 어느 판인지' 바로 확인
+;  - 버전마다 바뀐 것과 업무 PC에서 확인할 로그 줄은 개발 PC의 버전기록.md에 (업무 PC에는 두지 않음)
+global ScriptVersion        := "6.1.1"
+
 ; 외부 데이터 파일 경로 (Rule 6: 데이터와 로직의 철저한 분리)
 global WorkFilePath         := A_Desktop "\업무.txt"
 global SettingsFile         := A_ScriptDir "\HK_설정.txt"   ; 설정 파일(제품매핑/이력셋/증상목록/발송문구, 일반 텍스트 - #Include 하지 않고 읽기만)
 global HudIniFile           := A_ScriptDir "\hud_config.ini"
 
-; [단계별 실행 로그] logs\auto_YYYYMMDD.log (14일 보관 / hud_config.ini [Debug] Log=0 으로 끄기)
+; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (14일 보관 / hud_config.ini [Debug] Log=0 으로 끄기)
+;  - 파일 이름에 버전(ScriptVersion)을 넣음 (2026-10-22 사용자 요청 - 버전별로 로그를 나눠 어느 판의 기록인지 바로 보이게)
 ;  - HK_설정.txt [옵션] 구역에 '로그'·'로그보관일' 줄이 있으면 그 값이 우선 (개선사항 2-3 - ApplyOptions)
 global LogDir               := A_ScriptDir "\logs"
 global LogEnabled           := true
@@ -196,10 +205,20 @@ global CallDeferPending     := false ; 이번 콜대기에서 통화 연결 기�
 ;       (시작 때 0이면 첫 감시 틱에서 찾은 창으로 - WatchSoftphoneCall)
 ;  - EscHeldTick: [Esc 키 반복 구분] 검토 지적 #5 (2026-10-22) - Esc를 누른 채인 동안 마지막으로 들어온 Esc 누름 신호의 시각(A_TickCount) / 0 = 뗀 상태
 ;    -> Esc를 떼지 않고 누르고 있을 때 Windows가 보내는 키 반복 입력을 콜대기 '두 번째 Esc'로 세지 않도록 (~*Esc에서 기록 / ~*Esc up에서 0으로)
+; [소프트폰에서 직접 대기 취소] 2026-10-22 사용자 요청 - 소프트폰 아래쪽 상태 글자: 평소 '후처리' -> 콜대기를 누르면 '대기' -> 전화가 오면 '통화중'
+;  (업무 PC uia_test F10 실측 2026-10-22: 상태 글자는 글자 요소(50020) 하나, 화면 안, 부모 slds-size_1-of-12 칸(132x39)
+;   - '후처리' 3자 창 기준 205,124 37x17 / '대기' 2자 같은 자리 205,124 25x17 (왼쪽 맞춤) / 사용자가 소프트폰에서 대기를 취소하면 '후처리'로 돌아감)
+;  - CallWaitSawWait: 이번 콜대기에서 상태 글자 '대기'를 본 적이 있는지 (콜대기를 누른 직후 아직 '후처리'인 동안을 취소로 보지 않도록)
+;  - CallWaitAfterCnt: '대기'를 본 뒤 '후처리'만 보인 감시 횟수 (연달아 2번이면 대기가 취소된 것으로 보고 감시 끝 - CallWaitCancelStep)
+;  - CallWaitStatusLogged: '대기'를 5초 동안 못 봤다는 로그를 이번 콜대기에서 이미 남겼는지 (1번만 - 이 감지가 동작하지 않는 화면인지 업무 PC 로그로 확인)
+;  -> 셋 다 감시 시작·끝(Start/StopSoftphoneCallWatcher)에서 비움
 global CallWaitEscTick      := 0
 global CallWaitSoftMissing  := false
 global CallWaitSoftMissTick := 0
 global CallWaitSoftHwnd     := 0
+global CallWaitSawWait      := false
+global CallWaitAfterCnt     := 0
+global CallWaitStatusLogged := false
 global EscHeldTick          := 0
 ; 통화 연결 감지 후 화면이 아직 직전 고객이거나(kind "samePhone") 인입번호가 아직 안 보일 때(kind "noPhone") 백그라운드 재확인 상태 (약 10초)
 global StaleRecheck         := { active: false, hwnd: 0, shownPhone: "", startTick: 0, checks: 0, kind: "samePhone" }
@@ -355,7 +374,7 @@ Configs := {
 ;     -> ApplyOptions는 처음 적용에서 끄는 경우 적용 줄을 남기지 않고, ConfigFile.Load는 ANSI 기록을 적용 뒤로 옮김)
 LoadOptions()
 CleanupOldLogs(LogKeepDays)   ; 보관 일수: 기본 14 ([옵션] 로그보관일) - 정리는 시작할 때(F12 새로고침 포함)만
-Log("==== 스크립트 시작 (v6, AHK " A_AhkVersion ", DPI " A_ScreenDPI ", 화면 " A_ScreenWidth "x" A_ScreenHeight ") ====")
+Log("==== 스크립트 시작 (v" ScriptVersion ", AHK " A_AhkVersion ", DPI " A_ScreenDPI ", 화면 " A_ScreenWidth "x" A_ScreenHeight ") ====")
 if (!stateDirOk)
     Log("CFG  스크립트 폴더에 쓸 수 없어 상태 파일·로그를 AppData에 저장 (%AppData%\SalesforceAuto)")   ; 사용자 폴더 경로는 기록하지 않음
 for cfg in [Configs.Product, Configs.History, Configs.Symptom, Configs.Send]
@@ -371,9 +390,9 @@ if (wasStopped)
 else if (A_ScreenDPI != 96)
     ; 화면 기준(서랍 판정·목록 열 범위·AI 추천 영역)은 배율로 환산 / v6는 위치를 추정해 누르는 보조 클릭이 없음 (화면에서 찾은 요소만 누름)
     ;  - 크롬 창이 시스템 배율과 다른 모니터에 있거나 웹 화면 배율이 지원 범위 밖이면 클릭 전에 안내 후 중단 (CheckClickEnv)
-    Tip("ℹ️ 디스플레이 배율 " Round(A_ScreenDPI / 96 * 100) "% PC입니다. 화면 기준을 배율에 맞춰 환산해 동작합니다.`n(처음 몇 번은 결과를 직접 확인해 주세요)", 6000)
+    Tip("ℹ️ [v" ScriptVersion "] 디스플레이 배율 " Round(A_ScreenDPI / 96 * 100) "% PC입니다. 화면 기준을 배율에 맞춰 환산해 동작합니다.`n(처음 몇 번은 결과를 직접 확인해 주세요)", 6000)
 else
-    Tip("✅ [v6] 가동 준비 완료 (F1:인입추출, F2:상담입력, F3:발송업무, F4:이력셋/변수, F8:일시정지+HUD, F12:새로고침, Alt+Q:창등록)", 3000)
+    Tip("✅ [v" ScriptVersion "] 가동 준비 완료 (F1:인입추출, F2:상담입력, F3:발송업무, F4:이력셋/변수, F8:일시정지+HUD, F12:새로고침, Alt+Q:창등록)", 3000)
 ; 메인 상담창/소프트폰 창 등록이 빠져 있으면(재부팅·크롬 재시작 후) 시작 직후 창 등록 안내 자동 진행
 SetTimer(StartupWindowRegistration, -(wasStopped ? 2200 : 3200))
 
@@ -989,8 +1008,9 @@ ErrStackBrief(stack, maxLines := 4) {
 ;  - 개인정보 보호: 7자리 이상 숫자(전화번호/계약번호)는 가운데를 *** 로 가림, 고객명은 기록하지 않음
 ; ==========================================================
 ;  - 파일은 날짜별로 한 번만 열어 두고 이어서 기록 (줄마다 열고 닫으면 보안 프로그램 검사로 느려질 수 있음)
+;  - 파일 이름: auto_날짜_v버전.log (버전별로 나눔 - 2026-10-22 사용자 요청 / 보관 기간 정리는 CleanupOldLogs의 auto_*.log 그대로)
 Log(msg) {
-    global LogEnabled, LogDir
+    global LogEnabled, LogDir, ScriptVersion
     static f := 0, fDay := ""
     if (!LogEnabled)
         return
@@ -1001,7 +1021,7 @@ Log(msg) {
             f := 0
             if !DirExist(LogDir)
                 DirCreate(LogDir)
-            f := FileOpen(LogDir "\auto_" day ".log", "a", "UTF-8")
+            f := FileOpen(LogDir "\auto_" day "_v" ScriptVersion ".log", "a", "UTF-8")
             fDay := day
         }
         f.Seek(0, 2)                                ; 실행 중 파일이 바뀌었어도 항상 끝에 덧붙임
@@ -1463,7 +1483,7 @@ GetWinRect(hwnd) {
 ; ==========================================================
 ; [화면 기준값] 업무 PC(1920x1080 / 배율 100% / 크롬 확대 100% / 최대화)에서 잰 값
 ;  - 다른 PC의 '웹 화면 배율'(= 크롬 창이 있는 모니터 배율, UIAHelper.ScaleOf)을 픽셀 상수에 곱함 (업무 PC = 항상 1.0)
-;  - 실측 값: F2를 실행하면 실행 로그(logs\auto_날짜.log)에 'ENV  창 WxH ... / 기준 UIA_구독여부편집 h=..' 줄이 남음
+;  - 실측 값: F2를 실행하면 실행 로그(logs\auto_날짜_v버전.log)에 'ENV  창 WxH ... / 기준 UIA_구독여부편집 h=..' 줄이 남음
 ;  - v5의 크롬 확대 감지 기준값(PencilH / EditH)은 실측 전이라 항상 0(= 모니터 배율만 사용)이어서 v6에서 뺌 (동작 같음)
 ;    (나중에 크롬 확대까지 반영하려면 v5의 UIAHelper.MeasureWebScale 참고 - 연필 단추 실측 17px / 계약번호 칸 33px)
 ; ==========================================================
@@ -1675,6 +1695,7 @@ class UIAHelper {
     static treeClippedBelow := false ; 마지막 서랍 목록 스캔에서 마지막 보이는 행 아래에 같은 열의 가려진(화면 밖) 행이 있는지
                                      ;  (읽기만 - 목록은 그대로 / 행 수가 '보이는 행'뿐이라 위치값 안내(ProductPosHint)를 내지 않는 데만 씀, 검토 지적 #2 2026-10-22)
     static lastReserveOk := true ; 마지막 SoftphoneReserveAndCallWait의 업무예약 체크 확인 결과 (false = 체크 상태를 확인하지 못함 -> 안내)
+    static softStatusCnt := ""   ; 마지막 IsSoftphoneInCall에서 센 상태 글자 개수 ("대기 n개 / 후처리 m개" - 콜대기 감시 로그용, 소프트폰에서 직접 대기 취소)
     static recModalSeen := false ; 마지막 서랍·목록 스캔에서 '상담 결과 추천' 창(화면 전체 대화상자)이 보였는지 (F2 클릭 전 가림 확인용, RecModalBlocks)
     static rawWalker  := 0       ; 부모 요소를 거슬러 올라가는 트리 탐색기 (IUIAutomation::get_RawViewWalker - F2 스크롤 영역 맨 위로, 처음 쓸 때 받음)
 
@@ -2508,12 +2529,22 @@ class UIAHelper {
 
     ; 2) 소프트폰 통화중 여부 순수 UIA 판별 (창이 가려져 있어도 DOM 텍스트로 즉시 감지)
     ;    반환: 1 = 통화중 / 0 = 아님 / -1 = 판정 불가 (스캔 실패 - 1회 실패를 '통화 끝'으로 보지 않도록 구분)
-    static IsSoftphoneInCall(softHwnd) {
+    ;    - status (선택): [소프트폰에서 직접 대기 취소] 2026-10-22 사용자 요청 - 같은 스캔에서 읽은 상태 글자
+    ;      "대기" / "후처리" / "" (통화중·스캔 실패·못 찾음·애매함)
+    ;      · 이름이 정확히 '대기' 또는 '후처리'인 글자 요소(50020)이면서 화면 안인 것만 셈 ('콜대기' 단추처럼 이름에 '대기'가 든 요소는 제외)
+    ;      · 둘 중 하나만 보일 때만 그 값 (둘 다 보이면 상태 목록 등 다른 글자가 섞인 것일 수 있어 "" - 애매하면 판정하지 않음)
+    ;      · 같은 스캔에 소프트폰 표지(이름에 '업무예약' 또는 '콜대기')가 있을 때만 그 값 (검토 지적 2026-10-22)
+    ;        -> 소프트폰 창에 다른 탭(세일즈포스 등)이 앞에 있으면 그 페이지의 '후처리' 글자를 소프트폰 상태로 보지 않음 (크롬은 앞 탭만 읽힘)
+    ;      · 센 개수는 softStatusCnt에 남김 (감시 로그용 - 고정 낱말 개수뿐이라 고객 정보 없음)
+    static IsSoftphoneInCall(softHwnd, &status := "") {
+        status := ""
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len, this.CondNameNotEmpty(), "통화확인")   ; 스캔 종류 태그 (개선사항 5번 ③ - 통화 감시 타이머·F1 재확인 등)
+        if !this.GetRootAndArray(softHwnd, &rootEl, &arr, &len, this.CondNameNotEmpty(), "통화확인") {   ; 스캔 종류 태그 (개선사항 5번 ③ - 통화 감시 타이머·F1 재확인 등)
+            this.softStatusCnt := (this.lastLen == 0) ? "이름 있는 요소 없음" : "스캔 실패"
             return (this.lastLen == 0) ? 0 : -1   ; 정상 스캔인데 이름 있는 요소가 없으면 '아님', 스캔 자체 실패면 판정 불가
+        }
 
-        inCall := 0
+        inCall := 0, waitN := 0, afterN := 0, softMark := false
         Loop len {
             el := 0
             ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
@@ -2525,10 +2556,20 @@ class UIAHelper {
                 ObjRelease(el)
                 break
             }
+            if (!softMark && (InStr(name, "업무예약") || InStr(name, "콜대기")))
+                softMark := true
+            if (StrLen(name) <= 10) {   ; 상태 글자 후보만 정리해 비교 (긴 이름은 건너뜀 - 스캔 시간 그대로)
+                st := Trim(StrReplace(name, Chr(0xA0), " "), " `t`r`n")
+                if ((st == "대기" || st == "후처리") && this.GetControlType(el) == 50020 && !this.GetIsOffscreen(el))
+                    (st == "대기") ? waitN++ : afterN++
+            }
             ObjRelease(el)
         }
         ObjRelease(arr)
         ObjRelease(rootEl)
+        this.softStatusCnt := "대기 " waitN "개 / 후처리 " afterN "개 / 소프트폰 표지 " (softMark ? "있음" : "없음")
+        if (!inCall && softMark)
+            status := (waitN && !afterN) ? "대기" : (afterN && !waitN) ? "후처리" : ""
         return inCall
     }
 
@@ -2796,13 +2837,24 @@ class UIAHelper {
     ;      - 입력칸·단추 짝: 같은 줄(세로 중심 차 12px x 웹 배율 이내) + 입력칸이 단추 왼쪽
     ;        (업무 PC 실측 2026-10-21: 입력칸 1346,224 110x18 / 조회 1822,217 56x32 -> 중심 거리 449px)
     ;        짝이 여럿이면 실측 거리(449px x 웹 배율)에 가장 가까운 짝
-    ;      - 반환: { tab, tabSel, input, button, count(짝 개수), dx(중심 거리) } - 못 찾은 항목은 0 (값·이름 외 개인정보 없음)
+    ;      - [연락처 종류 콤보] 2026-10-22 사용자 요청 - 전화번호 입력칸 왼쪽 드롭다운 (값 '계약자연락처' / '실사용자연락처')
+    ;        (업무 PC uia_test F10 실측 2026-10-22: 콤보 상자 50003, 이름 없음, 클래스 'MuiAutocomplete-input …', 값 '계약자연락처',
+    ;         화면 1199,219 99x28 = 입력칸(1346,224) 바로 왼쪽 같은 줄 / 펼침·값 패턴, 기본 동작 '확장' / 부모 MuiAutocomplete-root 140x32)
+    ;        · 콤보: 클래스에 'MuiAutocomplete-input'이 든 콤보 상자 중 고른 입력칸과 같은 줄 + 입력칸 왼쪽, 입력칸에 가장 가까운 것
+    ;        · 열기 단추: 이름이 'Open'·'열기'이거나 클래스에 'MuiAutocomplete-popupIndicator'가 든 단추 중
+    ;          콤보와 같은 줄 + 콤보 칸 오른쪽 ~ 입력칸 왼쪽 사이 (MUI 콤보의 ▼, 못 찾으면 0)
+    ;          (업무 PC uia_test F10 실측 2026-10-22: 단추 50000 이름 'Open', Invoke 있음, 20x21, 중심 약 1311,233
+    ;           클래스 'MuiButtonBase-root MuiIconButton-root MuiIconButto…'(뒤는 잘려 확인 못 함) / 그 안의 ▼ 그림(50006 MuiSvgIcon-root)은 누를 동작 없음
+    ;           -> 그림이 아니라 단추 자체를 찾아 누름 / 목록이 열리면 이름이 'Close'로 바뀌므로 'Close'는 넣지 않음(누르면 닫힘))
+    ;      - 반환: { tab, tabSel, input, button, count(짝 개수), dx(중심 거리), combo, comboVal(콤보 값), comboN(콤보 후보 수), opener(열기 단추) }
+    ;        - 못 찾은 항목은 0 (comboVal은 "") (값·이름 외 개인정보 없음 - 콤보 값은 고정 낱말)
+    ;        - 콤보 값(캐시 안 되는 왕복 호출)은 고른 콤보 1개만 읽음 (검토 지적 2026-10-22 - 화면의 다른 MUI 콤보까지 매 스캔 읽지 않도록)
     static ScanCsmsPhoneSearch(chromeHwnd) {
-        res := { tab: 0, tabSel: -1, input: 0, button: 0, count: 0, dx: 0 }
+        res := { tab: 0, tabSel: -1, input: 0, button: 0, count: 0, dx: 0, combo: 0, comboVal: "", comboN: 0, opener: 0 }
         rootEl := 0, arr := 0, len := 0
-        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004, 50000, 50019), "CSMS")   ; 스캔 종류 태그 (개선사항 5번 ③)
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50004, 50000, 50019, 50003), "CSMS")   ; 스캔 종류 태그 (개선사항 5번 ③)
             return res
-        inputs := [], buttons := [], tabEl := 0
+        inputs := [], buttons := [], tabEl := 0, combos := [], openers := []
         Loop len {
             el := 0
             ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
@@ -2810,7 +2862,7 @@ class UIAHelper {
                 continue
             keep := false
             ct := this.GetControlType(el)
-            if (ct == 50004 || ct == 50000 || ct == 50019) {
+            if (ct == 50004 || ct == 50000 || ct == 50019 || ct == 50003) {
                 name := Trim(this.GetName(el))
                 if ((ct == 50004 && name == "입력하세요.") || (ct == 50000 && name == "조회") || (ct == 50019 && name == "고객 통합 관리")) {
                     rc := this.GetRect(el)
@@ -2824,6 +2876,16 @@ class UIAHelper {
                                 ObjRelease(tabEl)
                             res.tab := rc, tabEl := el, keep := true
                         }
+                    }
+                } else if ((ct == 50003 && InStr(this.GetClassName(el), "MuiAutocomplete-input"))
+                        || (ct == 50000 && (name == "Open" || name == "열기"
+                            || (InStr(cls0 := this.GetClassName(el), "MuiAutocomplete-popupIndicator") && !InStr(cls0, "popupIndicatorOpen") && name != "Close" && name != "닫기")))) {   ; 연락처 종류 콤보·열기 단추 후보 (목록이 열린 상태의 ▼('Close' / popupIndicatorOpen)는 누르면 닫히므로 뺌 - 검토 지적)
+                    rc := this.GetRect(el)
+                    if (rc.w > 0 && rc.h > 0 && !this.GetIsOffscreen(el)) {
+                        if (ct == 50003)
+                            combos.Push(rc)   ; 값은 아래에서 고른 콤보만 읽음
+                        else
+                            openers.Push(rc)
                     }
                 }
             }
@@ -2849,8 +2911,71 @@ class UIAHelper {
                     res.input := e, res.button := b, bestScore := score
             }
         }
-        if (res.input)
+        if (res.input) {
             res.dx := res.button.cx - res.input.cx
+            ; 연락처 종류 콤보: 고른 입력칸과 같은 줄 + 입력칸 왼쪽(콤보 오른쪽 끝 <= 입력칸 왼쪽 + 2) 중 오른쪽 끝이 입력칸에 가장 가까운 것
+            for c in combos {
+                if (Abs(c.cy - res.input.cy) > Round(12 * s) || c.x + c.w > res.input.x + 2)
+                    continue
+                res.comboN++
+                if (!res.combo || c.x + c.w > res.combo.x + res.combo.w)
+                    res.combo := c
+            }
+            if (res.combo) {
+                res.comboVal := Trim(this.GetValue(res.combo.ref.p))   ; 요소 참조(ElRef)가 잡고 있어 목록을 해제한 뒤에도 읽힘
+                for o in openers   ; 콤보 칸 오른쪽 ~ 입력칸 왼쪽 사이, 같은 줄 - 여럿이면 콤보에 가장 가까운 것
+                    if (Abs(o.cy - res.combo.cy) <= Round(12 * s) && o.cx >= res.combo.x + res.combo.w - 2 && o.cx < res.input.x
+                        && (!res.opener || o.cx < res.opener.cx))
+                        res.opener := o
+            }
+        }
+        return res
+    }
+
+    ; 4-2) F1 마무리: CSMS 연락처 종류 목록(콤보를 펼친 목록)에서 이름이 정확히 want인 항목 찾기 (2026-10-22 사용자 요청)
+    ;      - 항목: 목록 항목(50007 - MUI 목록 옵션 role=option) / 화면 안 / 콤보(combo) 좌우 60px(x 배율) 안에 걸치고 세로 400px(x 배율) 이내
+    ;        (목록은 콤보를 감싼 칸(MuiInputBase-root, 140px - 콤보 칸 99px보다 넓음) 폭으로 바로 아래(공간이 없으면 위)에 뜸
+    ;         - 화면의 다른 목록에 같은 낱말이 있어도 섞이지 않도록)
+    ;        (업무 PC uia_test F10 실측 2026-10-22: 항목 50007 이름 '계약자연락처', 클래스 'MuiButtonBase-root MuiMenuItem-root … MuiAutocomplete-option',
+    ;         화면 1191,250 126x32 (콤보 1199,219 99x28 바로 아래 - 세로 중심 차 33px), Invoke·SelectionItem 있음 -> v6는 Invoke로 누름
+    ;         / 부모 목록 MuiAutocomplete-listbox 136x64 = 항목 2개)
+    ;      - 드롭다운 항목만: 클래스에 'MuiAutocomplete-option'이 든 것 (6.1.1 검토 지적 - CSMS 화면의 다른 목록 줄도 50007이라 섞이지 않게)
+    ;      - 반환: { opt: 항목 영역(1개일 때만, 아니면 0), n: 조건에 맞는 항목 수,
+    ;                any: 콤보 근처(같은 위치 조건)에 보이는 드롭다운 항목 수 (0 = 목록이 닫힘 - 이름과 상관없이 셈),
+    ;                hi: opt가 강조돼 있는지, hiY: 강조된 항목의 세로 중심 (-1 = 강조 없음) }
+    ;        (강조 = 클래스에 'Mui-focused' - MUI가 키보드·마우스로 고른 항목에 붙임, 업무 PC F10 실측 2026-10-22
+    ;         / 키보드로 고르기(CsmsKeyPick)에서 Enter 전에 확인 - 2026-10-22 6.1.1)
+    static ScanCsmsListOption(chromeHwnd, want, combo) {
+        res := { opt: 0, n: 0, any: 0, hi: false, hiY: -1 }
+        rootEl := 0, arr := 0, len := 0
+        if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50007), "CSMS목록")
+            return res
+        s := this.ScaleOf(chromeHwnd)
+        found := 0, foundHi := false
+        Loop len {
+            el := 0
+            ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+            if (!el)
+                continue
+            rc := this.GetRect(el)
+            cls := ""
+            if (rc.w > 0 && rc.h > 0 && !this.GetIsOffscreen(el)
+                && rc.x < combo.x + combo.w + Round(60 * s) && rc.x + rc.w > combo.x - Round(60 * s)
+                && Abs(rc.cy - combo.cy) <= Round(400 * s)
+                && InStr(cls := this.GetClassName(el), "MuiAutocomplete-option")) {   ; 드롭다운 항목만 (근처의 다른 목록 줄(50007)은 세지 않음 - 검토 지적 2026-10-22)
+                res.any++
+                hi := InStr(cls, "Mui-focused") ? true : false              ; 클래스는 캐시 값 (같은 스캔에서 읽음)
+                if (hi)
+                    res.hiY := rc.cy
+                if (Trim(StrReplace(this.GetName(el), Chr(0xA0), " ")) == want)
+                    res.n++, found := rc, foundHi := hi
+            }
+            ObjRelease(el)
+        }
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+        if (res.n == 1)
+            res.opt := found, res.hi := foundHi
         return res
     }
 
@@ -6163,18 +6288,26 @@ ProcessFirstChromeData() {
     ;  - 업무예약 체크 반영 확인으로 최대 약 3초 걸릴 수 있으므로 실행 중으로 표시
     ;    (그동안 F키 흡수 / F2·F3·F4 붙여넣기·통화 감지가 끼어들지 못함 / Esc 비상 중지 동작)
     BeginMacro("F1 업무예약·콜대기")
+    ; [바로 보이는 안내] 2026-10-22 사용자 보고 - F1을 누르고 툴팁이 늦게 뜸
+    ;  (콜대기 안내는 아래 화면 읽기 2번(상담 창·소프트폰) + 업무예약·콜대기 처리가 끝난 뒤에야 뜸 -> 그동안 아무 표시가 없었음)
+    ;  -> 누르자마자 진행 안내를 먼저 띄움 (끝나면 콜대기 안내·통화중 추출 안내·실패 경고로 바뀜 / 5초 뒤 저절로 사라짐)
+    Tip("⏳ [F1] 업무예약·콜대기 누르는 중...", 5000)
     runResult := ""   ; 완료·중단 결과 (개선사항 5번 ② - 아래 콜대기 결과로 채우고 finally의 EndMacro로 넘김)
     try {
         ; [이전 고객 화면 기준] 콜대기를 누르기 '전'에 상담 창에 보이는 인입번호를 기억 (창 활성화·키 입력 없이 읽기만)
         ;  - 콜대기 전이라 새 통화가 배정되지 않은 화면 -> 통화 연결 때 화면 번호가 이 값 그대로면 아직 이전 고객
         ;    (F1 없이 처리한 이전 고객도 걸러짐 / 마지막 F1 기록 번호는 LastRecordedPhone으로 따로 비교)
         ;  - 크롬은 앞에 있는 탭만 읽히므로 2번 탭(CSMS)이 앞에 있으면 비어 있음 / 최소화된 창은 읽지 않음 (콜대기가 늦어지지 않도록)
+        ;  - [CSMS 탭이면 읽지 않음] 2026-10-22 사용자 보고(F1 툴팁이 늦게 뜸) - 창 제목에 CSMS가 있으면(2번 탭이 앞) 읽어도 인입번호가 없으므로
+        ;    화면 전체 읽기를 건너뜀 (결과는 예전과 같은 빈 값 / F1이 끝날 때 CSMS 탭을 앞에 두므로 F2 없이 다음 F1을 누르면 이 경우)
         CallWaitBasePhone := ""
         sfHwnd := GetTargetChromeHwnd()
-        minMax := -1
-        if (sfHwnd)
+        minMax := -1, sfTitle := ""
+        if (sfHwnd) {
             try minMax := WinGetMinMax("ahk_id " sfHwnd)
-        if (minMax != -1)
+            try sfTitle := WinGetTitle("ahk_id " sfHwnd)
+        }
+        if (minMax != -1 && !InStr(sfTitle, "CSMS"))
             CallWaitBasePhone := UIAHelper.ExtractCustomerInfo(sfHwnd).phone
         ; 소프트폰 '업무예약' 체크 + '콜대기' 버튼 실행 (100% 순수 UIA 무활성화 백그라운드 제어)
         callWaitRes := UIAHelper.SoftphoneReserveAndCallWait(softHwnd)
@@ -6220,16 +6353,19 @@ ProcessFirstChromeData() {
 
 ; 소프트폰이 '통화중' 상태인지 순수 UIA DOM 텍스트("통화중" / "전화끊기")로 판별 (창 활성화 불필요)
 ;  - 반환: 1 = 통화중 / 0 = 아님(창 없음 포함) / -1 = 판정 불가(스캔 실패) -> 호출부는 반드시 == 1 / == 0 으로 비교
-IsSoftphoneInCall(softHwnd) {
+;  - status (선택): 같은 스캔에서 읽은 상태 글자 "대기" / "후처리" / "" (UIAHelper.IsSoftphoneInCall 참고 - 콜대기 감시만 씀)
+IsSoftphoneInCall(softHwnd, &status := "") {
+    status := ""
     if (!softHwnd || !WinExist("ahk_id " softHwnd))
         return 0
-    return UIAHelper.IsSoftphoneInCall(softHwnd)
+    return UIAHelper.IsSoftphoneInCall(softHwnd, &status)
 }
 
 ; ==========================================================
 ; [F1 보조] 콜대기 후 통화 연결 감시 타이머 (200ms 주기에서 시작, 시간제한 없음)
 ;  - 주기는 소프트폰 스캔 시간의 2배 이상 / 콜대기 1분이 지나면 최소 500ms (WatchSoftphoneCall에서 조정)
 ; F1 재입력: 즉시 수동 추출 / Esc 두 번(0.5초 안): 대기 취소 (한 번이면 안내만 - 개선사항 2-2)
+;  - 소프트폰에서 대기를 직접 취소(상태 글자 '대기' -> '후처리')해도 감시를 끝냄 (2026-10-22 사용자 요청 - CallWaitCancelStep)
 ;  - 소프트폰 창을 못 찾아도 감시를 끝내지 않음: 경고 1번 + 로그 1번 뒤 1초마다 창만 다시 찾다가, 찾으면 감시를 이어 감 (개선사항 2-2)
 ;    · 다시 찾은 창이 감시하던 창과 다른 창(핸들 바뀜)이면 '콜대기·업무예약 상태를 확인해 주세요' 툴팁만 띄움 (검토 지적 #9 - 클릭 없음)
 ;    · 못 찾는 동안에는 설정 안내 확인창(ShowConfigNotice)을 미루지 않음 (검토 지적 #7·#41 - 통화 감지가 없어 미룰 이유가 없음)
@@ -6238,6 +6374,7 @@ IsSoftphoneInCall(softHwnd) {
 StartSoftphoneCallWatcher(notice := "", startSoftHwnd := 0) {
     global IsWaitingCall, WaitCallStartTick, WatchCallPeriod, CallDeferNoticed, CallDeferPending
     global CallWaitEscTick, CallWaitSoftMissing, CallWaitSoftMissTick, CallWaitSoftHwnd
+    global CallWaitSawWait, CallWaitAfterCnt, CallWaitStatusLogged
     IsWaitingCall := true
     WaitCallStartTick := A_TickCount
     WatchCallPeriod := 200
@@ -6245,6 +6382,8 @@ StartSoftphoneCallWatcher(notice := "", startSoftHwnd := 0) {
     ; 개선사항 2-2: 이번 콜대기 시작 전에 누른 Esc가 두 번째 Esc로 세어지지 않도록 / 소프트폰 못 찾음 상태도 새로 시작
     ;  - 감시하던 소프트폰 창 기억(CallWaitSoftHwnd)은 콜대기를 누른 창으로 새로 시작 (검토 지적 #9 - 지난 콜대기의 창이 남지 않도록)
     CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftMissTick := 0, CallWaitSoftHwnd := startSoftHwnd
+    ; 소프트폰에서 직접 대기 취소 감지도 새로 시작 ('대기'를 이번 콜대기에서 다시 봐야 취소를 셈)
+    CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitStatusLogged := false
     SetTimer(WatchSoftphoneCall, 200)
     ; 안내 문구는 CallWaitTipText에 한 곳으로 모음 (취소 방법을 'Esc 두 번'으로 - 개선사항 2-2)
     Tip(notice CallWaitTipText(), 0)
@@ -6252,12 +6391,28 @@ StartSoftphoneCallWatcher(notice := "", startSoftHwnd := 0) {
 
 StopSoftphoneCallWatcher() {
     global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSoftHwnd
+    global CallWaitSawWait, CallWaitAfterCnt, CallWaitStatusLogged
     if (IsWaitingCall)
         SetTimer(WatchSoftphoneCall, 0)
     IsWaitingCall := false
     ; 개선사항 2-2: 감시가 끝나면 Esc 1번 기억·소프트폰 못 찾음 상태도 비움 (다음 콜대기에 남지 않도록)
     ;  - 감시하던 소프트폰 창 기억도 비움 (검토 지적 #9)
     CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftHwnd := 0
+    CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitStatusLogged := false   ; 소프트폰에서 직접 대기 취소 감지
+}
+
+; [소프트폰에서 직접 대기 취소 판정] 2026-10-22 사용자 요청 - 사용자가 소프트폰에서 대기를 직접 취소하면(상태 글자 '대기' -> '후처리') 콜대기 감시도 끝냄
+;  - sawWait: 이번 콜대기에서 '대기'를 본 적이 있는지 / afterCnt: 그 뒤 '후처리'만 연달아 보인 횟수 / status: 이번 스캔의 상태 글자 ("대기" / "후처리" / "")
+;  - 반환 { sawWait, afterCnt, stop }: stop = true면 감시를 끝냄
+;    · '대기'를 보기 전의 '후처리'는 세지 않음 (콜대기를 누른 직후 아직 바뀌기 전 / 콜대기 단추를 못 눌러 그대로인 경우 = 예전처럼 계속 대기)
+;    · '후처리'가 연달아 2번(감시 주기 0.2~1초 x 2)일 때만 끝냄 - 사이에 '대기'·애매함("")이 끼면 처음부터 다시 셈 (화면이 잠깐 바뀌는 순간을 취소로 보지 않도록)
+;  - 화면·전역 변수를 쓰지 않는 계산만 (화면 없는 시험으로 확인)
+CallWaitCancelStep(sawWait, afterCnt, status) {
+    if (status == "대기")
+        return { sawWait: true, afterCnt: 0, stop: false }
+    if (status == "후처리" && sawWait)
+        return { sawWait: true, afterCnt: afterCnt + 1, stop: (afterCnt + 1 >= 2) }
+    return { sawWait: sawWait, afterCnt: 0, stop: false }
 }
 
 ; [콜대기 안내 문구] 개선사항 2-2 (2026-10-22 사용자 요청: 추천대로) - 감시 시작·Esc 1번 안내·소프트폰 다시 찾음이 같은 문구를 쓰도록 한 곳에 둠
@@ -6314,6 +6469,7 @@ CallWaitSoftStep(wasMissing, found) {
 WatchSoftphoneCall() {
     global IsWaitingCall, IsMacroRunning, IsConfirming, WaitCallStartTick, WatchCallPeriod, CallDeferNoticed, CallDeferPending
     global CallWaitSoftMissing, CallWaitSoftMissTick, CallWaitSoftHwnd, LastTip
+    global CallWaitSawWait, CallWaitAfterCnt, CallWaitStatusLogged
     if (!IsWaitingCall) {
         SetTimer(WatchSoftphoneCall, 0)
         return
@@ -6341,6 +6497,7 @@ WatchSoftphoneCall() {
     softStep := CallWaitSoftStep(CallWaitSoftMissing, softHwnd != 0)
     if (softStep == "lost") {
         CallWaitSoftMissing := true, CallWaitSoftMissTick := A_TickCount
+        CallWaitAfterCnt := 0   ; 직접 대기 취소: 못 찾는 틈이 끼면 '후처리' 연속 횟수를 처음부터 (다시 찾은 뒤 연달아 2번이어야 끝 - 검토 지적 2026-10-22)
         Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시를 끝내지 않고 창이 다시 보일 때까지 1초마다 확인")
         if (!IsWaitingCall)   ; 로그를 쓰는 사이 Esc 두 번·F1이 끼어들어 대기가 끝남 -> 경고·타이머 없이 끝 (검토 지적 #6)
             return
@@ -6362,6 +6519,10 @@ WatchSoftphoneCall() {
         if (!IsWaitingCall)   ; 로그를 쓰는 사이 Esc 두 번·F1이 끼어들어 대기가 끝남 -> 안내 없이 끝 (검토 지적 #6)
             return
         CallWaitSoftHwnd := softHwnd   ; 이제부터 이 창을 기준으로 비교 (같은 새 창을 다시 찾을 때 안내를 되풀이하지 않도록)
+        ; 새 창이면 직접 대기 취소 감지를 처음부터 (앞 창에서 본 '대기'로 새 창의 '후처리'를 취소로 보지 않음 - 새 창에서 '대기'를 다시 봐야 셈)
+        ;  - '5초 동안 대기 못 봄' 로그는 새 창에서 남기지 않음 (콜대기 시작부터 센 5초라 새 창을 찾자마자 찍혀 '상태 글자를 못 읽는 화면'으로 잘못 보임)
+        if (softChanged)
+            CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitStatusLogged := true
         if (softChanged) {
             ; 새 창 안내는 다른 안내가 떠 있어도 띄움 (모르고 지나가면 '콜대기 중'으로 보이는데 전화가 오지 않을 수 있음) / 로그에는 짧은 문구만
             Tip("⚠️ 소프트폰 창이 바뀌었습니다 - 콜대기·업무예약 상태를 확인해 주세요 (다시 누르려면 Esc 두 번 뒤 F1)`n" CallWaitTipText(), 0
@@ -6378,7 +6539,8 @@ WatchSoftphoneCall() {
         CallWaitSoftHwnd := softHwnd
     }
     t0 := A_TickCount
-    inCall := IsSoftphoneInCall(softHwnd)
+    softStatus := ""
+    inCall := IsSoftphoneInCall(softHwnd, &softStatus)   ; 같은 스캔에서 상태 글자('대기'/'후처리')도 읽음 - 소프트폰에서 직접 대기 취소 (아래 끝부분)
     if (!IsWaitingCall)   ; 스캔 도중 F1(수동 추출)·Esc(대기 취소)가 끼어든 경우 -> 자동 추출하지 않음 (타이머는 이미 꺼짐)
         return
     ; [감시 주기] 스캔 시간의 2배 이상(최소 200ms), 콜대기 1분이 지나면 최소 500ms
@@ -6424,6 +6586,37 @@ WatchSoftphoneCall() {
         StopSoftphoneCallWatcher()
         Log("F1   미뤘던 통화가 그 사이 끝남 -> 지금 화면 기준으로 고객정보 1회 기록")
         ExtractCustomerInfo(true, false, 0, 0, true)
+        return
+    }
+    ; [소프트폰에서 직접 대기 취소] 2026-10-22 사용자 요청 - 상태 글자가 '대기'였다가 '후처리'로 돌아가면(연달아 2번) 콜대기 감시를 끝냄
+    ;  - 기록을 미룬 통화가 있으면(CallDeferPending) 판정하지 않음: 미룬 통화가 끝나도 '후처리'가 되므로, 위 1회 기록이 먼저
+    ;  - 클릭·키 입력 없음 (감시만 끝냄 - Esc 두 번 취소와 같음) / 선택 팝업·확인창이 열려 있어도 감시만 끝내므로 판정함
+    ;  - 알아 둘 점: 다른 작업(F2 등) 중이라 감시가 쉬는 사이 통화가 연결됐다가 끝나 '후처리'가 된 경우도 같은 모양이라 감시가 끝남
+    ;    (예전에도 그 통화는 감지하지 못하고 대기만 이어졌음 -> 지금은 소프트폰이 실제로 대기가 아니므로 끝내는 쪽)
+    ;  - 판정 불가(-1, 스캔 실패)는 상태 글자가 ""라 '후처리' 연속 횟수를 처음부터 다시 셈 (CallWaitCancelStep)
+    if (CallDeferPending)
+        return
+    ;  - 감시하던 창(CallWaitSoftHwnd)과 다른 창을 읽었으면(못 찾는 틈 없이 등록 창이 닫히고 제목으로 다른 창을 찾음 등) 감지를 처음부터
+    ;    (검토 지적 2026-10-22 - 앞 창에서 본 '대기'로 다른 창의 '후처리'를 취소로 보지 않음 / 이 경우는 예전처럼 계속 대기하는 쪽)
+    if (CallWaitSoftHwnd && softHwnd != CallWaitSoftHwnd)
+        CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitStatusLogged := true   ; '5초 못 봄' 로그도 생략 (다른 창이라 진단이 헷갈림)
+    r := CallWaitCancelStep(CallWaitSawWait, CallWaitAfterCnt, softStatus)
+    sawNow := (r.sawWait && !CallWaitSawWait)
+    CallWaitSawWait := r.sawWait, CallWaitAfterCnt := r.afterCnt
+    if (r.stop) {
+        if (!IsWaitingCall)   ; 그 사이 F1·Esc 두 번이 끼어들어 이미 끝남 -> 그 안내를 덮지 않음
+            return
+        StopSoftphoneCallWatcher()
+        ; 문구는 사실만 ('후처리'로 바뀜) - 사용자가 취소한 경우 말고도 감시가 쉬는 사이 통화가 끝난 경우 등이 같은 모양 (검토 지적 2026-10-22)
+        Tip("❌ [F1] 소프트폰이 '후처리'로 바뀌어 콜대기 감시를 끝냈습니다.", 2000)
+        Log("F1   소프트폰 상태 글자 '대기' -> '후처리' -> 콜대기 감시 끝")
+        return
+    }
+    if (sawNow)   ; 업무 PC 확인용 1번 (이 줄이 있으면 대기 취소 감지가 동작하는 화면)
+        Log("F1   소프트폰 상태 글자 '대기' 확인 -> 소프트폰에서 대기를 취소하면 감시도 끝냄")
+    else if (!CallWaitSawWait && !CallWaitStatusLogged && (A_TickCount - WaitCallStartTick) > 5000) {
+        CallWaitStatusLogged := true   ; 업무 PC 확인용 1번 (이 줄이 있으면 상태 글자를 못 찾는 화면 -> 대기를 취소해도 예전처럼 계속 대기)
+        Log("F1   소프트폰 상태 글자 '대기'를 5초 동안 확인하지 못함 (" UIAHelper.softStatusCnt ") -> 직접 대기 취소 감지 안 됨")
     }
 }
 
@@ -6793,6 +6986,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 
         ; 3) 상담 크롬 창 다시 활성화 -> 2번 탭으로 이동 (Ctrl + 2)
         ;    (상담 창 활성화에 실패하면 소프트폰 등 다른 크롬 창에 Ctrl+2가 들어가지 않도록 탭 이동 생략)
+        csmsNote := ""   ; 아래 활성화 실패 경로에서도 읽으므로 먼저 비움 (AHK v2는 값 없는 변수를 읽으면 오류)
         if ActivateWin(targetHwnd) {
             Sleep(80)
             t0 := ""
@@ -6803,7 +6997,8 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             if !WaitUntil(() => WinTitleChanged(targetHwnd, t0), 200, 15)
                 Log("F1   2번 탭 이동(창 제목 변화) 확인 안 됨")
             ; 4) 2번 탭(CSMS) 전화번호 입력칸에 인입번호 입력 -> '조회' 클릭 (못 하면 안내만 - 업무.txt 기록은 이미 끝남)
-            csmsErr := CsmsSearchPhone(targetHwnd, phoneNum)
+            ;    csmsNote: 조회는 했지만 연락처 종류를 '계약자연락처'로 못 바꾼 경우의 안내 (2026-10-22 사용자 선택: 그래도 조회)
+            csmsErr := CsmsSearchPhone(targetHwnd, phoneNum, &csmsNote)
         } else
             csmsErr := "상담 창 활성화 실패"
 
@@ -6811,6 +7006,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             Log("F1   CSMS 전화번호 조회 안 함: " csmsErr)   ; 번호는 남기지 않음
             runResult := "완료(CSMS 조회 못 함)"   ; 업무.txt 기록은 끝남 - 부분 실패 (이유는 바로 위 로그 줄)
             Tip("✅ [F1 완료] " pasteResult "`n⚠️ CSMS 조회는 하지 못했습니다 (" csmsErr ")`n전화번호는 클립보드에 있습니다.", 4000)
+        } else if (csmsNote != "") {
+            runResult := "완료(CSMS 연락처 종류 못 바꿈)"   ; 조회는 함 - 이유는 CsmsSearchPhone의 '못 바꿈' 로그 줄
+            Tip("✅ [F1 완료] " pasteResult " / CSMS 조회`n⚠️ " csmsNote, 4000)
         } else {
             runResult := "완료"
             Tip("✅ [F1 완료] " pasteResult " / CSMS 조회", 2000)
@@ -6834,12 +7032,15 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;  - 클릭 전 화면 환경 점검(CheckClickEnv - F2·F3·상담결과와 같은 기준): 배율이 다른 모니터 등이면 누르지 않음
 ;  - 하단 탭이 '고객 통합 관리'로 선택돼 있는지 먼저 확인 -> 다른 하단 탭이 선택돼 있으면 '고객 통합 관리' 탭을 눌러 옮긴 뒤 진행
 ;    (2026-10-22 사용자 요청 - v5·v6 처음에는 확인만 하고 안내 후 멈췄음 / 탭이 닫혀 있거나 화면에 안 보이면 누르지 않고 안내)
+;  - 입력칸 왼쪽 연락처 종류 드롭다운을 '계약자연락처'로 맞춤 (2026-10-22 사용자 요청 - 못 맞추면 지금 종류 그대로 조회, 아래 [연락처 종류])
 ;  - 입력칸('입력하세요.' + 같은 줄 오른쪽 '조회')에 커서가 들어갔는지 확인한 뒤 ^a + 번호 입력 (기존 값은 덮어씀)
 ;  - 입력칸 값(숫자만 비교)이 인입번호와 같은 것을 확인한 뒤에만 '조회' 클릭 (확인 못 하면 누르지 않음)
 ;  - 반환: "" = '조회' 누름 / 그 외 = 건너뛴 이유 (안내·로그용, 번호 없음)
+;  - note: '조회'는 눌렀지만 연락처 종류를 '계약자연락처'로 못 바꿨을 때 그 안내 문구 (아니면 "" - 호출부가 완료 안내에 덧붙임)
 ; ==========================================================
-CsmsSearchPhone(targetHwnd, phoneNum) {
+CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
     global IsMacroRunning
+    note := ""
     IsCsmsTab() {
         t := ""
         try t := WinGetTitle("ahk_id " targetHwnd)
@@ -6879,6 +7080,102 @@ CsmsSearchPhone(targetHwnd, phoneNum) {
     }
     pair := sc
     Log("F1   CSMS 입력칸·조회 짝 " pair.count "개 / 중심 거리 " pair.dx "px (업무 PC 실측 449)")
+    ; [연락처 종류] 2026-10-22 사용자 요청 - 전화번호 칸 왼쪽 드롭다운(계약자연락처 / 실사용자연락처)을 '계약자연락처'로 맞춘 뒤 입력·조회
+    ;  - 이미 '계약자연락처'면 건드리지 않음 (평소 1번 스캔에 콤보 값까지 읽으므로 추가 시간 거의 없음)
+    ;  - 아니면 (1) 콤보 오른쪽 ▼ 열기 단추로 목록을 열고 '계약자연락처' 항목을 누름(Invoke) -> 1초 안에 값이 바뀌면 끝
+    ;    (2) 안 되면(열기 단추 없음 / 목록에 항목이 안 보임 / 값 그대로) 키보드로 고름 (CsmsKeyPick - 화살표로 강조 확인 뒤 Enter) -> 1.5초 안에 값 확인
+    ;    (6.1.1 - 업무 PC 6.1.0 로그: 열기 단추·항목 Invoke는 성공으로 돌아왔는데 값이 그대로
+    ;     / 6.1.0의 '콤보 칸 누름 + 아래 화살표 + 항목 누름' 대체 경로는 항목 누름이 안 먹으므로 키보드 고르기로 합침)
+    ;  - [못 바꾸면 그래도 조회] 2026-10-22 사용자 선택 - 콤보를 못 찾거나 바꾸지 못하면 지금 선택된 종류 그대로 번호 입력·조회하고,
+    ;    note(호출부 완료 안내에 덧붙일 문구)에 이유를 남김 (예전 검토 때는 '조회하지 않음'이었음)
+    ;    · 다만 클릭이 안 되거나(다른 창이 앞) 중지됐거나 창·탭이 바뀐 경우는 예전처럼 조회하지 않고 이유를 돌려줌 (입력할 곳이 확실하지 않음)
+    ;    · 목록을 건드렸으면(열기 단추·콤보 칸·화살표·항목 클릭) 화면을 다시 읽어 입력칸·조회 단추를 새로 받은 뒤 조회 (목록이 열린 채면 입력칸을 누를 때 닫힘)
+    ;    · 다시 읽은 값이 이미 '계약자연락처'면(값이 늦게 반영됨) 바뀐 것으로 봄 (검토 지적 2026-10-22 - '못 바꿈'으로 잘못 안내하지 않도록)
+    ;  - 로그에는 콤보 값을 고정 낱말('실사용자연락처'·'계약자연락처')일 때만 남김 (그 밖의 값은 글자 수만)
+    want := "계약자연락처", kindWhy := "", touched := false
+    KindText(v) => (v == "") ? "(빈 값)" : (v == "실사용자연락처" || v == "계약자연락처") ? "'" v "'" : "(다른 값 " StrLen(v) "자)"
+    Loop 1 {   ; 바꾸지 못하는 경우(kindWhy)는 break로 빠져나와 그대로 조회
+        if (!pair.combo) {
+            kindWhy := "전화번호 칸 왼쪽 연락처 종류 칸을 찾지 못함"
+            break
+        }
+        if (pair.comboVal == want)
+            break
+        Log("F1   CSMS 연락처 종류 " KindText(pair.comboVal)
+            . " -> '" want "'로 바꿈 (콤보 후보 " pair.comboN "개 / 열기 단추 " (pair.opener ? "있음" : "없음") ")")
+        combo := pair.combo, s2 := 0, how := "", pick := ""
+        ; 값이 바뀌었는지 (입력칸·조회 단추도 새로 읽음 - 목록이 닫히며 다시 그려졌을 수 있음)
+        Changed() => (IsCsmsTab() && (s2 := UIAHelper.ScanCsmsPhoneSearch(targetHwnd)).input && s2.comboVal == want) ? s2 : 0
+        ; (1) 열기 단추 -> '계약자연락처' 항목 누름
+        if (pair.opener) {
+            touched := true
+            if !SafeClick(pair.opener.cx, pair.opener.cy, 65, 50, pair.opener)
+                return IsMacroRunning ? "연락처 종류 열기 단추 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+            if (o := WaitUntil(() => (x := UIAHelper.ScanCsmsListOption(targetHwnd, want, combo)).opt ? x : 0, 1500, 50)) {
+                how := "열기 단추"
+                if !SafeClick(o.opt.cx, o.opt.cy, 65, 50, o.opt)
+                    return IsMacroRunning ? "연락처 종류 항목 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+                if WaitUntil(Changed, 1000, 100)
+                    pick := "항목 누름"
+                else {
+                    if (!IsMacroRunning)
+                        return "중지됨"
+                    if !IsCsmsTab()                                    ; 탭이 바뀌어 못 읽은 것 -> 진단 로그 없이 멈춤 (검토 지적: 'Invoke 효과 없음'으로 잘못 읽히지 않도록)
+                        return "2번 탭이 CSMS가 아님"
+                    ; 원인 확인용: 항목을 누른 뒤에도 목록이 열려 있으면 '누름이 목록에 닿지 않음', 닫혔으면 '닫혔는데 값이 안 바뀜' (다음 업무 PC 로그로 판단)
+                    lo := UIAHelper.ScanCsmsListOption(targetHwnd, want, combo)
+                    Log("F1   CSMS 항목을 눌렀는데 값이 그대로 (목록 " (lo.any ? "열린 채 - 누름이 목록 선택으로 안 이어짐" : "닫힘") ") -> 키보드(화살표·Enter)로 다시 고름")
+                }
+            } else {
+                if (!IsMacroRunning)
+                    return "중지됨"
+                if !IsCsmsTab()                                        ; 탭이 바뀌어 못 본 것 -> 진단 로그 없이 멈춤
+                    return "2번 탭이 CSMS가 아님"
+                Log("F1   CSMS 열기 단추를 눌렀는데 목록에 '" want "' 항목이 안 보임 -> 키보드(화살표·Enter)로 고름")
+            }
+        }
+        ; (2) 키보드로 고르기 (열기 단추가 없거나 위에서 못 바꿈)
+        if (pick == "") {
+            if !IsCsmsTab()                                            ; 그 사이 탭이 바뀜 -> 다른 탭 콤보를 누르지 않고 멈춤 (검토 지적 2026-10-22 - 6.1.0과 같게)
+                return "2번 탭이 CSMS가 아님"
+            touched := true
+            curVal := (IsObject(s2) && s2.combo) ? s2.comboVal : pair.comboVal   ; 마지막으로 읽은 콤보 값 (커서 확인용)
+            kc := (IsObject(s2) && s2.combo) ? s2.combo : combo
+            r := CsmsKeyPick(targetHwnd, want, kc, curVal, IsCsmsTab)
+            if (SubStr(r, 1, 1) == "!")                                ; 클릭 실패·중지·창 바뀜 -> 조회하지 않음
+                return SubStr(r, 2)
+            if (r != "") {
+                kindWhy := r
+                break
+            }
+            if !WaitUntil(Changed, 1500, 100) {
+                if (!IsMacroRunning)
+                    return "중지됨"
+                kindWhy := "키보드로 골랐는데도 연락처 종류가 '" want "'로 바뀐 것을 확인하지 못함"
+                break
+            }
+            pick := "키보드"
+        }
+        pair := s2, touched := false   ; 방금 새로 읽은 화면이라 아래에서 다시 읽지 않음
+        Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (" (how != "" ? "목록 열기: " how " / " : "") "고르기: " pick ")")
+    }
+    if (kindWhy != "") {
+        ; [그래도 조회] 목록을 건드렸으면 화면을 다시 읽어 입력칸·조회 단추를 새로 받음 (2번 탭(CSMS)이 아니면 입력하지 않음)
+        if (touched) {
+            s3 := 0
+            if !WaitUntil(() => (IsCsmsTab() && (s3 := UIAHelper.ScanCsmsPhoneSearch(targetHwnd)).input) ? s3 : 0, 1500, 100)
+                return IsMacroRunning ? (IsCsmsTab() ? "연락처 종류를 못 바꾼 뒤 전화번호 입력칸·조회 단추를 다시 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
+            pair := s3
+        }
+        if (pair.combo && pair.comboVal == want) {                     ; 값이 늦게 반영됨 -> 바뀐 것으로 봄
+            Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (늦게 확인 - 앞 단계: " kindWhy ")")
+            kindWhy := ""
+        } else {
+            Log("F1   CSMS 연락처 종류를 '" want "'로 못 바꿈 -> 지금 종류 " (pair.combo ? KindText(pair.comboVal) : "(칸 못 찾음)") "로 조회: " kindWhy)
+            note := "연락처 종류를 '" want "'로 바꾸지 못해 지금 선택된 종류"
+                . ((pair.combo && pair.comboVal != "") ? "('" pair.comboVal "')" : "") "로 조회했습니다 (" kindWhy ")"
+        }
+    }
     if !SafeClick(pair.input.cx, pair.input.cy, 65, 50, pair.input)
         return IsMacroRunning ? "입력칸 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
     ; [포커스 확인] 커서가 그 입력칸이면 바로 진행 / 포커스를 읽을 수 없으면 기존(F2 계약번호 칸)처럼 진행 / 최대 1초
@@ -6893,6 +7190,79 @@ CsmsSearchPhone(targetHwnd, phoneNum) {
         return IsMacroRunning ? "입력된 번호를 확인하지 못해 '조회'는 누르지 않음" : "중지됨"
     if !SafeClick(pair.button.cx, pair.button.cy, 65, 50, pair.button)
         return IsMacroRunning ? "'조회' 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+    return ""
+}
+
+; ==========================================================
+; [CSMS 연락처 종류를 키보드로 고르기] 6.1.1 (2026-10-22) - CsmsSearchPhone [연락처 종류]에서
+;  열기 단추가 없거나, 목록에 항목이 안 보이거나, 항목 누름(Invoke)으로 값이 안 바뀔 때 (6.1.1부터 이 셋의 유일한 경로)
+;  - 배경: 업무 PC 6.1.0 로그 - 열기 단추·'계약자연락처' 항목 Invoke는 성공으로 돌아왔는데 2초 동안 값이 '실사용자연락처' 그대로
+;  - 사람이 키보드로 고르는 것과 같은 길 (MUI 콤보가 정식으로 받는 키):
+;    콤보 칸에 커서 -> (목록이 닫혀 있으면 아래 화살표로 열기) -> 위·아래 화살표로 want 항목을 강조 -> 강조된 것을 확인한 뒤 Enter
+;    (강조 = 항목 클래스 'Mui-focused' - UIAHelper.ScanCsmsListOption의 hi·hiY / 목록 항목은 화면 위에서 아래 순서)
+;  - 키를 보내기 직전마다 확인: 상담 크롬 창이 앞 + 2번 탭(CSMS) + 커서가 그 콤보(50003, 값 = curVal)이거나
+;    그 목록 항목(50007, 이름 '계약자연락처'·'실사용자연락처' - 목록이 열리면 크롬은 강조된 항목을 커서 위치로 알려 줌)
+;  - Enter는 want가 강조된 것을 본 뒤에만 (목록이 닫힌 채 Enter면 검색 폼이 실행될 수 있음) / 화살표는 목록 열기 ↓ 1번 + 강조 이동 최대 4번 (항목 2개)
+;  - 값이 바뀌었는지는 호출부가 확인 (Enter 뒤 화면을 다시 읽음)
+;  - isCsms: 2번 탭(CSMS)인지 보는 함수 (CsmsSearchPhone의 IsCsmsTab)
+;  - 반환: "" = Enter까지 보냄 / "!"로 시작 = 조회하지 말고 멈출 이유 (클릭 실패·중지·창 바뀜) / 그 밖 = 못 고른 이유 (호출부는 그래도 조회)
+; ==========================================================
+CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
+    global IsMacroRunning
+    FocusOk() {                                                        ; 커서가 그 콤보 또는 그 목록 항목인지
+        n := "", v := "", c := 0
+        if !UIAHelper.GetFocused(&n, &v, false, &c)
+            return false
+        if (c == 50007)
+            return (n == "계약자연락처" || n == "실사용자연락처")
+        return (c == 50003 && UIAHelper.GetFocused(&n, &v, true, &c) && c == 50003 && Trim(v) == curVal)
+    }
+    ; 키 보내기 직전 확인 -> "" = 보내도 됨 / 그 밖 = 이유 ("!" = 멈춤)
+    KeyCheck() => !IsMacroRunning ? "!중지됨"
+        : (!WinActive("ahk_id " targetHwnd) || !isCsms()) ? "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
+        : !FocusOk() ? "연락처 종류 칸에서 커서가 벗어나 키보드로 고르지 않음" : ""
+    Scan() => UIAHelper.ScanCsmsListOption(targetHwnd, want, combo)
+
+    ; 시작 전 확인: 상담 크롬 창이 앞 + CSMS 탭 (아니면 다른 탭 콤보를 누르지 않고 멈춤 - 검토 지적 2026-10-22)
+    if (!WinActive("ahk_id " targetHwnd) || !isCsms())
+        return "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
+    ; 커서가 이미 그 콤보·목록 항목이면 다시 누르지 않음 (열린 목록이 다시 누름에 닫힐 수 있음 - 검토 지적 2026-10-22)
+    if !FocusOk() {
+        if !SafeClick(combo.cx, combo.cy, 65, 50, combo)
+            return IsMacroRunning ? "!연락처 종류 칸 클릭 뒤 다른 창이 앞으로 나옴" : "!중지됨"
+        if !WaitUntil(FocusOk, 1000, 50, 2)
+            return IsMacroRunning ? "연락처 종류 칸에 커서가 들어가지 않아 키보드로 고르지 않음" : "!중지됨"
+    }
+    lo := Scan()
+    if (!lo.any) {                                                     ; 목록이 닫혀 있음 -> 아래 화살표로 열기
+        if ((why := KeyCheck()) != "")
+            return why
+        Send("{Down}")
+        lo := WaitUntil(() => (o := Scan()).any ? o : 0, 1500, 50)
+        if (!lo)
+            return IsMacroRunning ? "아래 화살표로도 연락처 종류 목록이 열리지 않음" : "!중지됨"
+    }
+    Loop 4 {                                                           ; want가 강조될 때까지 위·아래 화살표 (강조가 위에 있으면 아래로, 아래에 있으면 위로)
+        if (lo.hi)
+            break
+        if (!lo.opt)
+            return "연락처 종류 목록에서 '" want "' 항목을 찾지 못함 (맞는 항목 " lo.n "개 / 키보드)"
+        if ((why := KeyCheck()) != "")
+            return why
+        prevY := lo.hiY
+        Send((prevY >= 0 && lo.opt.cy < prevY) ? "{Up}" : "{Down}")
+        lo := WaitUntil(() => ((o := Scan()).hi || o.hiY != prevY) ? o : 0, 600, 50)
+        if (!lo) {
+            if (!IsMacroRunning)
+                return "!중지됨"
+            lo := Scan()                                               ; 강조가 안 움직였어도 한 번 더 읽고 다음 화살표
+        }
+    }
+    if (!lo.hi)
+        return "'" want "' 항목을 화살표로 강조하지 못함"
+    if ((why := KeyCheck()) != "")
+        return why
+    Send("{Enter}")
     return ""
 }
 
