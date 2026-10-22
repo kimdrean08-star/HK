@@ -8,6 +8,7 @@
 ;  - 단축키 (v6와 함께 켜 두고 씀):
 ;      F9              화면 점검 - 환경 / v6 핵심 요소 / 서랍 목록 / 드롭다운 옵션 / 추천 표·라디오 / 소프트폰
 ;      F10             마우스 커서 아래 요소 분석 - 속성·패턴·부모 3단계 + 'v6 백그라운드 클릭이 쓸 동작' 예상
+;      Ctrl+F9         CSMS 화면 전체 구조 - 화면 줄별 모든 요소 + 라벨 -> 값 후보 (글·값은 모양만 - RunCsmsDump, 2026-10-22)
 ;      Ctrl+F10        누른 뒤 5초 동안 화면 변화 기록 (Ctrl+Shift+F10 = 15초)
 ;      Ctrl+C / Esc    결과 복사 / 종료 (이 도구 창이 앞에 있을 때만 - 다른 창의 복사·v6 비상 중지(Esc)를 가로채지 않음)
 ;    ※ v6 선택 팝업(이력셋·발송 문구·증상 선택 등)이 떠 있는 동안은 F9·F10을 받지 않고 v6로 넘김 (팝업의 9·10번 선택 - V6PopupShown)
@@ -20,6 +21,7 @@
 ;      탭(50019)·대화상자(50032)·구역(50033) 이름: 글자 수만 (레코드 탭 이름 = 고객 이름·케이스 이름 / v6 이름 목록과 같은 이름만 그대로)
 ;      (예외: 변화 기록의 알림 글 - 알림 낱말이 든 40자 이하 글만 Mask + 따옴표 안은 글자 수만(AlertOut)
 ;       / 소프트폰 목록 - 통화 판정 문구 확인용으로 일반 글도 Mask로)
+;      CSMS 화면 전체(Ctrl+F9): 글·입력값은 모양만 (〈한3〉 등 - CsmsShape) / 정해진 라벨 낱말을 이어 붙인 글만 그대로 (IsLabelText)
 ;  - v6 코드와 맞춰야 하는 곳 (v6를 고치면 같이 고침):
 ;      1) TargetNames / TargetContains / TargetPatterns / SoftCallWords - v6가 찾는 요소 이름
 ;      2) PredictClick / PredictAction / PredictSameSizeParent(SameRect) / PredictInner
@@ -28,6 +30,11 @@
 ;      4) V6PopupShown - v6 PopupManager.Show의 팝업 창 모양 (Gui 옵션 -Caption +Border +ToolWindow)
 ; ==========================================================
 CoordMode("Mouse", "Screen")
+
+; [도구 버전] 2026-10-22 사용자 요청 - 세 자리 '판.기능.수정' (v6 ScriptVersion과 같은 규칙, 이 도구는 1.x)
+;  - 결과 첫 줄과 창 제목에 찍힘 -> 붙여 준 결과가 어느 판 도구에서 나온 것인지 구분 / 바뀐 것은 개발 PC 버전기록.md에
+;  - 1.0.0 = 읽기 전용으로 간소화한 판(커밋 27d9ec9) / 1.1.0 = Ctrl+F9 CSMS 화면 전체 구조 추가
+global ToolVersion := "1.1.0"
 
 ; ==========================================================
 ; [v6가 찾는 요소 이름] - v6와 맞출 곳 1 (v6에서 name == "..." / InStr(name, "...")로 찾는 이름)
@@ -619,7 +626,7 @@ PredictInner(el, x, y, &kind) {
 ; ==========================================================
 ; [결과 창 GUI]
 ; ==========================================================
-global TestGui := Gui("+AlwaysOnTop", "🔬 화면 실측 도구 (uia_test.ahk)")
+global TestGui := Gui("+AlwaysOnTop", "🔬 화면 실측 도구 (uia_test v" ToolVersion ")")
 TestGui.BackColor := "1E1E1E"
 TestGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
 TestGui.Add("Text", "x15 y12 w650", "🔬 v6 유지보수용 화면 실측 - 이 도구는 화면을 읽기만 합니다 (클릭·입력 없음)")
@@ -627,15 +634,17 @@ TestGui.SetFont("s9 norm cCCCCCC", "Malgun Gothic")
 ; 안내 4줄 (줄마다 너비를 재 봄: 96 DPI에서 가장 긴 줄 607px / 650 - 125%·150%에서도 비율이 같아 줄이 접히지 않음, 높이 68 = 150%에서 4줄)
 ;  - 3줄째: v6 선택 팝업이 떠 있으면 F9·F10을 v6에 넘김 (V6PopupShown - 단정적인 '함께 켜도 됨' 대신 실제 조건)
 ;  - 4줄째: 이 창은 항상 위에 뜸 -> 크롬 위 좌표를 덮으면 v6 좌표 예비 클릭(ClickAt: F2 2부 서랍 최소화·저장)이 '그 좌표를 다른 창이 덮고 있음'으로 멈춤
-TestGui.Add("Text", "x15 y38 w650 h68", "• [F9] 화면 점검 (앞 크롬 창 / CSMS 탭이 앞이면 CSMS 화면)   • [F10] 마우스 커서 아래 요소 분석`n"
+TestGui.Add("Text", "x15 y38 w650 h68", "• [F9] 화면 점검   • [F10] 커서 아래 요소 분석   • [Ctrl+F9] CSMS 화면 전체 구조 (값은 모양만)`n"
     . "• [Ctrl+F10] 5초 변화 기록 / [Ctrl+Shift+F10] 15초   • 결과 복사: 단추 / 이 창에서 Ctrl+C   • 종료: 이 창에서 Esc`n"
     . "• v6와 함께 켜 둘 수 있음 - v6 선택 팝업이 떠 있는 동안은 F9·F10을 v6(팝업 9·10번 선택)로 넘김`n"
     . "• 이 창은 크롬 밖에 두세요 (크롬을 덮으면 v6 좌표 클릭이 멈출 수 있음)   • 숫자는 *, 40자 넘는 글은 글자 수만")
-TestGui.Add("Button", "x15 y110 w124 h30", "[F9] 화면 점검").OnEvent("Click", (*) => RunScreenCheck())
-TestGui.Add("Button", "x146 y110 w124 h30", "[F10] 커서 요소").OnEvent("Click", (*) => RunCursorInspect())   ; 마우스로 누르면 이 창 위라 안내만 (RunCursorInspect)
-TestGui.Add("Button", "x277 y110 w124 h30", "변화 기록 5초").OnEvent("Click", (*) => RunChangeRecord(5000))
-TestGui.Add("Button", "x408 y110 w124 h30", "변화 기록 15초").OnEvent("Click", (*) => RunChangeRecord(15000))
-TestGui.Add("Button", "x539 y110 w126 h30", "결과 복사").OnEvent("Click", (*) => CopyLog())
+; 단추 6개 (너비 103 + 간격 6 - 2026-10-22 'CSMS 전체' 단추 추가로 124 -> 103)
+TestGui.Add("Button", "x15 y110 w103 h30", "[F9] 화면 점검").OnEvent("Click", (*) => RunScreenCheck())
+TestGui.Add("Button", "x124 y110 w103 h30", "[F10] 커서 요소").OnEvent("Click", (*) => RunCursorInspect())   ; 마우스로 누르면 이 창 위라 안내만 (RunCursorInspect)
+TestGui.Add("Button", "x233 y110 w103 h30", "CSMS 전체").OnEvent("Click", (*) => RunCsmsDump())   ; CSMS 탭이 앞인 크롬 창을 찾아 읽음 (CsmsWindow)
+TestGui.Add("Button", "x342 y110 w103 h30", "변화 기록 5초").OnEvent("Click", (*) => RunChangeRecord(5000))
+TestGui.Add("Button", "x451 y110 w103 h30", "변화 기록 15초").OnEvent("Click", (*) => RunChangeRecord(15000))
+TestGui.Add("Button", "x560 y110 w105 h30", "결과 복사").OnEvent("Click", (*) => CopyLog())
 TestGui.SetFont("s9 norm cWhite", "Consolas")
 global LogEdit := TestGui.Add("Edit", "x15 y150 w650 h380 ReadOnly Multi VScroll Background121212",
     "대기 중...`r`n`r`n0) 이 창을 크롬 화면 밖(다른 모니터·작업 표시줄 옆 등)으로 옮겨 두세요"
@@ -645,7 +654,8 @@ global LogEdit := TestGui.Add("Edit", "x15 y150 w650 h380 ReadOnly Multi VScroll
     . "`r`n   ([F10] 단추는 누르는 순간 마우스가 이 창 위라 쓸 수 없음 - 키보드 F10으로)"
     . "`r`n3) [Ctrl+F10]을 누르고 5초 안에 확인할 동작(저장 / 서랍 열기 / 드롭다운 열기) - 화면 변화 기록"
     . "`r`n   (AI 추천처럼 5초 넘게 걸리면 Ctrl+Shift+F10 = 15초)"
-    . "`r`n4) [결과 복사]로 복사해 대화창에 붙여 주세요 (고객 이름이 보이면 가려 주세요)"
+    . "`r`n4) CSMS 탭에서 고객을 조회해 정보가 보이는 상태로 [Ctrl+F9] - CSMS 화면 전체 구조 (글·값은 모양만)"
+    . "`r`n5) [결과 복사]로 복사해 대화창에 붙여 주세요 (고객 이름이 보이면 가려 주세요)"
     . "`r`n`r`n※ 단축키로 쓰면 앞에 있는 크롬 창을 읽습니다 (단추로 쓰면 제목에 Salesforce·콜센터가 든 크롬 창)"
     . "`r`n※ v6 선택 팝업(이력셋·발송 문구·증상 선택 등)이 떠 있는 동안 F9·F10은 v6 팝업 선택으로 갑니다 (이 도구는 받지 않음)")
 TestGui.OnEvent("Close", (*) => ExitApp())
@@ -695,7 +705,7 @@ RunScreenCheck() {
     WinGetPos(&wx, &wy, &ww, &wh, "ahk_id " hwnd)
     winDpi := 0
     try winDpi := DllCall("GetDpiForWindow", "Ptr", hwnd, "UInt")
-    out := "=== 🔍 F9 화면 점검 (" FormatTime(, "HH:mm:ss") ") ===`n"
+    out := "=== 🔍 F9 화면 점검 (" FormatTime(, "HH:mm:ss") " · uia_test v" ToolVersion ") ===`n"
     out .= "[환경] AHK " A_AhkVersion " " (A_PtrSize * 8) "비트 / 시스템 DPI " A_ScreenDPI " / 주 화면 " A_ScreenWidth "x" A_ScreenHeight "`n"
     out .= "[환경] 크롬 창 " wx "," wy " " ww "x" wh " / 최대화=" WinGetMinMax("ahk_id " hwnd) " / 창 DPI " winDpi
          . " / 앞 탭: " (InStr(title, "CSMS") ? "CSMS" : RegExMatch(title, "i)Salesforce|콜센터") ? "세일즈포스" : "기타") " (제목은 표시 안 함)`n"
@@ -836,7 +846,7 @@ RunCursorInspect() {
     name := Trim(UIAHelper.Str(el, 23)), ct := UIAHelper.Num(el, 21, 0, 0), rc := UIAHelper.Rect(el)
     inWeb := !web || InRect(web, rc.x + rc.w // 2, rc.y + rc.h // 2)
     p := PatInfo(el)
-    out := "=== 🎯 F10 커서 요소 분석 (" FormatTime(, "HH:mm:ss") ") ===`n`n" note
+    out := "=== 🎯 F10 커서 요소 분석 (" FormatTime(, "HH:mm:ss") " · uia_test v" ToolVersion ") ===`n`n" note
     out .= "• 마우스 좌표    : 화면 (" mx ", " my ") / 창 기준 (" (mx - wx) ", " (my - wy) ")`n"
     out .= "• 커서 아래 창   : 핸들 " Format("0x{:X}", win) " / 프로세스 " (winExe != "" ? winExe : "(모름)") " (제목은 표시 안 함)`n"
     if (isChrome)                                                      ; 웹 화면 영역을 어느 창에서 정했는지 (렌더 창 / 최상위 창의 문서 - '브라우저 화면' 판정 기준)
@@ -951,12 +961,327 @@ RunChangeRecord(durMs := 5000) {
         prev := cur
         Sleep(50)
     }
-    out := "=== ⏺️ " (durMs // 1000) "초 변화 기록 (" FormatTime(, "HH:mm:ss") ", 표본 " samples "회, 읽은 창: " src ") ===`n"
+    out := "=== ⏺️ " (durMs // 1000) "초 변화 기록 (" FormatTime(, "HH:mm:ss") " · uia_test v" ToolVersion ", 표본 " samples "회, 읽은 창: " src ") ===`n"
     for e in events
         out .= e "`n"
     if (events.Length <= 1)
         out .= "(변화 없음)`n"
     out .= "`n💡 [결과 복사]로 복사해 보내주세요"
+    SetLog(out)
+}
+
+; ==========================================================
+; [Ctrl+F9] CSMS 화면 전체 구조 (2026-10-22 사용자 요청: 'CSMS 내용 전부 추출')
+;  - 목적: CSMS에 등록된 고객 정보(이름·주소·생년월일 등)를 v6가 어느 요소에서 읽을 수 있는지 찾기
+;  - CSMS 탭이 앞에 있는 크롬 창의 웹 화면 요소를 '전부' 읽어, 화면 줄 순서(위 -> 아래, 줄 안에서 왼쪽 -> 오른쪽)로 보여 줌
+;    · 입력칸(50004)·콤보(50003)는 값(값 패턴 get_CurrentValue - 읽기만)·읽기 전용 여부·AutomationId도
+;    · 이름 없는 묶음·그림·크기 0 요소는 개수만 / 화면 밖 요소도 개수만
+;  - [라벨 -> 값 후보]: 라벨로 보이는 글 오른쪽 같은 줄(없으면 바로 아래 40px 안)의 값 요소를 짝지어 보여 줌
+;    + 이름(라벨)이 붙은 입력칸은 그 값 / '라벨 : 값'이 한 글에 붙은 것도
+;  - 고객 정보 보호 (결과를 대화창에 붙여 주므로): 화면 글·입력값은 실제 글자 대신 '모양'만 (CsmsShape)
+;    예: 〈한3〉 = 한글 3자 / 〈숫8〉 / 〈날짜 yyyy-mm-dd꼴〉 / 〈전화번호꼴 11자리〉 / 〈한9 숫3 공3 · 주소꼴?〉
+;    · 그대로 보여 주는 것: 라벨로 보이는 글 = 정해진 낱말(CsmsLabelWords)을 이어 붙인 것만 (예: '생년월일', '설치주소', '계약자연락처')
+;      (낱말을 이어 붙여 끝까지 나뉠 때만 - 고객 이름(보통 3자)은 낱말 2자 + 1자로 나뉘지 않음 / 한 글자 낱말은 넣지 않음)
+;    · 값 자리(입력칸 값, 짝의 오른쪽 값, '라벨 : 값'의 값)는 낱말 조합이라도 4자 이상만 그대로 (예: 선택 값 '계약자연락처')
+;      -> 두 글자 이름이 낱말과 우연히 같아도(예: 정보·이름·변경) 값 자리에서는 〈한2〉로 (검토 지적 2026-10-22)
+;      / 값으로만 쓰이는 낱말(남자·여자·본인·가족·미납·연체)은 낱말 목록에 넣지 않음
+;    · 한계: 라벨 자리(줄별 목록의 일반 글)에 두 글자 고객 이름이 낱말과 똑같이 따로 있으면 그대로 나옴 (드묾 - 붙이기 전에 확인 안내)
+;    · 목록에 없는 라벨은 모양으로 나옴 -> 알려 주면 낱말 목록에 넣음
+;  - 읽기만 함: 클릭·포커스·스크롤·키 입력 없음 (값 패턴도 값 읽기만)
+;  - 크롬은 앞에 있는 탭만 읽힘 -> CSMS 안의 다른 하단 탭·접힌 영역은 나오지 않음 (펼친 뒤 다시 Ctrl+F9)
+; ==========================================================
+global CsmsLabelWords := ["고객", "고객명", "고객번호", "고객정보", "성명", "이름", "계약자", "실사용자", "사용자", "명의자", "가입자", "신청자"
+    , "납부자", "예금주", "주소", "설치주소", "설치", "설치처", "배송", "배송지", "우편번호", "도로명", "지번", "상세", "상세주소", "기본주소"
+    , "생년월일", "생일", "성별", "나이", "연령", "연락처", "전화", "전화번호", "휴대폰", "휴대전화", "핸드폰", "자택", "직장", "회사"
+    , "이메일", "메일", "계약", "계약번호", "계약일", "계약정보", "번호", "주문", "주문번호", "제품", "제품명", "모델", "모델명", "상품", "상품명"
+    , "상태", "일자", "날짜", "일시", "시간", "등록", "등록일", "변경", "변경일", "변경이력", "조회", "구분", "유형", "종류", "비고", "메모", "코드"
+    , "관리", "담당", "담당자", "납부", "납부방법", "결제", "결제일", "은행", "은행명", "카드", "카드사", "계좌", "계좌번호", "청구", "렌탈", "해지"
+    , "방문", "기간", "금액", "요금", "할인", "이력", "정보", "검색", "선택", "저장", "취소", "닫기", "확인", "초기화", "추가", "삭제", "수정"
+    , "엑셀", "다운로드", "출력", "이전", "다음", "더보기", "전체", "목록", "통합", "기본", "부가", "서비스", "케어", "점검", "주기", "회차"
+    , "시작", "종료", "만료", "약정", "개월", "입력", "입력하세요", "없음", "있음", "사용", "미사용", "여부", "동의", "미동의", "수신", "거부"
+    , "문자", "알림", "접수", "처리", "완료", "진행", "대기", "결과", "내용", "사유", "요청", "신청", "상담", "상담이력", "관계"
+    , "대리인", "법인", "개인", "사업자", "사업자번호", "주민번호", "외국인", "내국인", "국적", "회원", "등급", "포인트", "할부", "일시불"
+    , "자동이체", "지로", "가상계좌", "무통장", "현금", "신용카드", "체크카드", "출금일", "납기일", "잔액", "총액", "합계"
+    , "수량", "단가", "개수", "건수", "페이지", "Open", "Close", "Clear", "Search", "OK", "Cancel", "Yes", "No", "Select", "All", "Total", "Page", "Rows"]
+
+; 라벨로 보이는 글인지: 띄어쓰기·기호를 뺀 글이 정해진 낱말(CsmsLabelWords)을 이어 붙여 끝까지 나뉘면 참 (20자 넘으면 거짓)
+;  - 예: '설치 주소' -> 설치+주소 / '계약자연락처' -> 계약자+연락처 / '정보라'(사람 이름) -> 정보 + '라'(낱말 아님) -> 거짓
+;  - 대소문자는 가리지 않음 (Open / OPEN) / 숫자가 있으면 거짓 (낱말에 숫자 없음)
+;  - 빠르게: 낱말을 소문자 Map으로 한 번만 만들고, 글자 위치마다 낱말 길이(최대 maxLen)만큼만 찾아봄 (화면 글 수천 개에도 부르므로)
+IsLabelText(s) {
+    static words := 0, maxLen := 0
+    if (!words) {
+        words := Map()
+        for w in CsmsLabelWords
+            words[StrLower(w)] := true, maxLen := Max(maxLen, StrLen(w))
+    }
+    for cp in [0xA0, 0x2002, 0x2003, 0x2009, 0x200A, 0x200B, 0x3000]   ; 유니코드 공백(NBSP·얇은 공백·전각 공백)도 뺌 (검토 지적 2026-10-22 - CsmsShape와 판정을 맞춤)
+        s := StrReplace(s, Chr(cp), " ")
+    t := StrLower(RegExReplace(s, "[\s:：*·/()\[\]\-_.,]"))
+    n := StrLen(t)
+    if (n == 0 || n > 20 || RegExMatch(t, "\d"))
+        return false
+    ok := Map(0, true)                                                 ; ok[i] = 앞 i글자가 낱말들로 끝까지 나뉨
+    Loop n {
+        i := A_Index
+        Loop Min(maxLen, i) {
+            L := A_Index
+            if (ok.Has(i - L) && words.Has(SubStr(t, i - L + 1, L))) {
+                ok[i] := true
+                break
+            }
+        }
+    }
+    return ok.Has(n)
+}
+
+; 화면 글·입력값을 '모양'으로 (라벨로 보이는 글과 Y·N만 그대로) - 결과에 고객 정보가 나오지 않게
+;  - asValue: 값 자리(입력칸 값·짝의 오른쪽 값·'라벨 : 값'의 값) -> 낱말 조합이라도 4자 이상만 그대로 (두 글자 이름 보호 - 위 설명)
+CsmsShape(s, asValue := false) {
+    for cp in [0xA0, 0x2002, 0x2003, 0x2009, 0x200A, 0x200B, 0x3000]
+        s := StrReplace(s, Chr(cp), " ")
+    s := Trim(RegExReplace(s, "\s+", " "))
+    if (s == "")
+        return "〈빈 값〉"
+    if (s == "Y" || s == "N")
+        return "'" s "'"
+    if (IsLabelText(s) && (!asValue || StrLen(StrReplace(s, " ")) >= 4))
+        return "'" s "'"
+    ; '라벨 : 값'이 한 글에 붙은 것 -> 라벨은 그대로, 값은 값 자리 모양으로
+    if (RegExMatch(s, "^(.{1,12}?)\s*[:：]\s*(.+)$", &m) && IsLabelText(m[1]))
+        return "'" m[1] ":'" CsmsShape(m[2], true)
+    if RegExMatch(s, "^\d{4}[-./]\d{1,2}[-./]\d{1,2}$")
+        return "〈날짜 yyyy-mm-dd꼴〉"
+    if RegExMatch(s, "^\d{4}[-./]\d{1,2}[-./]\d{1,2}\s+\d{1,2}:\d{2}(:\d{2})?$")
+        return "〈날짜+시각꼴〉"
+    if RegExMatch(s, "^\d{2}[-./]\d{1,2}[-./]\d{1,2}$")
+        return "〈날짜 yy-mm-dd꼴〉"
+    if RegExMatch(s, "^0\d{1,2}-?\d{3,4}-?\d{4}$")
+        return "〈전화번호꼴 " StrLen(RegExReplace(s, "\D")) "자리〉"
+    if RegExMatch(s, "^\d+$")
+        return "〈숫" StrLen(s) "〉"
+    ko := StrLen(RegExReplace(s, "[^가-힣]")), nu := StrLen(RegExReplace(s, "\D"))
+    en := StrLen(RegExReplace(s, "i)[^a-z]")), sp := StrLen(RegExReplace(s, "[^ ]"))
+    etc := StrLen(s) - ko - nu - en - sp
+    parts := (ko ? " 한" ko : "") (nu ? " 숫" nu : "") (en ? " 영" en : "") (sp ? " 공" sp : "") (etc ? " 기호" etc : "")
+    addr := (ko >= 4 && sp >= 1 && RegExMatch(s, "(시|도|구|군|동|읍|면|리|로|길)(\s|\d|$)")) ? " · 주소꼴?" : ""
+    return "〈" LTrim(parts) addr "〉"
+}
+
+; 클래스 줄임: MUI 클래스 중 '-root'가 아닌 첫 것 (예: MuiAutocomplete-input, MuiTypography-body2) / 없으면 첫 클래스 (30자까지)
+CsmsShortClass(cls) {
+    first := ""
+    for c in StrSplit(cls, " ") {
+        if (c == "")
+            continue
+        if (first == "")
+            first := c
+        if (RegExMatch(c, "^Mui\w+-\w+$") && !RegExMatch(c, "-root$"))
+            return SubStr(c, 1, 30)
+    }
+    return SubStr(first, 1, 30)
+}
+
+; 요소 하나: [종류] 이름(모양) 값=… id=… .클래스 role=… @창기준x,y 너비x높이
+;  - asValue: 이 요소가 값 자리(라벨 짝의 오른쪽·아래 값 - isVal 표시)면 이름도 값 자리 모양으로 (CsmsShape)
+;    단 입력칸·콤보(값 패턴 있음)의 이름은 라벨(MUI 입력칸 이름 = 위 라벨)이라 언제나 라벨 자리 - 값만 값 자리
+CsmsToken(it, wx, wy, asValue := false) {
+    static roles := Map("gridcell", 1, "cell", 1, "columnheader", 1, "rowheader", 1, "heading", 1, "option", 1, "tab", 1, "row", 1, "label", 1)
+    s := "[" it.ct "]" (it.name != "" ? " " CsmsShape(it.name, asValue && !it.HasOwnProp("val")) : "")
+    if (it.HasOwnProp("val"))
+        s .= " 값=" CsmsShape(it.val, true) (it.ro == 1 ? "(읽기전용)" : "")
+    if (it.HasOwnProp("aid") && it.aid != "")
+        s .= " id=" Mask(SubStr(it.aid, 1, 24))
+    if ((c := CsmsShortClass(it.cls)) != "")
+        s .= " ." c
+    if (roles.Has(it.role))
+        s .= " role=" it.role
+    return s " @" (it.rc.x - wx) "," (it.rc.y - wy) " " it.rc.w "x" it.rc.h
+}
+
+; 같은 줄(세로 중심 차 8px 안) 오른쪽에서 가장 가까운 요소 (묶음 종류는 뺌) / 없으면 0
+CsmsRightNear(X, order, boxes) {
+    b := 0
+    for V in order
+        if (V != X && !boxes.Has(V.ct) && Abs(V.cy - X.cy) <= 8 && V.rc.x >= X.rc.x + X.rc.w - 2 && (!b || V.rc.x < b.rc.x))
+            b := V
+    return b
+}
+
+; 한 줄: 'y 위치 │ 요소 │ 요소 …' (줄 안은 왼쪽 -> 오른쪽 - x로 글 정렬 / 짝의 값 요소(isVal)는 값 자리 모양)
+CsmsRowText(row, y, wx, wy) {
+    keys := ""
+    for i, it in row
+        keys .= Format("{:07}|{}", it.rc.x - wx + 100000, i) "`n"
+    s := Format("y{:5} │ ", y), first := true
+    for line in StrSplit(Sort(RTrim(keys, "`n")), "`n") {
+        it := row[Integer(StrSplit(line, "|")[2])]
+        s .= (first ? "" : " │ ") CsmsToken(it, wx, wy, it.HasOwnProp("isVal")), first := false
+    }
+    return s
+}
+
+; CSMS 탭이 앞에 있는 크롬 창 (앞 창 먼저, 없으면 제목에 CSMS가 든 크롬 창 - 창 제목은 결과에 쓰지 않음)
+CsmsWindow() {
+    h := WinActive("ahk_exe chrome.exe")
+    try {
+        if (h && InStr(WinGetTitle("ahk_id " h), "CSMS"))
+            return h
+    }
+    for hwnd in WinGetList("ahk_exe chrome.exe") {
+        try {
+            if InStr(WinGetTitle("ahk_id " hwnd), "CSMS")
+                return hwnd
+        }
+    }
+    return 0
+}
+
+RunCsmsDump() {
+    static boxes := Map(50026, 1, 50033, 1, 50030, 1, 50021, 1, 50008, 1, 50036, 1, 50028, 1, 50037, 1, 50025, 1)   ; 값 후보에서 뺄 묶음 종류
+    hwnd := CsmsWindow()
+    if (!hwnd) {
+        SetLog("⚠️ CSMS 탭이 앞에 있는 크롬 창을 찾지 못했습니다.`n`n"
+            . "상담 크롬 창에서 CSMS 탭(2번 탭)을 띄우고, 고객을 조회해 정보가 보이는 상태에서 Ctrl+F9를 눌러 주세요.`n"
+            . "(크롬은 앞에 있는 탭만 읽힙니다)")
+        return
+    }
+    SetLog("📋 CSMS 화면 전체를 읽는 중... (요소가 많으면 몇 초 걸립니다)")
+    t0 := A_TickCount
+    WinGetPos(&wx, &wy, , , "ahk_id " hwnd)
+    items := UIAHelper.Collect(hwnd, &info)
+    vis := [], offN := 0, skipN := 0, inN := 0
+    for it in items {
+        if (it.off == 1) {
+            offN++
+            continue
+        }
+        isInput := (it.ct == 50004 || it.ct == 50003)
+        if (it.rc.w <= 0 || it.rc.h <= 0 || (it.name == "" && !isInput)) {
+            skipN++
+            continue
+        }
+        if (isInput) {                                                 ; 입력칸·콤보: 값(읽기만)·읽기 전용·AutomationId - 캐시 안 되는 값이라 이것들만
+            inN++
+            it.val := "", it.ro := -1
+            if (p := UIAHelper.Pat(it.el, 10002)) {
+                b := 0, ro := -1
+                try ComCall(4, p, "Ptr*", &b)                          ; get_CurrentValue
+                try ComCall(5, p, "Int*", &ro)                         ; get_CurrentIsReadOnly
+                it.val := UIAHelper.TakeBStr(b), it.ro := ro
+                ObjRelease(p)
+            }
+            it.aid := UIAHelper.Str(it.el, 29)
+        }
+        it.cy := it.rc.y + it.rc.h // 2 - wy
+        it.lab := (!isInput && !boxes.Has(it.ct) && IsLabelText(it.name))   ; 라벨로 보이는 글 (짝 찾기에서 여러 번 보므로 한 번만 판정)
+        vis.Push(it)
+    }
+    ; 화면 줄 순서 (세로 중심 -> 왼쪽) - 글 정렬(Sort)로 (요소 수천 개도 빠름 / 화면 밖 왼쪽 모니터 등 음수 좌표는 100000을 더해 맞춤)
+    keys := ""
+    for i, it in vis
+        keys .= Format("{:07}|{:07}|{}", it.cy + 100000, it.rc.x - wx + 100000, i) "`n"
+    order := []
+    if (keys != "")
+        for line in StrSplit(Sort(RTrim(keys, "`n")), "`n")
+            order.Push(vis[Integer(StrSplit(line, "|")[3])])
+
+    w := info.web
+    out := "=== 📋 Ctrl+F9 CSMS 화면 전체 구조 (" FormatTime(, "HH:mm:ss") " · uia_test v" ToolVersion ") ===`n"
+    out .= "[환경] 웹 화면 영역(창 기준) " (w.x - wx) "," (w.y - wy) " " w.w "x" w.h " / 요소 " items.Length "개 중 표시 " vis.Length "개"
+         . " (입력칸·콤보 " inN "개) / 화면 밖 " offN "개·이름 없는 묶음 등 " skipN "개는 뺌 / 읽은 창: " info.src "`n"
+    out .= "※ 고객 정보 보호: 글·입력값은 모양만 - 〈한3〉 한글 3자 / 〈숫8〉 숫자 8자리 / 〈날짜 yyyy-mm-dd꼴〉 / 〈전화번호꼴〉 / 공 = 띄어쓰기`n"
+    out .= "   '…' = 라벨로 보이는 정해진 낱말(그대로) - 라벨인데 〈한4〉처럼 나오면 낱말 목록에 없는 것 (알려 주시면 넣겠습니다)`n"
+    out .= "※ 앞에 있는 탭·펼친 영역만 읽힙니다 (다른 하단 탭·접힌 영역은 펼친 뒤 다시 Ctrl+F9)`n"
+    if (vis.Length < 10)
+        out .= "⚠️ 요소가 거의 없습니다. CSMS 화면이 아직 그려지지 않았거나 화면 읽기가 막혀 있을 수 있습니다. 화면을 한 번 클릭한 뒤 다시 눌러 보세요.`n"
+
+    ; 1) 라벨 -> 값 후보 (검토 지적 2026-10-22 반영)
+    ;  - 같은 줄 오른쪽에서 가장 가까운 요소 (CsmsRightNear)
+    ;    · 그것도 라벨 낱말이면: 그 오른쪽에 라벨 아닌 값이 이어지면 다른 라벨(이 라벨은 같은 줄 값 없음) / 아니면 값이 낱말인 것('→(값도 낱말)' - 상태·구분 값 등)
+    ;  - 같은 줄에 없으면 바로 아래 40px 안, 라벨과 왼쪽 맞춤(x 차 24px 안 - MUI 위 라벨·표의 아래 칸)에서 가장 가까운 값
+    ;  - 같은 이름의 라벨이 안쪽에 겹쳐 있으면(바깥 칸 + 안쪽 글) 바깥은 건너뜀 (같은 라벨 줄이 두 번, 엉뚱한 ↓ 짝이 생기지 않도록)
+    ;  - 짝이 된 값 요소는 isVal 표시 -> 줄별 목록에서도 값 자리 모양으로 (두 글자 이름 보호)
+    ;  - 150짝 한도는 입력칸 짝·'라벨 : 값' 한 글 짝까지 모두 셈
+    out .= "`n[라벨 → 값 후보] (→ 같은 줄 오른쪽 / ↓ 바로 아래)`n"
+    pairN := 0
+    for L in order {
+        if (pairN >= 150) {
+            out .= "  ... (150개까지만 표시)`n"
+            break
+        }
+        if (L.HasOwnProp("val")) {                                     ; 이름(라벨)이 붙은 입력칸 -> 그 값
+            if (L.name != "" && IsLabelText(L.name)) {
+                out .= "  • 입력칸 '" L.name "' 값=" CsmsShape(L.val, true) (L.ro == 1 ? "(읽기전용)" : "") " [" L.ct "] @" (L.rc.x - wx) "," (L.rc.y - wy) "`n"
+                pairN++
+            }
+            continue
+        }
+        ; '라벨 : 값'이 한 글에 (값까지 낱말이라 글 전체가 라벨로 보여도 먼저 처리)
+        if (L.name != "" && RegExMatch(L.name, "^(.{1,12}?)\s*[:：]\s*(.+)$", &m) && IsLabelText(m[1])) {
+            out .= "  • '" m[1] "' : " CsmsShape(m[2], true) " [" L.ct "] (한 글에 붙음) @" (L.rc.x - wx) "," (L.rc.y - wy) "`n"
+            pairN++
+            continue
+        }
+        if (!L.lab)
+            continue
+        inner := false
+        for M in order
+            if (M != L && M.lab && M.name == L.name && M.rc.x >= L.rc.x && M.rc.y >= L.rc.y
+                && M.rc.x + M.rc.w <= L.rc.x + L.rc.w && M.rc.y + M.rc.h <= L.rc.y + L.rc.h) {
+                inner := true
+                break
+            }
+        if (inner)
+            continue
+        best := CsmsRightNear(L, order, boxes), how := "→"
+        if (best && best.lab) {
+            nb := CsmsRightNear(best, order, boxes)
+            if (nb && !nb.lab)
+                best := 0
+            else
+                how := "→(값도 낱말)"
+        }
+        if (!best) {
+            for V in order {
+                gap := V.rc.y - (L.rc.y + L.rc.h)
+                if (V == L || V.lab || boxes.Has(V.ct) || gap < -2 || gap > 40 || Abs(V.rc.x - L.rc.x) > 24)
+                    continue
+                if (!best || V.rc.y < best.rc.y)
+                    best := V
+            }
+            how := "↓"
+        }
+        if (!best)
+            continue
+        best.isVal := true
+        pairN++
+        out .= "  • '" L.name "' " how " " CsmsToken(best, wx, wy, true) "`n"
+    }
+    if (!pairN)
+        out .= "  (라벨로 보이는 글을 찾지 못함 - 아래 전체 목록을 봐 주세요)`n"
+
+    ; 2) 화면 줄별 전체 - 세로 8px 안을 한 줄로 묶은 뒤 줄 안은 왼쪽 -> 오른쪽 (CsmsRowText - 검토 지적: 예전에는 세로 중심 순이라 줄 안 순서가 섞였음)
+    out .= "`n[화면 줄별 전체] (y = 창 기준 세로 위치 / [종류 번호] / .클래스 / @창 기준 x,y 너비x높이)`n"
+    row := [], rowY := 0, rowN := 0, cut := false
+    for it in order {
+        if (row.Length && it.cy - rowY > 8) {
+            out .= CsmsRowText(row, rowY, wx, wy) "`n", row := []
+            if (++rowN >= 400) {
+                cut := true
+                break
+            }
+        }
+        if (!row.Length)
+            rowY := it.cy
+        row.Push(it)
+    }
+    if (!cut && row.Length)
+        out .= CsmsRowText(row, rowY, wx, wy) "`n"
+    if (cut)
+        out .= "... (400줄까지만 표시)`n"
+    ReleaseItems(items)
+    out .= "`n⏱️ " (A_TickCount - t0) "ms  |  💡 [결과 복사]로 복사해 보내주세요 (실제 고객 글자가 보이면 가려 주세요)"
     SetLog(out)
 }
 
@@ -984,6 +1309,8 @@ IsV6PopupStyle(st, ex) => ((st & 0x10000000) && (st & 0xC00000) == 0x800000 && (
 $F9::    RunScreenCheck()
 $F10::   RunCursorInspect()
 #HotIf
+$^F9::   RunCsmsDump()            ; v6는 Ctrl+F9를 쓰지 않음 (팝업의 $F9는 Ctrl 없이만) / v6 자동화가 도는 동안에는 누르지 말 것
+                                  ;  (키보드 후크는 나중에 켠 스크립트가 먼저 받아, v6 실행 중 F키 흡수(*F9)보다 이 도구가 먼저 받을 수 있음 - Ctrl+F10도 같음)
 $^F10::  RunChangeRecord(5000)
 $^+F10:: RunChangeRecord(15000)
 
