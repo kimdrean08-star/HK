@@ -38,6 +38,8 @@ global Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := []
 global Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := [], WorkTextRet := "", BlockRet := ""
 global Recs := [], TabSelFixed := ""   ; 점검 고침(2026-10-24): StopRecord(WARN) 기록 / 탭 선택 상태 고정값 ("" = 누르기 전 0·누른 뒤 1)
 global SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""   ; 2차 점검 G3: 상태 저장·HUD 갱신 흉내 기록
+global ScrollArgs := []   ; 최적화 ENG-5: ScrollToTopFor가 넘겨받은 스캔
+global CopyN := 0         ; 최적화 GAP-5: 복사 횟수
 
 ; ---------- 가짜 함수 ----------
 FakeSend(k) {
@@ -112,6 +114,8 @@ SafeClick(t, post := 50, x := 0, y := 0) {
     global ClickQ, Clicks, FakeFocus, FocusOverride
     ok := ClickQ.Length ? ClickQ.RemoveAt(1) : true
     Clicks.Push((IsObject(t) && t.HasOwnProp("tag")) ? t.tag : "?")
+    if (IsObject(t) && t.HasOwnProp("tag") && (t.tag == "prod" || t.tag == "symp") && !FakeScan.tabClickScans.Has(t.tag))
+        FakeScan.tabClickScans[t.tag] := FakeScan.drawerScans   ; 최적화 F2-1 시험: 처음 누른 때까지의 서랍 스캔 수
     if (ok && IsObject(t) && t.HasOwnProp("fname"))
         FakeFocus := (FocusOverride == "none") ? 0 : IsObject(FocusOverride) ? FocusOverride : { n: t.fname, ct: t.fct, v: "" }
     return ok
@@ -132,7 +136,8 @@ ActivateWin(*) {
 GetWinRect(*) => [0, 0, 1936, 1048]
 ReleaseModifiers(*) => 0
 CopySelection(*) {
-    global CopyQ
+    global CopyQ, CopyN
+    CopyN++   ; 최적화 GAP-5 시험: 복사 횟수
     return CopyQ.Length ? CopyQ.RemoveAt(1) : ""
 }
 GetWorkText() => WorkTextRet
@@ -176,7 +181,11 @@ class UIAHelper {
         return true
     }
     static NameShown(n, lab := -1, hit := "") => n
-    static ScrollToTopFor(*) => ""
+    static ScrollToTopFor(h, cond, fn, sc := 0) {   ; 최적화 ENG-5 시험: 넘겨받은 스캔(마커)을 기록 / 스크롤은 못 한 것으로 ("")
+        global ScrollArgs
+        ScrollArgs.Push(sc)
+        return ""
+    }
     static CondCT(*) => 0
     static InnerCheckState(t) {
         global InnerQ
@@ -187,14 +196,23 @@ class FakeScan {
     static lastScanOk := true, treeMixed := false, treeScrolled := false, recModalSeen := false
     static drawerFn := 0, treeFn := 0, treeQ := [], modalFn := 0, recFn := 0, entry := 0, inlineFn := 0
     static waitItemQ := [], waitArgs := [], treeScans := 0
+    static drawerScans := 0, tabClickScans := Map()   ; 최적화 F2-1 시험: 서랍 스캔 수 / 탭을 누른 때까지의 서랍 스캔 수 (탭 tag -> 수)
     static Reset() {
         this.lastScanOk := true, this.treeMixed := false, this.treeScrolled := false, this.recModalSeen := false
         this.drawerFn := 0, this.treeFn := 0, this.treeQ := [], this.modalFn := 0, this.recFn := 0, this.entry := 0, this.inlineFn := 0
         this.waitItemQ := [], this.waitArgs := [], this.treeScans := 0
+        this.drawerScans := 0, this.tabClickScans := Map()
     }
     static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
+        this.drawerScans++
         d := this.drawerFn ? this.drawerFn.Call() : { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0 }
         this.recModalSeen := d.HasOwnProp("rec") ? d.rec : false
+        ; 최적화 F2-1 (2026-10-24): 실제 스캔처럼 stateTab으로 고른 탭만 선택 상태를 읽음 (그 밖의 탭은 -1)
+        ;  -> 탭 전 다시 읽기를 뺀 뒤 앞 스캔이 탭 상태를 함께 읽지 않으면 X1 시험(이미 선택 -> 누르지 않음)이 실패함
+        d := d.Clone()
+        for k in ["prodTab", "sympTab"]
+            if (k != stateTab && IsObject(d.%k%))
+                t := d.%k%.Clone(), t.selected := -1, d.%k% := t
         return d
     }
     static ScanDrawerTreeColumn(h, col, x, y, sel := 0) {
@@ -269,6 +287,7 @@ ResetAll() {
     Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := [], WorkTextRet := "", BlockRet := ""
     Recs := [], TabSelFixed := ""
     SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""
+    ScrollArgs := [], CopyN := 0
     StopRecommendWatcher()
     PopupManager.Close()
     FakeScan.Reset()
@@ -438,6 +457,9 @@ StopRecommendWatcher()
 Ck("D5-1 [저장] 뒤 목록 비워짐 연속 2번 -> 완료", LastRun() == "완료" && Stops.Length == 0 && HasLog("비워짐 확인") && CountTag("util") == 2 && watchOn && AiClickContract == "" && Restores >= 1 && !Step3Context.HasOwnProp("chromeHwnd")
     , LastRun() " / 멈춤 " Stops.Length " / 접기 누름 " CountTag("util") " / 감시 " watchOn)
 Ck("D5-1b 순서: AI 추천 -> 서랍 -> 탭 -> Search -> 행 -> 저장", CountTag("ai") == 1 && CountTag("symp") == 1 && CountTag("search") == 1 && CountTag("symprow") == 1 && CountTag("save") == 1)
+; 최적화 F2-1: 탭 전 서랍 다시 읽기를 뺌 -> 탭을 누른 때까지 서랍 스캔 4번 (8단계 대기 1 + AI 추천 뒤 다시 읽기 1 + 서랍 열기 위치 안정 2 / 예전 5번)
+Ck("F2-1 2부 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 4번)", FakeScan.tabClickScans.Has("symp") && FakeScan.tabClickScans["symp"] == 4
+    , FakeScan.tabClickScans.Has("symp") ? FakeScan.tabClickScans["symp"] : "탭 안 누름")
 Ck("D5-1c 증상 직전 목록 거부 없음 (staleSig 빈 값)·대기 한도 x 대기배율", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].stale == "" && FakeScan.waitArgs[1].ms == WaitMs(5000) && FakeScan.waitArgs[1].prevSig == "1:|old")
 ; D5-2a 빔 -> 읽기 실패 -> 빔 -> 행 있음 = 미확인 (실패가 셈을 0으로)
 Setup2([[], "fail", [], [Row("S", 1)]])
@@ -506,6 +528,13 @@ TabSelFixed := -1
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
 Ck("X1b 2부 탭 선택 판정 불가 -> 지금처럼 누름 (0.35초 뒤 인정)", LastRun() == "완료" && CountTag("symp") == 1, LastRun() " / 탭 누름 " CountTag("symp"))
+; 최적화 ENG-5: 'AI 추천'이 영역 밖이면 8단계 대기의 마지막 스캔을 ScrollToTopFor에 넘김 (다시 스캔 안 함) - 스크롤 못 하면 지금처럼 건너뜀
+Setup2([[], [], []], 0, false)
+closedD.aiOutside := 1, closedD.sc := "서랍스캔"
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("ENG-5 2부 AI 추천 맨 위로: 직전 서랍 스캔을 넘김 -> 못 하면 건너뛰고 완료", ScrollArgs.Length == 1 && ScrollArgs[1] == "서랍스캔" && LastRun() == "완료" && CountTag("ai") == 0
+    , "넘김 " ScrollArgs.Length " / " LastRun())
 ; 2부 컨텍스트 없음 = 시작 전 거절 (기록 없음)
 ResetAll()
 ProcessStep3_Part2_Symptom(Symp)
@@ -608,6 +637,9 @@ order := ""
 for c in Clicks
     order .= c " "
 Ck("(d2) 누른 순서 pencil·combo·Y·contract·util·prod·search·mid·sub", Trim(order) == "pencil combo Y contract util prod search mid sub", order)
+; 최적화 F2-1: 4단계에서 서랍을 방금 열었으면 그 대기의 마지막 스캔을 씀 -> 탭을 누른 때까지 서랍 스캔 2번 (위치 안정 2 / 예전 3번)
+Ck("F2-1 1부 서랍 연 뒤 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 2번)", FakeScan.tabClickScans.Has("prod") && FakeScan.tabClickScans["prod"] == 2
+    , FakeScan.tabClickScans.Has("prod") ? FakeScan.tabClickScans["prod"] : "탭 안 누름")
 Ck("(d3) 대기 인자: 제품(중) staleSig·선택 수 / 제품(소) 4초", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].selBefore == 1 && FakeScan.waitArgs[1].kw == "정수기" && FakeScan.waitArgs[2].ms == WaitMs(4000) && LastProdSearch.term == "정수기")
 Ck("(d4) 클립보드 백업은 팝업 대기 중 남김 (복원 0번)", Restores == 0)
 PopupManager.Close()
@@ -632,6 +664,22 @@ Setup1()
 CopyQ := ["23456789", "12345"]
 ProcessStep3_Salesforce()
 Ck("G3b 제품군 칸 숫자 모양으로 멈추면 저장 안 함 (기억값을 바꾸기 전)", LastStop().reason == "제품군 칸 숫자·날짜 모양" && SaveN == 0 && HudN == 0, LastStop().reason " / 저장 " SaveN)
+; 최적화 GAP-5: 제품군 셀 다시 복사 (WaitUntil 위로 - 한도 1.5초·최소 3회·첫 회만 '다시 복사' 줄)
+Setup1()
+CopyQ := ["23456789", "23456789", "", "정수기"]   ; 이동 미반영 -> 빈 값 -> 제품군
+ProcessStep3_Salesforce()
+nLog := 0
+for l in Logs
+    nLog += InStr(l, "-> 다시 복사") ? 1 : 0
+Ck("GAP-5 제품군 셀 이동 미반영·빈 값 뒤 3번째에 읽음 -> 진행 ('다시 복사' 줄 1번)", LastRun() == "완료(증상 선택 팝업으로)" && CopyN == 4 && nLog == 1 && HasLog("제품군 셀 이동 미반영 -> 다시 복사")
+    , LastRun() " / 복사 " CopyN " / 줄 " nLog)
+PopupManager.Close()
+Setup1()
+CopyQ := ["23456789"], t := A_TickCount   ; 그 뒤로 계속 빈 값
+ProcessStep3_Salesforce()
+t := A_TickCount - t
+Ck("GAP-5 제품군 셀 계속 빈 값 -> 1.5초·3회 이상 본 뒤 멈춤", LastStop().reason == "제품군 셀 읽기 실패 (빈 값/복사 응답 없음)" && CopyN >= 4 && t >= 1450 && t < 2500
+    , LastStop().reason " / 복사 " CopyN " / " t "ms")
 ; 빈 제품군(클립보드 번호만) -> 기본 검색어로 진행 (D4 대상 아님)
 Setup1()
 CopyQ := [""], FakeClipboard := "23456789"
@@ -684,6 +732,17 @@ TabSelFixed := 1
 ProcessStep3_Salesforce()
 Ck("X1 1부 '제품검색' 탭 이미 선택 -> 누르지 않고 완료", LastRun() == "완료(증상 선택 팝업으로)" && CountTag("prod") == 0 && HasLog("'제품검색' 탭이 이미 선택됨") && CountTag("mid") == 1, LastRun() " / 탭 누름 " CountTag("prod"))
 PopupManager.Close()
+; 최적화 ENG-5: 연필·편집칸이 범위 밖이면 방금 한 스캔(결과의 sc)을 ScrollToTopFor에 넘김 (연필 최대 2번·편집칸 1번 - 스크롤 못 하면 지금처럼 멈춤)
+Setup1()
+FakeScan.entry := { pencil: 0, drawer: 0, pencilHidden: true, sc: "시작스캔" }
+ProcessStep3_Salesforce()
+Ck("ENG-5 1부 연필 맨 위로: 시작 스캔을 넘김 (2번) -> 못 찾으면 멈춤", ScrollArgs.Length == 2 && ScrollArgs[1] == "시작스캔" && ScrollArgs[2] == "시작스캔" && LastStop().reason == "'구독여부 편집' 단추 못 찾음"
+    , "넘김 " ScrollArgs.Length " / " LastStop().reason)
+Setup1()
+FakeScan.inlineFn := () => { isReady: false, subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: true, sc: "편집칸스캔" }
+ProcessStep3_Salesforce()
+Ck("ENG-5 1부 편집칸 맨 위로: 편집칸 스캔을 넘김 (1번) -> 못 찾으면 멈춤", ScrollArgs.Length == 1 && ScrollArgs[1] == "편집칸스캔" && LastStop().reason == "구독여부 편집칸 안 열림"
+    , "넘김 " ScrollArgs.Length " / " LastStop().reason)
 ; 점검 C4: 설정 파일이 없으면(매핑 빔) 시작 전 거절은 지나가고 D4에서 '설정 파일 없음'으로 멈춤 (상담 창 건드리기 전)
 Setup1()
 SettingsFile := A_ScriptDir "\없는_설정_파일_시험.txt", ProductMap := Map()

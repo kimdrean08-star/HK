@@ -134,7 +134,7 @@ WaitUntil(fn, timeoutMs, intervalMs := 50, minTries := 3, stepLog := true) {
 
 ; 단계 통과 기록 한 줄 (WaitUntil 설명) - 'WAIT [작업] 단계 @줄 | 결과' (작업·단계 이름은 고정 낱말 - Log가 MaskDigits / '@줄 | 결과'는 고정 숫자라 rawTail로 가리지 않음)
 ;  - 3차 점검 T3 (2026-10-24): F3처럼 단계 이름을 안 넣는 흐름·한 단계 안 여러 대기(F1 CSMS 11곳)도 가리게 대기를 부른 원본 줄 번호를 붙임
-;    · 줄 번호 = 호출 스택(Error().Stack '파일 (줄) : [함수] …')에서 이 함수·WaitUntil·WaitFocus·WaitStableRect·WaitOrStop이 아닌 첫 줄
+;    · 줄 번호 = 호출 스택(Error().Stack '파일 (줄) : [함수] …')에서 이 함수·WaitUntil·WaitFocus·WaitStableRect가 아닌 첫 줄 (WaitOrStop은 ENG-7로 뺌)
 ;    · 라이브러리 파일 줄이면 '@lib줄' / 업무 PC 줄 번호는 배포본 기준 -> 개발 PC 배포본_만들기.ps1 -Line N (-Lib)으로 원본 줄 (코드 글은 읽지 않음)
 StepWaitLog(res) {
     global MacroName, MacroStep
@@ -143,7 +143,7 @@ StepWaitLog(res) {
         for ln in StrSplit(Error("").Stack, "`n", "`r") {
             if !RegExMatch(ln, "^(.*) \((\d+)\) : \[([^\]]*)\]", &mm)
                 continue
-            if (mm[3] ~= "^(StepWaitLog|WaitUntil|WaitFocus|WaitStableRect|WaitOrStop)$")
+            if (mm[3] ~= "^(StepWaitLog|WaitUntil|WaitFocus|WaitStableRect)$")
                 continue
             at := " @" ((mm[1] = A_LineFile) ? "lib" : "") mm[2]
             break
@@ -617,16 +617,7 @@ StopMacro(reason, opt := 0) {
     }
 }
 
-; [조건 대기 + 멈춤] 한도 안에 조건이 안 맞으면 기록하고 멈춤 (Esc 등으로 이미 멈춘 경우는 기록하지 않음)
-;  - timeoutMs는 호출부가 정함 (대기배율을 곱할 곳이면 WaitMs(…)로 넘김 - WaitUntil과 같은 규칙)
-WaitOrStop(fn, timeoutMs, reason, opt := 0, intervalMs := 50, minTries := 3) {
-    global IsMacroRunning
-    if (r := WaitUntil(fn, timeoutMs, intervalMs, minTries))
-        return r
-    if (IsMacroRunning)
-        StopMacro(reason " (" timeoutMs "ms 안에 확인 안 됨)", opt)
-    return 0
-}
+; (최적화 ENG-7 2026-10-24: 부르는 곳이 없던 '조건 대기 + 멈춤' 도우미 WaitOrStop을 뺌 - 멈춤은 호출부가 WaitUntil 결과로 StopMacro)
 
 ; ##########################################################
 ; ## [라이브러리 L3] 키 · 클립보드 · 붙여넣기 반영 확인 · 키 입력 전 커서 확인
@@ -740,7 +731,7 @@ RestoreClipOrWarn(clipAll, clipText, notice := "", noticeMs := 3000) {
 ;  - 반환: 1 = 확인됨 / 0 = 한도까지 확인 안 됨 / -1 = 확인할 수 없는 칸·창 (크롬이 아님, 값 읽기 미지원 -> 최소 대기만)
 ; ==========================================================
 PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
-    global LastPasteTick, IsMacroRunning
+    global LastPasteTick, IsMacroRunning, StepLogOn
     probe := ""
     for ln in StrSplit(text, "`n", "`r") {
         if ((probe := Trim(RegExReplace(ln, "\s+", " "))) != "")
@@ -773,7 +764,12 @@ PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
         return -1                            ; 확인할 수 없는 창 (이미 minWaitMs를 기다림)
     t0 := A_TickCount, readOnce := false
     limit := WaitMs(2000)                    ; 확인 한도 2초 x 대기배율 (최소 3회)
-    Loop {
+    ; 최적화 GAP-5 (2026-10-24): 손수 만든 반복을 조건 대기(WaitUntil) 위로 (한도·최소 3회·첫 확인 시점·결과 1/0/-1은 예전과 같음)
+    ;  - 한 번 확인 = Confirmed: 1 = 확인됨 / -1 = ^v 뒤 minWaitMs까지 한 번도 못 읽음 / 0 = 아직 (WaitUntil은 0이 아닌 값에서 끝남 -> 반환값으로 1·-1 구분)
+    ;  - 쉼은 WaitUntil 규칙(100ms 이상, 읽기가 길면 그 1/3·최대 200ms)이라 칸 값 읽기가 0.3초보다 오래 걸린 회차 뒤에만 100ms보다 조금 길어짐
+    ;  - 중지(실행 중 표시 꺼짐)는 확인 전에 봄 (예전: 그 회차 읽기 뒤 - 중지된 뒤 마지막 읽기 1번만 다름, 멈춘 뒤 0.7초 보호 대기 뒤 0은 같음)
+    Confirmed() {
+        global LastPasteTick
         v := ""
         if reader(&v) {
             readOnce := true
@@ -786,10 +782,15 @@ PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
         } else if (!readOnce && (A_TickCount - pasteTick) >= minWaitMs) {
             return -1                        ; w26: ^v 뒤 minWaitMs까지 한 번도 못 읽음 = 확인할 수 없는 칸
         }                                    ; (한 번 읽은 뒤의 실패는 크롬이 바쁜 일시적 실패 -> 한도까지 다시 확인)
-        if (!IsMacroRunning || ((A_TickCount - t0) >= limit && A_Index >= 3))
-            break
-        Sleep(100)                           ; 확인 간격 (반영되는 즉시 다음 확인에서 통과)
+        return 0
     }
+    r := WaitUntil(Confirmed, limit, 100, 3, false)   ; 확인 간격 100ms (반영되는 즉시 다음 확인에서 통과)
+    ; 단계 통과 기록은 WaitStableRect처럼 여기서 결과대로 한 줄 (-1 '확인할 수 없는 칸'을 '통과'로 적지 않게 - w25~27 판정 자료, WaitUntil과 같은 조건)
+    if (IsSet(StepLogOn) && StepLogOn && IsMacroRunning && limit >= 300)
+        StepWaitLog((r == 1) ? "통과 " (A_TickCount - t0) "ms / 한도 " limit "ms"
+            : (r == -1) ? "확인할 수 없는 칸 " (A_TickCount - t0) "ms / 한도 " limit "ms (붙여넣기 -1)" : "시간 초과 " limit "ms")
+    if (r)
+        return r
     Sleep(700)                               ; w27: 늦게 처리되는 ^v가 복원된 이전 클립보드를 읽지 않도록 마지막 여유 (신호 없음 - 유지)
     Log("PASTE 붙여넣기 반영 확인 안 됨 (" StrLen(text) "자, 확인 " (A_TickCount - t0) "ms)")
     return 0
@@ -1246,6 +1247,8 @@ class UIAHelper {
     ;  - 10단계 개발 PC 크롬 읽기 전용 비교 시험(캐시 값 vs 실시간 값)에서 '다름 0'일 때만 true로 바꿈 (명세 2장 5: 다르거나 못 받으면 실시간)
     ;  - false인 동안은 "state" 스캔도 기본 캐시("base")로 받음 (쓰지 않는 상태 값을 받느라 스캔이 느려지지 않게 - KindOf)
     ;  - 2026-10-24 10단계: 개발 PC 크롬이 꺼져 있어 비교 시험을 못 함 -> false 그대로 (시험 파일은 v7 작업 폴더 tests\uia_cache_test_v7.ahk - 서랍을 연 상담 화면에서 돌림)
+    ;  - 최적화 ENG-7 (2026-10-24): 여기는 기본값(false)만 - 실제 값은 실행 파일 시작부 '[엔진 스위치]'에서 정함
+    ;    (켜거나 되돌릴 때 실행 파일만 다시 붙이면 됨 - 이 줄은 고치지 않음)
     static stateCacheOK := false
     ; [오류 파일 라벨 허용 목록] v7 (2026-10-23, 명세 2장 1) - 오류 파일 요소 정보·커서 확인 기록에서 이름을 그대로 적어도 되는 화면 라벨
     ;  - 실행 파일이 시작 때·설정을 다시 읽을 때 SetLabels(ScreenLabels(), ScreenLabelPrefixes())로 넘김 (화면 이름이 바뀌면 실행 파일만 고침)
@@ -1778,7 +1781,7 @@ class UIAHelper {
             return false
         return this.VarRead(b, &v)
     }
-    static Prop(el, pid, &v) => this.CachedProp(el, pid, &v) || this.LiveProp(el, pid, &v)
+    ; (최적화 ENG-7 2026-10-24: 부르는 곳이 없던 Prop(캐시 먼저, 없으면 실시간)을 뺌 - 읽는 곳은 CachedProp·LiveProp를 직접 부름)
 
     ; 패턴 하나 (GetCurrentPattern = vtable 16) -> ComValue (놓을 것 없음) 또는 0
     static Pat(el, id) {
@@ -1969,11 +1972,15 @@ class UIAHelper {
     ;    - v7 (결정 c42 빼기): 스크롤 영역을 하나도 못 움직였을 때 화면 밖 대상을 ScrollIntoView(가운데로)로 대신하던 길을 뺌
     ;      -> 맨 위로 1번만 요청, 그래도 범위 밖이면 호출부가 멈춤
     ;    - cond: 스캔 조건 필터 / matchFn(ct, name, rc) => 우선순위 (0 = 대상 아님, 작을수록 먼저 - 같으면 가장 위 요소)
+    ;    - sc: 호출부가 방금 받은 스캔 결과 (0 = 기본, cond로 새로 스캔)
+    ;      최적화 ENG-5 (2026-10-24): 그 스캔 조건이 cond를 모두 포함하고 스캔 뒤 클릭·스크롤이 없을 때만 넘김 -> 같은 화면을 다시 스캔하지 않음
+    ;      (matchFn이 종류를 보므로 더 넓은 조건의 결과를 열거해도 고르는 요소는 같음 / 같은 sc를 두 번 열거해도 됨 - UIAScan)
     ;    - 반환: "맨 위로 n곳" / "" (대상 없음·이미 맨 위·스크롤 못 함)
     ;    - v7 (결정 c10): 스캔 종류 태그 매개변수를 뺌 (집계가 없어짐 - design_split 7-5)
     ; ----------------------------------------------------------
-    static ScrollToTopFor(chromeHwnd, cond, matchFn) {
-        sc := this.Scan(chromeHwnd, cond, "스크롤")
+    static ScrollToTopFor(chromeHwnd, cond, matchFn, sc := 0) {
+        if !IsObject(sc)
+            sc := this.Scan(chromeHwnd, cond, "스크롤")
         if !sc.ok
             return ""
         best := 0, bestPri := 0, bestRc := 0

@@ -125,6 +125,13 @@ if (!IsSet(HKLibVersion) || HKLibVersion != HKLibWant) {
     ExitApp()
 }
 
+; ---------- [엔진 스위치] (판 확인 뒤 - 라이브러리 엔진의 스위치 값을 이 실행 파일이 정함) ----------
+;  - 최적화 ENG-7 (2026-10-24): 상태 캐시 스위치(UIA-v2 ① - 서랍 목록 행 선택 상태를 스캔 캐시에서 읽음)는 여기 한 곳에서만 정함 (라이브러리 기본값 false)
+;    · 켜려면 여기만 true로 -> 실행 파일만 다시 붙이면 됨 (라이브러리·HKLibWant는 그대로)
+;    · ① 상태 캐시 비교 시험(점검 모드 E0-3 또는 tests\uia_cache_test_v7.ahk)이 '다름 0'일 때만 켬
+;    · 점검 모드 E0-3은 비교하는 동안만 켜고 끝나면 이 값으로 되돌림
+UIAHelper.stateCacheOK := false
+
 ; ==========================================================
 ; [전역 변수 - 최상단 일괄 선언 (슈퍼글로벌)]
 ;  - 라이브러리 함수가 쓰는 전역(IsMacroRunning·MacroName·BgStopNote·IsConfirming·LastPasteTick·TargetChromeHwnd·SoftphoneChromeHwnd·LogDir·LogEnabled·WaitScale 등)은
@@ -1254,11 +1261,14 @@ class FlowScan {
     ;      - v7 (결정 c38 빼기): 이름 있는 요소 전부를 읽어 보조 단추로 찾던 길(full)을 뺌 -> 매개변수 없음
     ;      pencilHidden: 연필을 못 찾았지만 '구독여부 편집' 단추·'구독계약번호' 칸이 기준 범위 밖(위로 스크롤됨·머리글 밑·화면 밖)에 있음
     ;                    -> 호출부가 그 스크롤 영역을 맨 위로 되돌린 뒤 다시 찾음 (2026-10-22 사용자 요청 - UIAHelper.ScrollToTopFor)
+    ;      sc: 이 스캔 결과 (못 읽었으면 0) - 최적화 ENG-5 (2026-10-24): 맨 위로 스크롤 때 넘겨 같은 화면을 다시 스캔하지 않음
+    ;          (이 조건 50000·50004·50019·50032가 연필 스크롤 조건 50000·50004를 포함)
     static ScanF2Entry(chromeHwnd, minY, maxY) {
-        res := { pencil: 0, drawer: 0, pencilHidden: false }
+        res := { pencil: 0, drawer: 0, pencilHidden: false, sc: 0 }
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50000, 50004, 50019, 50032), "F2시작")
         if !sc.ok
             return res
+        res.sc := sc
         hidden := false
         res.pencil := this.PencilFromArray(sc, minY, maxY, &hidden)
         res.pencilHidden := (!res.pencil && hidden)
@@ -1315,12 +1325,14 @@ class FlowScan {
     ;                       (목록 안 'Y'를 하나 찾으면 그만) + 목록 안 'Y'를 찾았으면 콤보 펼침 읽기 1번 (왕복 약 3회)
     ;      subCombo.value: 구독여부 콤보의 지금 값 (예: "Y" / "--없음--" - 콤보 1개만 실시간)
     ;      - v7 (결정 c35·#112·#104 - design_f2 9장): 콤보 펼침 상태(wantExpand·expP·expA)·계약번호 칸 값(wantValue) 읽기를 뺌 -> 매개변수 listY 하나
+    ;      sc: 이 스캔 결과 (못 읽었으면 0) - 최적화 ENG-5 (2026-10-24): 맨 위로 스크롤 때 넘김 (이 조건이 편집칸 스크롤 조건 50000·50003·50004를 포함)
     static ScanInlineSubFields(chromeHwnd, minY, maxY, listY := false) {
-        res := { isReady: false, subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
+        res := { isReady: false, subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
         ; 50032: 같은 스캔에서 '상담 결과 추천' 창이 떠 있는지도 확인 (recModalSeen - 1부 콤보·Y·계약번호 클릭 전 가림 확인용, 추가 스캔 없음)
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
         if !sc.ok
             return res                     ; 스캔 실패·요소 없음: recModalSeen은 그대로 둠 (v6와 같음)
+        res.sc := sc
         recSeen := false
         yCands := []                       ; 화면에 보이는 'Y' 항목 전부 (루프 뒤 정확히 1개일 때만 고름)
         for el in sc {
@@ -1479,11 +1491,14 @@ class FlowScan {
     ;    (검색 도구 단추 / 제품검색 탭 / 증상검색 탭 / Search 입력창 / 초기화 / 저장 / 최소화)
     ;    - stateTab("prodTab"/"sympTab"): 탭 전환 확인용 -> 그 탭의 선택 상태만 추가로 읽음 (캐시되지 않는 왕복 - 실제로 쓰는 호출에서만, 그 외에는 -1)
     ;    - aiRgn({x1,x2,y1,y2}): 같은 스캔에서 이 영역 안의 'AI 추천' 단추도 함께 찾음 (res.aiBtn)
+    ;    - res.sc: 이 스캔 결과 (못 읽었으면 0) - 최적화 ENG-5 (2026-10-24): 'AI 추천' 맨 위로 스크롤 때 넘김 (이 조건이 스크롤 조건 50000을 포함)
     static ScanSearchToolDrawer(chromeHwnd, stateTab := "", aiRgn := 0) {
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50032), (stateTab != "") ? "서랍탭" : "서랍")   ; 50032 = 서랍 창 영역 (단추 한정용)
         if !sc.ok
             return this.DrawerFromArray(0, 0)
-        return this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd), stateTab, aiRgn)
+        res := this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd), stateTab, aiRgn)
+        res.sc := sc
+        return res
     }
 
     ; [서랍 판정 기준선] 업무 PC '창 상단 + topOff' -> '창 하단 - (업무 PC 창 높이 - topOff)'
@@ -1503,7 +1518,7 @@ class FlowScan {
     ;  - v7 (결정 c35 빼기 + design_review B14): 'AI 추천' 단추 사용가능(aiBtn.enabled)·영역 밖 단추 위치 목록 읽기를 뺌
     ;    (영역 밖 같은 이름 단추 수 aiOutside는 남김 - 2부 스크롤 판정·안내에 씀) / Search 칸 값(searchInput.value)·isOpen도 뺌 (쓰는 곳 없음 - #113·#115)
     static DrawerFromArray(sc, geo, stateTab := "", aiRgn := 0) {
-        res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, resetBtn: 0, saveBtn: 0, minBtn: 0, aiBtn: 0, aiOutside: 0 }
+        res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, resetBtn: 0, saveBtn: 0, minBtn: 0, aiBtn: 0, aiOutside: 0, sc: 0 }   ; sc: ScanSearchToolDrawer가 채움 (ENG-5)
         if (!sc)
             return res
         ; Y 하한은 창 하단 기준으로 환산 (창이 위쪽 보조 모니터 등에 있어도, 창 높이가 달라도 동일하게 판정)
@@ -1716,19 +1731,19 @@ class FlowScan {
     ;                     검색어 포함으로는 인정하지 않음 (아직 옛 목록이므로) -> 한도를 넘기면 0
     ;                  / 매 스캔에서 모든 행의 선택 상태를 읽음 (ScanDrawerTreeColumn selIdx -1)
     ;      - v7 (결정 c116·c35 - design_review B19): 늘 고정값이던 acceptUnchanged(false)·unchangedAtMs(0)와 3열 기준 비교 기록(otherCol)을 뺌
+    ;      - 최적화 F2-3 (2026-10-24): 자체 반복·쉼 대신 조건 대기(WaitUntil) 위로 -> 목록 대기 3곳(제품(중)·제품(소)·증상)도 단계 통과 기록(WAIT 줄)이 남음
+    ;        (@줄은 세 곳 모두 이 함수의 WaitUntil 줄 - 단계 이름 '제품(중) 선택'·'제품(소) 선택'·'증상 선택'으로 가림)
+    ;        쉼(스캔 시간의 1/3, 50~200ms)·최소 3회·중지 때 0은 WaitUntil과 같은 규칙이라 예전과 같음 / 한 번 확인 = 안쪽 Check (스캔 1번)
     static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0) {
-        global IsMacroRunning, WaitScale
+        global WaitScale
         targetIdx := Max(1, targetIdx)
-        startTick := A_TickCount
         ; '변경 없음' 인정 시점 = 대기배율을 곱하기 전 한도의 절반 (지금 동작 그대로 - 제품(중)·증상 2.5초, design_review B6)
         unchangedMs := (WaitScale > 0) ? Round(timeoutMs / WaitScale) // 2 : timeoutMs // 2
-        items := []
-        sig := ""
         candSig := ""                   ; 검색어와 맞지 않는 새 목록 서명 (다음 스캔에서 같으면 채택)
-        Loop {
-            if (!IsMacroRunning)
-                return 0
-            scanTick := A_TickCount
+        tries := 0                      ; 확인 횟수 (WaitUntil 회차와 같음)
+        startTick := A_TickCount
+        Check() {
+            tries += 1
             items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)   ; 반환할 대상 행만 선택 상태 계산 (selBefore면 모든 행)
             sig := this.TreeSignature(items)
             if (this.lastScanOk && items.Length >= targetIdx && (prevSig == "" || sig != prevSig) && (staleSig == "" || sig != staleSig)) {
@@ -1754,23 +1769,18 @@ class FlowScan {
                 items[targetIdx].listSig := sig
                 return items[targetIdx]
             }
-            ; 목록이 그대로여도 '같은 결과가 다시 그려진 것'으로 볼 수 있으면 인정 시점에 아래 인정 판정으로 (selBefore면 쓰지 않음 - 위 신호만)
+            ; 같은 검색어 재검색으로 똑같은 목록이 다시 그려진 경우 (검색어 포함 행이 절반 이상 - selBefore면 쓰지 않음, 위 신호만)
+            ;  - 직전 다른 검색어의 목록(staleSig)이 그대로 남은 경우는 인정하지 않음
+            ;  - 인정 시점: 인정 시점(unchangedMs)이 지났을 때, 또는 한도와 3회를 다 채운 마지막 회차
+            ;    (예전 '반복을 끝낸 뒤 한 번 더 판정'과 같음 - 대기배율 0.5 미만이면 한도가 인정 시점보다 짧아 이 회차에서 인정, 3회 전에는 끝내지 않음)
             if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
-                && elapsed >= unchangedMs && this.KeywordHit(items, keyword))
-                break
-            if (elapsed >= timeoutMs && A_Index >= 3)
-                break
-            Sleep(Max(50, Min(200, (A_TickCount - scanTick) // 3)))
+                && (elapsed >= unchangedMs || (elapsed >= timeoutMs && tries >= 3)) && this.KeywordHit(items, keyword)) {
+                items[targetIdx].listSig := sig
+                return items[targetIdx]
+            }
+            return 0
         }
-
-        ; 같은 검색어 재검색으로 똑같은 목록이 다시 그려진 경우 판정 (검색어 포함 행이 절반 이상)
-        ;  - 직전 다른 검색어의 목록(staleSig)이 그대로 남은 경우는 인정하지 않음
-        if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
-            && this.KeywordHit(items, keyword)) {
-            items[targetIdx].listSig := sig
-            return items[targetIdx]
-        }
-        return 0
+        return WaitUntil(Check, timeoutMs, 50, 3)
     }
 
     ; 목록 행의 절반 이상이 검색어를 포함하는지 (예: '청소기' -> 무선청소기/로봇청소기)
@@ -1944,20 +1954,29 @@ class FlowScan {
     ;  - wantSend: '보내기' 단계 - 패널 안 [단추] '보내기'(정확히 1개면 sendBtn, enabled)와 제목 값(text), 두 칸 글 있음(hasText)도 읽음
     ;    (값 읽기는 크롬 왕복이 늘어 이 단계에서만 - v7: 내용 칸 처음 상태 읽기는 뺌, 결정 c159 / 값은 판정에만 쓰고 로그에 남기지 않음)
     ;  - recModal: '상담 결과 추천' 창이 보임 / drawerRc: 탭이 든 '검색 도구' 서랍 창 영역 (F3 클릭 지점 가림 확인용 - c162 실측 뒤)
-    ;  - v7 (결정 c152): 탭 선택 상태 읽기 인자를 뺌 (탭 다시 누르기를 뺌) -> 매개변수 (hwnd, minY, tabMinY, wantSend)
-    static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false) {
-        res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0, sendBtn: 0, sendBtnCount: 0 }
-        cond := wantSend ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
+    ;  - v7 (결정 c152): 탭 선택 상태 읽기 인자를 뺌 (탭 다시 누르기를 뺌) -> 매개변수 (hwnd, minY, tabMinY, wantSend, wantBtn)
+    ;  - wantBtn: '보내기' 단추(50000)도 받을지 (-1 = wantSend와 같게 - 기본, 점검 모드도 이 기본으로 지금과 같음)
+    ;    최적화 F3-4 (2026-10-24): 보낸 뒤 발송 확인은 칸 값만 보므로 false로 불러 페이지 단추 전체를 받지 않음 (보내기 전 확인은 그대로 받음)
+    ;  - drag: 화면 밖 발송업무 끌어오기 후보 (최적화 F3-3 (2026-10-24) - ScrollSendIntoView가 이 결과로 대상만 고름, 같은 화면을 다시 읽지 않음)
+    ;    · 끌어오기 고르는 규칙 그대로: 화면 밖 포함(off로 담음)·영역 있는 첫 패널·첫 탭·너비 100 넘는 제목·내용 칸
+    ;      (위 결과 칸은 화면 밖을 거르고 탭은 마지막 것이라 거르기가 다름 -> 섞지 않고 따로 담음)
+    ;    · '보내기' 단계(wantSend)에서는 담지 않음 / 읽기 실패·0개면 0 (ScrollSendIntoView가 지금처럼 직접 읽음)
+    static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false, wantBtn := -1) {
+        res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0, sendBtn: 0, sendBtnCount: 0, drag: 0 }
+        withBtn := (wantBtn == -1) ? wantSend : wantBtn
+        cond := withBtn ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
         sc := UIAHelper.Scan(hwnd, cond, wantSend ? "보내기" : "발송")
         if !sc.ok
             return res
         titles := [], bodies := [], panels := [], dlgs := [], dTabs := [], sendBtns := []
+        drag := wantSend ? 0 : this.DragNew()
         for el in sc {
             ct := el.CT
             if (ct == 50004) {
                 name := Trim(el.Name)
                 if (name == "제목" || name == "내용") {
                     rc := el.Rect
+                    this.DragAdd(drag, el, ct, name, rc)
                     if (rc.w > 100 && rc.h > 0 && rc.cy >= minY && !el.Off) {
                         if (wantSend) {   ; '보내기' 전 제목 확인 / 보낸 뒤 칸이 비워졌는지
                             v := UIAHelper.GetValue(el)
@@ -1979,6 +1998,7 @@ class FlowScan {
             } else if (ct == 50033) {   ; 탭 패널 ('발송업무' 탭 내용 영역)
                 if (Trim(el.Name) == "발송업무") {
                     rc := el.Rect
+                    this.DragAdd(drag, el, ct, "발송업무", rc)
                     if (rc.w > 0 && rc.h > 0 && !el.Off)
                         panels.Push(rc)
                 }
@@ -1986,6 +2006,7 @@ class FlowScan {
                 name := Trim(el.Name)
                 if (name == "발송업무") {
                     rc := el.Rect
+                    this.DragAdd(drag, el, ct, name, rc)
                     if (rc.w > 0 && rc.cy >= (tabMinY ? tabMinY : minY))
                         res.sendTab := rc
                 } else if ((name == "제품검색" || name == "증상검색") && !el.Off) {
@@ -2026,7 +2047,27 @@ class FlowScan {
             for t in dTabs
                 if (t.cx >= d.x && t.cx <= d.x + d.w && t.cy >= d.y && t.cy <= d.y + d.h)
                     res.drawerRc := d
+        res.drag := drag
         return res
+    }
+
+    ; [끌어오기 후보] ScanSendMessageTab 루프와 ScrollSendIntoView 직접 읽기가 함께 씀 (최적화 F3-3 2026-10-24 - 고르는 규칙을 한 곳에)
+    ;  - 각 항목 = { el, rc, off } (el은 감싸개 - 쥐어 둔 동안 살아 있음)
+    static DragNew() => { panel: 0, tab: 0, titles: [], bodies: [] }
+    ;  - 부르는 쪽이 이름을 이미 거름 (패널·탭 = '발송업무' / 편집칸 = '제목'·'내용') / d = 0이면 담지 않음 ('보내기' 단계)
+    ;  - 패널·탭은 영역이 있는 첫 것만 / 편집칸은 ScanSendMessageTab과 같은 너비 기준 (100 초과) / 화면 밖도 담음 (off)
+    static DragAdd(d, el, ct, name, rc) {
+        if (!d || (ct == 50033 && d.panel) || (ct == 50019 && d.tab))
+            return
+        if !(rc.w > 0 && rc.h > 0 && (ct != 50004 || rc.w > 100))
+            return
+        item := { el: el, rc: rc, off: el.Off }
+        if (ct == 50033)
+            d.panel := item
+        else if (ct == 50019)
+            d.tab := item
+        else
+            (name == "제목") ? d.titles.Push(item) : d.bodies.Push(item)
     }
 
     ; [화면 밖 발송업무 끌어오기] (2026-10-22 사용자 요청 - 페이지를 내린 채 F3를 누름, #164)
@@ -2036,29 +2077,24 @@ class FlowScan {
     ;    (패널 밖 같은 이름 칸 = 상담 화면 편집 모드의 다른 '제목' 칸 등은 대상이 아님 - 좌표는 화면 밖이어도 실제 위치로 읽힘)
     ;  - 반환: 요청한 대상 이름("제목 칸"/"내용 칸"/"패널"/"탭") / "" = 할 것 없음·못 찾음·요청 못 함 (err: 못 한 이유 - 칸 못 찾음 멈춤 이유에 붙음)
     ;  - v7 (design_f3 4-5): 스크롤 요청은 라이브러리 공통 UIAHelper.ScrollIntoView, '요청 미지원·실패' 로그 2줄은 err로 (멈춤 이유에 붙음)
-    static ScrollSendIntoView(hwnd, minY, tabMinY, &err := "") {
+    ;  - 최적화 F3-3 (2026-10-24): 부르기 바로 전의 ScanSendMessageTab 결과 s의 끌어오기 후보(s.drag)로 고름 -> 같은 화면을 다시 읽지 않음 (끌어오기마다 창 전체 읽기 1번 줄임)
+    ;    · s가 읽기 실패·0개였으면(drag 0) 지금처럼 직접 읽음 (드문 길 - 방금 깨운 크롬을 다시 읽어 볼 수 있게)
+    static ScrollSendIntoView(hwnd, s, minY, tabMinY, &err := "") {
         err := ""
-        sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50004, 50019, 50033), "발송스크롤")
-        if !sc.ok
-            return ""
-        panel := 0, tab := 0, titles := [], bodies := []   ; 각 항목 = { el, rc, off } (el은 감싸개 - 쥐어 둔 동안 살아 있음)
-        for el in sc {
-            ct := el.CT
-            name := (ct == 50004 || ct == 50019 || ct == 50033) ? Trim(el.Name) : ""
-            if ((ct == 50033 && name == "발송업무" && !panel) || (ct == 50019 && name == "발송업무" && !tab)
-                || (ct == 50004 && (name == "제목" || name == "내용"))) {
-                rc := el.Rect
-                if (rc.w > 0 && rc.h > 0 && (ct != 50004 || rc.w > 100)) {   ; 편집칸은 ScanSendMessageTab과 같은 너비 기준
-                    item := { el: el, rc: rc, off: el.Off }
-                    if (ct == 50033)
-                        panel := item
-                    else if (ct == 50019)
-                        tab := item
-                    else
-                        (name == "제목") ? titles.Push(item) : bodies.Push(item)
-                }
+        d := (IsObject(s) && s.HasOwnProp("drag")) ? s.drag : 0
+        if (!d) {
+            sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50004, 50019, 50033), "발송스크롤")
+            if !sc.ok
+                return ""
+            d := this.DragNew()
+            for el in sc {
+                ct := el.CT
+                name := (ct == 50004 || ct == 50019 || ct == 50033) ? Trim(el.Name) : ""
+                if ((ct != 50004 && name == "발송업무") || (ct == 50004 && (name == "제목" || name == "내용")))
+                    this.DragAdd(d, el, ct, name, el.Rect)
             }
         }
+        panel := d.panel, tab := d.tab, titles := d.titles, bodies := d.bodies
         Hidden(it, lim) => (it.off || it.rc.cy < lim)
         InPanel(it) => (it.rc.cx >= panel.rc.x && it.rc.cx <= panel.rc.x + panel.rc.w && it.rc.cy >= panel.rc.y && it.rc.cy <= panel.rc.y + panel.rc.h)
         FirstInPanel(list) {
@@ -2081,7 +2117,7 @@ class FlowScan {
         }
         if (target && !UIAHelper.ScrollIntoView(target.el, &err))   ; 못 하면 err: '스크롤 요청 미지원' / '스크롤 요청 실패'
             what := ""
-        return what                                              ; 쥐어 둔 요소들은 함수가 끝나며 저절로 놓임
+        return what                                              ; 쥐어 둔 요소들은 s(또는 직접 읽은 후보)가 사라지며 저절로 놓임
     }
 }
 
@@ -3994,10 +4030,12 @@ ForgetPrevContract() {
 ; ==========================================================
 ; [F1 본작업] 메인 상담창 1번 탭 고객정보 순수 UIA 추출 -> 업무.txt 기록 -> 2번 탭 이동 -> CSMS 전화번호 조회
 ;  - 읽는 곳: 상담 창 1번 탭(인입번호·ARS 구분·인사말 이름·ARS 확인 문구 - 화면 안 요소만, c37) / 쓰는 곳: 업무.txt 맨 위 1줄, 2번 탭 CSMS 입력칸
-;  - 1차 (UIA 백그라운드): 창 활성화(ActivateWin) 및 키 입력 없이 DOM에서 직접 추출 시도
+;  - 1차 (UIA 백그라운드): 창 활성화(ActivateWin) 및 키 입력 없이 DOM에서 직접 추출 시도 (창 제목이 CSMS면 건너뜀 - 최적화 F1-3)
 ;  - 2차 (탭 전환 후 UIA 다시 읽기): 1번 탭이 아니거나 콜 인입 화면 로딩 중일 때만 창 활성화 + Ctrl+1 후 받을 수 있는 인입번호가 보일 때까지
 ;    (빠른 모드 4초 + 10회 / 수동 1.6초 + 4회, 한도 x 대기배율 - w101: Ctrl+1 뒤 고정 120/180ms 대기 없음, c88: 공통 WaitUntil)
-;  - 보완: 이름·ARS 구분이 비었거나 'ARS 이름 일치 Y'인데 확인 문구가 아직 없으면 최대 3초 x 대기배율·8회 다시 읽음 (c88 - 예전 1.5초이던 경우가 3초로 늘 수 있음)
+;    (CSMS 탭에서 왔을 때만 Ctrl+1 뒤 창 제목이 바뀔 때까지 최대 60ms - 최적화 F1-3)
+;  - 보완: 이름·ARS 구분이 비었거나 'ARS 이름 일치 Y'인데 확인 문구가 아직 없으면 최대 3초 x 대기배율·새 읽기 7회 이상 다시 읽음 (c88 - 예전 1.5초이던 경우가 3초로 늘 수 있음)
+;    (첫 회는 읽지 않고 200ms 뒤부터 읽음 - 최적화 F1-2, 7.0.0의 8회 중 첫 회는 같은 화면 다시 읽기라 새 읽기 수는 그대로)
 ;  - [옵션] CSMS조회 = 끄기 (Q3 답 (가)): 2번 탭으로 옮기기까지 하고 조회만 건너뜀
 ;  - 멈춤은 모두 StopMacro 한 길 (design_f1 4장 표) / CSMS 부분 실패는 업무.txt 기록이 끝났으므로 결과 '완료(CSMS 조회 못 함)' + 오류 파일
 ; ==========================================================
@@ -4041,7 +4079,17 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         }
 
         ; [1차] 창 활성화 및 키 입력 없이 백그라운드 UIA 즉시 추출 (메인 상담창이 이미 1번 탭에 있으면 창 전환조차 없이 끝)
-        uiaInfo := (IsObject(preInfo) && preHwnd == targetHwnd) ? preInfo : FlowScan.ExtractCustomerInfo(targetHwnd)
+        ;  - 최적화 F1-3 (2026-10-24): 창 제목에 CSMS가 있으면(2번 탭이 앞) 1차 읽기를 건너뛰고 바로 2차 (읽어도 인입번호가 없음 - 콜대기 전 기준 번호 읽기와 같은 판정)
+        ;    (재확인 틱이 방금 읽은 화면(preInfo)은 그대로 씀 / 최소화 조건은 넣지 않음 - 최소화된 창도 웹 문서 길로 읽혀 1차가 될 수 있음)
+        csmsTitle := ""   ; CSMS 탭이 앞일 때의 창 제목 (2차가 ^1 뒤 제목이 바뀌는지 비교만 - 로그에 남기지 않음)
+        if (IsObject(preInfo) && preHwnd == targetHwnd) {
+            uiaInfo := preInfo
+        } else {
+            try csmsTitle := WinGetTitle("ahk_id " targetHwnd)
+            if !InStr(csmsTitle, "CSMS")
+                csmsTitle := ""
+            uiaInfo := (csmsTitle != "") ? { phone: "" } : FlowScan.ExtractCustomerInfo(targetHwnd)
+        }
         TakeInfo(uiaInfo)
 
         ; [2차] 다른 탭에 있었거나 콜 인입 탭 렌더링 대기 중 -> 창 활성화 + Ctrl+1 -> 받을 수 있는 인입번호가 보일 때까지 다시 읽음
@@ -4054,6 +4102,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             }
             Sleep(wasActive ? 20 : 50)
             Send("^1")
+            ; 최적화 F1-3: CSMS 탭에서 왔으면 크롬이 ^1을 처리할 때까지(창 제목이 바뀔 때까지) 최대 60ms 본 뒤 첫 읽기 (F2 ^1 뒤와 같은 방식 - 첫 읽기가 CSMS 화면을 읽지 않게)
+            if (csmsTitle != "")
+                WaitUntil(() => WinTitleChanged(targetHwnd, csmsTitle), 60, 10, 1)
             WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd)), WaitMs(fast ? 4000 : 1600), 200, fast ? 10 : 4)
             if (!IsMacroRunning)
                 return
@@ -4087,12 +4138,19 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             return
         }
 
-        ; [보완] 고객명 / ARS 구분 / ARS 확인 문구가 늦게 그려지는 경우 (c88 - 공통 WaitUntil 1개: 최대 3초 x 대기배율, 최소 8회)
+        ; [보완] 고객명 / ARS 구분 / ARS 확인 문구가 늦게 그려지는 경우 (c88 - 공통 WaitUntil 1개: 최대 3초 x 대기배율, 새 읽기 최소 7회)
         ;  - 조건 함수 안에 v6 규칙 셋을 그대로: 번호가 빈 회차는 무효(다시 봄) / 번호가 다른 값으로 바뀌면 그만(다른 고객) / 빈 값만 채워 모음
         ;  - ARS 확인 문구: 'ARS 이름 일치여부'가 Y인데 문구가 아직 안 보이면 기다림 (Y가 아니면 문구가 뜨지 않는 고객이라 기다리지 않음)
         ;  - ARS 구분 값이 원래 비어 있는 고객(arsSeen)은 ARS 구분을 기다리지 않음 (기록마다 늦어지지 않도록)
+        ;  - 최적화 F1-2 (2026-10-24): 첫 회는 읽지 않고 거짓 (1차·2차가 방금 읽은 같은 화면을 다시 읽지 않음 - 200ms 쉰 뒤부터 읽음)
+        ;    -> 최소 횟수는 '첫 회 + 읽기 7회'로 넘겨 새 읽기 수(7.0.0과 같음)·한도 3초·'보완 대기 끝' 기록은 그대로
         NeedMore() => (custName == "" || (arsType == "" && !arsSeen) || (!verified && arsNameY))
+        supFirst := true
         Sup() {
+            if (supFirst) {
+                supFirst := false
+                return false
+            }
             more := FlowScan.ExtractCustomerInfo(targetHwnd)
             if (more.phone == "")
                 return false
@@ -4111,7 +4169,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             return !NeedMore()
         }
         if NeedMore() {
-            WaitUntil(Sup, WaitMs(3000), 200, 8, "보완")   ; 이름·ARS가 원래 없는 고객이면 늘 한도까지 - 단계 기록은 '보완 대기 끝' (3차 점검 T4)
+            WaitUntil(Sup, WaitMs(3000), 200, 1 + 7, "보완")   ; 이름·ARS가 원래 없는 고객이면 늘 한도까지 - 단계 기록은 '보완 대기 끝' (3차 점검 T4)
+            ;  1 + 7 = 읽지 않는 첫 회 + 새 읽기 7회 (7.0.0의 8회 중 첫 회는 1차·2차와 같은 화면을 다시 읽은 것 -> 새 읽기 수는 같고 그 1회만큼 빠름,
+            ;  '1 + 8'이면 읽기가 0.2초 넘게 걸리는 PC에서 이름 없는 고객마다 0.2초 늦어짐 - 최적화 점검 B1 2026-10-24)
             if (!IsMacroRunning)
                 return
         }
@@ -4683,17 +4743,20 @@ ProcessStep3_Salesforce() {
             ;  - 아직 계약번호 셀이 복사되면(이동 미반영) 또는 복사 응답이 없으면 120ms 쉬고 다시 복사 (오른쪽 이동은 다시 보내지 않음 -> 두 칸 이동 없음)
             ;  - 첫 복사는 0.4초, 다시 복사할 때는 1초까지 (보안(DLP)·클립보드 관리 프로그램·큰 통합문서로 복사가 늦는 PC)
             Tip("🚀 [F2 가동] 3. 제품군 복사 중...", 0)
-            p := "", t0 := A_TickCount
-            Loop {
-                p := CopySelection((A_Index == 1) ? 0.4 : 1.0)
+            ; 최적화 GAP-5 (2026-10-24): 손수 만든 반복을 조건 대기(WaitUntil) 위로 -> 단계 통과 기록(WAIT 줄)이 남아 c108 판정 자료가 날마다 쌓임
+            ;  - 한도 1.5초(대기배율 안 곱함)·최소 3회·첫 복사 0.4초·다시 복사 1초·첫 회만 '다시 복사' 줄은 예전과 같음
+            ;  - 쉼은 WaitUntil 규칙(120ms 이상, 복사가 길면 그 1/3·최대 200ms)이라 복사가 0.36초보다 오래 걸린 회차 뒤에만 120ms보다 조금 길어짐
+            p := "", copyN := 0
+            CellCopied() {
+                copyN += 1
+                p := CopySelection((copyN == 1) ? 0.4 : 1.0)
                 if (p != "" && p != v)
-                    break
-                if ((A_TickCount - t0) >= 1500 && A_Index >= 3)
-                    break
-                if (A_Index == 1)
+                    return true
+                if (copyN == 1)
                     Log("F2   제품군 셀 " ((p == "") ? "복사 응답 없음/빈 값" : "이동 미반영") " -> 다시 복사")   ; M2 실측용으로 남김
-                Sleep(120)
+                return false
             }
+            WaitUntil(CellCopied, 1500, 120, 3)
             if (p != "" && p != v) {
                 newProduct := Trim(p, " `t`r`n")
             } else if (newProduct == "") {
@@ -4857,7 +4920,7 @@ ProcessStep3_Salesforce() {
             entry := FlowScan.ScanF2Entry(chromeHwnd, sfY1, sfY2)
             if (!entry.pencil && entry.pencilHidden && pencilScrolls < 2 && IsMacroRunning) {
                 pencilScrolls += 1
-                scrollHow := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50004), PencilMatch)
+                scrollHow := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50004), PencilMatch, entry.sc)   ; 최적화 ENG-5: 방금 한 스캔을 넘김 (다시 스캔 안 함)
                 Log("F2   구독여부 편집 단추가 기준 범위 밖(스크롤됨) -> " (scrollHow != "" ? "스크롤 영역 " scrollHow : "움직일 스크롤 영역 없음"))
             }
             return entry.pencil
@@ -4943,7 +5006,7 @@ ProcessStep3_Salesforce() {
             inline := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])   ; 펼침·칸 값은 읽지 않음 (#112·#104로 쓰는 곳 없음)
             if (!(inline.subCombo || inline.contractEdit) && inline.hidden && !inlineScrolled && IsMacroRunning) {
                 inlineScrolled := true
-                inlineScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50003, 50004), InlineMatch)
+                inlineScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50003, 50004), InlineMatch, inline.sc)   ; 최적화 ENG-5: 방금 한 스캔을 넘김
                 Log("F2   구독여부 편집칸이 범위 밖(편집 모드가 열리며 스크롤됨) -> " (inlineScroll != "" ? "스크롤 영역 " inlineScroll : "움직일 스크롤 영역 없음"))
             }
             ; w130 (impact 검증 의견): 연필을 새로 눌렀으면 구독여부 콤보가 보일 때까지 (계약번호 칸만 먼저 잡혀 '콤보 못 찾음'으로 멈추지 않게)
@@ -5076,6 +5139,7 @@ ProcessStep3_Salesforce() {
         ; ---------------------------------------------------------
         Tip("🔍 [F2] 검색 도구 여는 중...", 0)
         F2Step("검색 도구 열기")
+        drawerJustOpened := false   ; 최적화 F2-1 (2026-10-24): 이번에 서랍을 열었는지 (5단계가 아래 대기의 마지막 스캔을 그대로 쓸지)
         if (!drawer.isSearchOpen) {
             if (!drawer.utilityBtn) {
                 F2Stop("하단 '검색 도구' 단추 못 찾음 (서랍 열기)"
@@ -5087,13 +5151,15 @@ ProcessStep3_Salesforce() {
             if !SafeClick(drawer.utilityBtn, 60)   ; 애니메이션 안착은 아래 위치 안정 확인으로
                 return
             tabSeen := false
-            if !WaitStableRect(() => (drawer := FlowScan.ScanSearchToolDrawer(chromeHwnd)).prodTab, WaitMs(3000), &tabSeen) {
+            ; 최적화 F2-1 (2026-10-24): 대기 스캔이 '제품검색' 탭 선택 상태도 함께 읽음 (스캔마다 탭 1개 상태 읽기 왕복이 더해짐 - 5단계 서랍 다시 읽기 1번을 뺌)
+            if !WaitStableRect(() => (drawer := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")).prodTab, WaitMs(3000), &tabSeen) {
                 if RecModalBlocks("검색 도구 열기", false)   ; 서랍 대기 중 추천 창이 뜬 경우
                     return
                 F2Stop(tabSeen ? "검색 도구 서랍이 멈추지 않음 ('제품검색' 탭 위치)" : "'제품검색' 탭 못 찾음 (서랍 연 뒤)"
                     , "⚠️ 검색 도구 서랍이 다 열린 것을 확인하지 못해 F2를 멈췄습니다.`n(서랍이 다 열려 '제품검색' 탭이 보이는지 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50019, 50032])
                 return
             }
+            drawerJustOpened := true
         }
 
         ; ---------------------------------------------------------
@@ -5111,7 +5177,9 @@ ProcessStep3_Salesforce() {
         ;  - 엔진 ClickAction은 Invoke·이름 있는 기본 동작이 없는 '이미 선택된 항목'을 누르지 않고 실패로 돌려줌(결정 c19 ③)
         ;    -> 멈춘 뒤 F2를 다시 눌러 서랍이 '제품검색' 탭을 연 채 다시 열리면 SafeClick이 새로고침으로 멈출 수 있었음 (탭의 지원 동작은 업무 PC 실측 전)
         ;  - 선택 상태만 더 읽는 서랍 읽기 1번 (같은 읽기로 추천 창 가림도 새로 봄) / 선택 안 됨(0)·판정 불가(-1)·탭 못 찾음이면 지금처럼 누름
-        tabPre := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
+        ;  - 최적화 F2-1 (2026-10-24): 4단계에서 서랍을 방금 열었으면 그 대기의 마지막 스캔(탭 선택 상태·추천 창 함께 읽음, 사이 클릭 없음)을 그대로 씀
+        ;    (서랍이 이미 열려 있던 경우는 앞 서랍 읽기가 연필·Y·계약번호 전 시작 스캔이고 선택 상태도 -1이라 지금처럼 다시 읽음 - 그대로 쓰면 선택된 탭을 다시 누름)
+        tabPre := drawerJustOpened ? drawer : FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
         if RecModalBlocks("제품검색 탭 선택", false)
             return
         clickTick := A_TickCount
@@ -5350,7 +5418,9 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ; ---------------------------------------------------------
         F2Step("검색 도구 확인")
         drawerNow := 0
-        WaitUntil(() => ((drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)).isSearchOpen || drawerNow.utilityBtn), WaitMs(2000), 100, 2)
+        ; 최적화 F2-1 (2026-10-24): 9단계 전까지의 서랍 스캔(이 대기·AI 추천 다시 찾기·누른 뒤 다시 읽기·서랍 열기 대기)은 '증상검색' 탭 선택 상태도 함께 읽음
+        ;  -> 9단계가 클릭 없이 바로 앞 스캔 결과를 씀 (탭 전 서랍 다시 읽기 1번을 뺌 / 서랍이 닫혀 있으면 탭이 없어 더 읽지 않음)
+        WaitUntil(() => ((drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab", aiRgn)).isSearchOpen || drawerNow.utilityBtn), WaitMs(2000), 100, 2)
         if !IsObject(drawerNow)   ; 대기 전에 중지됨
             return
         if RecModalBlocks("AI 추천 클릭")   ; 추천 창(= AI 추천 결과)이 이미 떠 있음 -> 다시 누르지 않고 추천 메뉴로
@@ -5363,10 +5433,10 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  (되돌려도 영역 밖이면 건너뜀 - 영역 밖 단추를 누르지 않는 안전 기준 유지 / 같은 계약 생략이면 스크롤도 하지 않음)
         AiMatch(ct, name, rc) => (ct == 50000 && InStr(name, "AI 추천") && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2) ? 1 : 0
         if (!aiResumed && !drawerNow.aiBtn && drawerNow.aiOutside && IsMacroRunning) {
-            aiScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000), AiMatch)
+            aiScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000), AiMatch, drawerNow.sc)   ; 최적화 ENG-5: 8단계 대기의 마지막 스캔을 넘김 (사이 클릭 없음)
             Log("F2   AI 추천 단추가 영역 밖 -> " (aiScroll != "" ? "스크롤 영역 " aiScroll : "움직일 스크롤 영역 없음"))
             if (aiScroll != "") {
-                WaitUntil(() => (drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)).aiBtn, WaitMs(1000), 50, 2)
+                WaitUntil(() => (drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab", aiRgn)).aiBtn, WaitMs(1000), 50, 2)
                 if RecModalBlocks("AI 추천 클릭")   ; 다시 확인하는 동안 추천 창이 뜸
                     return
             }
@@ -5383,7 +5453,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
                 return
             AiClickTick := A_TickCount            ; F3가 '추천 창이 곧 뜰 수 있는 때'인지 판정 (이 뒤 약 6.7초에 추천 창)
             AiClickContract := CurrentContractNo  ; #105 같은 계약 생략 판정 (메모리만)
-            drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd)   ; 누른 뒤 배치 변화 대비 다시 읽기
+            drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab")   ; 누른 뒤 배치 변화 대비 다시 읽기 (탭 선택 상태도 - 최적화 F2-1)
         } else {
             aiSkipped := true
             Log("F2   AI 추천 단추 못 찾음 -> 건너뜀 (영역 밖 같은 이름 단추 " drawerNow.aiOutside "개)")   ; c35: 개수만 (위치 목록 뺌)
@@ -5398,7 +5468,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             if !SafeClick(drawerNow.utilityBtn, 60)   ; 애니메이션 안착은 아래 위치 안정 확인으로
                 return
             tabSeen := false
-            if (!WaitStableRect(() => (drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd)).sympTab, WaitMs(3000), &tabSeen) && tabSeen) {
+            if (!WaitStableRect(() => (drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab")).sympTab, WaitMs(3000), &tabSeen) && tabSeen) {
                 F2Stop("검색 도구 서랍이 멈추지 않음 ('증상검색' 탭 위치)"
                     , "⚠️ 검색 도구 서랍이 움직임을 멈추지 않아 [저장] 전에 멈췄습니다.`n(증상 선택과 [저장]은 직접 해 주세요)", 3500, [50019, 50032])
                 return
@@ -5416,7 +5486,9 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         Tip("🔍 [F2] 증상검색 탭 선택", 0)
         F2Step("증상검색 탭 선택")
         ; [점검 X1 2026-10-24] 이미 선택(1)된 탭은 누르지 않고 바로 전환 확인으로 (1부 5단계와 같은 이유 - 서랍이 '증상검색' 탭을 연 채 남은 경우)
-        tabPre := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab")
+        ;  - 최적화 F2-1 (2026-10-24): 바로 앞 서랍 스캔(8단계 대기·AI 추천 뒤 다시 읽기·서랍 열기 대기 중 마지막 - 탭 선택 상태·추천 창 함께 읽음, 사이 클릭 없음)을 그대로 씀
+        ;    (예전: 같은 화면을 탭 상태만 더 읽으려고 한 번 더 스캔)
+        tabPre := drawerNow
         if RecModalBlocks("증상검색 탭 선택")   ; 'AI 추천' 결과 창이 먼저 떠 서랍을 덮음 (이하 2부 클릭 전마다 같은 확인 - 바로 앞 스캔 결과)
             return
         clickTick := A_TickCount
@@ -6120,10 +6192,10 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
     fi := ""
     if ((fr := WaitFocus("제목", 50004, &fi)) != 1)
         return F3Stop("제목 입력", "'제목' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") " - " fi ")", "", hint)
+    ; 최적화 F3-1 (2026-10-24): 지움 뒤·제목 입력 뒤 쉼 50ms 2개를 뺌
+    ;  (지움과 입력은 같은 키 입력 줄에 차례로 들어감(SendMode Event·SetKeyDelay -1) / 입력 뒤에는 늘 추천 창 확인 읽기(약 0.1~0.3초)가 끼어 있음)
     Send("^a{Backspace}")
-    Sleep(50)
     SendText(SendTitleText)   ; 클립보드를 쓰지 않는 유니코드 직접 입력
-    Sleep(50)   ; 제목 글자가 다 들어간 뒤 내용 칸으로 (짧은 쉼 - 대기배율 안 곱함, v6 '제목 입력 뒤 최소 50ms')
 
     ; 4) 내용: 추천 창 확인(늘 1번 - c160) -> 칸 누름 -> 커서 확인(D1) -> 지움 -> 빈 칸 확인(w165 신호) -> 클립보드 -> 붙여넣기 + 반영 확인
     ;  - [#148 두기] 'AI 추천' 결과(상담 결과 추천 창, 약 6.7초 뒤)가 F3 도중 뜨면 내용 칸 클릭이 그 창에 들어감 -> 누르지 않고 멈춤
@@ -6131,7 +6203,9 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
     if (FlowScan.IsRecommendModalOpen(hwnd) == 1)
         return F3Stop("내용 입력", "추천 창이 뜸 - 추천 창을 먼저 처리", "제목만 입력됨", hint)
     BgStopNote := "제목은 입력됐습니다 (내용은 아직)"   ; 내용 칸 누르기를 못 하면 안내창의 '이미 끝난 일' (design_base 4.4 (9))
-    if !SafeClick(s.bodyEdit, 50)
+    ; 최적화 F3-1 (2026-10-24): 누른 뒤 쉼 50 -> 0 (바로 뒤 커서 확인(WaitFocus '내용')이 이름이 맞을 때까지 50ms마다 다시 읽음)
+    ;  (누른 직후 다른 창이 앞에 나오면 SafeClick의 '포커스 잃음' 대신 아래 '내용 칸 커서 확인 안 됨'으로 멈출 수 있음 - 둘 다 키를 보내기 전에 멈춤)
+    if !SafeClick(s.bodyEdit, 0)
         return { act: "handled" }
     if ((fr := WaitFocus("내용", 50004, &fi)) != 1)   ; 커서가 '제목' 칸에 남아 있으면 ^a{Backspace}가 방금 넣은 제목을 지움
         return F3Stop("내용 입력", "'내용' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") " - " fi ")", "제목만 입력됨", hint)
@@ -6365,8 +6439,9 @@ F3FindSendFields(hwnd) {
     hint := F3Hint("발송")
     scrollErr := ""
     Scan() => FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY)
-    ScrollToSend() {   ; 크롬에 '보이도록 스크롤' 요청 -> 보일 때까지 최대 3초 x 대기배율 (반환: 마지막 읽기 / 0 = 요청 안 함·못 함 - scrollErr에 이유)
-        what := FlowScan.ScrollSendIntoView(hwnd, startY, tabMinY, &scrollErr)
+    ScrollToSend(from) {   ; 크롬에 '보이도록 스크롤' 요청 -> 보일 때까지 최대 3초 x 대기배율 (반환: 마지막 읽기 / 0 = 요청 안 함·못 함 - scrollErr에 이유)
+        ; 최적화 F3-3 (2026-10-24): 대상은 방금 읽은 결과 from(바로 전 Scan)의 끌어오기 후보에서 고름 (다시 읽지 않음)
+        what := FlowScan.ScrollSendIntoView(hwnd, from, startY, tabMinY, &scrollErr)
         if (what == "")
             return 0
         Log("F3   발송업무 " what "이 화면 밖 -> 보이도록 스크롤 요청")
@@ -6379,7 +6454,7 @@ F3FindSendFields(hwnd) {
     s := Scan()
     if (s.recModal)
         return F3RecStop()
-    if (!(s.titleEdit && s.bodyEdit) && (moved := ScrollToSend()))
+    if (!(s.titleEdit && s.bodyEdit) && (moved := ScrollToSend(s)))
         s := moved
     if (s.recModal)
         return F3RecStop()
@@ -6397,7 +6472,7 @@ F3FindSendFields(hwnd) {
         WaitUntil(() => (s := Scan()).titleEdit || s.recModal, WaitMs(3000), 100)
     }
     if (tabClicked && !s.recModal && !(s.titleEdit && s.bodyEdit)) {
-        if (moved := ScrollToSend())
+        if (moved := ScrollToSend(s))
             s := moved
         else if (s.titleEdit)   ; Q9 (나): 스크롤 요청을 못 했으면 두 칸이 보일 때까지 (v6 그대로)
             WaitUntil(() => ((s := Scan()).titleEdit && s.bodyEdit) || s.recModal, WaitMs(3000), 100)
@@ -6470,8 +6545,9 @@ F3PressSend(hwnd, startY, tabMinY) {
         return { act: "handled" }
 
     ; 발송 확인: 제목·내용 칸이 둘 다 비워짐 (칸을 잠깐 못 찾는 다시 그리기 중에는 계속 기다림)
+    ;  - 최적화 F3-4 (2026-10-24): 이 확인은 칸 값만 보므로 '보내기' 단추는 받지 않음 (wantBtn false - 확인 읽기마다 페이지 단추 전달을 뺌)
     e := 0
-    if WaitUntil(() => ((e := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true)).titleEdit && e.bodyEdit
+    if WaitUntil(() => ((e := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true, false)).titleEdit && e.bodyEdit
                         && !e.titleEdit.hasText && !e.bodyEdit.hasText), WaitMs(6000), 150) {
         Log("F3   발송 확인 (제목·내용 칸 비워짐)")
         return { act: "sent" }
@@ -6486,18 +6562,21 @@ F3PressSend(hwnd, startY, tabMinY) {
 ;    ① 이 파트 = 단계별 전제 점검 (Ctrl+Alt+F9, 읽기만 - '메인 로직이 될 수 있는 화면인가')
 ;    ② 라이브러리 WaitUntil의 'WAIT [작업] 단계 | 통과·시간 초과' 줄 = 평소 사용 중 단계 통과 기록 ('실제로 늘 되는가' - [옵션] 단계기록)
 ;  - Ctrl+Alt+F9: 지금 보이는 화면에 해당하는 단계를 모두 점검 (한 번 전체 10초 안 - 넘으면 남은 단계는 '[읽기 실패] … 시간 한도')
+;    · 맨 끝 스캔 비용 비교(E0-6~10)만: 10초 안에 시작했으면 그때부터 6초(costMs)를 더 받음 / 이미 넘겼으면 늘리지 않음 (점검 C1)
 ;    · 단계마다 메인 로직이 기대는 전제 셋을 v7 코드로 '누르지 않고' 판정 (줄: '찾기 … · 누르기 … · 확인 …')
 ;      찾기 = v7과 같은 이름·종류·범위 조건으로 정확히 1개 (0개·여럿·화면 밖)
 ;      누르기 = ClickElement(dry)가 고를 동작 (이미 선택됨이라 '누를 동작 없음' 포함) / 키 입력 단계는 커서 판정(그 칸에 커서가 있을 때 FocusCheck)
 ;      확인 = 누른 뒤 v7이 볼 신호(선택·값·체크·펼침·커서·목록 행)가 지금 읽히는가 (-1 판정 불가인지)
 ;    · 결과: [메인 가능] / [서브 필요 후보] (-> 막힌 전제) / [돌려 봐야 앎] (-> 반영 여부·시간처럼 화면만으로 모르는 전제) / [읽기 실패]
 ;      안 보이는 단계는 '볼 것 없음' - 흐름 끝 '#   볼 것 없음: …' 한 줄과 요약의 개수만
-;    · 단계(46): F1 11 · F2 1부 10 · F2 2부 7 · 추천 선택 4 · F3 8 · F4 1 · 엔진 E0 5 (번호 F1-1 … - 각 함수 주석에 v7 코드 자리)
+;    · 단계(51): F1 11 · F2 1부 10 · F2 2부 7 · 추천 선택 4 · F3 8 · F4 1 · 엔진 E0 10 (번호 F1-1 … - 각 함수 주석에 v7 코드 자리)
+;      (E0-6~10 = 스캔 비용 비교 - 최적화 묶음 11, 2026-10-24: 같은 루트를 조건·캐시만 바꿔 번갈아 재어 개수·ms만 적음)
 ;    · 사용: 점검할 흐름의 화면을 띄우고 (키 입력 단계는 그 칸을 직접 눌러 커서를 넣고) Ctrl+Alt+F9
 ;  - 출력: logs\점검_날짜_시각_v판.log + 툴팁 요약('단계 n개 봄 · 메인 가능 n · 서브 필요 후보 n · 돌려 봐야 앎 n') + 실행 로그 'DIAG' 한 줄
 ;  - 읽기만: v7과 같은 화면 읽기(FlowScan·UIAHelper·FocusCheck·SoftReservePlan·GetWorkNotepadHwnd·ChromeEditFocused·NotepadBodyFocused)를 같은 기준값으로 부르고 누르지 않음
 ;    · 클릭·키 보내기·창 앞으로·포커스 옮기기·스크롤 요청·메모장 탭 선택·클립보드 없음 / 크롬 접근성 깨우기(WakeChromeAccessibility)와 화면 읽기만
 ;    · 누르기 판정은 UIAHelper.ClickElement(…, dry = true) - ClickAction과 같은 순서로 '고를 동작 이름'만 (라이브러리)
+;    · 스캔 비용 비교(E0-6~10)는 이 파트 안에서 만든 조건·캐시 요청(WordCond·LightReq)으로 FindAll만 함 (라이브러리는 그대로 - 다 쓴 COM 포인터는 ComValue라 저절로 놓임)
 ;    · tools\check_readonly.ps1이 이 파트와 이 파트가 부르는 함수(실행 파일·라이브러리)를 따라가며 위 호출이 없는지 검사 (run_all)
 ;  - 다른 작업이 돌거나 확인창·팝업이 열려 있으면(팝업 작업 Busy 포함), 직전 고객 재확인·콜대기(미룬 통화) 중이면 시작하지 않고 툴팁만 (3차 점검 T2)
 ;    / 점검 동안 BeginMacro("점검 모드") - F1~F4가 끼어들지 않게 (Esc = 비상 중지)
@@ -6706,7 +6785,7 @@ class Diag {
         this.Rec(m)
         this.F3(m)
         this.F4()
-        this.E0(rd, m)
+        this.E0(rd, m, s)
     }
 
     ; [준비 읽기] UIA·조건 필터·캐시 요청 3종·호출 시간 한도(IUIAutomation2)·logs 쓰기 (E0)
@@ -7209,8 +7288,9 @@ class Diag {
 
     ; ----------------------------------------------------------
     ; [엔진 E0] 화면 읽기 준비(Init - c33) · 렌더 창 vs 웹 문서(c31 - 메인 = 렌더 창, 서브 = 웹 문서) · 상태 캐시 비교(①) · logs 쓰기 · 라이브러리 판
+    ;  + 스캔 비용 비교 E0-6~10 (최적화 실측 - 이름 조건 F1-1 · 가벼운 캐시 ENG-6 · 편집칸 50007 빼기 F2-2 · 서랍 안에서 찾기 ENG-2 · 소프트폰 이름 조건 F1-1)
     ; ----------------------------------------------------------
-    static E0(rd, m) {
+    static E0(rd, m, s := 0) {
         global ScriptVersion, HKLibVersion, HKLibWant
         this.Flow("엔진 E0")
         bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청") (rd.to ? "" : " 시간한도")
@@ -7225,6 +7305,7 @@ class Diag {
             this.CacheCmp(m)
         this.Step("E0-4", "logs 폴더 쓰기", this.NA(), this.NA(), rd.log ? this.Ok("됨") : this.Bad("안 됨 - 오류 파일·점검 파일·WAIT 줄을 못 남김"))
         this.Step("E0-5", "라이브러리 판", this.NA(), this.NA(), (HKLibVersion == HKLibWant) ? this.Ok("HK " ScriptVersion " · lib " HKLibVersion) : this.Bad("lib " HKLibVersion " (원하는 판 " HKLibWant ")"))
+        this.Cost(m, s)              ; 최적화 묶음 11 (2026-10-24): E0-6~10 스캔 비용 비교 - 업무 PC 첫 점검 한 번으로 '읽기 1번을 가볍게 하는 안' 4개를 정할 수치
     }
     ; [E0-2] 렌더 창 루트와 최상위 창 웹 문서 루트로 v7 스캔 조건 3가지 요소 수·ms·같은 짝(종류+영역) -> 메인(렌더 창)으로 읽히는가
     static RenderVsDoc(m) {
@@ -7306,6 +7387,312 @@ class Diag {
             if !UIAHelper.CachedProp(el, pid, &v)
                 return false
         return true
+    }
+
+    ; ----------------------------------------------------------
+    ; [E0-6~10 스캔 비용 비교] 최적화 F1-1·ENG-6·F2-2·ENG-2 (2026-10-24 - 추천 묶음 11, 읽기만)
+    ;  - 이유: '읽기 1번을 가볍게 하는 안' 4개는 업무 PC 상담 화면(요소 약 3천 개)에서 재야 정할 수 있음 -> 첫 점검 한 번으로 수치를 얻음
+    ;  - 같은 루트(Scan과 같은 길 - RootOf)를 같은 순간에 조건·캐시만 바꿔 번갈아 reps번까지 재어 변형마다 가운데 ms (Race)
+    ;    ms = 받기(FindAll + 캐시) + 5개 미만이면 Scan처럼 단추 확인 1번(TreeFilled - FindFirst) / 깨우기·루트 받기는 두 쪽이 같아 뺌
+    ;  - 비교 하나는 cmpMs를 넘으면 그 회차까지만 (적어도 1번) / 전체 한도: 10초(maxMs) 안에 이 비교를 시작했으면 그때부터 costMs(6초)를 더 받고,
+    ;    이미 넘겼으면 늘리지 않음 (Cost - 비교마다 시작 전 Over -> 넘으면 '[읽기 실패] … 시간 한도')
+    ;  - 요소 개수·ms만 적음 - 이름은 메모리에서 견주기만 하고 기록하지 않음 / 새 조건·캐시 요청은 여기서 만들고 다 쓰면 저절로 놓임 (라이브러리는 그대로)
+    ; ----------------------------------------------------------
+    static reps := 3, cmpMs := 1000, raceN := 0
+    static F1Words   := ["인입번호", "ARS", "고객님", "콜센터"]               ; FlowScan.ExtractCustomerInfo 판정 루프의 낱말 (일치여부·안내 문구 판정도 'ARS'가 듦)
+    static SoftWords := ["통화중", "전화끊기", "업무예약", "대기", "후처리"]   ; IsSoftphoneInCall·SoftphoneReserveAndCallWait ('콜대기'는 '대기'가 듦)
+
+    static Cost(m, s) {
+        ; 비교 줄은 점검 맨 끝에 돌므로, 앞 단계가 전체 한도(maxMs)를 거의 다 써도 잘리지 않게 이 비교만 costMs를 더 줌 (끝나면 되돌림)
+        ;  (비교 5개 x 비교 하나 한도 cmpMs + 첫 회차 - 업무 PC에서 스캔이 느리면 E0-9·10이 '시간 한도'로 빠지던 것, 메인 2026-10-24)
+        ;  - 점검 C1 (2026-10-24): 아직 한도 안일 때만 늘림 - 이미 넘긴 느린 화면에서 비교가 6초 넘게 더 돌며 F1~F4를 막지 않게
+        ;    (넘겼으면 그대로 두어 E0-6~10은 '[읽기 실패] … 시간 한도'로)
+        keep := this.maxMs
+        if (A_TickCount - this.t0 < keep)
+            this.maxMs := Max(keep, (A_TickCount - this.t0) + this.costMs)
+        try this.CostRun(m, s)
+        finally this.maxMs := keep
+    }
+    static costMs := 6000
+    static CostRun(m, s) {
+        softOk := IsObject(s) && s.hwnd && s.n > 0
+        if ((m.hwnd && m.n > 0) || softOk)
+            this.Note("E0-6~10 스캔 비용 비교 (최적화 실측): 같은 루트를 번갈아 " this.reps "번까지 재어 가운데 ms · ms = 받기 + 5개 미만이면 단추 확인 1번 (Scan과 같음) · 요소 개수만 적음")
+        if (!m.hwnd || m.n <= 0)
+            this.Hide("E0-6~9", "스캔 비용 비교 (상담 창을 못 읽음)")
+        else if this.Over("E0-6~9", "스캔 비용 비교")              ; 점검 C1: 루트 받기(깨우기·FindFirst)도 한도를 넘겼으면 하지 않음
+            root := 0
+        else if !(root := this.RootOf(m.hwnd, &where))
+            this.Add("읽기 실패", "E0-6~9", "스캔 비용 비교", "상담 창 스캔 루트를 못 받음")
+        else {
+            this.NameCmp("E0-6", "이름 조건 비교 (F1-1)", root, where, this.F1Words, true)
+            this.InlineCmp(root, where)
+            this.DrawerCmp(m, root, where)
+        }
+        root := 0
+        if (!softOk)
+            this.Hide("E0-10", "소프트폰 이름 조건 비교 (소프트폰 창 없음·못 읽음)")
+        else if this.Over("E0-10", "소프트폰 이름 조건 비교")
+            root := 0
+        else if !(root := this.RootOf(s.hwnd, &where))
+            this.Add("읽기 실패", "E0-10", "소프트폰 이름 조건 비교", "소프트폰 스캔 루트를 못 받음")
+        else
+            this.NameCmp("E0-10", "소프트폰 이름 조건 비교 (F1-1)", root, where, this.SoftWords, false)
+    }
+
+    ; [E0-6·E0-7 / E0-10] 최적화 F1-1: '이름 있는 요소' 전부(지금 - ExtractCustomerInfo·소프트폰 스캔) vs '이름에 낱말 포함' 조건(낱말끼리 OR)
+    ;  - 빠짐 = 지금 결과 중 판정 루프가 쓰는 요소(이름에 낱말이 든 것 - 루프와 같은 InStr, 대소문자 무시)가 낱말 조건 결과에 없는 개수
+    ;    (같은 요소인지는 종류+영역+이름 짝 - 이름은 메모리에서만 씀)
+    ;  - light(E0-7 - 최적화 ENG-6): 같은 '지금' 조건을 가벼운 캐시(이름·종류·화면밖)로도 받아 지금 캐시(이름·종류·클래스·화면밖·영역)와 ms 비교
+    static NameCmp(id, nm, root, where, words, light) {
+        if this.Over(id, nm) {
+            if (light)
+                this.Over("E0-7", "가벼운 캐시 (ENG-6)")             ; 점검 C3: 같은 측정을 쓰는 E0-7도 '[읽기 실패]' 한 줄 (줄이 사라지지 않게)
+            return
+        }
+        cur := UIAHelper.CondNameNotEmpty(), wc := this.WordCond(words*), cr := light ? this.LightReq() : 0
+        vs := [{ root: root, cond: cur, cr: 0 }]
+        if (wc)
+            vs.Push({ root: root, cond: wc, cr: 0 })
+        if (cr)
+            vs.Push({ root: root, cond: cur, cr: cr })
+        r := this.Race(vs)
+        a := r[1], b := wc ? r[2] : 0, l := cr ? r[r.Length] : 0
+        tail := " (" where " · " this.RepTxt() ")"
+        if (a.n < 0)
+            c := this.Bad("지금 조건으로 못 읽음" tail)
+        else if (!wc)
+            c := this.Bad(this.Fmt("지금", a) " / 낱말 조건을 못 만듦 (Windows 10 1809 전) - 지금 조건 유지" tail)
+        else if (b.n < 0)
+            c := this.Bad(this.Fmt("지금", a) " / 낱말 조건으로 못 읽음" tail)
+        else {
+            use := 0, miss := 0, need := Map(), got := Map()
+            for el in UIAScan(0, a.arr, a.n)
+                if this.HasWord(el.Name, words)
+                    k := this.ElKey(el), need[k] := (need.Has(k) ? need[k] : 0) + 1, use++
+            for el in UIAScan(0, b.arr, b.n)
+                k := this.ElKey(el), got[k] := (got.Has(k) ? got[k] : 0) + 1
+            for k, v in need
+                miss += Max(0, v - (got.Has(k) ? got[k] : 0))
+            need := 0, got := 0
+            txt := this.Fmt("지금", a) " / " this.Fmt("낱말 조건", b) " / 판정에 쓰는 요소 " use "개 · 빠짐 " miss tail
+            c := miss ? this.Bad(txt " - 빠지는 요소가 있음 (지금 조건 유지)")
+               : !use ? this.Ask(txt " - 판정 낱말이 든 요소 0개 (고객 화면을 띄우고 다시)")
+               : this.Ok(txt " - 결과 같음 (낱말 조건 써도 됨)")
+        }
+        this.Step(id, nm, this.NA(), this.NA(), c)
+        if (!light)
+            return
+        if (a.n < 0)
+            c := this.Bad("지금 조건으로 못 읽음" tail)
+        else if (!cr)
+            c := this.Bad("가벼운 캐시 요청을 못 만듦 - 지금 캐시 유지" tail)
+        else {
+            ; 점검 C2 (2026-10-24): 가벼운 캐시 받기가 실패(-1)하거나 개수가 다르면 그 ms로 판단하지 않게 (실패가 빨리 끝나면 ms가 작아 보임)
+            txt := "이름 있는 요소: 지금 캐시(이름·종류·클래스·화면밖·영역) " a.n "개 " a.ms "ms / 가벼운 캐시(이름·종류·화면밖) " l.n "개 " l.ms "ms" tail
+            c := (l.n < 0) ? this.Bad("가벼운 캐시로 못 읽음" tail)
+               : (l.n != a.n) ? this.Ask(txt " - 개수 다름 (화면이 바뀜 - 다시)")
+               : this.Ok(txt)
+        }
+        this.Step("E0-7", "가벼운 캐시 (ENG-6)", this.NA(), this.NA(), c)
+    }
+
+    ; [E0-8] 최적화 F2-2: 편집칸 스캔 조건(FlowScan.ScanInlineSubFields와 같은 종류) 그대로 vs 목록 항목(50007)을 뺀 조건
+    static InlineCmp(root, where) {
+        id := "E0-8", nm := "편집칸 조건 50007 빼기 (F2-2)"
+        if this.Over(id, nm)
+            return
+        c1 := UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), c2 := UIAHelper.CondCT(50004, 50000, 50003, 50032)
+        if (!c1 || !c2)
+            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("조건을 못 만듦"))
+        r := this.Race([{ root: root, cond: c1, cr: 0 }, { root: root, cond: c2, cr: 0 }])
+        a := r[1], b := r[2], tail := " (" where " · " this.RepTxt() ")"
+        if (a.n < 0 || b.n < 0)
+            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("못 읽음" tail))
+        this.Step(id, nm, this.NA(), this.NA(), this.Ok(this.Fmt("지금", a) " / " this.Fmt("50007 뺌", b) " · 빠진 목록 항목 약 " (a.n - b.n) "개" tail))
+    }
+
+    ; [E0-9] 최적화 ENG-2: 서랍 목록 스캔 조건(FlowScan.ScanDrawerTreeColumn의 50024·50032) 루트 전체 vs '검색 도구' 서랍 창(50032) 요소 아래만
+    ;  - 서랍 창 = DrawerFromArray와 같은 규칙 (이름 '검색 도구' + 탭 가운데가 그 영역 안 - 첫 번째)
+    ;  - 행 비교: 전체 결과의 목록 행(50024) 중 서랍 창 영역 안 행이 서랍 창 아래 결과에도 모두 있는지 (종류+영역 짝 - 이름은 읽지 않음)
+    static DrawerCmp(m, root, where) {
+        id := "E0-9", nm := "서랍 안에서 찾기 (ENG-2)"
+        d := m.drawer
+        if !(IsObject(d) && d.isSearchOpen)
+            return this.Hide(id, "서랍 안에서 찾기 (서랍이 닫힘)")
+        if this.Over(id, nm)
+            return
+        anchor := d.prodTab ? d.prodTab : d.sympTab
+        dlg := 0, dr := 0
+        arr := UIAHelper.FindAllElements(root, UIAHelper.CondCT(50032))
+        if (!arr)                                                   ; 점검 C4: 받기 실패는 '못 읽음' ('못 찾음'은 목록을 받았는데 서랍 창이 없을 때만)
+            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("서랍 창(50032) 찾기 스캔을 못 읽음 (다시 점검)"))
+        for el in UIAScan(0, arr, UIAHelper.ArrLen(arr)) {
+            if (el.CT != 50032 || Trim(el.Name) != "검색 도구")
+                continue
+            rc := el.Rect
+            if (rc.w > 0 && rc.h > 0 && this.Inside(anchor, rc)) {
+                dlg := el, dr := rc
+                break
+            }
+        }
+        arr := 0
+        if (!dlg)
+            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("'검색 도구' 서랍 창(50032)을 못 찾음"))
+        cond := UIAHelper.CondCT(50024, 50032)
+        r := this.Race([{ root: root, cond: cond, cr: 0 }, { root: dlg, cond: cond, cr: 0 }])
+        a := r[1], b := r[2], tail := " (" where " · " this.RepTxt() ")"
+        if (a.n < 0 || b.n < 0)
+            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("못 읽음" tail))
+        inArea := Map(), rowsA := 0, inA := 0, rowsB := 0, k := 0
+        for el in UIAScan(0, a.arr, a.n) {
+            if (el.CT != 50024)
+                continue
+            rowsA++, rc := el.Rect
+            if this.Inside(rc, dr)
+                inA++, key := this.RectKey(rc), inArea[key] := (inArea.Has(key) ? inArea[key] : 0) + 1
+        }
+        for el in UIAScan(0, b.arr, b.n) {
+            if (el.CT != 50024)
+                continue
+            rowsB++, key := this.RectKey(el.Rect)
+            if (inArea.Has(key) && inArea[key] > 0)
+                k++, inArea[key] -= 1
+        }
+        txt := this.Fmt("전체", a) " (목록 행 " rowsA "개 · 서랍 영역 안 " inA "개) / " this.Fmt("서랍 창 아래", b) " (목록 행 " rowsB "개 · 같은 행 " k "개)" tail
+        c := !inA ? this.Ask(txt " - 서랍 목록 행 없음 (검색해 목록을 띄우고 다시)")
+           : (k == inA) ? this.Ok(txt " - 목록 행이 모두 서랍 창 아래 (추천 창 확인 #45는 따로 필요)")   ; 점검 C5: 서랍 창 아래만 읽으면 같은 스캔의 추천 창(50032) 확인이 빠짐
+           : this.Bad(txt " - 서랍 창 아래에 없는 행 " (inA - k) "개 (안에서 찾기 못 씀)")
+        this.Step(id, nm, this.NA(), this.NA(), c)
+    }
+
+    ; [같은 순간 비교] 변형들(vs: { root, cond, cr } - cr 0 = 기본 캐시 "base")을 번갈아 reps번까지 재어 변형마다 가운데 ms
+    ;  - 반환: 변형마다 { n (-1 못 받음), ms (가운데, 반올림), tf (5개 미만 - 단추 확인 포함), arr (마지막 회차 목록 - 개수·짝 비교용) } / 회차 수는 raceN
+    ;  - 앞 회차 목록은 재기 전에 놓음 (큰 목록을 놓는 시간이 ms에 들지 않게)
+    static Race(vs) {
+        out := [], t0 := A_TickCount
+        for v in vs
+            out.Push({ n: -1, ms: 0, tf: false, arr: 0, all: [] })
+        this.raceN := 0
+        Loop this.reps {
+            if (A_Index > 1 && (A_TickCount - t0 >= this.cmpMs || A_TickCount - this.t0 >= this.maxMs))
+                break
+            for i, v in vs {
+                o := out[i], o.arr := 0
+                t := this.Ms()
+                arr := v.cr ? this.FindWith(v.root, v.cond, v.cr) : UIAHelper.FindAllElements(v.root, v.cond)
+                n := UIAHelper.ArrLen(arr)
+                if (arr && n < 5)
+                    o.tf := true, UIAHelper.TreeFilled(v.root, n, v.cond)   ; Scan처럼 5개 미만이면 단추 확인 1번 (ms에 넣음)
+                o.all.Push(this.Ms() - t), o.arr := arr, o.n := arr ? n : -1
+            }
+            this.raceN := A_Index
+        }
+        for o in out
+            o.ms := Round(this.Mid(o.all))
+        return out
+    }
+    static Mid(list) {                                           ; 가운데 값 (2개면 작은 값)
+        a := []
+        for x in list {
+            i := a.Length + 1
+            while (i > 1 && a[i - 1] > x)
+                i--
+            a.InsertAt(i, x)
+        }
+        return a.Length ? a[(a.Length + 1) // 2] : 0
+    }
+    static RepTxt() => (this.raceN > 1) ? this.raceN "번 가운데" : "1번"
+    static Fmt(label, o) => label " " o.n "개 " o.ms "ms" (o.tf ? " (5개 미만 - 단추 확인 1번 포함)" : "")
+    static HasWord(name, words) {                                ; 판정 루프와 같은 InStr (대소문자 무시)
+        for w in words
+            if InStr(name, w)
+                return true
+        return false
+    }
+    static ElKey(el) {                                           ; 종류+영역+이름 (메모리에서 견주기만 - 기록하지 않음)
+        r := el.Rect
+        return el.CT "|" r.x "," r.y "," r.w "," r.h "|" el.Name
+    }
+    static RectKey(r) => r.x "," r.y "," r.w "," r.h
+    static Inside(b, r) => (b.x + b.w / 2 >= r.x - 2 && b.x + b.w / 2 <= r.x + r.w + 2 && b.y + b.h / 2 >= r.y - 2 && b.y + b.h / 2 <= r.y + r.h + 2)
+
+    ; 스캔 루트 (Scan과 같은 길: 렌더 창 루트 - 그 아래 단추가 하나도 없으면(빈 트리) 최상위 창의 웹 문서 - c31) -> UIAEl 또는 0
+    ;  (짐작: Scan의 빈 트리 기준은 '5개 이상 또는 단추 있음' - 여기서는 단추 있음만 봄. 렌더 창에 단추 없이 요소만 5개 이상인 화면은 드묾)
+    static RootOf(hwnd, &where) {
+        where := ""
+        render := UIAHelper.WakeChromeAccessibility(hwnd), top := UIAHelper.TopOf(hwnd)
+        if (render && (root := UIAHelper.ElementFromHandle(render)) && (render == top || UIAHelper.HasMatch(root, 4, UIAHelper.CondCT(50000)))) {
+            where := (render == top) ? "창" : "렌더 창"
+            return root
+        }
+        if (render && render != top && (doc := UIAHelper.TopDocOf(top))) {
+            where := "웹 문서"
+            return doc
+        }
+        return 0
+    }
+
+    ; [낱말 조건] 이름(30005)에 낱말이 든 요소 - CreatePropertyConditionEx(vtable 24, flags 3 = 대소문자 무시 + 부분 일치, Windows 10 1809부터) 낱말끼리 OR(vtable 28)
+    ;  - 못 만들면 0 (옛 Windows - 그 줄은 '못 만듦') / 조건은 ComValue라 다 쓰면 저절로 놓임 / BSTR은 만든 뒤 바로 놓음 (조건이 값을 복사해 쥠)
+    ;  - 개발 PC(Windows 10.0.26100)에서 만들기 확인 (v7_work/opt/f1/bench_loop.ahk)
+    static WordCond(words*) {
+        if !UIAHelper.Init()
+            return 0
+        cond := 0
+        try {
+            for w in words {
+                c := 0, bstr := DllCall("oleaut32\SysAllocString", "WStr", w, "Ptr")
+                try {
+                    v := Buffer(24, 0), NumPut("UShort", 8, v, 0), NumPut("Ptr", bstr, v, 8)   ; VT_BSTR
+                    if (A_PtrSize = 8)
+                        ComCall(24, UIAHelper.uia, "Int", 30005, "Ptr", v, "Int", 3, "Ptr*", &c)
+                    else
+                        ComCall(24, UIAHelper.uia, "Int", 30005, "Int64", NumGet(v, 0, "Int64"), "Int64", NumGet(v, 8, "Int64"), "Int", 3, "Ptr*", &c)
+                } finally {
+                    DllCall("oleaut32\SysFreeString", "Ptr", bstr)
+                }
+                if (!c)
+                    return 0
+                c := ComValue(13, c)
+                if (!cond) {
+                    cond := c
+                } else {
+                    o := 0
+                    ComCall(28, UIAHelper.uia, "Ptr", cond, "Ptr", c, "Ptr*", &o)          ; CreateOrCondition (앞 조건·c는 저절로 놓임)
+                    if (!o)
+                        return 0
+                    cond := ComValue(13, o)
+                }
+            }
+        } catch {
+            return 0
+        }
+        return cond
+    }
+    ; [가벼운 캐시 요청] 이름·종류·화면밖만 (CreateCacheRequest = vtable 20, AddProperty = 3) - 못 만들면 0 / ComValue라 저절로 놓임
+    static LightReq() {
+        if !UIAHelper.Init()
+            return 0
+        p := 0
+        try ComCall(20, UIAHelper.uia, "Ptr*", &p)
+        if (!p)
+            return 0
+        cr := ComValue(13, p)
+        try {
+            for pid in [30005, 30003, 30022]
+                ComCall(3, cr, "Int", pid)
+        } catch {
+            return 0
+        }
+        return cr
+    }
+    ; 그 캐시 요청으로 하위 전체 받기 (FindAllBuildCache = vtable 8, TreeScope 4) -> ComValue 목록 또는 0
+    static FindWith(root, cond, cr) {
+        p := 0
+        if (root && cond && cr)
+            try ComCall(8, root, "Int", 4, "Ptr", cond, "Ptr", cr, "Ptr*", &p)
+        return p ? ComValue(13, p) : 0
     }
 
     ; 가림 넓이 짐작: 이 창보다 위(Z 순서)의 보이는 창들이 덮는 비율 (창 안 20x12 점 중 덮인 점 %, 못 재면 -1)

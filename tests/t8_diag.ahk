@@ -120,7 +120,8 @@ R(tag, x := 100, y := 600, w := 80, h := 30, extra := 0) {
     return rc
 }
 NE(name, ct := 50000, off := false) => { Name: name, CT: ct, Off: off, Rect: R(name) }
-RE(ct, x, y) => { CT: ct, Rect: { x: x, y: y, w: 10, h: 10 } }
+RE(ct, x, y) => { CT: ct, Name: "", Off: false, Rect: { x: x, y: y, w: 10, h: 10 } }
+TR(x, y) => { Name: "행", CT: 50024, Off: false, Rect: { x: x, y: y, w: 200, h: 24 } }   ; 서랍 목록 행 (스캔 비용 비교 E0-9)
 Merge(base, p) {
     if IsObject(p)
         for k, v in p.OwnProps()
@@ -138,7 +139,7 @@ Base() {
     global StaleRecheck, IsWaitingCall, CallDeferPending
     IsMacroRunning := false, IsConfirming := false, F3ResultTarget := "기타_기타", WaitScale := 1.0, PopupManager.IsOpen := false, PopupManager.Busy := false
     StaleRecheck := { active: false }, IsWaitingCall := false, CallDeferPending := false
-    G := { tips: [], logs: [], begins: 0, ends: [], clickCalls: 0, realClicks: 0, forbidden: 0, scans: [] }
+    G := { tips: [], logs: [], begins: 0, ends: [], clickCalls: 0, realClicks: 0, forbidden: 0, scans: [], firsts: 0 }
     S := { main: 0x7FF0A1, soft: 0x7FF0B3, nameN: -99, softN: -99, focusRes: Map("Search", 1), focusDefault: 0, focusValueOk: true
          , focusInfo: "커서 요소 종류 50004 / 이름 'Search'", focusRole: "searchbox", focusEl: { tag: "focus" }, focusRect: { cx: 270, cy: 715 }
          , plan: Map("sympTab", ["", "이미 선택된 항목이라 누르지 않음 (크롬 Select는 이미 선택된 항목에 아무것도 안 함)"])
@@ -163,7 +164,21 @@ Base() {
     S.rows := Map(2, { ok: true, items: [Row(1), Row(0)], mixed: false, scrolled: false }, 3, { ok: true, items: [Row(1), Row(0), Row(-1)], mixed: false, scrolled: false })
     S.cacheEls := [CE(11, [1, 2, 3, "selected=true", 1, 1]), CE(12, [0, 2, 3, "", 1, 0])]
     S.r7 := Map("r", [RE(50000, 1, 2), RE(50004, 3, 4)], "d", [RE(50000, 1, 2), RE(50004, 3, 4)])
-    Diag.maxMs := 10000
+    ; 스캔 비용 비교 (E0-6~10) - 조건별 결과 S.r7['루트|조건'] (가짜 CondCT 'ct,종류…' / 이름 있음 'name' / 낱말 'word:첫 낱말')
+    S.wordOk := true, S.lightOk := true, S.softRender := 0x7FF0C7
+    dlg := NE("검색 도구", 50032), dlg.Rect := R("dlg", 100, 600, 840, 480), dlg.root := "dlg"
+    S.r7["r|name"] := [NE("인입번호 : 010-1234-5678", 50020), NE("홍길동 고객님", 50020), NE("ARS 구분 : 렌탈해지", 50007), NE("저장"), NE("Search", 50004), NE("제목", 50004)]
+    S.r7["r|word:인입번호"] := [NE("인입번호 : 010-1234-5678", 50020), NE("홍길동 고객님", 50020), NE("ARS 구분 : 렌탈해지", 50007)]
+    S.r7["r|ct,50007,50004,50000,50003,50032"] := [NE("Y", 50007), NE("구독여부", 50003), NE("저장"), NE("목록 줄", 50007), dlg]
+    S.r7["r|ct,50004,50000,50003,50032"] := [NE("구독여부", 50003), NE("저장"), dlg]
+    S.r7["r|ct,50032"] := [NE("다른 창", 50032), dlg]
+    S.r7["r|ct,50024,50032"] := [TR(400, 800), TR(400, 830), TR(1300, 800), dlg]          ; 셋째 행은 서랍 영역 밖
+    S.r7["d|ct,50024,50032"] := S.r7["r|ct,50024,50032"]                                  ; E0-2 '목록'이 문서와 같게
+    S.r7["dlg|ct,50024,50032"] := [TR(400, 800), TR(400, 830)]
+    S.r7["s"] := [RE(50000, 5, 6)]
+    S.r7["s|name"] := [NE("업무예약", 50002), NE("업무예약", 50020), NE("콜대기"), NE("대기", 50020), NE("메뉴"), NE("상담원", 50020)]
+    S.r7["s|word:통화중"] := [NE("업무예약", 50002), NE("업무예약", 50020), NE("콜대기"), NE("대기", 50020)]
+    Diag.maxMs := 10000, Diag.cmpMs := 1000
 }
 LastTip() => G.tips.Length ? G.tips[G.tips.Length] : ""
 DiagText() {                                     ; 마지막 툴팁의 '(기록: 점검_….log)' 파일 글 (없으면 "")
@@ -198,6 +213,18 @@ try DirDelete(LogDir, true)
 DirCreate(LogDir)
 UIAHelper.SetLabels(["기타_기타", "Search", "저장", "제품검색", "증상검색", "계약자연락처", "Y"], ["처리결과"])
 
+; ---------- 0) 스캔 비용 비교의 COM 만들기 (실제 메서드 - 가짜 UIA(uia 0)에서는 오류 없이 0 = '못 만듦' 길) -> 그다음 가짜로 바꿈 ----------
+Check("G-0 낱말 조건·가벼운 캐시·캐시 받기를 못 만들면 0 (오류 없음)", Diag.WordCond("인입번호", "ARS") == 0 && Diag.LightReq() == 0 && Diag.FindWith({ root: "r" }, "name", 1) == 0)
+Diag.DefineProp("WordCond", { Call: (this, words*) => S.wordOk ? "word:" words[1] : 0 })
+Diag.DefineProp("LightReq", { Call: (this) => S.lightOk ? "light" : 0 })
+Diag.DefineProp("FindWith", { Call: (this, root, cond, cr) => S.HasOwnProp("lightArr") ? S.lightArr : UIAHelper.FindAllElements(root, cond) })   ; S.lightArr: 가벼운 캐시 결과 (0 = 받기 실패)
+DiagLines() {                                    ; 지금 Diag 기록 줄 (Start 없이 메서드만 부른 시험용)
+    j := ""
+    for x in Diag.lines
+        j .= x "`n"
+    return j
+}
+
 ; ---------- A) 시작 막힘 ----------
 Base()
 IsMacroRunning := true
@@ -225,8 +252,8 @@ Base()
 Diag.Start()
 t := DiagText()
 Check("B-1 파일·실행 표시", t != "" && G.begins == 1 && G.ends.Length == 1 && G.ends[1] == "완료" && !IsMacroRunning)
-Check("B-2 요약 (단계 30개 봄 · 메인 가능 22 · 서브 3 · 돌려 5 · 볼 것 없음 16)", InStr(t, "# 요약: 단계 30개 봄 · 메인 가능 22 · 서브 필요 후보 3 · 돌려 봐야 앎 5 · 볼 것 없음 16")
-    && InStr(LastTip(), "[점검 끝] 단계 30개 봄"), LineOf(t, "# 요약"))
+Check("B-2 요약 (단계 35개 봄 · 메인 가능 27 · 서브 3 · 돌려 5 · 볼 것 없음 16)", InStr(t, "# 요약: 단계 35개 봄 · 메인 가능 27 · 서브 필요 후보 3 · 돌려 봐야 앎 5 · 볼 것 없음 16")
+    && InStr(LastTip(), "[점검 끝] 단계 35개 봄"), LineOf(t, "# 요약"))
 Check("B-3 F1 소프트폰", InStr(t, "[메인 가능] F1-1 소프트폰 읽기 | 찾기 이름 있는 요소 2개 (등록 안 됨 - 제목으로 찾음)")
     && InStr(t, "[메인 가능] F1-2 업무예약 체크 칸 | 찾기 1개 · 누르기 이미 켜짐 - 누르지 않음 · 확인 체크 상태 1 읽힘")
     && InStr(t, "[메인 가능] F1-3 콜대기 단추 | 찾기 1개 · 누르기 Invoke") && InStr(t, "[메인 가능] F1-4 통화 표지·상태 글자 | 찾기 소프트폰 표지 보임 · 누르기 - · 확인 통화중 아님 / 상태 글자 '대기'"))
@@ -252,9 +279,16 @@ Check("B-13 E0", InStr(t, "[서브 필요 후보] E0-1 화면 읽기 준비 (c33
 Check("B-14 개인정보: 고객 이름·번호·값 없음", !InStr(t, "홍길동") && !InStr(t, "01012345678") && !InStr(t, "1234-5678") && !InStr(t, "고객님") && !InStr(t, "렌탈해지") && !InStr(t, "메모장글자XYZ") && !InStr(t, "9999-8888"))
 Check("B-15 누르지 않음: ClickElement는 dry만, 누르기·키·창·스크롤 가짜 0번", G.clickCalls >= 9 && G.realClicks == 0 && G.forbidden == 0, G.clickCalls " / " G.realClicks " / " G.forbidden)
 Check("B-16 줄 머리 규칙 (판정 4가지 + 단계 번호)", CheckHeads(t))
-Check("B-17 로그 한 줄·스위치 되돌림", HasLog("DIAG 점검 모드 단계 30개 봄") && !UIAHelper.stateCacheOK)
+Check("B-17 로그 한 줄·스위치 되돌림", HasLog("DIAG 점검 모드 단계 35개 봄") && !UIAHelper.stateCacheOK)
 RegExMatch(LastTip(), "기록: (점검_\S+\.log)", &fm)
 Check("B-18 DIAG 줄의 점검 파일 이름이 가려지지 않음 (T6)", IsObject(fm) && HasLog("| 기록 " fm[1]) && InStr(fm[1], FormatTime(, "yyyyMMdd")))
+; 스캔 비용 비교 (최적화 묶음 11): 줄마다 개수·판정 / 5개 미만이면 단추 확인 포함 표시 / 3번 가운데 (ms 값은 재 보지 않음)
+Check("B-19 E0-6 이름 조건 비교 = 메인 (빠짐 0)", InStr(t, "#   E0-6~10 스캔 비용 비교 (최적화 실측): 같은 루트를 번갈아 3번까지 재어 가운데 ms")
+    && RegExMatch(t, "\[메인 가능\] E0-6 이름 조건 비교 \(F1-1\) \| 찾기 - · 누르기 - · 확인 지금 6개 \d+ms / 낱말 조건 3개 \d+ms \(5개 미만 - 단추 확인 1번 포함\) / 판정에 쓰는 요소 3개 · 빠짐 0 \(렌더 창 · 3번 가운데\) - 결과 같음"), LineOf(t, "[메인 가능] E0-6"))
+Check("B-20 E0-7 가벼운 캐시 / E0-8 편집칸 50007 뺌", RegExMatch(t, "\[메인 가능\] E0-7 가벼운 캐시 \(ENG-6\) \| 찾기 - · 누르기 - · 확인 이름 있는 요소: 지금 캐시\(이름·종류·클래스·화면밖·영역\) 6개 \d+ms / 가벼운 캐시\(이름·종류·화면밖\) 6개 \d+ms \(렌더 창 · 3번 가운데\)")
+    && RegExMatch(t, "\[메인 가능\] E0-8 편집칸 조건 50007 빼기 \(F2-2\) \| 찾기 - · 누르기 - · 확인 지금 5개 \d+ms / 50007 뺌 3개 \d+ms \(5개 미만 - 단추 확인 1번 포함\) · 빠진 목록 항목 약 2개 \(렌더 창 · 3번 가운데\)"), LineOf(t, "[메인 가능] E0-8"))
+Check("B-21 E0-9 서랍 안 = 메인 (영역 안 행 2개 모두 서랍 창 아래)", RegExMatch(t, "\[메인 가능\] E0-9 서랍 안에서 찾기 \(ENG-2\) \| 찾기 - · 누르기 - · 확인 전체 4개 \d+ms \(5개 미만 - 단추 확인 1번 포함\) \(목록 행 3개 · 서랍 영역 안 2개\) / 서랍 창 아래 2개 \d+ms \(5개 미만 - 단추 확인 1번 포함\) \(목록 행 2개 · 같은 행 2개\) \(렌더 창 · 3번 가운데\) - 목록 행이 모두 서랍 창 아래 \(추천 창 확인 #45는 따로 필요\)"), LineOf(t, "[메인 가능] E0-9"))
+Check("B-22 E0-10 소프트폰 이름 조건 = 메인", RegExMatch(t, "\[메인 가능\] E0-10 소프트폰 이름 조건 비교 \(F1-1\) \| 찾기 - · 누르기 - · 확인 지금 6개 \d+ms / 낱말 조건 4개 \d+ms \(5개 미만 - 단추 확인 1번 포함\) / 판정에 쓰는 요소 4개 · 빠짐 0 \(렌더 창 · 3번 가운데\)"), LineOf(t, "[메인 가능] E0-10"))
 
 ; ---------- C) 서브 필요 후보들: 인입번호 화면 밖·고객명 2순위·통화 판정 불가·'Y' 여럿·계약번호 커서·행 -1·추천 창·CSMS·메모장 커서·렌더 창 빔 ----------
 Base()
@@ -340,13 +374,79 @@ Diag.Start()
 t := DiagText()
 Check("E-1 E0-3 다름 2 (선택·종합) = 서브, 스위치 되돌림", InStr(t, "[서브 필요 후보] E0-3 상태 캐시 비교 (①) | 찾기 - · 누르기 - · 확인 행 1개 다름 2 (") && InStr(t, "선택 1") && InStr(t, "종합 1") && !UIAHelper.stateCacheOK)
 
+; ---------- G) 스캔 비용 비교 (최적화 묶음 11 - E0-6~10): 못 만듦·빠짐·서랍 창 밖 행·숨김·회차 한도 ----------
+Base()
+S.wordOk := false, S.lightOk := false, S.r7["r|ct,50032"] := []
+Diag.Start()
+t := DiagText()
+Check("G-1 낱말 조건·가벼운 캐시를 못 만듦 / 서랍 창 못 찾음 = 서브", InStr(t, "[서브 필요 후보] E0-6 이름 조건 비교 (F1-1) | 찾기 - · 누르기 - · 확인 지금 6개 ") && InStr(t, "/ 낱말 조건을 못 만듦 (Windows 10 1809 전) - 지금 조건 유지 (렌더 창 · 3번 가운데)")
+    && InStr(t, "[서브 필요 후보] E0-7 가벼운 캐시 (ENG-6) | 찾기 - · 누르기 - · 확인 가벼운 캐시 요청을 못 만듦 - 지금 캐시 유지")
+    && InStr(t, "[서브 필요 후보] E0-9 서랍 안에서 찾기 (ENG-2) | 찾기 - · 누르기 - · 확인 '검색 도구' 서랍 창(50032)을 못 찾음")
+    && InStr(t, "[서브 필요 후보] E0-10 소프트폰 이름 조건 비교 (F1-1) | 찾기 - · 누르기 - · 확인 지금 6개 ") && InStr(t, "[메인 가능] E0-8 "), LineOf(t, "[서브 필요 후보] E0-6"))
+Base()
+S.r7["r|word:인입번호"].RemoveAt(2)                          ; 판정에 쓰는 '고객님' 요소가 낱말 조건 결과에서 빠짐
+S.r7["dlg|ct,50024,50032"] := [TR(400, 800)]                 ; 서랍 영역 안 행 하나가 서랍 창 아래에 없음 (포털 흉내)
+S.soft := 0
+Diag.Start()
+t := DiagText()
+Check("G-2 빠짐 1 = 서브 / 서랍 창 아래에 없는 행 = 서브 / 소프트폰 없음 = 볼 것 없음", InStr(t, "/ 판정에 쓰는 요소 3개 · 빠짐 1 (렌더 창 · 3번 가운데) - 빠지는 요소가 있음 (지금 조건 유지)") && InStr(t, "[서브 필요 후보] E0-6 ")
+    && InStr(t, "(목록 행 1개 · 같은 행 1개) (렌더 창 · 3번 가운데) - 서랍 창 아래에 없는 행 1개 (안에서 찾기 못 씀)") && InStr(t, "[서브 필요 후보] E0-9 ")
+    && InStr(t, "E0-10 소프트폰 이름 조건 비교 (소프트폰 창 없음·못 읽음)") && !InStr(t, "] E0-10 "), LineOf(t, "[서브 필요 후보] E0-6"))
+Base()
+S.r7["r|name"] := [NE("저장"), NE("Search", 50004), NE("제목", 50004), NE("내용", 50004), NE("조회")]
+S.r7["r|word:인입번호"] := []
+S.drawer.isSearchOpen := false
+Diag.cmpMs := 0
+Diag.Start()
+t := DiagText()
+Check("G-3 판정 낱말 요소 0개 = 돌려 봐야 앎 / 서랍 닫힘 = 볼 것 없음 / 회차 한도 0 = 1번만", InStr(t, "[돌려 봐야 앎] E0-6 이름 조건 비교 (F1-1) | 찾기 - · 누르기 - · 확인 지금 5개 ")
+    && InStr(t, "/ 낱말 조건 0개 ") && InStr(t, "/ 판정에 쓰는 요소 0개 · 빠짐 0 (렌더 창 · 1번) - 판정 낱말이 든 요소 0개") && InStr(t, "E0-9 서랍 안에서 찾기 (서랍이 닫힘)") && !InStr(t, "] E0-9 "), LineOf(t, "[돌려 봐야 앎] E0-6"))
+Base()
+S.r7["r"] := []                                              ; 렌더 창에 단추 없음 -> 웹 문서 루트 (Scan과 같은 길)
+S.r7["d|name"] := S.r7["r|name"], S.r7["d|word:인입번호"] := S.r7["r|word:인입번호"]
+Diag.Start()
+t := DiagText()
+Check("G-4 렌더 창 빔 -> 웹 문서 루트로 잼", InStr(t, "/ 판정에 쓰는 요소 3개 · 빠짐 0 (웹 문서 · 3번 가운데)"), LineOf(t, "[메인 가능] E0-6"))
+Check("G-5 개인정보·누르지 않음·줄 머리", !InStr(t, "홍길동") && !InStr(t, "고객님") && !InStr(t, "렌탈해지") && !InStr(t, "1234-5678") && G.realClicks == 0 && G.forbidden == 0 && CheckHeads(t))
+; 점검 C2·C4 (2026-10-24): 가벼운 캐시 받기 실패 = 서브('못 읽음') / 서랍 창 찾기 받기 실패 = '못 읽음' ('못 찾음' 아님)
+Base()
+S.lightArr := 0, S.r7["r|ct,50032"] := 0
+Diag.Start()
+t := DiagText()
+Check("G-6 가벼운 캐시로 못 읽음 = 서브 / 서랍 창 찾기 스캔 못 읽음", InStr(t, "[서브 필요 후보] E0-7 가벼운 캐시 (ENG-6) | 찾기 - · 누르기 - · 확인 가벼운 캐시로 못 읽음 (렌더 창 · 3번 가운데)") && !InStr(t, "[메인 가능] E0-7")
+    && InStr(t, "[서브 필요 후보] E0-9 서랍 안에서 찾기 (ENG-2) | 찾기 - · 누르기 - · 확인 서랍 창(50032) 찾기 스캔을 못 읽음 (다시 점검)") && !InStr(t, "서랍 창(50032)을 못 찾음"), LineOf(t, "[서브 필요 후보] E0-7"))
+Base()
+S.lightArr := [NE("저장")]
+Diag.Start()
+t := DiagText()
+Check("G-7 가벼운 캐시 개수 다름 = 돌려 봐야 앎", RegExMatch(t, "\[돌려 봐야 앎\] E0-7 가벼운 캐시 \(ENG-6\) \| 찾기 - · 누르기 - · 확인 이름 있는 요소: 지금 캐시\(이름·종류·클래스·화면밖·영역\) 6개 \d+ms / 가벼운 캐시\(이름·종류·화면밖\) 1개 \d+ms \(렌더 창 · 3번 가운데\) - 개수 다름 \(화면이 바뀜 - 다시\)"), LineOf(t, "[돌려 봐야 앎] E0-7"))
+; 점검 C3: E0-6이 시간 한도로 빠지면 E0-7도 '[읽기 실패]' 한 줄
+Base()
+Diag.lines := [], Diag.cnt := Map(), Diag.hid := "", Diag.t0 := A_TickCount, Diag.maxMs := 0
+Diag.NameCmp("E0-6", "이름 조건 비교 (F1-1)", { root: "r" }, "렌더 창", Diag.F1Words, true)
+j := DiagLines()
+Check("G-8 E0-6 시간 한도 -> E0-7도 읽기 실패 한 줄", InStr(j, "[읽기 실패] E0-6 이름 조건 비교 (F1-1) | 시간 한도") && InStr(j, "[읽기 실패] E0-7 가벼운 캐시 (ENG-6) | 시간 한도") && Diag.N("읽기 실패") == 2, j)
+; 점검 C1: 비교 줄 한도는 아직 한도 안일 때만 '지금 + costMs'로 늘리고 끝나면 되돌림 (넘겼으면 그대로)
+Base()
+costRunDesc := Diag.GetOwnPropDesc("CostRun")
+Diag.DefineProp("CostRun", { Call: (this, mm, ss) => (G.seenMax := this.maxMs) })
+Diag.t0 := A_TickCount - 9000, Diag.maxMs := 10000
+Diag.Cost({ hwnd: 0, n: -1 }, 0)
+in1 := G.seenMax, out1 := Diag.maxMs
+Diag.t0 := A_TickCount - 11000, Diag.maxMs := 10000
+Diag.Cost({ hwnd: 0, n: -1 }, 0)
+in2 := G.seenMax, out2 := Diag.maxMs
+Diag.DefineProp("CostRun", costRunDesc)
+Check("G-9 한도 안(9초) -> 약 15초로 늘림 / 넘김(11초) -> 10초 그대로 / 끝나면 10초", in1 >= 14900 && in1 <= 15600 && out1 == 10000 && in2 == 10000 && out2 == 10000, in1 " " out1 " " in2 " " out2)
+
 ; ---------- F) 시간 한도 ----------
 Base()
 Diag.maxMs := 0
 t0 := A_TickCount
 Diag.Start()
 t := DiagText()
-Check("F-1 시간 한도 0 -> '읽기 실패 - 시간 한도' + 파일은 씀", InStr(t, "[읽기 실패] F1 상담 창 화면 읽기 | 시간 한도 0ms를 넘어 건너뜀") && (A_TickCount - t0) < 3000)
+Check("F-1 시간 한도 0 -> '읽기 실패 - 시간 한도' + 파일은 씀 / 비교 줄(E0-6~10)도 늘리지 않고 읽기 실패 (점검 C1)", InStr(t, "[읽기 실패] F1 상담 창 화면 읽기 | 시간 한도 0ms를 넘어 건너뜀") && (A_TickCount - t0) < 3000
+    && InStr(t, "[읽기 실패] E0-6~9 스캔 비용 비교 | 시간 한도 0ms를 넘어 건너뜀") && !RegExMatch(t, "\[(메인 가능|서브 필요 후보|돌려 봐야 앎)\] E0-([6-9]|10) "), LineOf(t, "[읽기 실패] E0-6"))
 
 try DirDelete(LogDir, true)
 P("t8_diag: 통과 " PassN " / 실패 " FailN)

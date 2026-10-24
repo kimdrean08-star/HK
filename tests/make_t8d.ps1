@@ -7,7 +7,7 @@ $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'
 $out = Join-Path $PSScriptRoot 't8d_blocks.ahk'
 $names = 'class:Diag', 'MaskDigits', 'FmtMs', 'SoftReservePlan', 'TargetPoint', 'IsBrowserExe', 'NoteBodyIds',
-         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown', 'UIAHelper.ClipText'
+         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown', 'UIAHelper.ClipText', 'UIAHelper.TreeFilled'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
@@ -21,8 +21,14 @@ class UIAHelper {
     ; ---- 가짜 화면 읽기 (t8_diag.ahk 전역 S 시나리오 / G 세기) ----
     static stateCacheOK := false, uia := 0
     static Init() => true
-    static CondCT(cts*) => 1
-    static CondNameNotEmpty() => 1
+    ; 조건은 글자 키 (스캔 비용 비교 E0-6~10이 조건마다 다른 결과를 받게 - S.r7['루트|조건'], 없으면 S.r7['루트'])
+    static CondCT(cts*) {
+        k := "ct"
+        for t in cts
+            k .= "," t
+        return k
+    }
+    static CondNameNotEmpty() => "name"
     static CacheReq(kind := "base") => 1
     static Scan(hwnd, cond, tag := "", kind := "base") => FakeScanOf(hwnd, tag, kind)
     static V(el, i) => el.HasOwnProp("src") ? el.src.ls[i] : el.HasOwnProp("cs") ? el.cs[i] : -1
@@ -53,14 +59,21 @@ class UIAHelper {
         return p[1]
     }
     static ScrollIntoView(el, &err := "") => (G.forbidden++, false)
-    static ScrollToTopFor(h, c, fn) => (G.forbidden++, "")
+    static ScrollToTopFor(h, c, fn, sc := 0) => (G.forbidden++, "")
     static Geo(hwnd) => { left: 0, top: 0, right: 1920, bottom: 1040 }
-    static WakeChromeAccessibility(hwnd, force := false) => S.render
+    static WakeChromeAccessibility(hwnd, force := false) => (S.soft && hwnd == S.soft) ? S.softRender : S.render
     static TopOf(hwnd) => S.top
-    static ElementFromHandle(h) => { root: "r" }
+    static ElementFromHandle(h) => { root: (h == S.softRender) ? "s" : "r" }
     static TopDocOf(t) => S.docOk ? { root: "d" } : 0
-    static FindAllElements(root, cond, kind := "base") => S.r7.Has(root.root) ? S.r7[root.root] : []
+    static FindAllElements(root, cond, kind := "base") => S.r7.Has(root.root "|" cond) ? S.r7[root.root "|" cond] : S.r7.Has(root.root) ? S.r7[root.root] : []
     static ArrLen(arr) => IsObject(arr) ? arr.Length : 0
+    static HasMatch(el, scope, cond) {                  ; FindFirst 흉내 (단추 확인 - G.firsts로 셈)
+        G.firsts++
+        for e in this.FindAllElements(el, cond)
+            if (e.CT == 50000)
+                return true
+        return false
+    }
 '@
 $t = $t.Replace("class UIAHelper {", ($fake -replace "`r`n", "`n"))
 [IO.File]::WriteAllText($out, $t, $enc)

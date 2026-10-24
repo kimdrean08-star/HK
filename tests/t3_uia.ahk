@@ -34,10 +34,64 @@ class FS {
     }
     __Enum(nv) => this.a.__Enum(nv)
 }
-global NextScan := 0
+global NextScan := 0, ScanN := 0   ; ScanN: 화면 읽기 횟수 (최적화 F3-3 - 끌어오기가 다시 읽지 않는지)
 FakeScan(cls, hwnd, cond, tag := "", kind := "base") {
-    global NextScan
+    global NextScan, ScanN
+    ScanN++
     return NextScan
+}
+global CondTypes := ""
+CondSpy(cls, types*) {   ; CondCT 대신 - 받은 종류를 기록 (최적화 F3-4 wantBtn)
+    global CondTypes
+    t := ""
+    for c in types
+        t .= (A_Index > 1 ? "," : "") c
+    CondTypes := t
+    return 1
+}
+; v7.0.0 ScrollSendIntoView의 고르기 그대로 (다시 읽던 때 - 스크롤 요청 대신 대상을 돌려줌 / 최적화 F3-3 같음 비교용)
+OldScrollPick(sc, minY, tabMinY) {
+    if !sc.ok
+        return { what: "", el: 0 }
+    panel := 0, tab := 0, titles := [], bodies := []
+    for el in sc {
+        ct := el.CT
+        name := (ct == 50004 || ct == 50019 || ct == 50033) ? Trim(el.Name) : ""
+        if ((ct == 50033 && name == "발송업무" && !panel) || (ct == 50019 && name == "발송업무" && !tab)
+            || (ct == 50004 && (name == "제목" || name == "내용"))) {
+            rc := el.Rect
+            if (rc.w > 0 && rc.h > 0 && (ct != 50004 || rc.w > 100)) {
+                item := { el: el, rc: rc, off: el.Off }
+                if (ct == 50033)
+                    panel := item
+                else if (ct == 50019)
+                    tab := item
+                else
+                    (name == "제목") ? titles.Push(item) : bodies.Push(item)
+            }
+        }
+    }
+    Hidden(it, lim) => (it.off || it.rc.cy < lim)
+    InPanel(it) => (it.rc.cx >= panel.rc.x && it.rc.cx <= panel.rc.x + panel.rc.w && it.rc.cy >= panel.rc.y && it.rc.cy <= panel.rc.y + panel.rc.h)
+    FirstInPanel(list) {
+        for it in list
+            if InPanel(it)
+                return it
+        return 0
+    }
+    target := 0, what := ""
+    if (panel) {
+        t := FirstInPanel(titles), b := FirstInPanel(bodies)
+        if (t && Hidden(t, minY))
+            target := t, what := "제목 칸"
+        else if (b && Hidden(b, minY))
+            target := b, what := "내용 칸"
+        else if (!t || !b)
+            target := panel, what := "패널"
+    } else if (tab && Hidden(tab, tabMinY ? tabMinY : minY)) {
+        target := tab, what := "탭"
+    }
+    return { what: what, el: target ? target.el : 0 }
 }
 global OrigScan := UIAHelper.GetOwnPropDesc("Scan")
 UIAHelper.DefineProp("Scan", { Call: FakeScan })
@@ -243,6 +297,29 @@ Check("T4-7 화면 안 'Y' 1개 -> 그것", s.yOption && s.yOption.ref == y1 && 
 NextScan := FS([sub, y1, y2])
 s := FlowScan.ScanInlineSubFields(1, 190, 948)
 Check("T4-8 화면 안 'Y' 2개 -> 0", !s.yOption && s.subCombo)
+; 최적화 ENG-5 (2026-10-24): 스캔 결과에 그 스캔(sc)을 담음 + ScrollToTopFor가 넘겨받은 스캔을 쓰면 새로 스캔하지 않음 (조상 스크롤은 가짜)
+Check("T4-8b 편집칸 스캔 결과에 sc", s.sc == NextScan)
+pencilB := FE("구독여부 편집", 50000, 500, 100, 17, 17)
+NextScan := FS([sub, pencilB])
+e := FlowScan.ScanF2Entry(1, 190, 948)
+Check("T4-8c F2 시작 스캔 결과에 sc (연필이 범위 밖 -> pencilHidden)", e.sc == NextScan && !e.pencil && e.pencilHidden)
+global AncN := 0, AncEl := 0
+FakeAnc(cls, el) {
+    global AncN, AncEl
+    AncN++, AncEl := el
+    return 1
+}
+origAnc := UIAHelper.GetOwnPropDesc("ScrollAncestorsTop")
+UIAHelper.DefineProp("ScrollAncestorsTop", { Call: FakeAnc })
+PenFn(ct, name, rc) => (ct == 50000 && name == "구독여부 편집") ? 1 : 0
+passSc := NextScan
+NextScan := FS([])   ; 새로 스캔하면 빈 목록 -> 대상 없음 ""
+r1 := UIAHelper.ScrollToTopFor(1, 1, PenFn, passSc)
+Check("T4-8d 넘긴 스캔에서 대상 -> 조상 맨 위로 (새 스캔 없음)", r1 == "맨 위로 1곳" && AncN == 1 && AncEl == pencilB, r1 " / " AncN)
+NextScan := passSc, AncN := 0
+r2 := UIAHelper.ScrollToTopFor(1, 1, PenFn)
+Check("T4-8e 스캔을 안 넘기면 지금처럼 새로 스캔", r2 == "맨 위로 1곳" && AncN == 1, r2)
+UIAHelper.DefineProp("ScrollAncestorsTop", origAnc)
 ; 처리결과 줄 화면 안 + 줄 안 연필 화면 밖 -> pencil 0 (c43)
 row := FE("처리결과응대중처리결과 편집", 50007, 100, 500, 400, 30)
 pen := FE("처리결과 편집", 50000, 480, 505, 16, 16, true)
@@ -269,13 +346,61 @@ global ScrollAsk := []
 UIAHelper.DefineProp("ScrollIntoView", { Call: (cls, el, &err := "") => (ScrollAsk.Push(el.Name), true) })
 tiOff := FE("제목", 50004, 120, 320, 600, 30, true)
 NextScan := FS([panel, tiOff, bo])
-w := FlowScan.ScrollSendIntoView(1, 200, 0)
+s := FlowScan.ScanSendMessageTab(1, 200, 0)
+n0 := ScanN
+w := FlowScan.ScrollSendIntoView(1, s, 200, 0)
 Check("T4-13 화면 밖 제목 칸 -> 스크롤 요청", w == "제목 칸" && ScrollAsk.Length == 1 && ScrollAsk[1] == "제목")
+Check("T4-13b 최적화 F3-3: 방금 읽은 s로 고름 (다시 읽지 않음) / 끌어오기 후보는 화면 밖 칸도 담음", ScanN == n0 && !s.titleEdit && s.drag.titles.Length == 1 && s.drag.titles[1].off && s.drag.titles[1].el == tiOff, ScanN - n0)
 UIAHelper.DefineProp("ScrollIntoView", { Call: (cls, el, &err := "") => (err := "스크롤 요청 미지원", false) })
-NextScan := FS([panel, tiOff, bo])
 e := ""
-w := FlowScan.ScrollSendIntoView(1, 200, 0, &e)
+w := FlowScan.ScrollSendIntoView(1, s, 200, 0, &e)
 Check("T4-14 스크롤 요청 미지원 -> '' + err", w == "" && e == "스크롤 요청 미지원", w "/" e)
+; 최적화 F3-3: 받은 읽기가 실패(drag 0)면 지금처럼 직접 읽음 / '보내기' 단계 읽기는 후보를 담지 않음
+UIAHelper.DefineProp("ScrollIntoView", { Call: (cls, el, &err := "") => (ScrollAsk.Push(el.Name), true) })
+NextScan := FS([panel, tiOff, bo]), n0 := ScanN, ScrollAsk := []
+w := FlowScan.ScrollSendIntoView(1, { drag: 0 }, 200, 0)
+Check("T4-14b 받은 읽기 실패 -> 직접 읽어 '제목 칸'", w == "제목 칸" && ScanN == n0 + 1 && ScrollAsk.Length == 1, w " / 읽기 " (ScanN - n0))
+NextScan := FS([panel, ti, bo, sendB])
+m := FlowScan.ScanSendMessageTab(1, 200, 0, true)
+Check("T4-14c '보내기' 단계 읽기는 끌어오기 후보 없음 (drag 0)", m.drag == 0 && m.sendBtn)
+; 최적화 F3-4: wantBtn - 기본(-1)은 wantSend와 같음 / false면 단추 종류 없이 읽음 (조건 인자 기록)
+UIAHelper.DefineProp("CondCT", { Call: CondSpy })
+CondTypes := ""
+FlowScan.ScanSendMessageTab(1, 200, 0, true)
+c1 := CondTypes
+FlowScan.ScanSendMessageTab(1, 200, 0, true, false)
+c2 := CondTypes
+FlowScan.ScanSendMessageTab(1, 200, 0, false)
+c3 := CondTypes
+UIAHelper.DefineProp("CondCT", { Call: (cls, types*) => 1 })
+Check("T4-14d wantBtn 기본 = 단추 받음 / false = 안 받음 / 발송 칸 읽기 = 안 받음", c1 == "50000,50004,50019,50033,50032" && c2 == "50004,50019,50033,50032" && c3 == c2, c1 " | " c2 " | " c3)
+; 최적화 F3-3: 고른 대상이 v7.0.0(다시 읽던 때)과 같은지 - 무작위 화면 3000번 (패널·탭 여럿, 화면 밖, 너비 100 이하, 영역 0, 다른 이름 섞음)
+ScrollEl := []
+UIAHelper.DefineProp("ScrollIntoView", { Call: (cls, el, &err := "") => (ScrollEl.Push(el), true) })
+diffN := 0, kinds := Map()
+Loop 3000 {
+    list := []
+    Loop Random(1, 9) {
+        k := Random(1, 6)
+        ct := (k == 1) ? 50033 : (k == 2) ? 50019 : 50004
+        nm := (k <= 2) ? (Random(0, 4) ? "발송업무" : "제품검색") : (k == 3 || k == 4) ? "제목" : (k == 5) ? "내용" : "기타"
+        x := Random(0, 900), y := Random(-300, 900), w0 := Random(0, 5) ? Random(1, 800) : 0, h0 := Random(0, 5) ? Random(1, 450) : 0
+        if (Random(0, 3) == 0)
+            w0 := Random(90, 110)
+        list.Push(FE(nm, ct, x, y, w0, h0, Random(0, 2) == 0))
+    }
+    minY := Random(150, 260), tabMinY := Random(0, 1) ? 0 : minY - 15
+    old := OldScrollPick(FS(list), minY, tabMinY)
+    NextScan := FS(list), ScrollEl := []
+    sNew := FlowScan.ScanSendMessageTab(1, minY, tabMinY)
+    n0 := ScanN
+    wNew := FlowScan.ScrollSendIntoView(1, sNew, minY, tabMinY)
+    elNew := ScrollEl.Length ? ScrollEl[1] : 0
+    kinds[old.what] := 1
+    if (wNew != old.what || elNew != old.el || ScanN != n0 || ScrollEl.Length > 1)
+        diffN++
+}
+Check("T4-14e 끌어오기 대상 v7.0.0과 같음 (3000번, 다시 읽기 0)", diffN == 0 && kinds.Count >= 5, "다름 " diffN " / 나온 대상 종류 " kinds.Count)
 ; 추천 창 (라벨 글자 50020은 받지 않음)
 dlgR := FE("상담 결과 추천", 50032, 0, 100, 1900, 900)
 body := FE("처리내용", 50004, 600, 500, 541, 53)

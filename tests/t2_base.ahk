@@ -8,9 +8,15 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 global IsMacroRunning := false, WaitScale := 1.0, LastPasteTick := 0, RegGuide := 0
 global FakeSendTick := 0, FakeMode := "", FakeFocusMode := "", FakeStart := 0
 global FakeActive := 100, FakeAfterClick := 0, FakeExe := "chrome.exe", FakeClickHow := "Invoke", Calls := []
+global WaitLog := [], MacroName := "", MacroStep := ""   ; 최적화 GAP-5: 붙여넣기 확인의 WAIT 줄 (StepWaitLog)
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 Check(name, ok) => P((ok ? "통과 " : "실패 ") name)
-Log(msg, rawTail := "") => P("   [로그] " msg)
+Log(msg, rawTail := "") {
+    global WaitLog
+    if InStr(msg, "WAIT ")
+        WaitLog.Push(msg rawTail)
+    P("   [로그] " msg rawTail)
+}
 FakeToolTip(*) => 0
 FakeMsgBox(*) => 0
 Tip(msg, ms := 2000) => (Calls.Push("Tip:" msg), P("   [툴팁 " ms "] " StrReplace(msg, "`n", " / ")))
@@ -156,6 +162,16 @@ LastPasteTick := 0
 f2 := RunPaste("F", 350, true)
 Check("F 대기배율 0.5 -> 약 1초 + 0.7초", f2.r == 0 && f2.ms < 2300)
 WaitScale := 1.0
+; 최적화 GAP-5 (2026-10-24, WaitUntil 위로): 단계 통과 기록(WAIT 줄)은 결과대로 한 줄 - 1 '통과' / -1 '확인할 수 없는 칸' / 0 '시간 초과' ([옵션] 단계기록 켜기일 때만)
+Check("GAP-5 단계기록 꺼짐(없음) -> WAIT 줄 없음", WaitLog.Length == 0)
+global StepLogOn := true
+MacroName := "F4 시험", MacroStep := "붙여넣기"
+a2 := RunPaste("A", 350, true)
+c2 := RunPaste("C", 350, true)
+f3 := RunPaste("F", 350, true)
+Check("GAP-5 WAIT 줄 3개: 통과 / 확인할 수 없는 칸 / 시간 초과 2000ms (결과 1·-1·0 그대로)", WaitLog.Length == 3 && InStr(WaitLog[1], "WAIT [F4 시험] 붙여넣기 @lib") && InStr(WaitLog[1], "| 통과 ")
+    && InStr(WaitLog[2], "| 확인할 수 없는 칸 ") && InStr(WaitLog[3], "| 시간 초과 2000ms") && a2.r == 1 && c2.r == -1 && f3.r == 0)
+StepLogOn := false, MacroName := "", MacroStep := ""
 
 ; 2) 커서 확인 (D1)
 r := RunFocus("late")

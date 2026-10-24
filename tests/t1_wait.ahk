@@ -5,7 +5,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ; [점검 모드 ② 흉내 실행] 라이브러리 WaitUntil의 단계 통과 기록 'WAIT [작업] 단계 | 통과 Nms / 한도 Mms' · '| 시간 초과 Mms'
 ;  - 실제 블록 t1_blocks.ahk (make_t1.ps1 - WaitUntil·StepWaitLog·Log·BeginMacro·SetStep·EndMacro) / 창·키·화면 읽기 없음
 ;  - 적는 경우: 작업 실행 중 + 한도 300ms 이상 + [옵션] 단계기록 켜기 (StepLogOn) / 안 적는 경우: 한도 300ms 미만·작업 밖·끄기·중지로 끝남
-;  - 3차 점검: T3 부른 곳 줄 번호 '@줄'(래퍼 WaitOrStop·WaitStableRect를 건너뜀) / T4 WaitStableRect는 한 줄(확인 스캔까지 본 결과)·'보완' 대기·기록 끄기 / T7 점검_*.log 보관일 정리
+;  - 3차 점검: T3 부른 곳 줄 번호 '@줄'(래퍼 WaitStableRect를 건너뜀 - WaitOrStop은 최적화 ENG-7로 라이브러리에서 뺌) / T4 WaitStableRect는 한 줄(확인 스캔까지 본 결과)·'보완' 대기·기록 끄기 / T7 점검_*.log 보관일 정리
 #Include %A_ScriptDir%\t1_blocks.ahk
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", WaitScale := 1.0, BgStopNote := ""
@@ -71,9 +71,6 @@ Check("7 단계 이름 없으면 '-' (줄 번호로 가림)", RegExMatch(lg, "WA
 Check("8 작업 밖·중지로 끝난 대기는 안 적음", CountIn(lg, "WAIT ") == 3 && !InStr(lg, "F3 발송업무] 제목 입력"))
 ; ---- 3차 점검 T3·T4·T7 (같은 로그 파일에 이어 씀 - 쓰는 중에 지우면 Log의 열린 파일이 사라져 못 읽음) ----
 BeginMacro("F3 발송업무")
-SetStep("")
-ln2 := A_LineNumber + 1
-WaitOrStop(() => true, 1000, "시험")                                ; 래퍼(WaitOrStop)를 건너뛰고 이 줄 번호
 global sx := 0, s0 := A_TickCount
 Moving() {                                                          ; 한도(300ms) 끝 무렵 멈추는 대상 - 한도 안·한도 뒤 확인 스캔 중 어디서 통과해도 '통과' 한 줄
     global sx, s0
@@ -97,7 +94,6 @@ SetStep("기록 끔")
 WaitUntil(() => true, 1000, 10, 1, false)
 EndMacro("완료")
 lg := AutoLog()
-Check("10 래퍼를 건너뛴 줄 번호 (T3 - WaitOrStop)", RegExMatch(lg, "m)WAIT \[F3 발송업무\] - @" ln2 " \| 통과"), lg)
 Check("11 WaitStableRect 통과 = '통과' 한 줄, 시간 초과 줄 없음 (T4)", IsObject(rs) && RegExMatch(lg, "m)WAIT \[F3 발송업무\] 위치 안정 @" ln3 " \| 통과 \d+ms / 한도 300ms") && CountIn(lg, "위치 안정 @") == 1 && !InStr(lg, "위치 안정 @" ln3 " | 시간 초과"))
 Check("12 WaitStableRect 실패 = '시간 초과' 한 줄", CountIn(lg, "위치 안 멈춤 @") == 1 && InStr(lg, "위치 안 멈춤 @") && RegExMatch(lg, "위치 안 멈춤 @\d+ \| 시간 초과 300ms"))
 Check("13 '보완' 대기 = 보완 대기 끝 (시간 초과 아님)", RegExMatch(lg, "보완 @\d+ \| 보완 대기 끝 300ms") && !RegExMatch(lg, "] 보완 @\d+ \| 시간 초과"))

@@ -69,7 +69,7 @@ try {
 for ln in StrSplit(Error("").Stack, "`n", "`r") {
 if !RegExMatch(ln, "^(.*) \((\d+)\) : \[([^\]]*)\]", &mm)
 continue
-if (mm[3] ~= "^(StepWaitLog|WaitUntil|WaitFocus|WaitStableRect|WaitOrStop)$")
+if (mm[3] ~= "^(StepWaitLog|WaitUntil|WaitFocus|WaitStableRect)$")
 continue
 at := " @" ((mm[1] = A_LineFile) ? "lib" : "") mm[2]
 break
@@ -391,14 +391,6 @@ return file
 busy := prevBusy, busyTick := prevTick
 }
 }
-WaitOrStop(fn, timeoutMs, reason, opt := 0, intervalMs := 50, minTries := 3) {
-global IsMacroRunning
-if (r := WaitUntil(fn, timeoutMs, intervalMs, minTries))
-return r
-if (IsMacroRunning)
-StopMacro(reason " (" timeoutMs "ms 안에 확인 안 됨)", opt)
-return 0
-}
 ReleaseModifiers(relMs := 50, alwaysWait := false) {
 touched := false
 Loop 11 {
@@ -462,7 +454,7 @@ Tip((notice != "" ? notice "`n" : "") "⚠️ 원래 클립보드를 되돌리�
 return false
 }
 PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
-global LastPasteTick, IsMacroRunning
+global LastPasteTick, IsMacroRunning, StepLogOn
 probe := ""
 for ln in StrSplit(text, "`n", "`r") {
 if ((probe := Trim(RegExReplace(ln, "\s+", " "))) != "")
@@ -495,7 +487,8 @@ if (!reader)
 return -1
 t0 := A_TickCount, readOnce := false
 limit := WaitMs(2000)
-Loop {
+Confirmed() {
+global LastPasteTick
 v := ""
 if reader(&v) {
 readOnce := true
@@ -506,10 +499,14 @@ return 1
 } else if (!readOnce && (A_TickCount - pasteTick) >= minWaitMs) {
 return -1
 }
-if (!IsMacroRunning || ((A_TickCount - t0) >= limit && A_Index >= 3))
-break
-Sleep(100)
+return 0
 }
+r := WaitUntil(Confirmed, limit, 100, 3, false)
+if (IsSet(StepLogOn) && StepLogOn && IsMacroRunning && limit >= 300)
+StepWaitLog((r == 1) ? "통과 " (A_TickCount - t0) "ms / 한도 " limit "ms"
+: (r == -1) ? "확인할 수 없는 칸 " (A_TickCount - t0) "ms / 한도 " limit "ms (붙여넣기 -1)" : "시간 초과 " limit "ms")
+if (r)
+return r
 Sleep(700)
 Log("PASTE 붙여넣기 반영 확인 안 됨 (" StrLen(text) "자, 확인 " (A_TickCount - t0) "ms)")
 return 0
@@ -1169,7 +1166,6 @@ catch
 return false
 return this.VarRead(b, &v)
 }
-static Prop(el, pid, &v) => this.CachedProp(el, pid, &v) || this.LiveProp(el, pid, &v)
 static Pat(el, id) {
 p := 0
 if (el)
@@ -1311,7 +1307,8 @@ ok := false
 try ok := (p.CT == 50008 && Trim(p.Name) == listName)
 return ok
 }
-static ScrollToTopFor(chromeHwnd, cond, matchFn) {
+static ScrollToTopFor(chromeHwnd, cond, matchFn, sc := 0) {
+if !IsObject(sc)
 sc := this.Scan(chromeHwnd, cond, "스크롤")
 if !sc.ok
 return ""

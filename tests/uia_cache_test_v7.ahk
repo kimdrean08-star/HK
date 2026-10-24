@@ -18,7 +18,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 ;  - (4) 감싸개 비용: 이름 있는 요소 목록을 맨 포인터 Loop vs UIAScan 열거(UIAEl)로 이름·종류 읽기 (이름은 길이 합이 같은지만)
 ;  - 하지 않는 것: 클릭·키·포커스·스크롤·창 앞으로 가져오기·창 띄우기 / 창 제목·요소 이름·값·aria 글 출력 (개수·시간·종류 번호·숫자 상태만)
 ;    (크롬 접근성 깨우기 WM_GETOBJECT는 본 스크립트 스캔과 같음 - 화면은 바뀌지 않음)
-;  - 판정: 서랍 목록 행 1개 이상 + 캐시 못 받음 0 + 행·넓은 묶음 다름 0 -> 'stateCacheOK := true' / 그 밖은 false 그대로 (명세 2장 5)
+;  - 판정: 서랍 목록 행 1개 이상 + 캐시 못 받음 0 + 행·넓은 묶음 다름 0 -> 'stateCacheOK := true' / 그 밖은 false 그대로 (명세 2장 5) - 켤 자리는 실행 파일 [엔진 스위치] 줄 (실행 파일만 다시 붙임, 최적화 ENG-7 2026-10-24)
 ;  - 실행 (IMPL에서): powershell -ExecutionPolicy Bypass -File tools\run_test.ps1 -Test tests\uia_cache_test_v7.ahk -TimeoutSec 120
 ;    준비: 크롬 상담 화면을 가리지 않게 두고, 검색 도구 서랍을 열어 목록이 보이게 둠 (시험 중 화면을 바꾸면 그 사이 값이 달라져 다름이 생길 수 있음)
 ; ==========================================================
@@ -205,5 +205,5 @@ why := (rows.Length == 0) ? "서랍 목록 행 없음 (서랍이 열려 있지 �
     : (stR.miss + stW.miss) ? "캐시 못 받은 요소 " (stR.miss + stW.miss) "개"
     : (DiffSum(stR) + DiffSum(stW)) ? "다름 " (DiffSum(stR) + DiffSum(stW)) "개"
     : ""
-Out("결과: " ((why == "") ? "다름 0 -> stateCacheOK := true 가능" : "false 그대로 - " why))
+Out("결과: " ((why == "") ? "다름 0 -> stateCacheOK := true 가능 (실행 파일 [엔진 스위치] 줄)" : "false 그대로 - " why))
 ExitApp(0)

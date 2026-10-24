@@ -7,12 +7,12 @@ $ex = Join-Path $W 'tools\extract_blocks.ps1'
 $sets = @(
     @{ out = 't1_blocks.ahk'; fake = $true; names = @('Tip', 'HideTip', 'WaitUntil', 'StepWaitLog', 'WaitStableRect', 'CanStartMacro', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'ErrStackBrief',
         'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'CleanupOldLogs', 'WaitMs', 'OptGet', 'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'StopRecord', 'StopMacro',
-        'WaitOrStop', 'StopForBgClickFail', 'StopForFocusLost', 'HandleGlobalError',
+        'StopForBgClickFail', 'StopForFocusLost', 'HandleGlobalError',   # WaitOrStop은 최적화 ENG-7로 뺌
         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq', 'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
     @{ out = 't1o_blocks.ahk'; fake = $false; names = @('OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions') },
     @{ out = 't1l_blocks.ahk'; fake = $false; names = @('ScreenLabels', 'ScreenLabelPrefixes', 'RefreshScreenLabels', 'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
     @{ out = 't2c_blocks.ahk'; fake = $true; names = @('SafeRestoreClipboard', 'CopySelection', 'ReleaseModifiers') },
-    @{ out = 't6w_blocks.ahk'; fake = $false; names = @('WaitMs', 'FlowScan.WaitDrawerTreeItem', 'FlowScan.TreeSignature', 'FlowScan.KeywordHit', 'FlowScan.SelectedCount') }
+    @{ out = 't6w_blocks.ahk'; fake = $false; names = @('WaitMs', 'WaitUntil', 'FlowScan.WaitDrawerTreeItem', 'FlowScan.TreeSignature', 'FlowScan.KeywordHit', 'FlowScan.SelectedCount') }   # 최적화 F2-3: WaitUntil 위로
 )
 $bad = 0
 foreach ($s in $sets) {

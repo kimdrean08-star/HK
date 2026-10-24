@@ -35,7 +35,18 @@ FakeToolTip(*) => 0
 FakeMsgBox(*) => ""
 FakeWinExist(*) => WinExistRet
 FakeWinActive(*) => true
-FakeWinGetTitle(*) => "CSMS - 콜센터"
+; 창 제목 (최적화 F1-3 시험): FakeTitle = 처음 제목 / FakeTitleAfter1 = ^1을 보낸 뒤 제목 ("" = 바뀌지 않음) / TitleReads = 읽은 수
+;  (1~4절은 1번 탭 제목, 5절 ProcessFirstChromeData·11절 CsmsSearchPhone은 예전처럼 CSMS 제목)
+global FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := "", TitleReads := 0
+FakeWinGetTitle(*) {
+    global FakeTitle, FakeTitleAfter1, Sent, TitleReads
+    TitleReads++
+    if (FakeTitleAfter1 != "")
+        for k in Sent
+            if (k == "^1")
+                return FakeTitleAfter1
+    return FakeTitle
+}
 FakeWinGetMinMax(*) => 0
 Tip(msg, ms := 2000) {
     global Tips, TipSeq
@@ -118,9 +129,10 @@ class UIAHelper {
     static NameShown(n, lab := -1, hit := "") => (n == "입력하세요.") ? n : "(이름 " StrLen(n) "자)"
 }
 class FakeScan {
-    static seq := [], i := 0, soft := 0, csms := 0
+    static seq := [], i := 0, soft := 0, csms := 0, ticks := []
     static ExtractCustomerInfo(h) {
         this.i++
+        this.ticks.Push(A_TickCount)   ; 읽은 시각 (최적화 F1-2 - 보완 첫 읽기가 200ms 쉰 뒤인지)
         return this.seq[Min(this.i, this.seq.Length)]
     }
     static SoftphoneReserveAndCallWait(h) => this.soft
@@ -129,6 +141,13 @@ class FakeScan {
 }
 Info(phone := "", name := "", ars := "", arsSeen := false, verified := false, arsNameY := false, src := "인사말")
     => { phone: phone, name: name, nameSrc: (name != "" ? src : ""), ars: ars, arsSeen: arsSeen, verified: verified, arsNameY: arsNameY }
+HasSent(key) {
+    global Sent
+    for k in Sent
+        if (k == key)
+            return true
+    return false
+}
 StartStalePhoneRecheckSpy(h, shown, kind := "samePhone") {
     global ReCalls
     ReCalls.Push(kind)
@@ -145,7 +164,7 @@ Check(name, got, want) {
 }
 Reset(seq, first := 0) {
     global
-    FakeScan.seq := seq, FakeScan.i := 0
+    FakeScan.seq := seq, FakeScan.i := 0, FakeScan.ticks := [], TitleReads := 0
     Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], ReCalls := [], NoteCalls := 0, CsmsCalls := 0
     NoteRet := "", NoteSent := false, CsmsRet := "", CsmsNoteRet := "", CsmsLookupOn := true, TargetRet := 1, ActivateRet := true
     CurrentPhoneNumber := "", LastRecordedPhone := "", CallWaitBasePhone := "", CurrentContractNo := "99999999", StopRecorded := false
@@ -163,6 +182,7 @@ Check("1차 완료: 결과", Runs.Length ? Runs[Runs.Length] : "", "완료")
 Check("직전 계약번호 지움 (c97)", CurrentContractNo, "")
 Check("클립보드 = 전화번호", FakeClipboard, "01011112222")
 Check("고객명 출처 로그 (#37)", Logs.Length && InStr(Logs[Logs.Length], "고객명 출처 인사말") ? 1 : 0, 1)
+Check("1번 탭 제목: 1차 그대로 (제목 판정 1번·읽기 1번 - 최적화 F1-3)", TitleReads "/" FakeScan.i, "1/1")
 
 Reset([Info(), Info(), Info("01033334444", "나", "", true, false, false, "탭")])
 ExtractCustomerInfo(true, false, Info())   ; preInfo 빈 화면 (preHwnd 0 -> 1차는 스캔)
@@ -222,8 +242,40 @@ ExtractCustomerInfo(true, false, Info("01012340000", "라", "a", false, false, t
 Check("Y인데 확인 문구 늦게 -> (확인)", CurrentCustomerName, "라")
 Reset([Info("01012345678", "", "a")])
 ExtractCustomerInfo(true, false, Info("01012345678", "", "a"), 1)
-Check("이름 끝내 없음 -> 최소 8회", FakeScan.i >= 8, 1)
+Check("이름 끝내 없음 -> 새 읽기 최소 7회", FakeScan.i >= 7, 1)
+Check("  읽기 정확히 7회 (최적화 F1-2·점검 B1: 읽지 않는 첫 회 + 7회 = 7.0.0의 새 읽기 수 - 시험 한도 0.3초라 횟수가 끝을 정함)", FakeScan.i, 7)
 Check("  이름 없이 완료", Runs.Length ? Runs[1] : "", "완료")
+; 최적화 F1-2: 보완 첫 회는 읽지 않음 -> 첫 읽기는 200ms 쉰 뒤 (1차는 재확인 틱 화면이라 읽기 없음)
+Reset([Info("01055556666", "다", "해지")])
+t0 := A_TickCount
+ExtractCustomerInfo(true, false, Info("01055556666", "", "해지"), 1)
+Check("보완 첫 회 읽지 않음: 읽기 1번에 이름", CurrentCustomerName "/" FakeScan.i, "다/1")
+Check("  첫 읽기는 200ms 쉰 뒤", (FakeScan.ticks.Length && FakeScan.ticks[1] - t0 >= 180) ? 1 : 0, 1)
+
+Out("3b) CSMS 탭이 앞이면 1차 없음 (최적화 F1-3)")
+Reset([Info("01011112222", "가", "렌탈")])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := "상담 - Salesforce"
+ExtractCustomerInfo(true)
+Check("CSMS 탭 앞: 1차 없이 2차 첫 읽기로 끝 (읽기 1번)", FakeScan.i, 1)
+Check("  Ctrl+1 보냄", Sent.Length ? Sent[1] : "", "^1")
+Check("  번호 받음", CurrentPhoneNumber, "01011112222")
+Check("  ^1 뒤 제목 바뀜을 바로 봄 (제목 읽기 = 판정 1 + 바뀜 1)", TitleReads, 2)
+Reset([Info(), Info("01011112222", "가", "렌탈")])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
+t0 := A_TickCount
+ExtractCustomerInfo(true)
+Check("제목이 안 바뀌어도 최대 60ms 뒤 2차 읽기 -> 번호 받음", CurrentPhoneNumber "/" FakeScan.i, "01011112222/2")
+Check("  제목 바뀜 대기 여러 번 + 60ms 넘게 기다린 뒤 첫 읽기", (TitleReads >= 3 && FakeScan.ticks[1] - t0 >= 55) ? 1 : 0, 1)
+Reset([Info()])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := "상담 - Salesforce"
+ExtractCustomerInfo(false)
+Check("CSMS 탭 앞 + 끝내 번호 없음 -> 같은 멈춤", Stops.Length ? Stops[1].reason : "", "1번 탭 인입번호 못 찾음(기록 안 함)")
+Check("  2차 수동 최소 4회 읽기", FakeScan.i >= 4, 1)
+Reset([Info("01055556666", "다", "해지")])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
+ExtractCustomerInfo(true, false, Info("01055556666", "다", "해지"), 1)
+Check("재확인 틱 화면(preInfo)은 CSMS 제목이어도 그대로 씀 (제목 안 읽음·^1 없음)", TitleReads "/" (HasSent("^1") ? 1 : 0), "0/0")
+FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
 
 Out("4) 업무.txt 실패·CSMS (B1 멈춤 한 길)")
 Reset([Info("01011112222", "가", "렌탈")])
@@ -260,6 +312,7 @@ ExtractCustomerInfo(false)
 Check("CSMS조회 켜기 -> 이미 끝난 일 'CSMS 조회만 직접'", InStr(BgStopNote, "CSMS 조회만 직접") ? 1 : 0, 1)
 
 Out("5) ProcessFirstChromeData (#36·#36b 호출부)")
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""   ; (이 절과 11절은 예전처럼 CSMS 제목)
 Reset([Info()])
 SoftHwndRet := 0
 ProcessFirstChromeData()

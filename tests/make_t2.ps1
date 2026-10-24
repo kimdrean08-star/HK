@@ -3,7 +3,7 @@ $W = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'   # 8단계: 라이브러리 블록도 함께 찾음
 $out = Join-Path $PSScriptRoot 't2_blocks.ahk'
-$names = 'PasteAndConfirm', 'FocusCheck', 'WaitFocus', 'WaitUntil', 'WaitMs', 'SafeClick', 'TargetPoint', 'StartupWindowRegistration',
+$names = 'PasteAndConfirm', 'FocusCheck', 'WaitFocus', 'WaitUntil', 'StepWaitLog', 'WaitMs', 'SafeClick', 'TargetPoint', 'StartupWindowRegistration',   # StepWaitLog: 최적화 GAP-5 붙여넣기 WAIT 줄
          'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }

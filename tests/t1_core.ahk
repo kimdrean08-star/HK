@@ -174,8 +174,7 @@ WaitUntil(() => 0, 1000, 50, 1)
 t2 := A_TickCount
 P("11) 대기배율 0.5: WaitMs 곱함 " (t1 - t0) "ms / 안 곱함 " (t2 - t1) "ms")
 Check("WaitMs 곱함 약 500ms", (t1 - t0) < 800 && (t2 - t1) >= 950)
-r := WaitOrStop(() => 0, WaitMs(200), "조건 대기 시험")
-Check("WaitOrStop 멈춤", r == 0 && IsMacroRunning == false && InStr(AutoLog(), "조건 대기 시험 (100ms 안에 확인 안 됨)"))
+EndMacro("완료")   ; (최적화 ENG-7: 부르는 곳이 없던 WaitOrStop을 라이브러리에서 빼며 그 멈춤 시험도 뺌 - 작업은 여기서 끝냄)
 WaitScale := 1.0
 
 ; 12) 보관일 정리 (오류_ 파일도)

@@ -171,8 +171,14 @@ SetFP([{ name: "발송업무", ct: 50033, x: 100, y: 300, w: 777, h: 433 }, { na
      , { name: "내용", ct: 50004, x: 120, y: 400, w: 600, h: 200 }])
 Mock("ScrollIntoView", (cls, el, &err := "") => true)
 NewN := 0, DelN := 0
-w := FlowScan.ScrollSendIntoView(1, 200, 0)
-Check("T5-D 발송업무 끌어오기 '제목 칸' + 감싸개 수 같음", w == "제목 칸" && NewN == DelN && RefsBack(), w " / " NewN " = " DelN)
+s := FlowScan.ScanSendMessageTab(1, 200, 0)   ; 최적화 F3-3: 끌어오기 후보(화면 밖 칸 포함)를 이 결과에 쥠 -> ScrollSendIntoView는 다시 읽지 않음
+w := FlowScan.ScrollSendIntoView(1, s, 200, 0)
+held := NewN - DelN
+s := 0
+Check("T5-D 발송업무 끌어오기 '제목 칸' + 결과를 비우면 놓임 + 감싸개 수 같음", w == "제목 칸" && held >= 3 && NewN == DelN && RefsBack(), w " / 쥔 " held " / " NewN " = " DelN)
+NewN := 0, DelN := 0
+w := FlowScan.ScrollSendIntoView(1, 0, 200, 0)   ; 받은 읽기 없음 -> 직접 읽는 길 (지금과 같음)
+Check("T5-D2 직접 읽는 길 '제목 칸' + 감싸개 수 같음", w == "제목 칸" && NewN == DelN && RefsBack(), w " / " NewN " = " DelN)
 Restore()
 
 ; ---------- 4) 엔진 함수 해제 (실제 요소 - 부모·패턴·스크롤 영역 찾기, 읽기만) ----------

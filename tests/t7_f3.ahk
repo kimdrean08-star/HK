@@ -48,7 +48,8 @@ ResetMock() {
     global G, IsMacroRunning, BgStopNote, Step4ClipBakText, Step4ClipBakAll, FakeClipboard, F3ResultTarget, SendMsgProblem, SendTitleText
     G := { RQ: [], SQ: [], BQ: [], XQ: [], FQ: [], GQ: [{ n: "내용", v: "", ct: 50004 }], PR: 1, clicks: [], clickFail: Map(), logs: [], tips: []
          , halt: [], recs: [], recKinds: [], ends: [], resets: 0, restores: 0, restoreOk: true, sends: [], sendTexts: 0, optNames: []
-         , rCount: 0, sCount: 0, bCount: 0, xCount: 0, pastes: 0, pasteArgs: "", throwAt: "", emergClear: false, recOpen: 0, clipOk: true, tabSel: 0 }
+         , rCount: 0, sCount: 0, bCount: 0, xCount: 0, pastes: 0, pasteArgs: "", throwAt: "", emergClear: false, recOpen: 0, clipOk: true, tabSel: 0
+         , btnArgs: [], lastScan: 0, xFromOk: true }
     IsMacroRunning := true, BgStopNote := "", Step4ClipBakText := "", Step4ClipBakAll := ""
     FakeClipboard := "원래", F3ResultTarget := "기타_기타", SendMsgProblem := "", SendTitleText := "[LG전자] 고객님, 안녕하세요."
 }
@@ -105,18 +106,22 @@ class FakeScan {
             throw Error("mock throw")
         return Pop(G.RQ)
     }
-    static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false) {
+    static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false, wantBtn := -1) {
         global G
         if (wantSend) {
             G.bCount++
+            G.btnArgs.Push(wantBtn)   ; 최적화 F3-4: 보내기 전 확인 -1(단추 받음) / 보낸 뒤 확인 false(0)
             return Pop(G.BQ)
         }
         G.sCount++
-        return Pop(G.SQ)
+        G.lastScan := Pop(G.SQ)
+        return G.lastScan
     }
-    static ScrollSendIntoView(hwnd, minY, tabMinY, &err := "") {
+    static ScrollSendIntoView(hwnd, s, minY, tabMinY, &err := "") {
         global G
         G.xCount++
+        if (s != G.lastScan)   ; 최적화 F3-3: 끌어오기는 바로 전 읽기 결과로 고름 (다시 읽지 않음)
+            G.xFromOk := false
         x := Pop(G.XQ)
         err := IsObject(x) ? x.err : ""
         return IsObject(x) ? x.what : ""
@@ -322,6 +327,7 @@ TestFind() {
     G.XQ := [{ what: "", err: "" }, { what: "패널", err: "" }]
     r := F3FindSendFields(1)
     Check("U4 탭 뒤 한 번 더 끌어오기", r.act == "ok" && Joined(G.clicks) == "tab" && G.xCount == 2)
+    Check("U4b 끌어오기 2번 모두 바로 전 읽기 결과로 고름 (최적화 F3-3 - 다시 읽지 않음)", G.xFromOk && G.sCount == 3)
     ResetMock(), G.SQ := [SM({ sendTab: TB }), SM({ titleEdit: T, sendTab: TB })], G.XQ := [{ what: "", err: "" }, { what: "", err: "스크롤 요청 미지원" }]
     r := F3FindSendFields(1)
     Check("U5 스크롤 못 함 + 두 칸 안 보임 -> 내용 칸 못 찾음 멈춤", r.act == "stop" && InStr(r.why, "'내용' 칸 못 찾음") && InStr(r.why, "스크롤 요청 미지원") && Joined(G.clicks) == "tab")
@@ -339,6 +345,7 @@ TestFind() {
     ResetMock(), G.SQ := [SM({ titleEdit: T }), SM({ titleEdit: T, bodyEdit: B })], G.XQ := [{ what: "내용 칸", err: "" }]
     r := F3FindSendFields(1)
     Check("U8 화면 밖 칸 끌어오기", r.act == "ok" && G.clicks.Length == 0 && G.xCount == 1 && HasLog("보이도록 스크롤"))
+    Check("U8b 끌어오기는 첫 읽기 결과로 (최적화 F3-3)", G.xFromOk)
     same := true, d := 0
     InDrawer6(x, y) => (d && x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h)
     Loop 3000 {
@@ -396,6 +403,7 @@ TestSend() {
     ResetMock(), G.BQ := [OkScan(), Emptied()]
     r := F3PressSend(1, 200, 185)
     Check("V3 발송 확인", r.act == "sent" && Joined(G.clicks) == "send" && BgStopNote != "" && HasLog("보내기 누름") && HasLog("발송 확인"))
+    Check("V3b 보내기 전 확인은 단추 받음(-1) / 보낸 뒤 확인은 안 받음(0) (최적화 F3-4)", Joined(G.btnArgs) == "-1,0")
     ResetMock(), G.BQ := [OkScan()]
     r := F3PressSend(1, 200, 185)
     Check("V4 발송 확인 안 됨 = 다시 안 누름", r.act == "unconf" && Joined(G.clicks) == "send")
