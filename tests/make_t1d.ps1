@@ -6,7 +6,7 @@ $lib = Join-Path $W 'hk_lib_v7.ahk'
 $out = Join-Path $PSScriptRoot 't1d_blocks.ahk'
 $names = 'Tip', 'HideTip', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'OptGet',
          'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'StopRecord', 'StopMacro',
-         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.dumpUntil',
+         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq',
          'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.ElLine', 'UIAHelper.PatternList', 'UIAHelper.ParentChain',
          'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown', 'UIAHelper.CtName', 'UIAHelper.AriaKeys', 'UIAHelper.DumpText', 'UIAHelper.ClipText'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake

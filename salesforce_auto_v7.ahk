@@ -216,8 +216,9 @@ global CallWaitSoftMissing  := false
 global CallWaitSawWait      := false
 global CallWaitAfterCnt     := 0
 ; [못 찾음 경고가 아직 떠 있는지] 2차 점검 R3·G2 (2026-10-24) - 소프트폰 창을 다시 찾았을 때 콜대기 안내로 되돌릴지 판단 (v6 LastTip 비교 대신)
-;  - tick: 못 찾음 경고(4초 툴팁)를 띄운 시각 (0 = 없음 - 감시 시작·끝·Esc 안내에서 비움) / run: 그때의 MacroStartTick (그 뒤 다른 작업이 시작됐는지 비교)
-global CallWaitSoftWarn     := { tick: 0, run: 0 }
+;  - tick: 못 찾음 경고(4초 툴팁)를 띄운 시각 (0 = 되돌릴 기록 없음 - 감시 시작·끝·Esc 안내·되돌림 판단 뒤 비움) / run: 그때의 MacroStartTick (그 뒤 다른 작업이 시작됐는지 비교)
+;  - seq: 경고를 띄운 직후의 라이브러리 TipSeq (3차 점검 T1 - 그 뒤 다른 Tip이 떴는지 비교, 4초 시간 비교 대신)
+global CallWaitSoftWarn     := { tick: 0, run: 0, seq: 0 }
 ; 통화 연결 감지 후 화면이 아직 직전 고객이거나(kind "samePhone") 인입번호가 아직 안 보일 때(kind "noPhone") 백그라운드 재확인 상태 (약 재확인초 - sec: 시작할 때 담은 [옵션] 재확인초)
 global StaleRecheck         := { active: false, hwnd: 0, shownPhone: "", startTick: 0, checks: 0, kind: "samePhone", sec: 10 }
 
@@ -3754,7 +3755,7 @@ IsEscDoublePress(prevTick, nowTick, windowMs := 500) {
 
 WatchSoftphoneCall() {
     global IsWaitingCall, IsMacroRunning, IsConfirming, CallDeferNoticed, CallDeferPending
-    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick
+    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq
     if (!IsWaitingCall) {
         SetTimer(WatchSoftphoneCall, 0)
         return
@@ -3770,10 +3771,11 @@ WatchSoftphoneCall() {
     ;  - 경고는 처음 못 찾았을 때 1번, 4초 툴팁 (오래된 경고가 남지 않게 시간 제한) / 로그도 1번
     ;  - 1초 주기 전환은 뺌 / [점검 M1 2026-10-24 메인 결정] 다시 찾으면 평소 콜대기 안내(CallWaitTipText)로 되돌림
     ;    (4초 경고 뒤 '콜대기 중' 안내가 사라진 채 감시가 이어지면 콜대기가 꺼진 줄 알고 F1을 다시 누를 수 있음 - 콜대기 중임이 늘 보여야 함, 원자료 #84 검증 fix)
-    ;    [2차 점검 R3·G2 2026-10-24] 되돌리기는 못 찾음 경고가 아직 떠 있을 때만 (v6 6712-6716 LastTip 비교와 같은 뜻):
-    ;     경고를 띄운 지 4초 안 + 그 사이 다른 작업이 시작되지 않음(MacroStartTick 같음) + 그 뒤 Esc 안내가 없음
-    ;     + 확인창·안내창(IsConfirming)·선택 팝업(PopupManager.IsOpen)이 없음 + 기록을 미룬 통화(CallDeferPending)가 없음
-    ;     -> 그 밖에는 지금 떠 있는 안내(방금 끝난 작업의 멈춤 안내 등)를 덮지 않음
+    ;    [2차 점검 R3·G2 + 3차 점검 T1 2026-10-24] 되돌리기는 경고 뒤 다른 안내가 뜨지 않았을 때만 (v6 6712-6716 LastTip 비교와 같은 뜻):
+    ;     툴팁 순번이 경고 때와 같음(TipSeq - 경고가 그대로이거나 4초가 지나 사라짐) + 그 사이 다른 작업이 시작되지 않음(MacroStartTick 같음)
+    ;     + 기록을 미룬 통화(CallDeferPending)가 없음 -> 하나라도 아니면 되돌리지 않고 기록을 지움 (방금 끝난 작업의 멈춤 안내 등을 덮지 않음)
+    ;     + 확인창·안내창(IsConfirming)·선택 팝업(PopupManager.IsOpen) 중이면 기록을 두고 다음 틱(0.2초)에 다시 봄
+    ;     (2차 고침의 '경고 뒤 4초 안'은 4초 넘게 못 찾으면 안내가 다시 안 떠 M1이 되살아나 뺌 - T1)
     ;  - 못 찾는 동안은 스캔·클릭·자동 추출 없음 / Esc 두 번·F1은 IsWaitingCall이 켜져 있어 그대로 동작
     ;    (예전: 한 번만 못 찾아도 감시를 끝냄 -> 소프트폰 화면을 새로 고치거나 그 창에서 다른 탭을 보기만 해도 콜대기가 끝났음)
     if (!softHwnd) {
@@ -3782,18 +3784,23 @@ WatchSoftphoneCall() {
             CallWaitAfterCnt := 0   ; 직접 대기 취소: 못 찾는 틈이 끼면 '후처리' 연속 횟수를 처음부터 (다시 찾은 뒤 연달아 2번이어야 끝)
             Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시는 계속")
             Tip("⚠️ 소프트폰 창을 찾지 못했습니다. 콜대기 감시는 계속합니다 (창이 다시 보이면 이어서 감시).", 4000)
-            CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick
+            CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick, CallWaitSoftWarn.seq := TipSeq   ; 경고 순번 (Tip 뒤)
         }
         return
     }
     if (CallWaitSoftMissing) {
         CallWaitSoftMissing := false
         Log("F1   소프트폰 창을 다시 찾음 -> 콜대기 감시를 이어 감")
-        ; [M1 + R3·G2] 못 찾음 경고가 아직 떠 있을 때만 평소 콜대기 안내로 되돌림 (위 주석 - 로그를 쓰는 사이 Esc 두 번·F1로 콜대기가 끝났으면 IsWaitingCall로 걸러짐)
-        warnUp := (CallWaitSoftWarn.tick && A_TickCount - CallWaitSoftWarn.tick < 4000 && CallWaitSoftWarn.run == MacroStartTick)
-        CallWaitSoftWarn.tick := 0
-        if (warnUp && IsWaitingCall && !IsConfirming && !PopupManager.IsOpen && !CallDeferPending)
+    }
+    ; [M1 + R3·G2·T1] 경고 기록이 남아 있으면(창을 다시 찾은 뒤) 평소 콜대기 안내로 되돌릴지 봄 (위 주석)
+    ;  - 로그를 쓰는 사이 Esc 두 번·F1로 콜대기가 끝났으면 IsWaitingCall로 걸러짐
+    if (CallWaitSoftWarn.tick) {
+        if (!IsWaitingCall || CallWaitSoftWarn.seq != TipSeq || CallWaitSoftWarn.run != MacroStartTick || CallDeferPending)
+            CallWaitSoftWarn.tick := 0                  ; 다른 안내·다른 작업·미룬 통화 -> 되돌리지 않음
+        else if (!IsConfirming && !PopupManager.IsOpen) {
+            CallWaitSoftWarn.tick := 0
             Tip(CallWaitTipText(), 0)
+        }                                               ; 확인창·팝업 중 -> 기록을 두고 다음 틱에 다시
     }
     softStatus := ""
     inCall := IsSoftphoneInCall(softHwnd, &softStatus)   ; 같은 스캔에서 상태 글자('대기'/'후처리')도 읽음 - 소프트폰에서 직접 대기 취소 (아래 끝부분)
@@ -4104,7 +4111,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             return !NeedMore()
         }
         if NeedMore() {
-            WaitUntil(Sup, WaitMs(3000), 200, 8)
+            WaitUntil(Sup, WaitMs(3000), 200, 8, "보완")   ; 이름·ARS가 원래 없는 고객이면 늘 한도까지 - 단계 기록은 '보완 대기 끝' (3차 점검 T4)
             if (!IsMacroRunning)
                 return
         }
@@ -6492,7 +6499,8 @@ F3PressSend(hwnd, startY, tabMinY) {
 ;    · 클릭·키 보내기·창 앞으로·포커스 옮기기·스크롤 요청·메모장 탭 선택·클립보드 없음 / 크롬 접근성 깨우기(WakeChromeAccessibility)와 화면 읽기만
 ;    · 누르기 판정은 UIAHelper.ClickElement(…, dry = true) - ClickAction과 같은 순서로 '고를 동작 이름'만 (라이브러리)
 ;    · tools\check_readonly.ps1이 이 파트와 이 파트가 부르는 함수(실행 파일·라이브러리)를 따라가며 위 호출이 없는지 검사 (run_all)
-;  - 다른 작업이 돌거나 확인창·팝업이 열려 있으면 시작하지 않고 툴팁만 / 점검 동안 BeginMacro("점검 모드") - F1~F4가 끼어들지 않게 (Esc = 비상 중지)
+;  - 다른 작업이 돌거나 확인창·팝업이 열려 있으면(팝업 작업 Busy 포함), 직전 고객 재확인·콜대기(미룬 통화) 중이면 시작하지 않고 툴팁만 (3차 점검 T2)
+;    / 점검 동안 BeginMacro("점검 모드") - F1~F4가 끼어들지 않게 (Esc = 비상 중지)
 ;  - 개인정보 (오류 파일과 같음): 이름은 라벨 목록만 그대로(UIAHelper.NameShown - 그 밖은 '(이름 n자)'), '콜센터'·'고객님'은 가림,
 ;    값·글자 요소(50020)·인입번호·고객명·메모장 본문은 기록에 쓰지 않음(있다/없다만), 줄마다 MaskDigits, 역할은 ClipText 자르기,
 ;    창 제목·메모장 탭 이름은 쓰지 않음(프로그램 이름만) / 화면 판별에 쓰는 이름은 메모리에서 라벨과 견주기만 함
@@ -6511,9 +6519,15 @@ class Diag {
     ;  - 점검 중 오류는 그 자리에서 그만두고 '[읽기 실패] 점검 | 오류 종류'를 남긴 뒤 파일을 씀 (오류 글은 쓰지 않음 - 값이 들어갈 수 있음)
     ; ----------------------------------------------------------
     static Start() {
-        global IsMacroRunning, IsConfirming, ScriptVersion, HKLibVersion, WaitScale
-        if (IsMacroRunning || IsConfirming || PopupManager.IsOpen) {
+        global IsMacroRunning, IsConfirming, ScriptVersion, HKLibVersion, WaitScale, StaleRecheck, IsWaitingCall, CallDeferPending
+        if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy) {
             Tip("⏳ [점검] 다른 작업이 진행 중이거나 확인창·팝업이 열려 있어 시작하지 않았습니다.", 2000)
+            return
+        }
+        ; 3차 점검 T2: 직전 고객 재확인·콜대기(미룬 통화 포함) 중에는 시작하지 않음 - 점검이 실행 표시를 켜는 동안 감시 타이머가 양보만 해서
+        ;  재확인이 화면을 다시 읽지 않고 끝나거나(기록 안 함) 통화 연결 기록이 늦어지거나 빠지지 않게
+        if (StaleRecheck.active || IsWaitingCall || CallDeferPending) {
+            Tip("⏳ [점검] 직전 고객 재확인·콜대기 중에는 점검하지 않습니다.`n(재확인 안내가 사라진 뒤 / 콜대기를 끈 뒤 다시 눌러 주세요)", 3000)
             return
         }
         BeginMacro("점검 모드")
@@ -6532,7 +6546,7 @@ class Diag {
         this.EndFlow()
         file := this.Write()
         sum := this.Summary()
-        try Log("DIAG 점검 모드 " sum " (" FmtMs(A_TickCount - this.t0) ")" ((file != "") ? " | 기록 " file : " | 기록 파일 못 씀"))
+        try Log("DIAG 점검 모드 " sum " (" FmtMs(A_TickCount - this.t0) ")", (file != "") ? " | 기록 " file : " | 기록 파일 못 씀")   ; 파일 이름은 rawTail - 날짜 숫자가 가려지지 않게 (3차 점검 T6)
         if (IsMacroRunning)
             EndMacro("완료")
         Tip("🔎 [점검 끝] " sum ((file != "") ? "`n(기록: " file ")" : "`n⚠️ 기록 파일을 쓰지 못했습니다 (logs 폴더 확인)"), 8000)

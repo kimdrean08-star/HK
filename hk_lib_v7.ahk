@@ -57,6 +57,7 @@ global LastStopFile        := ""                     ; 마지막으로 쓴 오�
 ; F2 계약번호 확인창(MsgBox)·설정 안내 확인창 표시 중 플래그 (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과 - CanStartMacro·전역 오류가 봄)
 global IsConfirming        := false
 global LastPasteTick       := 0                      ; 마지막 붙여넣기(^v)를 보낸 시각 - ^v 직후 비상 중지면 크롬·메모장이 클립보드를 읽을 때까지 복원을 잠시 미룸 (w23)
+global TipSeq              := 0                      ; Tip을 띄울 때마다 +1 (3차 점검 T1 2026-10-24 - 실행 파일 F1이 '내 안내 뒤 다른 안내가 떴는지' 비교용, v6 LastTip 비교 대신)
 global TargetChromeHwnd    := 0                      ; 전담 상담 세일즈포스 크롬 창 고정 ID (Lock-on - 실행 파일 창 등록·LoadSessionState가 넣음)
 global SoftphoneChromeHwnd := 0                      ; 소프트폰(LGE 서비스 Softphone) 전용 크롬 창 고정 ID (같음)
 global WaitScale           := 1.0                    ; [옵션] 대기배율 (0.5~3.0) - 화면 준비를 기다리는 조건 대기 한도에 곱함 (호출부가 WaitMs로 / 실행 파일 ApplyOptions가 넣음)
@@ -77,6 +78,8 @@ GroupAdd("SfBrowser", "ahk_exe chrome.exe")
 ;  - v7 (2026-10-23, 결정 c11 빼기): 툴팁 문구를 실행 로그에 남기던 'TIP' 줄과 셋째 인자(로그 문구)를 없앰
 ;    -> 멈춘 이유는 멈춤 도우미(StopMacro)가 로그 한 줄·오류 파일로 남김 / 완료·진행 안내는 화면에만
 Tip(msg, ms := 2000) {
+    global TipSeq
+    TipSeq += 1   ; 툴팁 순번 (3차 점검 T1 - 모양·동작은 그대로, 순번만 셈)
     ToolTip(msg)
     SetTimer(HideTip, (ms > 0) ? -ms : 0)
 }
@@ -100,36 +103,53 @@ KStr(hex) {
 ;  - 반환: fn()이 돌려준 참 값 / 시간 초과 또는 매크로 중지(IsMacroRunning=false) 시 0
 ;  - fn 안에서 바깥 변수에 스캔 결과를 담아두면(클로저) 대기 후에도 그 결과를 그대로 사용 가능
 ;  - [단계 통과 기록] 사용자 요청 (2026-10-24, 점검 모드 ②): 작업 실행 중(IsMacroRunning)이고 한도가 300ms 이상인 대기만, 끝날 때 실행 로그 한 줄
-;    'WAIT [작업] 단계 | 통과 Nms / 한도 Mms' 또는 'WAIT [작업] 단계 | 시간 초과 Mms' (한도는 호출부가 대기배율을 곱한 값 / 단계 = MacroStep 고정 낱말)
+;    'WAIT [작업] 단계 @줄 | 통과 Nms / 한도 Mms' 또는 'WAIT [작업] 단계 @줄 | 시간 초과 Mms' (한도는 호출부가 대기배율을 곱한 값 / 단계 = MacroStep 고정 낱말 / @줄 = 대기를 부른 줄, 라이브러리면 @lib줄 - 점검 T3)
 ;    · 작업 밖(감시 타이머 - 실행 중 표시가 꺼져 있음)의 대기와 중지로 끝난 대기는 적지 않음 / [옵션] 단계기록 = 끄기면 적지 않음 (StepLogOn)
 ;    · IsSet: 이 함수만 떼어 쓰는 흉내 시험에 StepLogOn이 없어도 오류 없이 '안 적음'
+;    · 3차 점검 T3: 줄에 대기를 부른 원본 줄 번호 '@줄'(라이브러리면 '@lib줄')을 붙임 - StepWaitLog
+;    · 3차 점검 T4 stepLog: true = 적음(기본) / false = 안 적음(WaitStableRect처럼 부른 쪽이 최종 결과로 한 줄) / "보완" = 결과를 안 써도 되는 대기
+;      ('보완'은 한도에 닿아도 '시간 초과'가 아니라 '보완 대기 끝'으로 - 예: F1 인입번호 읽기 뒤 고객명·ARS 보완 3초)
 ; ==========================================================
-WaitUntil(fn, timeoutMs, intervalMs := 50, minTries := 3) {
+WaitUntil(fn, timeoutMs, intervalMs := 50, minTries := 3, stepLog := true) {
     global IsMacroRunning, StepLogOn
     start := A_TickCount
-    logIt := (IsSet(StepLogOn) && StepLogOn && IsMacroRunning && timeoutMs >= 300)
+    logIt := (stepLog && IsSet(StepLogOn) && StepLogOn && IsMacroRunning && timeoutMs >= 300)
     Loop {
         if (!IsMacroRunning)
             return 0
         t0 := A_TickCount
         if (r := fn()) {
             if (logIt)
-                StepWaitLog("통과 " (A_TickCount - start) "ms / 한도 " timeoutMs "ms")
+                StepWaitLog("통과 " (A_TickCount - start) "ms / 한도 " timeoutMs "ms" ((stepLog == "보완") ? " (보완)" : ""))
             return r
         }
         if ((A_TickCount - start) >= timeoutMs && A_Index >= minTries) {
             if (logIt)
-                StepWaitLog("시간 초과 " timeoutMs "ms")
+                StepWaitLog((stepLog == "보완") ? "보완 대기 끝 " timeoutMs "ms (결과를 안 써도 되는 대기 - 시간 초과 아님)" : "시간 초과 " timeoutMs "ms")
             return 0
         }
         Sleep(Max(intervalMs, Min(200, (A_TickCount - t0) // 3)))
     }
 }
 
-; 단계 통과 기록 한 줄 (WaitUntil 설명) - 'WAIT [작업] 단계 | 결과' (작업·단계 이름은 고정 낱말 / 숫자는 Log가 MaskDigits)
+; 단계 통과 기록 한 줄 (WaitUntil 설명) - 'WAIT [작업] 단계 @줄 | 결과' (작업·단계 이름은 고정 낱말 - Log가 MaskDigits / '@줄 | 결과'는 고정 숫자라 rawTail로 가리지 않음)
+;  - 3차 점검 T3 (2026-10-24): F3처럼 단계 이름을 안 넣는 흐름·한 단계 안 여러 대기(F1 CSMS 11곳)도 가리게 대기를 부른 원본 줄 번호를 붙임
+;    · 줄 번호 = 호출 스택(Error().Stack '파일 (줄) : [함수] …')에서 이 함수·WaitUntil·WaitFocus·WaitStableRect·WaitOrStop이 아닌 첫 줄
+;    · 라이브러리 파일 줄이면 '@lib줄' / 업무 PC 줄 번호는 배포본 기준 -> 개발 PC 배포본_만들기.ps1 -Line N (-Lib)으로 원본 줄 (코드 글은 읽지 않음)
 StepWaitLog(res) {
     global MacroName, MacroStep
-    try Log("WAIT [" MacroName "] " ((MacroStep != "") ? MacroStep : "-") " | " res)
+    at := ""
+    try {
+        for ln in StrSplit(Error("").Stack, "`n", "`r") {
+            if !RegExMatch(ln, "^(.*) \((\d+)\) : \[([^\]]*)\]", &mm)
+                continue
+            if (mm[3] ~= "^(StepWaitLog|WaitUntil|WaitFocus|WaitStableRect|WaitOrStop)$")
+                continue
+            at := " @" ((mm[1] = A_LineFile) ? "lib" : "") mm[2]
+            break
+        }
+    }
+    try Log("WAIT [" MacroName "] " ((MacroStep != "") ? MacroStep : "-"), at " | " res)
 }
 
 ; ==========================================================
@@ -140,8 +160,8 @@ StepWaitLog(res) {
 ;  - seen: 대상을 한 번이라도 찾았는지 ('못 찾음'과 '위치가 계속 바뀜' 안내 구분용)
 ; ==========================================================
 WaitStableRect(scanFn, timeoutMs, &seen := false, tolPx := 2) {
-    global IsMacroRunning
-    prev := 0, found := false
+    global IsMacroRunning, StepLogOn
+    prev := 0, found := false, start := A_TickCount
     IsStable() {
         rc := scanFn()
         if !IsObject(rc) {
@@ -154,14 +174,17 @@ WaitStableRect(scanFn, timeoutMs, &seen := false, tolPx := 2) {
         prev := rc
         return same ? rc : 0
     }
-    r := WaitUntil(IsStable, timeoutMs, 60, 2)   ; 스캔 사이 최소 60ms (두 번의 위치 확인이 너무 붙지 않도록)
+    r := WaitUntil(IsStable, timeoutMs, 60, 2, false)   ; 스캔 사이 최소 60ms (두 번의 위치 확인이 너무 붙지 않도록) / 단계 기록은 아래 확인 스캔까지 본 결과로 한 줄 (3차 점검 T4)
+    late := false
     ; 한도에 닿은 마지막 스캔에서 대상을 (처음 / 움직인 뒤 다시) 찾았으면 비교할 확인 스캔 1회 더
     ;  (스캔이 느린 날 '이미 멈춘 대상'을 '움직임을 멈추지 않음'으로 보고 중단하는 것 방지 - 한도 + 스캔 1회로 끝)
     if (!r && IsObject(prev) && IsMacroRunning) {
         Sleep(60)
-        r := IsStable()
+        r := IsStable(), late := r ? true : false
     }
     seen := found   ; (v7: '위치가 멈추지 않음' 측정 로그 줄은 뺌 - 결정 c10·c12, 멈추면 호출부가 기록)
+    if (IsSet(StepLogOn) && StepLogOn && IsMacroRunning && timeoutMs >= 300)   ; 단계 통과 기록 (WaitUntil과 같은 조건 - 한도 뒤 확인 스캔으로 통과해도 '통과')
+        StepWaitLog(r ? "통과 " (A_TickCount - start) "ms / 한도 " timeoutMs "ms" (late ? " (한도 뒤 확인 스캔)" : "") : "시간 초과 " timeoutMs "ms")
     return r
 }
 
@@ -401,7 +424,7 @@ CleanupOldLogs(keepDays := 14) {
     if !DirExist(LogDir)
         return
     limit := DateAdd(A_Now, -keepDays, "Days")
-    for pat in ["auto_*.log", "오류_*.log"] {
+    for pat in ["auto_*.log", "오류_*.log", "점검_*.log"] {   ; 점검_: 점검 모드 파일 (3차 점검 T7 - 점검 모드를 빼도 남은 파일이 정리되게 남겨 둠)
         Loop Files LogDir "\" pat {
             if (A_LoopFileTimeModified < limit)
                 try FileDelete(A_LoopFileFullPath)
@@ -2246,9 +2269,10 @@ class UIAHelper {
     static dumpUntil := 0        ; DumpEls 실시간 읽기 한도 (A_TickCount) - 0 = 실시간 읽기 안 함 (DumpEls 밖에서는 늘 0)
     static DumpLive() => (A_TickCount < this.dumpUntil)
     ; 실시간 읽기 한 번(t0부터)이 1초를 넘었으면 남은 실시간 읽기를 모두 그만 (응답 없는 창 - 호출마다 요청 한도 5초까지 기다릴 수 있음)
+    static slowSeq := 0          ; DumpTook이 응답 느린 창을 본 횟수 (3차 점검 T5 - 끼어든 DumpEls가 본 느림을 바깥에도 남김 / 시각은 같은 틱에 겹칠 수 있어 횟수로)
     static DumpTook(t0) {
         if (A_TickCount - t0 > 1000)
-            this.dumpUntil := 0
+            this.dumpUntil := 0, this.slowSeq++
     }
     ; 캐시된 종류 읽기 -> 캐시 있는 요소(스캔에서 받은 요소)면 true / 캐시 없는 요소(커서 요소 등 - 머리 읽기도 실시간)면 false
     static CachedCT(el, &ct) {
@@ -2264,7 +2288,7 @@ class UIAHelper {
     static DumpEls(els) {
         static maxShow := 8, budgetMs := 2000
         out := [], t0 := A_TickCount
-        prevUntil := this.dumpUntil
+        prevUntil := this.dumpUntil, seq0 := this.slowSeq
         this.dumpUntil := t0 + budgetMs
         try {
             hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), hints := OptGet(els, "hints", 0)
@@ -2377,7 +2401,7 @@ class UIAHelper {
         } catch as e {
             out.Push("요소 정보 읽는 중 오류 (건너뜀): " Type(e))
         } finally {
-            this.dumpUntil := prevUntil                             ; 중첩이 아니면 0 (DumpEls 밖에서는 늘 0)
+            this.dumpUntil := (this.slowSeq != seq0) ? 0 : prevUntil   ; 중첩이 아니면 0 (DumpEls 밖에서는 늘 0) / 이번에 응답 느린 창을 봤으면 바깥도 0 (3차 점검 T5 - 바깥이 같은 창에 실시간 읽기를 또 보내지 않게)
         }
         if (A_TickCount - t0 > budgetMs)
             out.Push("(요소 정보에 " (A_TickCount - t0) "ms - 시간 한도 " budgetMs "ms)")

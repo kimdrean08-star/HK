@@ -22,12 +22,15 @@ global StopRecordedFor     := ""
 global LastStopFile        := ""
 global IsConfirming        := false
 global LastPasteTick       := 0
+global TipSeq              := 0
 global TargetChromeHwnd    := 0
 global SoftphoneChromeHwnd := 0
 global WaitScale           := 1.0
 global StepLogOn           := true
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
 Tip(msg, ms := 2000) {
+global TipSeq
+TipSeq += 1
 ToolTip(msg)
 SetTimer(HideTip, (ms > 0) ? -ms : 0)
 }
@@ -38,22 +41,22 @@ Loop StrLen(hex) // 4
 s .= Chr(Integer("0x" SubStr(hex, A_Index * 4 - 3, 4)))
 return s
 }
-WaitUntil(fn, timeoutMs, intervalMs := 50, minTries := 3) {
+WaitUntil(fn, timeoutMs, intervalMs := 50, minTries := 3, stepLog := true) {
 global IsMacroRunning, StepLogOn
 start := A_TickCount
-logIt := (IsSet(StepLogOn) && StepLogOn && IsMacroRunning && timeoutMs >= 300)
+logIt := (stepLog && IsSet(StepLogOn) && StepLogOn && IsMacroRunning && timeoutMs >= 300)
 Loop {
 if (!IsMacroRunning)
 return 0
 t0 := A_TickCount
 if (r := fn()) {
 if (logIt)
-StepWaitLog("통과 " (A_TickCount - start) "ms / 한도 " timeoutMs "ms")
+StepWaitLog("통과 " (A_TickCount - start) "ms / 한도 " timeoutMs "ms" ((stepLog == "보완") ? " (보완)" : ""))
 return r
 }
 if ((A_TickCount - start) >= timeoutMs && A_Index >= minTries) {
 if (logIt)
-StepWaitLog("시간 초과 " timeoutMs "ms")
+StepWaitLog((stepLog == "보완") ? "보완 대기 끝 " timeoutMs "ms (결과를 안 써도 되는 대기 - 시간 초과 아님)" : "시간 초과 " timeoutMs "ms")
 return 0
 }
 Sleep(Max(intervalMs, Min(200, (A_TickCount - t0) // 3)))
@@ -61,11 +64,22 @@ Sleep(Max(intervalMs, Min(200, (A_TickCount - t0) // 3)))
 }
 StepWaitLog(res) {
 global MacroName, MacroStep
-try Log("WAIT [" MacroName "] " ((MacroStep != "") ? MacroStep : "-") " | " res)
+at := ""
+try {
+for ln in StrSplit(Error("").Stack, "`n", "`r") {
+if !RegExMatch(ln, "^(.*) \((\d+)\) : \[([^\]]*)\]", &mm)
+continue
+if (mm[3] ~= "^(StepWaitLog|WaitUntil|WaitFocus|WaitStableRect|WaitOrStop)$")
+continue
+at := " @" ((mm[1] = A_LineFile) ? "lib" : "") mm[2]
+break
+}
+}
+try Log("WAIT [" MacroName "] " ((MacroStep != "") ? MacroStep : "-"), at " | " res)
 }
 WaitStableRect(scanFn, timeoutMs, &seen := false, tolPx := 2) {
-global IsMacroRunning
-prev := 0, found := false
+global IsMacroRunning, StepLogOn
+prev := 0, found := false, start := A_TickCount
 IsStable() {
 rc := scanFn()
 if !IsObject(rc) {
@@ -78,12 +92,15 @@ same := (IsObject(prev) && Abs(rc.x - prev.x) <= tolPx && Abs(rc.y - prev.y) <= 
 prev := rc
 return same ? rc : 0
 }
-r := WaitUntil(IsStable, timeoutMs, 60, 2)
+r := WaitUntil(IsStable, timeoutMs, 60, 2, false)
+late := false
 if (!r && IsObject(prev) && IsMacroRunning) {
 Sleep(60)
-r := IsStable()
+r := IsStable(), late := r ? true : false
 }
 seen := found
+if (IsSet(StepLogOn) && StepLogOn && IsMacroRunning && timeoutMs >= 300)
+StepWaitLog(r ? "통과 " (A_TickCount - start) "ms / 한도 " timeoutMs "ms" (late ? " (한도 뒤 확인 스캔)" : "") : "시간 초과 " timeoutMs "ms")
 return r
 }
 WaitMs(ms) {
@@ -226,7 +243,7 @@ global LogDir
 if !DirExist(LogDir)
 return
 limit := DateAdd(A_Now, -keepDays, "Days")
-for pat in ["auto_*.log", "오류_*.log"] {
+for pat in ["auto_*.log", "오류_*.log", "점검_*.log"] {
 Loop Files LogDir "\" pat {
 if (A_LoopFileTimeModified < limit)
 try FileDelete(A_LoopFileFullPath)
@@ -1502,9 +1519,10 @@ return Call3(10010, "Select")
 }
 static dumpUntil := 0
 static DumpLive() => (A_TickCount < this.dumpUntil)
+static slowSeq := 0
 static DumpTook(t0) {
 if (A_TickCount - t0 > 1000)
-this.dumpUntil := 0
+this.dumpUntil := 0, this.slowSeq++
 }
 static CachedCT(el, &ct) {
 ct := 0
@@ -1517,7 +1535,7 @@ return false
 static DumpEls(els) {
 static maxShow := 8, budgetMs := 2000
 out := [], t0 := A_TickCount
-prevUntil := this.dumpUntil
+prevUntil := this.dumpUntil, seq0 := this.slowSeq
 this.dumpUntil := t0 + budgetMs
 try {
 hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), hints := OptGet(els, "hints", 0)
@@ -1629,7 +1647,7 @@ out.Push("… 외 " rows.Length "개")
 } catch as e {
 out.Push("요소 정보 읽는 중 오류 (건너뜀): " Type(e))
 } finally {
-this.dumpUntil := prevUntil
+this.dumpUntil := (this.slowSeq != seq0) ? 0 : prevUntil
 }
 if (A_TickCount - t0 > budgetMs)
 out.Push("(요소 정보에 " (A_TickCount - t0) "ms - 시간 한도 " budgetMs "ms)")

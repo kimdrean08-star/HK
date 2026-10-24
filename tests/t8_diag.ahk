@@ -11,7 +11,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | line " e.Line "`
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", HKLibWant := "7.0.0", SettingsFile := A_ScriptDir "\없는_설정_t8d.txt"
 global IsMacroRunning := false, IsConfirming := false, WaitScale := 1.0, F3ResultTarget := "기타_기타", WorkFileName := "업무.txt", WorkFileNameNoExt := "업무"
 global TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, LogDir := A_ScriptDir "\logs_t8d"
-global S := {}, G := {}, PassN := 0, FailN := 0
+global S := {}, G := {}, PassN := 0, FailN := 0, StaleRecheck := { active: false }, IsWaitingCall := false, CallDeferPending := false
 
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 Check(name, ok, info := "") {
@@ -23,7 +23,7 @@ Check(name, ok, info := "") {
 }
 ; ---- 가짜 라이브러리·실행 파일 함수 (누르기·키·창 함수는 불리면 G.forbidden++) ----
 Tip(msg, ms := 2000) => G.tips.Push(msg)
-Log(msg, rawTail := "") => G.logs.Push(msg)
+Log(msg, rawTail := "") => G.logs.Push(MaskDigits(msg) rawTail)   ; 실제 Log처럼 msg만 가림 (rawTail 그대로)
 BeginMacro(name, keepRunLog := false) {
     global IsMacroRunning
     IsMacroRunning := true, G.begins++
@@ -58,7 +58,7 @@ FakeSendText(*) => G.forbidden++
 FakeSendInput(*) => G.forbidden++
 SelectWorkNotepadTab(*) => (G.forbidden++, 0)
 class PopupManager {
-    static IsOpen := false
+    static IsOpen := false, Busy := false
 }
 class ScreenRef {
     static WinW := 1936, WinH := 1048
@@ -135,7 +135,9 @@ CE(ptr, vals, live := 0) {                       ; 상태 캐시 비교용 행 (
 }
 Base() {
     global S, G, IsMacroRunning, IsConfirming, F3ResultTarget, WaitScale
-    IsMacroRunning := false, IsConfirming := false, F3ResultTarget := "기타_기타", WaitScale := 1.0, PopupManager.IsOpen := false
+    global StaleRecheck, IsWaitingCall, CallDeferPending
+    IsMacroRunning := false, IsConfirming := false, F3ResultTarget := "기타_기타", WaitScale := 1.0, PopupManager.IsOpen := false, PopupManager.Busy := false
+    StaleRecheck := { active: false }, IsWaitingCall := false, CallDeferPending := false
     G := { tips: [], logs: [], begins: 0, ends: [], clickCalls: 0, realClicks: 0, forbidden: 0, scans: [] }
     S := { main: 0x7FF0A1, soft: 0x7FF0B3, nameN: -99, softN: -99, focusRes: Map("Search", 1), focusDefault: 0, focusValueOk: true
          , focusInfo: "커서 요소 종류 50004 / 이름 'Search'", focusRole: "searchbox", focusEl: { tag: "focus" }, focusRect: { cx: 270, cy: 715 }
@@ -206,6 +208,18 @@ PopupManager.IsOpen := true
 Diag.Start()
 Check("A-2 팝업 열림이면 시작 안 함", InStr(LastTip(), "시작하지 않았습니다") && G.begins == 0 && !FileExist(LogDir "\점검_*.log"))
 
+; 3차 점검 T2: 직전 고객 재확인·콜대기·미룬 통화·팝업 작업(Busy) 중에는 시작 안 함
+for x in ["재확인", "콜대기", "미룬 통화", "팝업 Busy"] {
+    Base()
+    switch x {
+        case "재확인": StaleRecheck := { active: true }
+        case "콜대기": IsWaitingCall := true
+        case "미룬 통화": CallDeferPending := true
+        case "팝업 Busy": PopupManager.Busy := true
+    }
+    Diag.Start()
+    Check("A-3 " x " 중이면 시작 안 함", G.begins == 0 && InStr(LastTip(), (x == "팝업 Busy") ? "시작하지 않았습니다" : "재확인·콜대기 중에는 점검하지 않습니다"))
+}
 ; ---------- B) 보통 화면 (소프트폰 · 상담 1번 탭 · 메모장 · 서랍 제품검색 · 처리결과 보기 · 발송업무 · 크롬 편집칸 커서) ----------
 Base()
 Diag.Start()
@@ -239,6 +253,8 @@ Check("B-14 개인정보: 고객 이름·번호·값 없음", !InStr(t, "홍길�
 Check("B-15 누르지 않음: ClickElement는 dry만, 누르기·키·창·스크롤 가짜 0번", G.clickCalls >= 9 && G.realClicks == 0 && G.forbidden == 0, G.clickCalls " / " G.realClicks " / " G.forbidden)
 Check("B-16 줄 머리 규칙 (판정 4가지 + 단계 번호)", CheckHeads(t))
 Check("B-17 로그 한 줄·스위치 되돌림", HasLog("DIAG 점검 모드 단계 30개 봄") && !UIAHelper.stateCacheOK)
+RegExMatch(LastTip(), "기록: (점검_\S+\.log)", &fm)
+Check("B-18 DIAG 줄의 점검 파일 이름이 가려지지 않음 (T6)", IsObject(fm) && HasLog("| 기록 " fm[1]) && InStr(fm[1], FormatTime(, "yyyyMMdd")))
 
 ; ---------- C) 서브 필요 후보들: 인입번호 화면 밖·고객명 2순위·통화 판정 불가·'Y' 여럿·계약번호 커서·행 -1·추천 창·CSMS·메모장 커서·렌더 창 빔 ----------
 Base()

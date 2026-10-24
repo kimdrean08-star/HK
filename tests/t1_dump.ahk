@@ -7,7 +7,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Include %A_ScriptDir%\t1d_blocks.ahk
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", BgStopNote := ""
-global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1d", LastPasteTick := 0
+global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1d", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
 global LiveMs := 0, SlowFirstMs := 0, HookOnce := 0, LiveCalls := 0, FocusEl := 0, Tips := []
 global FakeCls := "slds-input", FakeRole := "textbox", SlowPid := 0     ; 8) 가짜 클래스 이름(30012)·ARIA 역할(30101) / 그 속성 읽기만 느리게
 P(s) => FileAppend(s "`n", "*", "UTF-8")
@@ -120,5 +120,16 @@ r := Dump("8-6 커서", { hwnd: 0, focus: true })
 Check("8-6 커서 줄에도 역할·클래스", InStr(r.s, "커서 50004(편집칸) | 이름 'Search'") && InStr(r.s, "| 역할 textbox | 클래스 slds-input |"))
 UIAHelper.dumpUntil := 0
 Check("8-7 DumpEls 밖에서는 실시간으로 읽지 않음 (…생략)", UIAHelper.DumpText(el, 30101, 30) == "…생략")
+; 9) 3차 점검 T5: 끼어든 DumpEls가 응답 느린 창(실시간 읽기 1초 넘음)을 보면 끝날 때 바깥 한도를 되돌리지 않고 0 (바깥이 같은 창에 또 읽기를 보내지 않게)
+UIAHelper.dumpUntil := A_TickCount + 60000
+SlowFirstMs := 1200
+Dump("9 중첩 + 느림", { hwnd: 0, targets: [{ ref: FakeEl(50000, "저장") }] })
+Check("T5 느린 창을 봤으면 바깥 한도 0", UIAHelper.dumpUntil == 0)
+SlowFirstMs := 0
+UIAHelper.dumpUntil := A_TickCount + 60000
+keep := UIAHelper.dumpUntil
+Dump("9 중첩 + 보통", { hwnd: 0, targets: [{ ref: el }] })
+Check("T5 느림이 없으면 바깥 한도 그대로 (R2)", UIAHelper.dumpUntil == keep)
+UIAHelper.dumpUntil := 0
 try DirDelete(LogDir, true)
 ExitApp(0)

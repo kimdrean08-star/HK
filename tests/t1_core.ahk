@@ -7,7 +7,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Include %A_ScriptDir%\t1_blocks.ahk
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", WaitScale := 1.0, BgStopNote := ""
-global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1", LastPasteTick := 0
+global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
 global Shown := [], MsgHook := 0, HookFile := ""
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 FakeToolTip(t := "", *) {

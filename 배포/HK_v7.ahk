@@ -70,7 +70,7 @@ global CallWaitEscTick      := 0
 global CallWaitSoftMissing  := false
 global CallWaitSawWait      := false
 global CallWaitAfterCnt     := 0
-global CallWaitSoftWarn     := { tick: 0, run: 0 }
+global CallWaitSoftWarn     := { tick: 0, run: 0, seq: 0 }
 global StaleRecheck         := { active: false, hwnd: 0, shownPhone: "", startTick: 0, checks: 0, kind: "samePhone", sec: 10 }
 global F2RecMenuPending     := false
 global RecommendWatchStartTick := 0
@@ -2543,7 +2543,7 @@ return (prevTick != 0 && nowTick >= prevTick && nowTick - prevTick <= windowMs)
 }
 WatchSoftphoneCall() {
 global IsWaitingCall, IsMacroRunning, IsConfirming, CallDeferNoticed, CallDeferPending
-global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick
+global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq
 if (!IsWaitingCall) {
 SetTimer(WatchSoftphoneCall, 0)
 return
@@ -2557,17 +2557,21 @@ CallWaitSoftMissing := true
 CallWaitAfterCnt := 0
 Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시는 계속")
 Tip("⚠️ 소프트폰 창을 찾지 못했습니다. 콜대기 감시는 계속합니다 (창이 다시 보이면 이어서 감시).", 4000)
-CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick
+CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick, CallWaitSoftWarn.seq := TipSeq
 }
 return
 }
 if (CallWaitSoftMissing) {
 CallWaitSoftMissing := false
 Log("F1   소프트폰 창을 다시 찾음 -> 콜대기 감시를 이어 감")
-warnUp := (CallWaitSoftWarn.tick && A_TickCount - CallWaitSoftWarn.tick < 4000 && CallWaitSoftWarn.run == MacroStartTick)
+}
+if (CallWaitSoftWarn.tick) {
+if (!IsWaitingCall || CallWaitSoftWarn.seq != TipSeq || CallWaitSoftWarn.run != MacroStartTick || CallDeferPending)
 CallWaitSoftWarn.tick := 0
-if (warnUp && IsWaitingCall && !IsConfirming && !PopupManager.IsOpen && !CallDeferPending)
+else if (!IsConfirming && !PopupManager.IsOpen) {
+CallWaitSoftWarn.tick := 0
 Tip(CallWaitTipText(), 0)
+}
 }
 softStatus := ""
 inCall := IsSoftphoneInCall(softHwnd, &softStatus)
@@ -2780,7 +2784,7 @@ arsNameY := more.arsNameY
 return !NeedMore()
 }
 if NeedMore() {
-WaitUntil(Sup, WaitMs(3000), 200, 8)
+WaitUntil(Sup, WaitMs(3000), 200, 8, "보완")
 if (!IsMacroRunning)
 return
 }
@@ -4481,9 +4485,13 @@ static lines := [], heads := [], cnt := Map(), t0 := 0, seenN := 0, hidN := 0, h
 static focus := { el: 0, rc: 0, role: "-", info: "" }
 static StateKeys := ["선택", "체크", "펼침", "aria", "사용가능", "종합"]
 static Start() {
-global IsMacroRunning, IsConfirming, ScriptVersion, HKLibVersion, WaitScale
-if (IsMacroRunning || IsConfirming || PopupManager.IsOpen) {
+global IsMacroRunning, IsConfirming, ScriptVersion, HKLibVersion, WaitScale, StaleRecheck, IsWaitingCall, CallDeferPending
+if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy) {
 Tip("⏳ [점검] 다른 작업이 진행 중이거나 확인창·팝업이 열려 있어 시작하지 않았습니다.", 2000)
+return
+}
+if (StaleRecheck.active || IsWaitingCall || CallDeferPending) {
+Tip("⏳ [점검] 직전 고객 재확인·콜대기 중에는 점검하지 않습니다.`n(재확인 안내가 사라진 뒤 / 콜대기를 끈 뒤 다시 눌러 주세요)", 3000)
 return
 }
 BeginMacro("점검 모드")
@@ -4502,7 +4510,7 @@ this.Add("읽기 실패", "점검", "-", "점검 중 오류로 여기서 그만�
 this.EndFlow()
 file := this.Write()
 sum := this.Summary()
-try Log("DIAG 점검 모드 " sum " (" FmtMs(A_TickCount - this.t0) ")" ((file != "") ? " | 기록 " file : " | 기록 파일 못 씀"))
+try Log("DIAG 점검 모드 " sum " (" FmtMs(A_TickCount - this.t0) ")", (file != "") ? " | 기록 " file : " | 기록 파일 못 씀")
 if (IsMacroRunning)
 EndMacro("완료")
 Tip("🔎 [점검 끝] " sum ((file != "") ? "`n(기록: " file ")" : "`n⚠️ 기록 파일을 쓰지 못했습니다 (logs 폴더 확인)"), 8000)

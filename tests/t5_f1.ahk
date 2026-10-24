@@ -22,7 +22,7 @@ global FakeClipboard := "", FakeIdle := 5000, Sent := [], Tips := [], Logs := []
 global NoteRet := "", NoteSent := false, NoteCalls := 0, CsmsRet := "", CsmsNoteRet := "", CsmsCalls := 0, ReCalls := []
 global SoftHwndRet := 7, SoftResult := 0, WatcherNotice := "", InCallRet := 0, InCallStatus := "", FocusRet := false, FocusName := ""
 global TargetRet := 1, ActivateRet := true, WinExistRet := true
-global CallWaitSoftWarn := { tick: 0, run: 0 }, MacroStartTick := 0   ; (2차 점검 R3·G2 - 못 찾음 경고가 떠 있는지)
+global CallWaitSoftWarn := { tick: 0, run: 0, seq: 0 }, MacroStartTick := 0, TipSeq := 0   ; (2차 점검 R3·G2·3차 T1 - 못 찾음 경고 뒤 다른 안내가 떴는지)
 
 FakeSend(k) {
     global Sent
@@ -38,7 +38,8 @@ FakeWinActive(*) => true
 FakeWinGetTitle(*) => "CSMS - 콜센터"
 FakeWinGetMinMax(*) => 0
 Tip(msg, ms := 2000) {
-    global Tips
+    global Tips, TipSeq
+    TipSeq += 1   ; 라이브러리 Tip처럼 순번 (3차 점검 T1)
     Tips.Push({ msg: msg, ms: ms })
 }
 HideTip() => 0
@@ -359,9 +360,14 @@ EscClear() {
 }
 Check("  경고 중 다시 찾음 -> 되돌림 (기준)", LostThenBack(Nop, Nop), 1)
 Check("  그 사이 다른 작업이 시작됨 -> 안 덮음", LostThenBack(NewTask, Nop), 0)
-Check("  경고 4초가 지남 -> 안 덮음", LostThenBack(OldWarn, Nop), 0)
+Check("  경고 4초가 지남(경고가 사라짐) -> 되돌림 (3차 점검 T1)", LostThenBack(OldWarn, Nop), 1)
+OtherTip() => Tip("⚠️ 다른 작업 안내", 3000)
+Check("  그 사이 다른 Tip이 뜸 -> 안 덮음 (T1)", LostThenBack(OtherTip, Nop), 0)
+Check("    다음 틱에도 안 덮음 (기록 지움)", (n := Tips.Length, WatchSoftphoneCall(), Tips.Length - n), 0)
 Check("  안내창(IsConfirming) -> 안 덮음", LostThenBack(ConfOn, ConfOff), 0)
+Check("    안내창이 닫힌 다음 틱에 되돌림 (기록을 둠)", (n := Tips.Length, WatchSoftphoneCall(), Tips.Length - n), 1)
 Check("  선택 팝업 열림 -> 안 덮음", LostThenBack(PopOn, PopOff), 0)
+Check("    팝업이 닫힌 다음 틱에 되돌림", (n := Tips.Length, WatchSoftphoneCall(), Tips.Length - n), 1)
 Check("  미룬 통화 있음 -> 안 덮음", LostThenBack(DeferOn, DeferOff), 0)
 Check("  그 사이 Esc 안내 -> 그 안내를 안 덮음", LostThenBack(EscOnce, EscClear), 0)
 Check("  감시는 계속", IsWaitingCall, 1)
