@@ -3,9 +3,11 @@
 
 ; ==========================================================
 ; [구성]  업무 PC에는 아래 두 파일을 같은 폴더에 둡니다 (각각 전체 복사 -> 붙여넣기)
-;  - 이 파일(HK.ahk)      : 모든 코드 (기본 설정 / 단축키 / 공통 코드 파트 1~8)
-;                          (업무 PC 파일 이름 HK.ahk - 2026-10-22 사용자 확인 / 개발 PC 이름은 salesforce_auto_v6.ahk)
-;                          -> 코드를 업데이트할 때는 이 파일만 바꾸면 됨 (Ctrl+F 로 "## [파트" 검색하면 각 파트로 이동)
+;  - HK.ahk               : 모든 코드 (기본 설정 / 단축키 / 공통 코드 파트 1~8)
+;                          (업무 PC 파일 이름 HK.ahk - 2026-10-22 사용자 확인 / 개발 PC 원본 이름은 salesforce_auto_v6.ahk = 이 파일)
+;                          -> 6.3.0부터 업무 PC로는 이 원본이 아니라 주석·빈 줄·들여쓰기를 뺀 배포본 '배포\HK.ahk'를 전체 복사 (2026-10-23 사용자 요청 -
+;                             원본이 커서 복사가 무거움 / 개발 PC에서 배포본_만들기.ps1로 만듦 / 업무 PC 오류 창의 줄 번호는 배포본 기준)
+;                          -> 코드는 이 원본에서만 고침 (Ctrl+F 로 "## [파트" 검색하면 각 파트로 이동)
 ;  - HK_설정.txt          : 설정 (제품매핑/증상목록/이력셋/발송문구) - 일반 텍스트, 코드 업데이트 때 그대로 둠
 ;  ※ 버전: 아래 [전역 변수]의 ScriptVersion (세 자리 '판.기능.수정') - 시작 툴팁·로그 파일 이름에 찍힘 (2026-10-22 사용자 요청)
 ;                          (v5의 HK_설정_v5.txt 와 내용·형식이 같음 - 그 내용을 이 이름으로 복사해 두면 됨)
@@ -16,6 +18,7 @@
 ;  ※ HK_설정.txt [옵션] 구역 (선택 - 개선사항 2-3 (2026-10-22 사용자 요청: 추천대로))
 ;     - 없어도 됨 (구역이 없으면 경고 없이 아래 기본값 = 예전 코드 값 그대로)
 ;       (단, 구역 줄 없이 옵션 줄만 있으면 확인창으로 알림 - 아래 '구역 줄은 반드시 함께' 참고)
+;     - (6.3.0부터 업무 PC의 배포본 HK.ahk에는 이 안내와 아래 견본 줄이 없음 - 견본은 개발 PC의 이 원본에서 받아 붙임 - 예전 v6_개선사항.md 2-3은 git 기록에)
 ;     - 쓰려면 업무 PC의 HK_설정.txt 맨 위, 첫 '===== [제품매핑] =====' 줄 바로 위에 아래 줄들을
 ;       '===== [옵션] =====' 줄과 함께 직접 붙여 넣고 '줄 맨 앞의 ;'를 지운 뒤 값만 고침 (앞 공백은 있어도 됨)
 ;       (위치·구역 줄 안내 고침 - 검토 지적 #16 2026-10-22 / 예전 안내: 'HK_설정.txt 맨 아래에 붙여 넣기')
@@ -119,7 +122,9 @@ HandleGlobalError(thrown, mode) {
 ;  - 바꿀 곳은 이 한 줄뿐: 시작 안내 툴팁·로그 시작 줄·로그 파일 이름(logs\auto_날짜_v버전.log)에 함께 찍힘
 ;    -> 업무 PC에서 F12 뒤 툴팁·로그로 '지금 도는 코드가 어느 판인지' 바로 확인
 ;  - 버전마다 바뀐 것과 업무 PC에서 확인할 로그 줄은 개발 PC의 버전기록.md에 (업무 PC에는 두지 않음)
-global ScriptVersion        := "6.1.1"
+;  - [배포본] 2026-10-23 사용자 요청 - 업무 PC로는 이 파일 대신 주석·빈 줄·들여쓰기를 뺀 배포\HK.ahk를 옮김 (같은 버전 번호)
+;    -> 이 파일을 고친 뒤 개발 PC에서 배포본_만들기.ps1로 다시 만듦 (배포본은 직접 고치지 않음)
+global ScriptVersion        := "6.3.0"
 
 ; 외부 데이터 파일 경로 (Rule 6: 데이터와 로직의 철저한 분리)
 global WorkFilePath         := A_Desktop "\업무.txt"
@@ -267,13 +272,10 @@ global AiClickContract         := ""
 global RecommendWatchActive    := false   ; 감시 중 여부 (감시를 끈 뒤 진행 중이던 틱이 주기를 다시 켜는 것 방지)
 global RecommendWatchPeriod    := 350     ; 감시 현재 주기(ms) - 스캔 시간에 맞춰 조정 (StartRecommendWatcher에서 350으로 되돌림)
 
-; 검색 도구 서랍의 직전 성공 검색 기록 (같은 검색어 + 같은 목록일 때만 재검색 생략)
+; 검색 도구 서랍의 직전 성공 검색 기록 (증상: 같은 검색어 + 같은 목록일 때만 재검색 생략 / 제품: 6.3.0부터 매번 검색 - 직전 다른 검색어의 목록을 새 결과로 받지 않는 데만 씀)
+;  (6.3.0: 제품(중)마다 제품(소) 목록을 기억하던 SubListMemo·[SubLists]는 '이전 선택 참조 로직을 쓰지 마'(사용자 요청 2026-10-23)로 뺌 - 상태 파일의 옛 [SubLists] 구역은 읽지 않고 그대로 둠)
 global LastProdSearch    := { term: "", sig: "" }
 global LastSympSearch    := { term: "", sig: "" }
-; 제품(중)마다 F2가 제품(소)를 고를 때 쓴 목록 (키 = 제품(중) "검색어|행 번호|행 이름", 값 = 그 제품(소) 목록 서명)
-;  -> 같은 제품(중)을 다시 눌러 제품(소) 목록이 똑같이 다시 그려진 경우(목록 변화 없음)만 그 목록을 인정하는 기준
-;  - 제품(중)마다 따로 기억 -> 중간에 다른 제품을 수동으로 처리해도 그 제품(중)의 목록이면 알아봄 (상태 파일 [SubLists] 구역, 제품 이름만)
-global SubListMemo       := Map()
 global RegGuide          := { active: false, startTick: 0, lastHwnd: 0, lastMissing: "" }   ; 시작 시 창 등록 안내 상태
 
 ; 증상 매핑 목록 (HK_설정.txt [증상목록] 구역과 실시간 동기화, 기본 6종 fallback)
@@ -3083,13 +3085,25 @@ class UIAHelper {
     ;                          (요소 1개의 값만 읽음 / 편집 모드가 열린 직후·'Y' 선택 직후 스캔에서만 요청, 반복 대기 스캔에서는 읽지 않음)
     ;      hidden: 구독여부 콤보·구독계약번호 칸이 있는데 범위(minY~maxY) 밖 -> 호출부가 스크롤 영역을 맨 위로 되돌린 뒤 다시 찾음
     ;              (개발 PC 실제 세일즈포스 시험 2026-10-22: 연필을 누르자 편집 모드가 열리며 페이지가 크게 스크롤돼 칸이 화면 위 밖(y -13)에 있었음)
-    static ScanInlineSubFields(chromeHwnd, minY, maxY, wantExpand := false, wantValue := false) {
-        res := { isReady: false, subCombo: 0, yOption: 0, contractEdit: 0, hidden: false }
+    ;      yOption: 화면에 보이는 'Y' 항목(50007) 중 구독여부 콤보에 가장 가까운 것 1개 (콤보 가까이에 있는지는 호출부가 가로 200px로 확인)
+    ;               (6.1.2 - 예전에는 처음 만난 'Y' 하나만 봤음. 그때 원인으로 본 '화면의 다른 Y'는 틀렸지만(업무 PC 6.1.2 로그 2026-10-23 09:40)
+    ;                가장 가까운 것을 고르는 편이 안전해 그대로 둠 / 진짜 원인은 아래 listY 설명)
+    ;      listY = true : [6.2.0] 위치와 상관없이 '구독여부' 목록 안의 'Y'도 찾음 (yListOpt - 콤보가 펼쳐져 있을 때만, 아니면 0)
+    ;                     (업무 PC 6.1.3 진단 로그 2026-10-23 10:30: 편집 모드를 연 직후 목록을 처음 열면 크롬이 약 5초 동안
+    ;                      'Y' 위치를 화면 왼쪽 밖(창 기준 x -9275, 화면밖 1)으로 알려 줌 -> 화면 안 'Y'만 보던 F2가 3초 뒤 멈춤
+    ;                      / 항목·이름은 처음부터 있고 화면에도 목록이 제대로 보임 / 다시 열면 처음부터 제자리)
+    ;                     -> 업무 PC 6.2.0 로그 2026-10-23 11:44: 화면 밖 'Y'를 바로 눌러 값 'Y' 확인 (고쳐짐 - 6.1.3 진단 코드는 6.3.0에서 지움)
+    ;                     -> 목록을 연 직후의 'Y' 대기 스캔에서만 요청 (목록을 열기 전 판정·이어서 하기 판정은 지금처럼 화면 안 'Y'만)
+    ;                     / 비용: 화면밖·크기 0·범위 밖이라 뺀 'Y'마다 부모 확인 왕복 2~3회 (목록 안 'Y'를 하나 찾으면 그만 - 화면 안 'Y'가 있어도 함)
+    ;                       + 목록 안 'Y'를 찾았는데 이 스캔에서 펼침을 안 읽었으면 콤보 펼침 읽기 1번 (왕복 약 3회)
+    static ScanInlineSubFields(chromeHwnd, minY, maxY, wantExpand := false, wantValue := false, listY := false) {
+        res := { isReady: false, subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
         rootEl := 0, arr := 0, len := 0
         ; 50032: 같은 스캔에서 '상담 결과 추천' 창이 떠 있는지도 확인 (recModalSeen - 1부 콤보·Y·계약번호 클릭 전 가림 확인용, 추가 스캔 없음)
         if !this.GetRootAndArray(chromeHwnd, &rootEl, &arr, &len, this.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")   ; 스캔 종류 태그 (개선사항 5번 ③)
             return res                     ; 스캔 실패: recModalSeen은 그대로 둠
         recSeen := false
+        yCands := []                       ; 화면에 보이는 'Y' 항목 전부 (루프 뒤 콤보에 가장 가까운 것을 고름)
 
         Loop len {
             el := 0
@@ -3097,14 +3111,14 @@ class UIAHelper {
             if (!el)
                 continue
             ct := this.GetControlType(el)
-            if (ct == 50007 && !res.yOption) { ; ListItem / 옵션 ("Y" - slds-listbox__option) - 화면에 보이는 첫 번째 항목만
+            if (ct == 50007) { ; ListItem / 옵션 ("Y" - slds-listbox__option) - 화면에 보이는 것 모두 후보
                 name := Trim(this.GetName(el))
-                if (name == "Y" && !this.GetIsOffscreen(el)) {
-                    rc := this.GetRect(el)
-                    if (rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
-                        res.yOption := rc
-                        res.isReady := true
-                    }
+                if (name == "Y") {
+                    rc := !this.GetIsOffscreen(el) ? this.GetRect(el) : 0
+                    if (rc && rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY)
+                        yCands.Push(rc)
+                    else if (listY && !res.yListOpt && this.InSubList(el))   ; 화면밖·크기 0·범위 밖으로 잡힌 목록 안 'Y' (펼침은 루프 뒤 확인)
+                        res.yListOpt := this.GetRect(el)
                 }
             } else if (ct == 50004 && !res.contractEdit) { ; Edit ("구독계약번호" 입력칸) - 이름 정확히 일치하는 첫 번째 항목만
                 name := Trim(this.GetName(el))
@@ -3142,7 +3156,167 @@ class UIAHelper {
         ObjRelease(arr)
         ObjRelease(rootEl)
         this.recModalSeen := recSeen
+        ; 'Y' 항목: 콤보에 가장 가까운 것 (콤보를 못 찾았으면 첫 번째 - 콤보 가까이에 있는지는 호출부가 가로 200px로 확인)
+        if (res.yOption := this.NearestRect(yCands, res.subCombo))
+            res.isReady := true
+        ; [6.2.0] 목록 안 'Y'는 구독여부 콤보가 펼쳐져 있을 때만 (닫힌 목록에 남은 항목을 누르지 않도록 - 콤보를 못 찾았거나 판정 불가면 버림)
+        ;  - 펼침 상태는 이 스캔에서 이미 읽었으면 그 값, 아니면 콤보 1개만 따로 읽음 (캐시되지 않는 왕복 - 목록 안 'Y'가 있을 때만)
+        if (res.yListOpt) {
+            sc := res.subCombo
+            exp := !sc ? -1 : (sc.expanded == 1) ? 1 : this.GetExpandState(sc.ref.p)
+            if (exp != 1)
+                res.yListOpt := 0
+        }
         return res
+    }
+
+    ; [6.2.0] 목록 항목이 그 이름의 목록 안 것인지: 바로 위 부모가 이름이 listName인 목록(50008)
+    ;  (업무 PC uia_test F10 실측 2026-10-23: 'Y' 50007 -> 부모 50008 '구독여부' slds-listbox -> 50026 감싼 단추(slds-dropdown-trigger)
+    ;   / 6.3.0 F3 처리결과: 개발 PC 실제 세일즈포스 시험 2026-10-23 - 항목 50007 -> 부모 50008 '처리결과')
+    ;  - 부모는 스캔 캐시에 없으므로 종류·이름을 바로 읽음 (왕복 2~3회) / 어떤 오류도 밖으로 넘기지 않음 (못 읽으면 false)
+    static InSubList(el, listName := "구독여부") {
+        if !(w := this.Walker())
+            return false
+        p := 0
+        try ComCall(3, w, "Ptr", el, "Ptr*", &p)                    ; IUIAutomationTreeWalker::GetParentElement
+        if (!p)
+            return false
+        ok := false
+        try ok := (this.GetControlType(p) == 50008 && Trim(this.GetName(p)) == listName)
+        ObjRelease(p)
+        return ok
+    }
+
+    ; 후보 영역 중 기준 영역(near)의 가운데에 가장 가까운 것 (가로·세로 거리 합) / near가 없으면 첫 번째 / 후보가 없으면 0
+    ;  - 거리가 같으면 앞의 것 (화면 순서)
+    static NearestRect(cands, near) {
+        best := 0, bestD := 0
+        for c in cands {
+            d := near ? Abs(c.cx - near.cx) + Abs(c.cy - near.cy) : 0
+            if (!best || d < bestD)
+                best := c, bestD := d
+        }
+        return best
+    }
+
+    ; 5-2) [6.3.0 F3 처리결과] 상담 화면 '처리결과' 칸 읽기 (2026-10-23 사용자 요청 - F3가 발송업무 전에 '기타_기타'로 바꾸고 저장)
+    ;  (개발 PC 실제 세일즈포스 시험 2026-10-23 - CLAUDE.md '처리결과': 연필·콤보(감싼 단추)·목록 항목 Invoke 모두 됨, [저장]은 시험에서 안 누름)
+    ;  - row / rowValue: 보기 화면 필드 줄 50007 '처리결과<값>처리결과 편집'과 그 <값> (예: '응대중', '재통화' - 목록 값이라 로그에 남겨도 됨)
+    ;  - pencil: 50000 '처리결과 편집' (누름 동작은 위치와 상관없음 - 화면 밖 연필은 아래 OnePick 규칙대로, 또는 고른 줄 영역 안에 든 1개면 받음)
+    ;  - combo: 편집 모드의 50003(또는 50000) '처리결과' (너비 40 초과 - 구독여부 콤보와 같은 조건) + value + expanded(wantExpand일 때만, 아니면 -1)
+    ;  - opt: optName이 있으면 그 이름의 목록 항목(50007) 중 부모가 '처리결과' 목록(50008)인 것 (위치와 상관없이 -
+    ;         처음 열 때 약 0.3~0.6초 동안 화면 왼쪽 밖(x 약 -8900)으로 잡힘, 개발 PC 실측)
+    ;  - save / cancel / pairs: 화면 안에서 나란한(세로 15px·가로 200px 안) [취소]·[저장] 짝 = 편집 아래 단추 (연필을 누르기 전에는 없음)
+    ;         pairs = 그런 짝의 수 (2개 이상이면 어느 것이 편집 저장인지 애매) / save.enabled = 사용 가능 1 / 0 / -1 판정 불가
+    ;         (화면 밖에도 [취소]·[저장] 짝이 하나 더 있고 위쪽 머리글 옆에도 [저장]이 있음 - 개발 PC 실측 -> 화면 안 짝만 봄)
+    ;  - recModal: 같은 스캔에서 '상담 결과 추천' 창이 보임 (recModalSeen은 바꾸지 않음 - F3 흐름 안에서만 씀)
+    ;  - ambiguous: 줄·연필·콤보 중 하나라도 후보가 여럿이라 어느 것인지 정할 수 없음 -> 호출부는 누르지 않음 (검토 지적 2026-10-23:
+    ;    닫지 않은 이전 고객 워크스페이스의 처리결과 칸을 먼저 잡을 수 있음 - 실측 전이라 안전하게 '여럿이면 멈춤')
+    ;    고르는 법(OnePick): 화면 안 후보가 1개면 그것 / 화면 안이 2개 이상이면 애매 / 화면 안이 없으면 화면 밖 후보가 1개일 때만 그것(스크롤로 밀린 칸)
+    ;    단, 화면 밖 후보는 줄·연필·콤보 셋 다 화면 안 후보가 없을 때만 씀 (3차 점검 지적 2026-10-23: 종류마다 따로 고르면
+    ;    '이 고객 보기 줄은 화면 안 + 다른 칸의 콤보는 화면 밖'처럼 서로 다른 칸이 섞여 그 콤보를 누를 수 있었음 -> 하나라도 화면 안에 있으면
+    ;    화면 밖에만 있는 종류는 없는 것으로 봄 / 다른 고객 탭의 칸이 화면 밖 요소로 읽히는지는 업무 PC 실측 전)
+    ;  - opt도 '처리결과' 목록 안 그 이름 항목이 정확히 1개일 때만 (2개 이상이면 0 - 고르지 않음, 같은 점검 지적)
+    ;  - ok: 스캔 성공 여부 / 읽기만 함 (클릭·포커스·스크롤 없음)
+    static ScanResultField(hwnd, optName := "", wantExpand := false) {
+        res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: "" }
+        rootEl := 0, arr := 0, len := 0
+        if !this.GetRootAndArray(hwnd, &rootEl, &arr, &len, this.CondCT(50007, 50000, 50003, 50032), "처리결과")
+            return res
+        res.ok := true
+        saves := [], cancels := [], rows := [], pencils := [], combos := [], opts := []
+        Loop len {
+            el := 0
+            ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+            if (!el)
+                continue
+            ct := this.GetControlType(el)
+            if (ct == 50032) {
+                if (!res.recModal && this.IsRecommendDialog(el))
+                    res.recModal := true
+            } else {
+                name := Trim(this.GetName(el))
+                if (ct == 50007) {
+                    if RegExMatch(name, "^처리결과(.*)처리결과 편집$", &m) {
+                        rc := this.GetRect(el), rc.value := Trim(m[1]), rc.off := this.GetIsOffscreen(el)
+                        rows.Push(rc)
+                    } else if (optName != "" && name == optName && this.InSubList(el, "처리결과"))
+                        opts.Push(this.GetRect(el))
+                } else if (ct == 50000 && name == "처리결과 편집") {
+                    rc := this.GetRect(el), rc.off := this.GetIsOffscreen(el)
+                    pencils.Push(rc)
+                } else if ((ct == 50000 || ct == 50003) && name == "처리결과") {   ; 단추·콤보만 (전체 스캔이어도 라벨 글자를 콤보로 잡지 않도록 - 검토 지적 2026-10-23)
+                    rc := this.GetRect(el)
+                    if (rc.w > 40 && rc.h > 0) {
+                        rc.off      := this.GetIsOffscreen(el)
+                        rc.value    := Trim(this.GetValue(el))
+                        rc.expanded := wantExpand ? this.GetExpandState(el) : -1
+                        combos.Push(rc)
+                    }
+                } else if (ct == 50000 && (name == "저장" || name == "취소") && !this.GetIsOffscreen(el)) {
+                    rc := this.GetRect(el)
+                    if (rc.w > 0 && rc.h > 0) {
+                        if (name == "저장") {
+                            en := -1
+                            try ComCall(28, el, "Int*", &en)   ; get_CurrentIsEnabled (1 사용 가능 / 0 사용 불가 / -1 판정 불가)
+                            rc.enabled := en
+                            saves.Push(rc)
+                        } else
+                            cancels.Push(rc)
+                    }
+                }
+            }
+            ObjRelease(el)
+        }
+        ObjRelease(arr)
+        ObjRelease(rootEl)
+        for s in saves
+            for c in cancels
+                if (Abs(s.cy - c.cy) <= 15 && Abs(s.cx - c.cx) <= 200) {
+                    res.pairs++
+                    if (res.pairs == 1)
+                        res.save := s, res.cancel := c
+                }
+        res.opt := (opts.Length == 1) ? opts[1] : 0
+        res.optCount := opts.Length   ; 2 이상이면 호출부가 '못 찾음' 대신 '여럿이라 고르지 않음'으로 남김 (4차 점검 지적)
+        anyOn := false   ; 줄·연필·콤보 중 화면 안 후보가 하나라도 있음 -> 화면 밖 후보는 쓰지 않음 (위 설명)
+        for lst in [rows, pencils, combos]
+            for c in lst
+                if (!c.off)
+                    anyOn := true
+        amb := ""
+        res.row    := this.OnePick(rows, "줄", &amb, !anyOn)
+        res.pencil := this.OnePick(pencils, "연필", &amb, !anyOn)
+        res.combo  := this.OnePick(combos, "콤보", &amb, !anyOn)
+        ; 연필은 고른 줄 영역 안에 든 것이면 화면 밖이어도 받음 (같은 칸이라 섞일 걱정 없음 - 4차 점검 지적 2026-10-23:
+        ;  칸이 화면 아래 가장자리에 걸려 줄은 일부 보이고 연필만 잘리면 위 규칙으로 연필을 버려 '칸 못 찾음'이 됐음)
+        if (!res.pencil && res.row) {
+            inRow := []
+            for c in pencils
+                if (c.off && c.cx >= res.row.x && c.cx <= res.row.x + res.row.w && c.cy >= res.row.y && c.cy <= res.row.y + res.row.h)
+                    inRow.Push(c)
+            if (inRow.Length == 1)
+                res.pencil := inRow[1]
+        }
+        res.rowValue  := res.row ? res.row.value : ""
+        res.ambiguous := amb
+        return res
+    }
+
+    ; 후보 중 하나 고르기 (ScanResultField 설명) - 애매하면 0을 돌려주고 amb에 '무엇이 몇 개'를 덧붙임
+    ;  - allowOff = false: 화면 밖 후보는 없는 것으로 봄 (다른 종류가 화면 안에 있을 때)
+    static OnePick(list, what, &amb, allowOff := true) {
+        on := []
+        for c in list
+            if (!c.off)
+                on.Push(c)
+        if (on.Length == 1)
+            return on[1]
+        if (on.Length > 1 || (allowOff && list.Length > 1)) {
+            amb .= (amb != "" ? " / " : "") what " " (on.Length > 1 ? on.Length : list.Length) "개"
+            return 0
+        }
+        return (allowOff && list.Length == 1) ? list[1] : 0
     }
 
     ; 6) F2 검색 도구 유틸리티 바 단추 및 서랍 내부 핵심 요소 일괄 스캔
@@ -3212,7 +3386,8 @@ class UIAHelper {
                 } else if (ct == 50004 && name == "Search") {
                     rc := this.GetRect(el)
                     if (rc.w > 0 && rc.h > 0 && rc.y > inMinY && !this.GetIsOffscreen(el)) {
-                        ; 현재 입력되어 있는 검색어 (같은 검색어 재검색 생략 판정용) - 탭 전환 확인 스캔에서만 계산
+                        ; 현재 입력되어 있는 검색어 (증상 검색의 같은 검색어 재검색 생략 판정용 + 검색 다시 실행(RerunDrawerSearch)에서
+                        ;  Enter만 칠지 다시 입력할지 정하는 데 씀 - 제품·증상 모두 / 제품 첫 검색은 6.3.0부터 매번) - 탭 전환 확인 스캔에서만 계산
                         rc.value := (stateTab != "") ? Trim(this.GetValue(el)) : ""
                         searches.Push(rc)                  ; 서랍 창을 찾으면 그 안의 칸만 (아래에서 결정)
                     }
@@ -3287,8 +3462,8 @@ class UIAHelper {
 
     ; 6-1) 검색 도구 서랍 내 '콘솔 트리(50024)' 결과 목록(2열: 제품중 / 3열: 제품소·증상소) 1회 스캔 (Y 오름차순)
     ;      col: 2 = 중분류(X≈313), 3 = 소분류(X≈584)
-    ;      selIdx: 선택 상태를 계산할 행 번호 (0 = 계산 안 함, 모든 행 selected = -1)
-    ;              (선택 상태는 캐시되지 않는 크롬 왕복 호출이라 호출부가 실제로 쓰는 1개 행만 계산)
+    ;      selIdx: 선택 상태를 계산할 행 번호 (0 = 계산 안 함, 모든 행 selected = -1 / -1 = 모든 행 계산 - 6.3.0)
+    ;              (선택 상태는 캐시되지 않는 크롬 왕복 호출이라 호출부가 실제로 쓰는 행만 계산)
     ;      lastScanOk: 이번 스캔 성공 여부 (조건에 맞는 트리 항목 0개 = 성공 + 빈 목록 / 스캔 자체 실패 = false)
     ;      열 X 범위는 웹 배율로 환산 (업무 PC = 1.0 -> +200~480 / +480~900 그대로)
     ;      [열 섞임 검사] 한 열 항목은 왼쪽 X가 같아야 함 -> 차이가 150 x 배율을 넘으면(크롬 확대 등으로 두 열이 한 범위에 들어옴)
@@ -3412,15 +3587,28 @@ class UIAHelper {
                 }
             }
         }
-        if (selIdx >= 1 && items.Length >= selIdx) {   ; 배열 해제 전에 대상 행 1개만 선택 상태 판정
+        ; 배열 해제 전에 선택 상태 판정: selIdx >= 1 = 대상 행 1개만 / -1 = 모든 행 ([6.3.0] '선택이 풀리면 새 목록' 판정용 - WaitDrawerTreeItem selBefore 설명,
+        ;  서랍 목록은 몇 행뿐이라 행마다 왕복 몇 번이 더해지는 정도)
+        for i, it in items {
+            if (selIdx != -1 && i != selIdx)
+                continue
             el := 0
-            try ComCall(4, arr, "Int", items[selIdx].arrIdx, "Ptr*", &el)
+            try ComCall(4, arr, "Int", it.arrIdx, "Ptr*", &el)
             if (el) {
-                items[selIdx].selected := this.GetSelectedState(el)
+                it.selected := this.GetSelectedState(el)
                 ObjRelease(el)
             }
         }
         return items
+    }
+
+    ; 목록에서 '선택됨(1)'인 행 수 (selected를 계산한 행만 셈 - ScanDrawerTreeColumn selIdx -1로 받은 목록에 씀)
+    static SelectedCount(items) {
+        n := 0
+        for it in items
+            if (it.selected == 1)
+                n++
+        return n
     }
 
     ; 목록 내용 서명 (행 수 + 첫 행 Y + 항목 이름) -> 검색/클릭 전후 목록 갱신 여부 판정용
@@ -3435,24 +3623,30 @@ class UIAHelper {
     ; 6-2) 콘솔 트리 결과 목록이 '새로 갱신된 뒤' 지정 행 반환 (갱신 전 이전 검색 결과 오선택 방지)
     ;      prevSig: 검색(Enter)/상위 항목 클릭 직전 TreeSignature ("" = 갱신 확인 생략)
     ;      제한 시간까지 목록이 검색/클릭 전과 '완전히 동일'할 때는 아래 경우에만 그 목록을 인정, 그 외(미갱신 / 행 부족)는 0 반환
-    ;        - acceptUnchanged = true : 호출부가 '같은 결과가 다시 그려진 것'으로 판단한 경우 (예: 이미 표시 중인 중분류의 소분류)
+    ;        - acceptUnchanged = true : 호출부가 '같은 결과가 다시 그려진 것'으로 판단한 경우 (6.3.0부터 true를 넘기는 호출부 없음 -
+    ;                                   예전 '같은 제품(중)의 제품(소) 목록 기억' 인정을 뺌)
     ;        - keyword : 목록 행의 절반 이상이 검색어를 포함하는 경우 (같은 검색어 재검색으로 같은 목록이 다시 그려짐)
     ;        -> 이 두 경우는 한도의 절반(한도를 넉넉히 올리기 전 원래 한도)에서 인정 (원래 목록이 바뀌지 않는 경우까지 늦어지지 않도록)
     ;      대기는 시간(timeoutMs)과 횟수(3회)를 둘 다 채운 뒤에만 포기, 스캔 사이 휴식은 스캔 시간의 1/3(50~200ms)
-    ;      반환 항목에는 listSig(그 시점 목록 서명)를 함께 기록 -> 다음 F2에서 '같은 검색 결과 재사용' 판정에 사용
+    ;      반환 항목에는 listSig(그 시점 목록 서명)를 함께 기록 -> 다음 F2에서 증상 '같은 검색 결과 재사용' 판정 / 제품은 직전 다른 검색어 목록 거부(staleSig)에 사용
     ;      [갱신 판정 강화]
     ;        - staleSig : 직전 '다른 검색어'로 성공했던 목록 서명 -> 그 목록은 이번 결과로 채택하지 않음
     ;                     (탭 패널 교체·검색이 늦어 이전 고객 목록이 화면에 남은 경우 오선택 방지)
     ;        - 바뀐 목록이 검색어와 맞지 않으면(예: '제습/가습기' -> 제습기/가습기) 같은 목록이 2회 연속 보일 때만 채택
     ;          (목록을 그리는 중간 상태 배제 / 검색어가 행 이름에 들어 있거나 검색어가 없는 목록은 지금처럼 즉시 채택)
-    ;      unchangedAtMs : '변경 없음' 인정 시점을 따로 줄 때 (0 = 한도의 절반) - 제품(소) '같은 제품(중) 목록' 인정은 0.6초
+    ;      unchangedAtMs : '변경 없음' 인정 시점을 따로 줄 때 (0 = 한도의 절반) - 6.3.0부터 따로 주는 호출부 없음 (예전 제품(소) 0.6초 인정을 뺌)
     ;                      (목록이 다시 그려지는 중이면 인정 시점이 지나도 새 목록을 한도까지 기다림)
     ;      otherCol : [3열 기준 비교 기록] 개선사항 3번 ② (2026-10-22 사용자 요청: 추천대로 - 기록만) - 0 = 안 함 (기본)
     ;                 제품(중)(2열) 대기만 3을 넘김 -> 항목을 채택한 '그 스캔 배열'에서(배열 해제 전) 3열 목록도 만들어
     ;                 반환 항목에 otherSig(3열 목록 서명)·otherRows(3열 행 수)를 함께 기록 (3열은 '마지막 스캔' 상태를 건드리지 않음)
     ;                 -> F2 1부가 제품(중) 클릭 전 3열 기준 스캔(ScanTreeBaseline) 서명과 같은지 로그로만 비교 (스캔·클릭 횟수와 순서는 그대로)
     ;                 (증상 등 다른 열 대기는 넘기지 않음 / 매 대기 스캔마다 같은 배열을 한 번 더 훑는 비용만 듦 - 추가 화면 스캔 없음)
-    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs := 1500, prevSig := "", keyword := "", acceptUnchanged := false, staleSig := "", unchangedAtMs := 0, otherCol := 0) {
+    ;      selBefore : [6.3.0] 검색·클릭 전 목록에서 '선택됨'이던 행 수 (0 = 안 씀, 기본) - 이전 선택을 참조하지 않고 화면 신호로 새 목록을 판단
+    ;                  (사용자 확인 2026-10-23: 검색하면 제품(중) 목록만 새로 그려지며 선택이 풀리고, 제품(중)을 고르면 제품(소) 목록이 새로 그려지며 선택이 풀림)
+    ;                  -> 1 이상이면: 목록이 그대로여도 선택된 행이 하나도 없게 되는 즉시 새 목록으로 인정 / 선택이 남아 있으면 한도까지 기다리고
+    ;                     검색어 포함·호출부 인정(acceptUnchanged)으로는 인정하지 않음 (아직 옛 목록이므로) -> 한도를 넘기면 0
+    ;                  / 매 스캔에서 모든 행의 선택 상태를 읽음 (ScanDrawerTreeColumn selIdx -1)
+    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs := 1500, prevSig := "", keyword := "", acceptUnchanged := false, staleSig := "", unchangedAtMs := 0, otherCol := 0, selBefore := 0) {
         global IsMacroRunning
         targetIdx := Max(1, targetIdx)
         startTick := A_TickCount
@@ -3472,7 +3666,7 @@ class UIAHelper {
             if (!IsMacroRunning)
                 return 0
             scanTick := A_TickCount
-            items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, targetIdx, otherCol, &otherItems)   ; 반환할 대상 행만 선택 상태 계산
+            items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx, otherCol, &otherItems)   ; 반환할 대상 행만 선택 상태 계산 (selBefore면 모든 행)
             sig := this.TreeSignature(items)
             if (this.lastScanOk && items.Length >= targetIdx && (prevSig == "" || sig != prevSig) && (staleSig == "" || sig != staleSig)) {
                 if (prevSig == "" || keyword == "" || this.KeywordHit(items, keyword) || sig == candSig) {
@@ -3487,8 +3681,21 @@ class UIAHelper {
             }
 
             elapsed := A_TickCount - startTick
-            ; 목록이 그대로여도 '같은 결과가 다시 그려진 것'으로 볼 수 있으면 원래 한도 시점에 아래 인정 판정으로
-            if (items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
+            ; [6.3.0 선택이 풀리면 새 목록] 목록이 그대로여도 선택된 행이 하나도 없게 되면 새로 그려진 것 -> 바로 인정 (selBefore 설명)
+            ;  - 3차 점검 지적 (2026-10-23): 세일즈포스가 '선택 지우기'를 먼저 하고 새 목록을 조금 뒤에 그리면 그 틈의 옛 목록을 고를 수 있음
+            ;    (순서는 업무 PC 실측 전 / 사용자 선택: 지금처럼 바로 인정하고 실측 뒤 정함) -> 판정 불가(-1) 행 수를 로그에 남김 (실측 참고용)
+            if (selBefore && this.lastScanOk && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
+                && this.SelectedCount(items) == 0) {
+                unk := 0
+                for row in items
+                    if (row.selected == -1)
+                        unk++
+                Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> 새 목록으로 인정 (" elapsed "ms" (unk ? ", 선택 판정 불가 " unk "행" : "") ")")
+                items[targetIdx].listSig := sig
+                return AddOther(items[targetIdx])
+            }
+            ; 목록이 그대로여도 '같은 결과가 다시 그려진 것'으로 볼 수 있으면 원래 한도 시점에 아래 인정 판정으로 (selBefore면 쓰지 않음 - 위 신호만)
+            if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
                 && elapsed >= unchangedMs && (acceptUnchanged || this.KeywordHit(items, keyword)))
                 break
             if (elapsed >= timeoutMs && A_Index >= 3)
@@ -3498,7 +3705,7 @@ class UIAHelper {
 
         ; 같은 검색어 재검색으로 똑같은 목록이 다시 그려진 경우 판정 (호출부 인정 또는 검색어 포함 행이 절반 이상)
         ;  - 직전 다른 검색어의 목록(staleSig)이 그대로 남은 경우는 인정하지 않음
-        if (items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
+        if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
             && (acceptUnchanged || this.KeywordHit(items, keyword))) {
             items[targetIdx].listSig := sig
             return AddOther(items[targetIdx])   ; items·otherItems 모두 마지막 대기 스캔(같은 배열) 결과
@@ -4255,6 +4462,8 @@ class UIAHelper {
         ;  - 업무 PC 사례: 서랍에 제품(소)가 이미 선택돼 있으면 F2가 그 행을 Select로 '눌렀지만' 실제 클릭이 가지 않아
         ;    세일즈포스가 제품(소)를 받지 못했고, 2부 증상 검색 결과가 나오지 않아 멈춤 (예전 마우스 클릭은 늘 실제 클릭이라 문제없었음)
         ;  -> 이미 선택된 항목(SelectionItem 선택 = 1)은 기본 동작을 '이름이 비어 있어도' 보냄 (트리 항목은 기본 동작 이름이 비어 위에서 건너뜀)
+        ;  - [한계] 업무 PC 6.2.0 로그 2026-10-23 11:44: 이미 선택된 제품(소)에 보낸 '기본동작(이미 선택됨)'도 세일즈포스가 받지 않음(증상 검색 0개)
+        ;    -> 6.3.0부터 F2는 제품 목록이 새로 그려져 선택이 풀린 뒤에 고름 (WaitDrawerTreeItem selBefore) - 이 경로는 다른 목록용으로 그대로 둠
         ;  -> 기본 동작도 못 보내면 "" (누르지 못함 -> SafeClick이 이유를 안내하고 멈춤 - 조용히 넘어가 다음 단계에서 헛대기하지 않도록)
         ;  - 선택 안 된 항목은 기존처럼 Select (크롬이 kDoDefault 클릭으로 처리 - 업무 PC에서 제품·증상 행 선택이 되던 경로 그대로)
         if (this.GetIsSelected(el) == 1) {
@@ -4408,10 +4617,11 @@ NoteWriteFail(what) {
     Tip("⚠️ 상태 저장 파일(hud_config.ini)에 쓰지 못했습니다.`n비상 중지·새로고침 뒤 창 등록과 직전 검색 기억이 풀릴 수 있습니다.", 4000)
 }
 
-; [직전 검색 결과 기억 저장] F2 '같은 검색 결과 재사용' 판정 기준을 스크립트 재시작 후에도 유지
+; [직전 검색 결과 기억 저장] F2 검색 결과 기록을 스크립트 재시작 후에도 유지
 ;  - kind: "Prod"(제품 검색) / "Symp"(증상 검색), last: { term: 검색어, sig: 목록 서명(행 수 + 항목 이름) }
-;  - 재사용 조건(입력칸 검색어 + 화면 목록이 이 기록과 완전히 같을 때만)은 그대로 -> 재시작 직후 같은 검색어 재검색으로
-;    목록이 안 바뀌어 갱신 확인 대기(제품(중) 2.5초 + 제품(소) 2초)를 끝까지 채우던 지연 제거
+;  - 증상: '같은 검색 결과 재사용'(입력칸 검색어 + 화면 목록이 이 기록과 완전히 같을 때만 재검색 생략) - 재시작 직후 같은 검색어 재검색으로
+;    목록이 안 바뀌어 갱신 확인 대기를 끝까지 채우던 지연 제거
+;  - 제품: 6.3.0부터 매번 검색 -> 직전 '다른 검색어'의 목록을 이번 결과로 받지 않는 데(midStale)만 씀
 ;  - 제품명/증상명만 기록 (고객 정보 없음)
 SaveLastSearch(kind, last) {
     global HudIniFile
@@ -4420,33 +4630,6 @@ SaveLastSearch(kind, last) {
         IniWrite(last.sig,  HudIniFile, "Search", kind "Sig")
     } catch {
         NoteWriteFail("검색 기억")
-    }
-}
-
-; [제품(소) 목록 기억 저장] 제품(중) 키("검색어|행 번호|행 이름")별 제품(소) 목록 서명 -> 상태 파일 [SubLists] 구역 (제품 이름만)
-;  - 바뀐 경우에만 기록 / 너무 많이 쌓이지 않도록 100개까지 (제품 매핑은 수십 개)
-RememberSubList(key, sig) {
-    global SubListMemo, HudIniFile
-    if (key == "" || sig == "" || InStr(key, "=") || (SubListMemo.Has(key) && SubListMemo[key] == sig))
-        return
-    if (!SubListMemo.Has(key) && SubListMemo.Count >= 100)
-        return
-    SubListMemo[key] := sig
-    try IniWrite(sig, HudIniFile, "SubLists", key)
-    catch
-        NoteWriteFail("제품(소) 목록 기억")
-}
-
-; [제품(소) 목록 기억 읽기] 시작 시 [SubLists] 구역 전체
-;  (v5 초기의 한 칸 기록(Search 구역 SubTerm/SubSig)을 옮겨 담던 코드는 v6에서 뺌 - 이미 [SubLists]로 옮겨진 뒤라 필요 없음)
-LoadSubListMemo() {
-    global SubListMemo, HudIniFile
-    SubListMemo := Map()
-    sec := ""
-    try sec := IniRead(HudIniFile, "SubLists")
-    Loop Parse, sec, "`n", "`r" {
-        if (p := InStr(A_LoopField, "="))
-            SubListMemo[SubStr(A_LoopField, 1, p - 1)] := SubStr(A_LoopField, p + 1)
     }
 }
 
@@ -4459,7 +4642,6 @@ LoadSessionState() {
         if FileExist(HudIniFile) {
             LastProdSearch := { term: IniRead(HudIniFile, "Search", "ProdTerm", ""), sig: IniRead(HudIniFile, "Search", "ProdSig", "") }
             LastSympSearch := { term: IniRead(HudIniFile, "Search", "SympTerm", ""), sig: IniRead(HudIniFile, "Search", "SympSig", "") }
-            LoadSubListMemo()
 
             CurrentCustomerName  := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
             CurrentPhoneNumber   := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
@@ -5955,7 +6137,7 @@ ShowSymptomMenu(ownerHwnd := 0) {
 ; ==========================================================
 ;  - [& 표시] 검토 지적 #1 (2026-10-22): 팝업 글 칸(Text)은 '&'를 단축키 밑줄 표시로 먹음 ('R&D'가 'RD'로 보임)
 ;    -> (중)·(소) 이름과 경고 첫 줄 원문은 FitOneLine으로 자른 뒤 '&'를 '&&'로 바꿈 (자르기는 원래 글자 수 기준 -> 폭 계산 그대로)
-;  - [선택 확인 표시] 검토 지적 #3 (2026-10-22): 1부의 행 선택 확인 결과(ctx.midSt·subSt - ClickTreeItemVerified, 이미 선택돼 있던 행은 1)가
+;  - [선택 확인 표시] 검토 지적 #3 (2026-10-22): 1부의 행 선택 확인 결과(ctx.midSt·subSt - ClickTreeItemVerified)가
 ;    1(선택 확인)이 아니면(-1 선택 상태를 읽을 수 없음 / -2 같은 번호 행의 이름이 바뀜) 그 행 끝에 ' (선택 확인 못 함)'
 ;    (클릭 전에 읽은 이름이라 실제로 그 행이 골라졌는지 확인하지 못한 것 -> 확정된 것처럼 보이지 않도록 / 화면 표시만, 동작은 그대로)
 ;    · 한 줄 유지: 표시가 붙는 행은 이름을 12자(11자 + '…')까지만 (' (선택 확인 못 함)' 약 100px + '(중) ' + 12자 약 160px < 글자 칸 320px)
@@ -7662,7 +7844,7 @@ ScrollLockStopMsg() {
 ProcessStep3_Salesforce() {
     global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
     global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
-    global LastProdSearch, SubListMemo, PendingRelease, IsWaitingCall
+    global LastProdSearch, PendingRelease, IsWaitingCall
     global SettingsFile, ProductMap   ; 제품매핑 없음 멈춤 판정 (개선사항 9번 ②)
     global MacroName, F2Prog          ; 사전 단계 오류 맥락 기록 (검토 지적 #25·#39 - 읽기만)
 
@@ -8242,6 +8424,7 @@ ProcessStep3_Salesforce() {
                 return
             }
             ; 'Y' 옵션은 구독여부 콤보 바로 아래에 펼쳐진 것만 인정 (가로 200px 이내 - 다른 Y/N 드롭다운의 'Y' 오선택 방지)
+            ;  (스캔이 화면의 'Y' 항목 중 콤보에 가장 가까운 것을 돌려줌 - 6.1.2부터, 예전에는 처음 만난 것)
             IsSubYOption(o) => (o && Abs(o.cx - comboX) <= 200)
 
             ; 드롭다운이 이미 열려 있으면('Y' 옵션이 보이면) 콤보 클릭 생략 (재클릭 시 드롭다운이 닫혀 버림)
@@ -8267,15 +8450,28 @@ ProcessStep3_Salesforce() {
 
                 ; 드롭다운 내부 'Y' 옵션(ControlType: 50007, slds-listbox__option, 중심: 832, 689)이 나타나고
                 ; 펼침 애니메이션이 끝나 위치가 멈출 때까지 조건 대기 (연속 두 번 스캔한 위치가 2px 이내로 같으면 그 좌표)
+                ; [6.2.0 목록 안 'Y'] (2026-10-23 사용자 선택: 목록 안 'Y' 바로 누르기)
+                ;  - 편집 모드를 연 직후 목록을 처음 열면 크롬이 약 5초 동안 'Y' 위치를 화면 밖으로 알려 줌 (업무 PC 6.1.3 진단 로그 10:30
+                ;    - UIAHelper.ScanInlineSubFields의 listY 설명) -> 예전에는 3초 기다린 뒤 멈춤 (고객마다 첫 F2에서 가끔, 다시 누르면 됨)
+                ;  - 화면 안 'Y'가 콤보 가까이에 없을 때만: 부모가 '구독여부' 목록(50008)이고 콤보가 펼쳐진 'Y'를 그대로 씀 (listY 표시를 붙여 돌려줌)
+                ;    -> 아래 SafeClick은 찾아 둔 그 요소에 바로 누름 동작(Invoke)을 보내므로 좌표가 틀려도 됨 (좌표로 다시 찾지 않음)
+                ;    -> 로그는 WaitStableRect가 실제로 고른 뒤, 누르기 바로 앞에서 1줄 (검토 지적 2026-10-23: 고르기 전에 찍으면 누른 것과 다를 수 있음)
+                ;  - 누른 뒤 구독여부 값이 'Y'가 됐는지 확인(아래 [Y 반영 확인])은 그대로 -> 안 되면 계약번호 입력 전에 멈춤
+                ;  - 업무 PC 6.2.0 로그 2026-10-23 11:44: 콤보 클릭 뒤 171ms에 화면 밖 'Y'(창 기준 -9275,691)를 골라 눌렀고 값 'Y' 확인
                 ScanSubYOption() {
                     yStat.n += 1
-                    s := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])
+                    s := UIAHelper.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], false, false, true)
                     if (s.contractEdit)
                         inline.contractEdit := s.contractEdit
                     if (s.subCombo)
                         inline.subCombo := s.subCombo
-                    if !IsSubYOption(s.yOption)
+                    if !IsSubYOption(s.yOption) {
+                        if (s.yListOpt) {
+                            s.yListOpt.listY := true
+                            return s.yListOpt
+                        }
                         return 0
+                    }
                     if (!yStat.logged) {   ; 'Y'가 처음 보인 시점 (아래 1초 확인 기준이 맞는지 실측용)
                         yStat.logged := true
                         Log("F2   'Y' 옵션 처음 보임: 콤보 클릭 뒤 " (A_TickCount - yStat.t0) "ms (대기 스캔 " yStat.n "회째)")
@@ -8360,6 +8556,10 @@ ProcessStep3_Salesforce() {
                 ;    (대기를 줄이려면 위치 안정 확인(WaitStableRect)을 더해야 하는지 이 로그를 본 뒤 결정 - 지금은 동작 변경 없음)
                 ;  - 추가 스캔 없음 (이미 하는 스캔 결과 재사용) / 좌표 차이와 경과 ms만 (칸 이름·값 없음)
                 yPreEditY := (inline.contractEdit && inline.contractEdit.HasOwnProp("cy")) ? inline.contractEdit.cy : ""
+                ; [6.2.0 목록 안 'Y'] 고른 'Y'가 화면밖·크기 0·범위 밖으로 잡힌 목록 안 항목이면 누르기 직전에 1줄 (위치는 창 기준 - 화면 밖이면 음수)
+                if (yOpt.HasOwnProp("listY"))
+                    Log("F2   'Y' 옵션 위치가 화면 밖·범위 밖으로 잡힘 (창 기준 " (yOpt.x - rect[1]) "," (yOpt.y - rect[2]) " " yOpt.w "x" yOpt.h
+                        . ") -> 구독여부 목록 안·콤보 펼침 확인, 그 항목을 바로 누름: 콤보 클릭 뒤 " (A_TickCount - yStat.t0) "ms")
                 yClickTick := A_TickCount
                 if !SafeClick(yOpt.cx, yOpt.cy, 65, 200, yOpt)
                     return
@@ -8531,7 +8731,7 @@ ProcessStep3_Salesforce() {
         ; ---------------------------------------------------------
         ; [6단계] 'Search' (제품명(중) 검색) 입력창 클릭 -> 기존 내용 삭제 후 제품군 입력 & Enter
         ;  - 입력창은 UIA 좌표 필수 (추정 좌표 클릭 후 ^a{Backspace}로 다른 칸(계약번호 등)을 지우는 사고 방지)
-        ;  - 입력창에 이미 같은 검색어가 있고 결과 목록이 있으면 재검색 생략 (같은 제품 연속 상담 시 갱신 대기 불필요)
+        ;  - 6.3.0부터 매번 검색 (예전의 같은 검색어 재검색 생략은 뺌 - 아래 [제품 검색은 매번 + 새로 하는 것처럼])
         ; ---------------------------------------------------------
         if (!drawer.searchInput) {
             ; [다음 행동 안내] 개선사항 11번 ① 축소판 (2026-10-22 사용자 요청: 추천대로)
@@ -8549,10 +8749,11 @@ ProcessStep3_Salesforce() {
         prodInfo := GetProductInfo(CurrentProductGroup)
 
         ; 검색 전 목록 기준: 스캔 실패를 '빈 목록'으로 보지 않음 (실패 기준이면 화면에 남은 이전 고객 목록도 '갱신됨'으로 채택될 수 있음)
-        if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY)) {
+        if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY, true)) {   ; 모든 행 선택 상태도 (아래 midSelCnt)
             Tip("⚠️ 제품 목록 화면을 읽지 못해 F2를 중단합니다. (화면 스캔 실패 - 잠시 뒤 F2를 다시 눌러주세요)", 3000)
             return
         }
+        midBeforeOk := (!UIAHelper.treeMixed && !UIAHelper.treeScrolled)   ; 검색 전 목록을 제대로 읽었는지 (열 섞임·스크롤이면 비운 목록 - 멈춤 로그에서 '모름', 5차 점검 지적)
         if RecModalBlocks("제품 검색", false)
             return
         midSigBefore := UIAHelper.TreeSignature(midBefore)
@@ -8560,67 +8761,72 @@ ProcessStep3_Salesforce() {
         ;  - 화면 툴팁에는 원문 검색어가 이미 나오지만 '매핑에 없어 이름 그대로 검색하고 1번째 항목을 고른다'는 사실은 보이지 않았음
         ;  - 로그(logMsg)는 지금처럼 ProductLogLabel('(매핑 없는 제품군)' - 원문 금지)만 (이 꼬리표는 화면에만)
         mapNote := (prodInfo.HasOwnProp("unmapped") && prodInfo.unmapped) ? "`n(제품매핑에 없음 → 이름 그대로 검색, 1번째 항목)" : ""
-        ; 재검색 생략 조건: 입력창 검색어가 같고, 화면 목록이 '직전 F2에서 같은 검색어로 성공했던 목록'과 완전히 동일할 때만
-        ; (검색이 실패/지연되어 입력창 글자만 바뀌고 목록은 이전 고객 것인 상태에서 재사용하는 사고 방지)
-        if (drawer.searchInput.value == prodInfo.mid && LastProdSearch.term == prodInfo.mid
-            && LastProdSearch.sig == midSigBefore && midBefore.Length >= prodInfo.midIndex) {
-            Tip("✍️ [F2] 제품 검색: " prodInfo.mid " (기존 검색 결과 사용)" mapNote, 0, "✍️ [F2] 제품 검색: " ProductLogLabel(prodInfo) " (기존 검색 결과 사용)")
-            midPrevSig := ""
-        } else {
-            Tip("✍️ [F2] 제품 검색: " prodInfo.mid mapNote, 0, "✍️ [F2] 제품 검색: " ProductLogLabel(prodInfo))
-            ; 검색 전 제품(중) 목록 서명 기록 -> 검색 결과가 실제로 갱신된 뒤에만 행 선택 (이전 고객 검색 결과 오선택 방지)
-            midPrevSig := midSigBefore
+        ; [제품 검색은 매번 + 새로 하는 것처럼] 6.3.0 (2026-10-23 사용자 요청)
+        ;  - 예전: 입력창 검색어가 같고 화면 목록이 직전 F2에서 같은 검색어로 성공한 목록과 같으면 재검색을 생략 (같은 제품 연속 상담 때 빠르게)
+        ;  - 업무 PC 6.2.0 로그 2026-10-23 11:44: 그 생략 경로에서 제품(중)·(소)가 이미 선택된 채였음 -> 제품(중)은 '이미 선택됨'으로 건너뛰고
+        ;    제품(소)는 '기본동작(이미 선택됨)'으로 눌렀지만 세일즈포스가 받지 않아 증상 검색 결과가 0개
+        ;    (업무 PC uia_test F10: 그 제품(소) 행 50024 선택=1, 패턴 ExpandCollapse·SelectionItem·LegacyIAccessible - Invoke 없음
+        ;     / 사용자 확인: 손으로 한 번 더 누르면 증상이 나옴 / 선택 안 된 행을 고르는 평소 방식은 업무 PC에서 계속 됨)
+        ;  - 그래서 매번 검색하고, 이전 선택을 참조하는 로직(이미 선택됨이면 건너뛰기·같은 제품(중)의 제품(소) 목록 기억·직전 결과와 같으면 인정)을 모두 뺌
+        ;    (사용자 요청: "새로 하는 것처럼 그냥 하면 됨, 이전 선택된 내용에 대해 참조하는 로직을 쓰지 마")
+        ;  - 새 목록 신호 = 그 목록의 선택이 풀림 (사용자 확인 2026-10-23: 검색하면 제품(중)만 새로 그려지며 선택이 풀리고,
+        ;    제품(중)을 고르면 제품(소)가 새로 그려지며 선택이 풀림 - 업무 PC 스크린샷: 검색 직후 제품(중) 선택 풀림, 제품(소) '트롬'은 선택된 채)
+        ;    -> midSelCnt: 검색 전 제품(중) 목록에서 선택된 행 수 (1 이상이면 아래 대기가 '선택이 모두 풀린 목록'만 새 결과로 인정 - WaitDrawerTreeItem selBefore)
+        midSelCnt := UIAHelper.SelectedCount(midBefore)
+        Tip("✍️ [F2] 제품 검색: " prodInfo.mid mapNote, 0, "✍️ [F2] 제품 검색: " ProductLogLabel(prodInfo))
+        ; 검색 전 제품(중) 목록 서명 기록 -> 검색 결과가 실제로 갱신된 뒤에만 행 선택 (이전 고객 검색 결과 오선택 방지)
+        midPrevSig := midSigBefore
 
-            ; [Search 칸 커서 확인] 개선사항 4번 B-2 (2026-10-22 사용자 요청: 추천대로)
-            ;  - 클릭 뒤 고정 대기 120 -> 50ms + 커서 확인 조건 대기
-            ;    (검토 지적 #11 2026-10-22 바로잡음: 예전 주석의 '계약번호 칸과 같은 방식'은 틀림 - 계약번호 칸은 포커스 이름이 '구독계약번호'인 것을
-            ;     확인해야 진행하지만, 여기는 '확실히 다른 편집칸'일 때만 멈추는 느슨한 확인 -> 포커스가 탭·단추 등 편집칸이 아니면 첫 확인에서 바로 진행)
-            ;  - 판정은 F3 제목·내용 칸과 같은 FocusIsOtherEdit: 커서가 'Search'가 아닌 '이름 있는 다른 편집칸'에 있는 것이 확실할 때만 멈춤
-            ;    (클릭이 유실돼 직전 칸(방금 입력한 구독계약번호 등)에 커서가 남으면 아래 ^a{Backspace}가 그 칸을 지움 -> 지우기 전에 안내 후 중단)
-            ;  - 'Search'이거나, 편집칸이 아니거나(단추 등), 판정 불가면 그대로 진행
-            ;    (업무 PC에서 포커스 이름이 'Search'로 읽히는지 아직 모름 -> 이름이 달라도 매번 멈추지 않도록 '확실히 다른 칸'일 때만)
-            ;  - 크롬 반영이 늦을 수 있어 최대 1초 (평소에는 첫 확인에서 통과) / 정리는 이 단계의 다른 중단과 같음 (finally: 클립보드 복원·진행 단계 안내)
-            ;  - [측정 로그] 검토 지적 #11 (2026-10-22) - 동작은 그대로, 진행할 때 포커스가 편집칸이 아니었으면(탭·단추·읽기 실패) 종류만 1줄 (LogSearchFocusKind)
-            ;    -> 업무 PC에서 '클릭 뒤 50ms에 아직 Search 칸이 아닌' 경우가 얼마나 되는지 보고 확인 방식을 정함 (이름·값은 남기지 않음)
-            ;  - [추천 창 원인 안내] 검토 지적 #12 (2026-10-22) - 커서 확인 실패로 멈출 때 계약번호 칸 실패 분기와 같게 추천 창을 1회 확인
-            ;    ('상담 결과 추천' 창이 떠서 그 편집칸(처리내용 등)이 커서를 가져간 경우 -> RecModalBlocks로 원인 안내 + 추천 메뉴 예약 / 실패할 때만 스캔 1회)
-            if !SafeClick(inputX, inputY, 65, 50, drawer.searchInput) ; 입력창 포커스 대기 (짧게 - 아래 커서 확인이 이어짐)
-                return
-            searchFocusCt := 0   ; 마지막 커서 확인에서 읽은 포커스 요소 종류 (0 = 읽기 실패 / 50004 = 편집칸 - 측정 로그용)
-            if !WaitUntil(() => !FocusIsOtherEdit("Search", &searchFocusCt), 1000, 50, 2) {
-                if (UIAHelper.IsRecommendModalOpen(chromeHwnd) == 1) {   ; 검토 지적 #12 - 클릭 사이에 추천 창이 떴으면 그 원인으로 안내
-                    UIAHelper.recModalSeen := true
-                    RecModalBlocks("제품 검색", false)
-                    return
-                }
-                Log("F2   제품 Search 칸 클릭 뒤 커서가 다른 편집칸 -> 지우기 전 중단")   ; 요소 이름은 남기지 않음
-                Tip("⚠️ 제품검색 'Search' 칸에 커서가 들어가지 않아 F2를 중단합니다.`n(다른 입력칸 내용을 지우지 않도록 검색어 입력 전에 멈췄습니다. 검색 도구 서랍을 확인한 뒤 F2를 다시 눌러주세요)", 3500)
+        ; [Search 칸 커서 확인] 개선사항 4번 B-2 (2026-10-22 사용자 요청: 추천대로)
+        ;  - 클릭 뒤 고정 대기 120 -> 50ms + 커서 확인 조건 대기
+        ;    (검토 지적 #11 2026-10-22 바로잡음: 예전 주석의 '계약번호 칸과 같은 방식'은 틀림 - 계약번호 칸은 포커스 이름이 '구독계약번호'인 것을
+        ;     확인해야 진행하지만, 여기는 '확실히 다른 편집칸'일 때만 멈추는 느슨한 확인 -> 포커스가 탭·단추 등 편집칸이 아니면 첫 확인에서 바로 진행)
+        ;  - 판정은 F3 제목·내용 칸과 같은 FocusIsOtherEdit: 커서가 'Search'가 아닌 '이름 있는 다른 편집칸'에 있는 것이 확실할 때만 멈춤
+        ;    (클릭이 유실돼 직전 칸(방금 입력한 구독계약번호 등)에 커서가 남으면 아래 ^a{Backspace}가 그 칸을 지움 -> 지우기 전에 안내 후 중단)
+        ;  - 'Search'이거나, 편집칸이 아니거나(단추 등), 판정 불가면 그대로 진행
+        ;    (업무 PC에서 포커스 이름이 'Search'로 읽히는지 아직 모름 -> 이름이 달라도 매번 멈추지 않도록 '확실히 다른 칸'일 때만)
+        ;  - 크롬 반영이 늦을 수 있어 최대 1초 (평소에는 첫 확인에서 통과) / 정리는 이 단계의 다른 중단과 같음 (finally: 클립보드 복원·진행 단계 안내)
+        ;  - [측정 로그] 검토 지적 #11 (2026-10-22) - 동작은 그대로, 진행할 때 포커스가 편집칸이 아니었으면(탭·단추·읽기 실패) 종류만 1줄 (LogSearchFocusKind)
+        ;    -> 업무 PC에서 '클릭 뒤 50ms에 아직 Search 칸이 아닌' 경우가 얼마나 되는지 보고 확인 방식을 정함 (이름·값은 남기지 않음)
+        ;  - [추천 창 원인 안내] 검토 지적 #12 (2026-10-22) - 커서 확인 실패로 멈출 때 계약번호 칸 실패 분기와 같게 추천 창을 1회 확인
+        ;    ('상담 결과 추천' 창이 떠서 그 편집칸(처리내용 등)이 커서를 가져간 경우 -> RecModalBlocks로 원인 안내 + 추천 메뉴 예약 / 실패할 때만 스캔 1회)
+        if !SafeClick(inputX, inputY, 65, 50, drawer.searchInput) ; 입력창 포커스 대기 (짧게 - 아래 커서 확인이 이어짐)
+            return
+        searchFocusCt := 0   ; 마지막 커서 확인에서 읽은 포커스 요소 종류 (0 = 읽기 실패 / 50004 = 편집칸 - 측정 로그용)
+        if !WaitUntil(() => !FocusIsOtherEdit("Search", &searchFocusCt), 1000, 50, 2) {
+            if (UIAHelper.IsRecommendModalOpen(chromeHwnd) == 1) {   ; 검토 지적 #12 - 클릭 사이에 추천 창이 떴으면 그 원인으로 안내
+                UIAHelper.recModalSeen := true
+                RecModalBlocks("제품 검색", false)
                 return
             }
-            LogSearchFocusKind("F2   제품", searchFocusCt)   ; 검토 지적 #11 - 편집칸이 아닐 때만 1줄 (측정용)
-
-            Send("^a{Backspace}")
-            Sleep(60)
-            SendText(prodInfo.mid) ; 클립보드 락 없는 초고속 유니코드 다이렉트 주입
-            Sleep(60)
-            Send("{Enter}")        ; 검색 실행
-            Sleep(100)             ; 검색 쿼리 반영 최소 대기 후 UIA로 콘솔 트리(50024) 갱신 감지 (갱신은 아래에서 목록이 바뀐 것을 확인하며 기다림, 기존 200ms)
+            Log("F2   제품 Search 칸 클릭 뒤 커서가 다른 편집칸 -> 지우기 전 중단")   ; 요소 이름은 남기지 않음
+            Tip("⚠️ 제품검색 'Search' 칸에 커서가 들어가지 않아 F2를 중단합니다.`n(다른 입력칸 내용을 지우지 않도록 검색어 입력 전에 멈췄습니다. 검색 도구 서랍을 확인한 뒤 F2를 다시 눌러주세요)", 3500)
+            return
         }
+        LogSearchFocusKind("F2   제품", searchFocusCt)   ; 검토 지적 #11 - 편집칸이 아닐 때만 1줄 (측정용)
+
+        Send("^a{Backspace}")
+        Sleep(60)
+        SendText(prodInfo.mid) ; 클립보드 락 없는 초고속 유니코드 다이렉트 주입
+        Sleep(60)
+        Send("{Enter}")        ; 검색 실행
+        Sleep(100)             ; 검색 쿼리 반영 최소 대기 후 UIA로 콘솔 트리(50024) 갱신 감지 (갱신은 아래에서 목록이 바뀐 것을 확인하며 기다림, 기존 200ms)
 
         ; ---------------------------------------------------------
         ; [7단계] 2번 영역: '제품명(중)' 콘솔 트리(50024) UIA 직접 탐색 및 선택 (목록 갱신 확인 후)
         ; ---------------------------------------------------------
         Tip("📦 [F2] 제품(중) 선택", 0)
         F2Step("제품(중) 선택")
-        ; 서버 검색 결과 대기는 최대 5초 (갱신되는 즉시 진행 / 목록이 그대로인 같은 검색어 재검색은 지금과 같은 2.5초에 인정)
+        ; 서버 검색 결과 대기는 최대 5초 (갱신되는 즉시 진행 / 목록이 그대로면: 검색 전 선택이 있었으면 선택이 풀리는 즉시 인정,
+        ;  없었으면 검색어가 든 행이 절반 이상일 때 2.5초에 인정 - WaitDrawerTreeItem selBefore 설명)
         ;  - 직전 F2가 '다른 검색어'였으면 그때의 결과 목록은 이번 결과로 채택하지 않음 (검색이 늦어 이전 고객 목록이 남은 경우)
         ;  - 갱신이 끝내 확인되지 않으면 검색만 1회 다시 실행 (검색은 다시 해도 결과가 같은 동작)
         midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
         ;  - 마지막 인자 3: 제품(중)을 채택한 그 스캔에서 3열(제품(소)) 목록 서명도 함께 받음 (아래 '3열 기준 비교' 기록용 - 개선사항 3번 ②, 동작은 그대로)
-        midItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, 5000, midPrevSig, prodInfo.mid, false, midStale, 0, 3)
+        midItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, 5000, midPrevSig, prodInfo.mid, false, midStale, 0, 3, midSelCnt)
         midRerunStop := false   ; 검색 재실행에서 Search 칸 커서 확인 실패 (개선사항 4번 B-2 - RerunDrawerSearch가 지우기 전에 멈춤)
         if (!midItem && midPrevSig != "" && RerunDrawerSearch(chromeHwnd, "prodTab", prodInfo.mid, &midRerunStop))
-            midItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, 5000, midPrevSig, prodInfo.mid, false, midStale, 0, 3)
+            midItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, 5000, midPrevSig, prodInfo.mid, false, midStale, 0, 3, midSelCnt)
         if (midRerunStop) {   ; '목록을 못 찾음' 안내 대신 원인 안내 (정리는 이 단계의 다른 중단과 같음 - finally)
             if (UIAHelper.IsRecommendModalOpen(chromeHwnd) == 1) {   ; 검토 지적 #12 (2026-10-22) - 첫 검색과 같게 추천 창이 커서를 가져갔는지 1회 확인
                 UIAHelper.recModalSeen := true
@@ -8640,7 +8846,9 @@ ProcessStep3_Salesforce() {
             ;  - 위치값 안내(ProductPosHint)는 이번 검색 결과로 보이는 목록일 때만 (midFresh):
             ;    검색 전 목록과 다르거나(갱신됨) 검색어가 든 행이 절반 이상(같은 검색어 결과가 다시 그려짐) + 직전 다른 검색어의 목록(midStale)이 아님
             ;    (검색이 늦어 이전 고객 목록이 남은 경우 그 행 수로 '설정을 고치라'고 잘못 안내하지 않도록)
-            midEnd    := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY)
+            ;  - 3차 점검 지적 (2026-10-23): 6.3.0부터 목록이 그대로이면 '선택이 풀림'(검색 전 선택이 있었을 때)이나 검색어 포함(없었을 때)만 인정
+            ;    -> 그래서 행이 충분한데도 멈출 수 있음 -> 로그에 선택된 행 수(지금 / 검색 전)를 남기고, 안내도 '못 찾음' 대신 '목록이 검색 전과 같음'으로
+            midEnd    := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, -1)   ; 모든 행 선택 상태도 (아래 로그)
             midEndOk  := UIAHelper.lastScanOk
             midEndSig := UIAHelper.TreeSignature(midEnd)
             midRowsOk := (midEndOk && !UIAHelper.treeMixed && !UIAHelper.treeScrolled)
@@ -8648,56 +8856,70 @@ ProcessStep3_Salesforce() {
             ;  - [아래쪽 잘림] 검토 지적 #2 (2026-10-22): 목록 아래쪽이 화면 밖으로 잘렸으면(treeClippedBelow) 행 수는 '보이는 행'뿐
             ;    -> 로그에 '아래쪽 화면 밖 행 있음'을 덧붙이고, 안내의 행 수도 '보이는 행 N'으로 (위치값 안내는 ProductPosHint가 내지 않음)
             midClip := (midRowsOk && UIAHelper.treeClippedBelow)
+            ;  - 열 섞임·스크롤이면 목록을 비워 0행으로 보이므로 비교·선택 수는 '모름' (4·5차 점검 지적 - 검색 전 목록도 같은 기준)
+            midSame    := (midRowsOk && midBeforeOk && midEndSig == midSigBefore)
+            midIsStale := (midRowsOk && midStale != "" && midEndSig == midStale)   ; 직전 다른 검색어의 목록이 그대로 = 검색이 먹지 않음
             Log("UIA  제품(중) 못 고름: 목록 " (!midEndOk ? "스캔 실패" : !midRowsOk ? "열 섞임·스크롤로 행 수 모름" : midEnd.Length "행 (필요 " prodInfo.midIndex "번째)")
                 . (midClip ? " / 아래쪽 화면 밖 행 있음" : "")
-                . (midEndOk ? " / 검색 전 목록과 " ((midEndSig == midSigBefore) ? "같음" : "다름") : ""))
+                . (midEndOk ? ((midRowsOk && midBeforeOk) ? " / 검색 전 목록과 " (midSame ? "같음" : "다름") : " / 검색 전 목록과 비교 못 함")
+                    . (midIsStale ? " / 직전 다른 검색어 목록과 같음" : "")
+                    . (midRowsOk ? " / 선택된 행 " UIAHelper.SelectedCount(midEnd) : " / 선택 상태 모름")
+                    . " (검색 전 " (midBeforeOk ? midSelCnt : "모름") ")" : ""))
+            ; [검색 결과가 안 나옴] 직전 다른 검색어의 목록이 그대로 -> '못 찾음 / 지금 목록 M행' 대신 이유를 안내 (5차 점검 지적: M이 충분해도 '못 찾음'으로 보였음)
+            if (midIsStale) {
+                Tip("⚠️ 제품 검색 결과가 나오지 않아(직전 검색 목록 그대로) F2를 멈췄습니다. (검색어: " prodInfo.mid ")`n"
+                    . "검색 도구에서 검색어로 검색되는지 확인한 뒤 F2를 다시 눌러 주세요.", 5000
+                    , "⚠️ 제품 검색 결과가 나오지 않아(직전 검색 목록 그대로) F2 중단 (검색어: " ProductLogLabel(prodInfo) ")")
+                return
+            }
+            ; [목록이 검색 전과 같아 멈춤] 행은 충분한데 새 결과인지 알 수 없음 (검색 전 선택이 없었거나, 선택이 끝내 안 풀림)
+            ;  - 선택이 없었으면: 제품(중)·제품(소)를 손으로 고른 뒤 F2를 다시 누르면 선택이 풀리는 것을 신호로 진행됨 (사용자 선택 2026-10-23: 멈추고 안내 바꾸기)
+            ;  - 선택이 남아 있었으면: '검색하면 선택이 풀림'(사용자 확인)과 다른 상황 -> 다시 눌러도 같을 수 있어 직접 선택만 안내
+            if (midSame && midEnd.Length >= prodInfo.midIndex) {
+                Tip("⚠️ 제품(중) 목록이 검색 전과 같아 새 검색 결과인지 알 수 없어 F2를 멈췄습니다.`n"
+                    . (midSelCnt ? "제품(중)·제품(소)를 직접 선택해 주세요." : "제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요."), 5000)
+                return
+            }
             midRowsText := !midRowsOk ? "" : midClip ? " / 보이는 행 " midEnd.Length : " / 지금 목록 " midEnd.Length "행"
             posHint := ProductPosHint(ProductMapName(CurrentProductGroup), prodInfo.midIndex, midEnd.Length, midFresh)
             Tip("⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2를 중단합니다. (검색어: " prodInfo.mid midRowsText ")" TreeMixedHint() posHint, 3500
                 , "⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2 중단 (검색어: " ProductLogLabel(prodInfo) midRowsText ")" TreeMixedHint() posHint)
             return
         }
-        newLast := { term: prodInfo.mid, sig: midItem.listSig }   ; 이번 검색어로 확정된 목록 기록 (다음 F2 재사용 판정)
+        newLast := { term: prodInfo.mid, sig: midItem.listSig }   ; 이번 검색어로 확정된 목록 기록 (다음 F2에서 다른 검색어일 때 이 목록을 새 결과로 받지 않도록 - midStale)
         if (newLast.term != LastProdSearch.term || newLast.sig != LastProdSearch.sig)
             SaveLastSearch("Prod", newLast)                       ; 바뀐 경우에만 파일에 기록 (재시작 후에도 유지)
         LastProdSearch := newLast
 
-        ; 이미 '선택됨' 상태인 중분류면 재클릭 생략 + 소분류 목록 갱신 확인 생략 (소분류 목록이 이미 해당 중분류 기준)
-        ; 그 외에는 클릭 전 제품(소) 목록 서명 기록 -> 클릭한 중분류의 소분류 목록으로 갱신된 뒤에만 선택
-        ;  - 같은 중분류를 다시 눌러 소분류가 똑같이 다시 그려진 경우: 클릭 후 그 중분류가 '선택됨'으로 확인되면 현재 목록 인정
+        ; [제품(중) 누르기] 6.3.0 - 선택 상태와 상관없이 늘 누름 (사용자 요청 2026-10-23: '이미 선택됨이면 다시 누르지 않기'를 뺌 - 새로 하는 것처럼)
+        ;  - 누르기 전 제품(소) 목록(모든 행의 선택 상태 포함)을 기록 -> 누른 뒤 제품(소) 목록이 새로 그려진 것(목록이 바뀜 / 선택이 모두 풀림)을 보고 고름
         ;  (실측: 검색 도구 목록(slds-tree)은 선택 항목을 UIA 선택 상태 / aria-selected=true 로 정확히 노출)
         Log("UIA  제품(중) '" midItem.name "' 선택상태=" midItem.selected " / 열 x+" (midItem.x - drawerLeftX))
-        midSelBefore := midItem.selected   ; 클릭 전 선택 상태 (1 선택됨 / 0 선택 안 됨이 확실 / -1 판정 불가) -> 아래 제품(소) 대체 판정에 사용
-        midSt := midItem.selected          ; 클릭 뒤 선택 상태 (ClickTreeItemVerified: 1 확인 / -1·-2 판정 불가 - 누르지 않았으면 클릭 전 상태)
-        if (midItem.selected == 1) {
-            subPrevSig := ""   ; 이미 선택된 중분류 -> 소분류 목록이 이미 해당 기준이므로 사전 스캔 생략
-            F2StepNote(" (이미 선택됨)")
-        } else {
-            ; 클릭 직전에만 기록 (스캔 실패를 '빈 목록' 기준으로 쓰지 않음)
-            if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY)) {
-                Tip("⚠️ 제품(소) 목록 화면을 읽지 못해 F2를 중단합니다. (화면 스캔 실패 - 잠시 뒤 F2를 다시 눌러주세요)", 3000)
-                return
-            }
-            subPrevSig := UIAHelper.TreeSignature(subBefore)
-            ; [3열 기준 비교 기록] 개선사항 3번 '권장 진행 방식' (2026-10-22 사용자 요청: 추천대로) - 기록만, 스캔·클릭 횟수와 순서는 그대로
-            ;  - 제품(중)을 채택한 스캔에서 함께 만든 3열 목록 서명(midItem.otherSig)과 지금 기준 스캔 서명(subPrevSig)이 같은지만 남김
-            ;  - 행 a/b = 제품(중) 채택 스캔의 3열 행 수 / 지금 기준 스캔의 3열 행 수 (행 이름·제품 이름은 남기지 않음)
-            ;  - 업무 PC에서 며칠 동안 늘 '같음'이고 '목록 행 선택 미반영 -> 1회 다시 누름 (2열' 로그가 늘지 않을 때만 이 기준 스캔을 대체할지 판단
-            ;    (문서 검증 의견: 검색 뒤 3열이 따로 늦게 다시 그려지거나 비워지는지는 업무 PC에서만 알 수 있음)
-            if (midItem.HasOwnProp("otherSig"))
-                Log("F2   3열 기준 비교: " ((midItem.otherSig == subPrevSig) ? "같음" : "다름") " (행 " midItem.otherRows "/" subBefore.Length ")")
-            if RecModalBlocks("제품(중) 선택", false)
-                return
-            ; [중분류 선택 확인] 클릭 뒤 그 행이 '선택됨'으로 바뀌었는지 확인 -> 안 바뀌면 1회 다시 누름 (제품(소)·증상 행과 같은 방식)
-            ;  - 검색 결과가 막 다시 그려진 직후의 클릭이 먹지 않아 제품(소) 목록이 끝내 안 바뀌고 멈추던 경우 대비
-            ;  - 평소에는 선택이 바로 확인되어 스캔 1~2회(약 0.1~0.3초)만 더함
-            midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY, 80)
-            if (midSt == -3 || (midSt == -4 && RecModalBlocks("제품(중) 선택", false)))
-                return
-            if (midSt == 0) {
-                Tip("⚠️ 제품(중) '" midItem.name "' 선택이 확인되지 않아 F2를 중단합니다.`n제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500)
-                return
-            }
+        ; 클릭 직전에만 기록 (스캔 실패를 '빈 목록' 기준으로 쓰지 않음)
+        if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+            Tip("⚠️ 제품(소) 목록 화면을 읽지 못해 F2를 중단합니다. (화면 스캔 실패 - 잠시 뒤 F2를 다시 눌러주세요)", 3000)
+            return
+        }
+        subPrevSig := UIAHelper.TreeSignature(subBefore)
+        subSelCnt  := UIAHelper.SelectedCount(subBefore)   ; 누르기 전 선택돼 있던 제품(소) 행 수 (1 이상이면 아래 대기가 '선택이 모두 풀림'을 새 목록 신호로 씀)
+        ; [3열 기준 비교 기록] 개선사항 3번 '권장 진행 방식' (2026-10-22 사용자 요청: 추천대로) - 기록만, 스캔·클릭 횟수와 순서는 그대로
+        ;  - 제품(중)을 채택한 스캔에서 함께 만든 3열 목록 서명(midItem.otherSig)과 지금 기준 스캔 서명(subPrevSig)이 같은지만 남김
+        ;  - 행 a/b = 제품(중) 채택 스캔의 3열 행 수 / 지금 기준 스캔의 3열 행 수 (행 이름·제품 이름은 남기지 않음)
+        ;  - 업무 PC에서 며칠 동안 늘 '같음'이고 '목록 행 선택 미반영 -> 1회 다시 누름 (2열' 로그가 늘지 않을 때만 이 기준 스캔을 대체할지 판단
+        ;    (문서 검증 의견: 검색 뒤 3열이 따로 늦게 다시 그려지거나 비워지는지는 업무 PC에서만 알 수 있음)
+        if (midItem.HasOwnProp("otherSig"))
+            Log("F2   3열 기준 비교: " ((midItem.otherSig == subPrevSig) ? "같음" : "다름") " (행 " midItem.otherRows "/" subBefore.Length ")")
+        if RecModalBlocks("제품(중) 선택", false)
+            return
+        ; [중분류 선택 확인] 클릭 뒤 그 행이 '선택됨'으로 바뀌었는지 확인 -> 안 바뀌면 1회 다시 누름 (제품(소)·증상 행과 같은 방식)
+        ;  - 검색 결과가 막 다시 그려진 직후의 클릭이 먹지 않아 제품(소) 목록이 끝내 안 바뀌고 멈추던 경우 대비
+        ;  - 평소에는 선택이 바로 확인되어 스캔 1~2회(약 0.1~0.3초)만 더함
+        midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY, 80)
+        if (midSt == -3 || (midSt == -4 && RecModalBlocks("제품(중) 선택", false)))
+            return
+        if (midSt == 0) {
+            Tip("⚠️ 제품(중) '" midItem.name "' 선택이 확인되지 않아 F2를 중단합니다.`n제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500)
+            return
         }
 
         ; ---------------------------------------------------------
@@ -8705,59 +8927,31 @@ ProcessStep3_Salesforce() {
         ; ---------------------------------------------------------
         Tip("🎯 [F2] 제품(소) 선택", 0)
         F2Step("제품(소) 선택")
-        ; [같은 제품(중) 목록 인정] 방금 누른 중분류가 '선택됨'으로 확인됐고, 클릭 전 제품(소) 목록이
-        ;  F2가 예전에 '같은 제품(중)'에서 고른 제품(소) 목록(제품(중)마다 기억)과 똑같으면 -> 목록이 그대로여도(같은 목록이 다시 그려짐) 0.6초 뒤 그 목록 사용
-        ;  (기존: 4초 동안 바뀌기를 기다린 뒤 '이전 목록'으로 보고 중단 - 중간에 같은 제품을 수동으로 처리해 둔 경우 등)
-        ;  - 처음 보는 목록이면 다른 제품(중)(직전 고객) 목록일 수 있으므로 기존처럼 바뀔 때까지 기다림 (최대 4초)
-        ;  - '같은 제품(중)' = 검색어 + 행 번호 + 행 이름이 모두 같음 (이름만 같은 다른 중분류의 목록을 받지 않도록)
-        ;  - 목록이 그대로면 0.6초에 인정 / 다시 그리는 중(빈 목록·스캔 실패)이면 새 목록이 보일 때까지 기존 한도(4초)까지 기다림
-        subKey  := prodInfo.mid "|" prodInfo.midIndex "|" midItem.name
-        subMemo := SubListMemo.Has(subKey) ? SubListMemo[subKey] : ""
-        subSame := (midSt == 1 && subPrevSig != "" && subMemo == subPrevSig)
-        if (subSame)
-            Log("UIA  제품(소) 클릭 전 목록 = 기억해 둔 같은 제품(중)의 목록 -> 목록 변화가 없어도 인정")
-        subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 4000, subPrevSig, "", subSame, "", subSame ? 600 : 0)   ; 갱신되는 즉시 진행
-        if (!subItem && subPrevSig != "" && midSelBefore == -1) {
-            ; 소분류 목록이 그대로 -> 클릭 전 선택 상태를 몰랐던(-1) 중분류만 대체 판정 허용
-            ;  (클릭 전 '선택 안 됨(0)'이 확실했던 중분류를 눌렀는데 목록이 그대로면 그 목록은 이전 중분류(직전 고객)의 것 -> 쓰지 않음)
-            ;  - 방금 클릭한 중분류가 '선택됨'으로 확인되고, 0.5초 뒤에도 같은 소분류 목록일 때만 '같은 소분류가 다시 그려진 것'으로 인정
-            midNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, prodInfo.midIndex)   ; 확인할 중분류 행만 선택 상태 계산
-            if (midNow.Length >= prodInfo.midIndex && midNow[prodInfo.midIndex].name == midItem.name && midNow[prodInfo.midIndex].selected == 1) {
-                subNow := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
-                Sleep(500)
-                subNow2 := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
-                if (subNow.Length >= prodInfo.subIndex && UIAHelper.TreeSignature(subNow2) == UIAHelper.TreeSignature(subNow)) {
-                    subItem := subNow2[prodInfo.subIndex]
-                    subItem.listSig := UIAHelper.TreeSignature(subNow2)   ; 아래 '제품(소) 목록 기억' 기록용
-                }
-            }
-        }
+        ; [제품(소) 새 목록 확인] 6.3.0 - 제품(중)을 누른 뒤 제품(소) 목록이 바뀌거나(다른 제품), 그대로여도 선택이 모두 풀리면(같은 제품 - 새로 그려짐) 그 목록에서 고름
+        ;  (사용자 확인 2026-10-23: 제품(중)을 고르면 제품(소)가 새로 그려지며 선택이 없어짐 / 예전의 '같은 제품(중)의 제품(소) 목록 기억'과
+        ;   '클릭 전 선택 상태를 몰랐던 제품(중)만 대체 판정'은 이전 선택을 참조하는 로직이라 뺌 - 사용자 요청)
+        ;  - 둘 다 아니면 4초 뒤 멈춤 (이전 제품의 목록일 수 있어 고르지 않음)
+        subItem := UIAHelper.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, 4000, subPrevSig, "", false, "", 0, 0, subSelCnt)   ; 갱신되는 즉시 진행
         if RecModalBlocks("제품(소) 선택", false)
             return
         if (!subItem) {
             ; [멈춘 이유 기록] 다음 원인 확인용 (제품 이름만, 고객 정보 없음)
-            ;  - 목록이 끝까지 클릭 전과 같았는지 / 바뀌었지만 행이 모자랐는지 / 스캔 실패인지 + 제품(중) 클릭 뒤 선택 상태 + 기억해 둔 같은 제품(중) 목록과 같았는지
-            subEnd := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY)
+            ;  - 목록이 끝까지 클릭 전과 같았는지(그때 선택된 행 수) / 바뀌었지만 행이 모자랐는지 / 스캔 실패인지 + 제품(중) 클릭 뒤 선택 상태
+            subEnd := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, -1)
             endOk  := UIAHelper.lastScanOk
             endSig := UIAHelper.TreeSignature(subEnd)
             sameAsBefore := (endOk && subPrevSig != "" && endSig == subPrevSig)
-            listUsable   := (sameAsBefore && subEnd.Length >= prodInfo.subIndex)   ; 그대로인 목록에 고를 행이 있음 (빈 목록·행 부족이면 다시 눌러도 진행 안 됨)
             Log("UIA  제품(소) 못 고름: 목록 " (!endOk ? "스캔 실패"
-                    : sameAsBefore ? "클릭 전과 같음(" subEnd.Length "행)"
+                    : sameAsBefore ? "클릭 전과 같음(" subEnd.Length "행, 선택된 행 " UIAHelper.SelectedCount(subEnd) " / 클릭 전 " subSelCnt ")"
                     : subEnd.Length "행 (필요 " prodInfo.subIndex "번째)")
                 . ((endOk && UIAHelper.treeClippedBelow) ? " / 아래쪽 화면 밖 행 있음" : "")   ; 검토 지적 #2 - 이때 행 수는 보이는 행뿐 (위치값 안내 안 함)
-                . " / 제품(중) '" midItem.name "' 클릭 전 선택상태 " midSelBefore " -> 클릭 뒤 " midSt
-                . " / 기억해 둔 같은 제품(중) 목록 " ((subMemo == "") ? "없음" : (subMemo == subPrevSig) ? "같음" : "다름"))
-            ; [멈춤 안내] 제품(중)은 선택됐는데 제품(소) 목록이 클릭 전 그대로 = 이미 그 제품(중)의 목록이 떠 있었을 가능성
-            ;  (중간에 같은 제품을 수동으로 처리해 둔 경우 등 - 처음 보는 목록이라 다른 제품 목록일 수도 있어 자동으로 고르지 않음)
-            ;  -> 기억이 없을 때만: 목록을 확인하고 F2를 한 번 더 누르면 이어서 진행 (제품(중)이 이미 선택돼 있어 지금 목록에서 고름)
-            ;  - 기억해 둔 그 제품(중)의 목록과 '다르면' 지금 목록은 다른 제품 목록이 거의 확실 -> 다시 누르라고 하지 않고 직접 선택 안내
-            if (listUsable && midSt == 1 && subMemo == "")
-                Tip("⚠️ 제품(중) '" midItem.name "'을 눌렀는데 제품(소) 목록이 바뀌지 않아 F2를 멈췄습니다.`n"
-                    . "제품(소) 목록이 '" midItem.name "' 목록이 맞으면 F2를 한 번 더 누르면 이어서 진행됩니다.", 5000)
-            else if (listUsable && midSt == 1)
-                Tip("⚠️ 제품(소) 목록이 기억해 둔 '" midItem.name "' 목록과 달라 F2를 멈췄습니다.`n"
-                    . "(다른 제품 목록이 남아 있을 수 있습니다) 제품(소)를 직접 선택해 주세요.", 5000)
+                . " / 제품(중) '" midItem.name "' 클릭 뒤 선택상태 " midSt)
+            ; [멈춤 안내] 제품(중)은 선택됐는데 제품(소) 목록이 누르기 전과 같음 = 이전 제품의 목록일 수 있어 자동으로 고르지 않음
+            ;  - 누르기 전 선택이 없었으면(subSelCnt 0 - 앞 F2가 제품(소) 전에 멈춘 뒤 다시 누른 경우 등) 같은 목록이 다시 그려져도 알 수 없음
+            ;    -> 손으로 고른 뒤 F2를 다시 누르면 '선택이 풀림'을 신호로 진행됨 (3차 점검 지적 + 사용자 선택 2026-10-23: 멈추고 안내 바꾸기)
+            if (sameAsBefore && midSt == 1)
+                Tip("⚠️ 제품(중) '" midItem.name "'을 눌렀는데 제품(소) 목록이 누르기 전과 같아 F2를 멈췄습니다.`n"
+                    . (subSelCnt ? "제품(소)를 직접 선택해 주세요." : "제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요."), 5000)
             else
                 ; [위치값 안내] 개선사항 6번 ③ (2026-10-22 사용자 요청: 추천대로) - 마지막 목록 스캔(subEnd) 기준으로 위치값이 행 수보다 크면 설정 수정 방법을 덧붙임
                 ;  - 조건은 ProductPosHint 참고 (스캔 성공 + 열 섞임·스크롤 아님 + 0 < 행 수 < 위치값 + 매핑에 있는 제품군)
@@ -8776,12 +8970,6 @@ ProcessStep3_Salesforce() {
             Tip("⚠️ 제품(소) '" subItem.name "' 선택이 확인되지 않아 F2를 중단합니다.`n제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500)
             return
         }
-        ; [제품(소) 목록 기억] 제품(소) 선택이 확인되고, 제품(중) 클릭 뒤 목록이 실제로 바뀐 것을 본 경우만
-        ;  (다음 F2에서 같은 제품(중)의 같은 목록이 다시 그려졌을 때 인정 기준 / 제품(중)마다 따로, 바뀐 경우에만 파일에 기록, 제품 이름만)
-        ;  - '이미 선택됨'으로 시작했거나(클릭 전 목록 기준 없음) 목록 변화 없이 받은 목록은 기억하지 않음
-        ;    -> 다른 제품 목록이 남아 있던 화면을 그 제품(중)의 목록으로 잘못 기억하지 않도록 (평소 F2는 저장 뒤 목록이 비워져 있어 여기서 기억됨)
-        if (subSt == 1 && subItem.HasOwnProp("listSig") && subPrevSig != "" && subItem.listSig != subPrevSig)
-            RememberSubList(subKey, subItem.listSig)
         F2Step("증상 선택 (팝업)", false)   ; 제품(소)까지 완료 -> 2부는 이 기록에 이어서 진행 단계를 남김
 
         ; [제품 선택 완료] 2부(증상 선택)로 넘기기 위한 컨텍스트 보관 (UIA 서랍 요소 좌표 포함)
@@ -8803,7 +8991,7 @@ ProcessStep3_Salesforce() {
             midName:     midItem.name,
             subName:     subItem.name,
             ; [행 선택 확인 결과] 검토 지적 #3 (2026-10-22) - 위 이름 행 끝에 '(선택 확인 못 함)'을 붙일지 (SymptomMenuInfoRows, 화면 표시만)
-            ;  - 1 = 선택 확인 (이미 선택돼 있던 제품(중) 포함) / -1 = 선택 상태를 읽을 수 없음 / -2 = 같은 번호 행의 이름이 바뀜 (ClickTreeItemVerified)
+            ;  - 1 = 선택 확인 / -1 = 선택 상태를 읽을 수 없음 / -2 = 같은 번호 행의 이름이 바뀜 (ClickTreeItemVerified)
             ;    (0·-3·-4는 위에서 이미 멈춤 - 여기까지 오지 않음)
             midSt:       midSt,
             subSt:       subSt
@@ -9541,9 +9729,10 @@ CheckFreeRadioAfterPopup(chromeHwnd, n := 1) {
 ;    (기존: 스캔 1회 실패 = 빈 목록 "0:" 기준 -> 화면에 남아 있던 직전 고객 목록도 '갱신됨'으로 채택될 수 있었음)
 ;  - 반환: 목록 배열(빈 목록 포함) / 0 = 스캔 실패
 ; ==========================================================
-ScanTreeBaseline(chromeHwnd, col, drawerLeftX, treeMinY) {
+;  - allSel = true: [6.3.0] 모든 행의 선택 상태도 읽음 (그 목록에서 선택된 행 수 -> WaitDrawerTreeItem selBefore - '선택이 풀리면 새 목록' 판정용)
+ScanTreeBaseline(chromeHwnd, col, drawerLeftX, treeMinY, allSel := false) {
     items := []
-    ok := WaitUntil(() => ((items := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, treeMinY)), UIAHelper.lastScanOk), 1500, 50, 2)
+    ok := WaitUntil(() => ((items := UIAHelper.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, treeMinY, allSel ? -1 : 0)), UIAHelper.lastScanOk), 1500, 50, 2)
     if (!ok)
         Log("UIA  서랍 목록 기준 스캔 실패 (" col "열)")
     return ok ? items : 0
@@ -9739,6 +9928,7 @@ WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 3000) {
 
 ; ==========================================================
 ; [3번 기능 (F3)] 발송업무 팝업 ([F1] 미포함 / [F2] 납부방법 변경 포함 / [F3]·[F4] 같은 순서 + 보내기 + 변수삭제) -> 제목/내용 자동 입력 (순수 UIA)
+;  - [F1]~[F4] 모두: 발송업무 전에 상담 화면 '처리결과'를 '기타_기타'로 바꾸고 [저장] (6.3.0 - F3ResultToGita)
 ;  - [F3]·[F4]: 입력 뒤 '보내기' 단추까지 누르고 발송(제목·내용 칸 비워짐)이 확인되면 변수삭제 (F3PressSend)
 ; ==========================================================
 ProcessStep4_SendMessage() {
@@ -9767,10 +9957,135 @@ BuildSendContentText(includePaymentChange := false) {
     return SendContentText "`n`n" paymentLine
 }
 
+; ==========================================================
+; [F3 처리결과 '기타_기타' + 저장] 6.3.0 (2026-10-23 사용자 요청 - 발송업무 전에, 발송 문구 팝업 [F1]~[F4] 모두)
+;  - 상담 화면 '처리결과'(평소 '응대중')를 '기타_기타'로 바꾸고 편집 아래 [저장]을 누른 뒤 발송업무로 감
+;  - 순서: 처리결과 줄·연필 찾기 -> 연필(편집 모드) -> 콤보 -> 목록에서 '기타_기타' -> 값 확인 -> 화면 안 나란한 [취소]·[저장] 짝의 [저장] -> 저장 확인
+;    (개발 PC 실제 세일즈포스 시험 2026-10-23: 연필 Invoke 0.3초 뒤 콤보 / 콤보는 감싼 단추 Invoke로 열림 / 항목 Invoke 0.26초 뒤 값 반영
+;     / 편집 아래 [취소]·[저장] 짝 창 기준 912,960·974,960 / 첫 판 함수로 [저장] 바로 앞까지 0.66초 / [저장]은 시험에서 누르지 않고 [취소] - 업무 PC에서 처음 누름)
+;    (지금 함수(후보 모으기·OnePick, 펼침 확인)는 실제 화면에서 보기 화면 읽기만 확인 - 편집 모드에서의 읽기는 흉내 실행으로만 확인, 실측 전)
+;  - 사용자 선택 (2026-10-23):
+;    · 저장된 값(보기 화면 줄)이 이미 '기타_기타'면 연필·저장 없이 건너뜀
+;    · 이미 편집 모드(다른 칸 편집 중)여도 처리결과만 바꾸고 저장 (그 칸들도 함께 저장됨)
+;    · 편집 모드에서 '기타_기타'가 골라져만 있고 저장 전이면 고르기 없이 [저장]만 누름 (앞 F3가 저장 직전에 멈춘 뒤 다시 누른 경우 등)
+;    · 저장을 누른 뒤 확인이 안 되면 다시 누르지 않고 안내만, 발송업무는 계속
+;    · 경고(warn)는 발송업무가 끝까지 가서 마지막 안내가 뜰 때만 보임 - 중간에 멈추면 로그·실행 결과에만 남음 (사용자 선택: 지금처럼 두기)
+;  - 개발자 결정 (2026-10-23, 보고함 - 사용자가 따로 고르지는 않음):
+;    · 저장 전에 막히면(칸·연필·편집 칸·'기타_기타' 항목을 못 찾음 / 칸이 여럿 / 값이 안 바뀜 / 편집 아래 [저장]이 없거나 둘 이상·사용 불가):
+;      저장하지 않고 경고만 남긴 채 발송업무는 계속 ('저장 확인이 안 되면 계속'에 맞춤 - 상담 화면에서 발송업무 탭이 앞이라 처리결과 칸이
+;      안 읽혀도 F3가 막히지 않도록) / 연필을 이미 눌렀으면 편집 모드가 열린 채 남음 -> 경고에 '직접' 문구
+;    · 추천 창이 보이면(처음이든 중간이든) 아무것도 더 누르지 않고 넘김 - [저장]은 누르지 않음 (곧이어 발송업무 첫 스캔이 '추천 창' 안내로 F3를 멈춤)
+;      (검토 지적 2026-10-23: 예전에는 연필 뒤에 뜬 추천 창을 보지 않고 항목·[저장]을 누를 수 있었음)
+;  - 누르기를 거부당하면 F3도 멈춤 (stop): 백그라운드 클릭 실패면 SafeClick 안내에 BgStopNote('어디까지 했는지')가 붙고,
+;    다른 창이 앞에 나와 멈춘 경우는 붙지 않음 (StopForFocusLost는 BgStopNote를 쓰지 않음)
+;  - 반환: { stop: true면 F3 멈춤, note: 실행 결과(EndMacro)에 덧붙일 말, warn: 마지막 안내에 덧붙일 경고("" = 없음) }
+;  - 로그에는 처리결과 값(목록 값)·시간·단계만 (고객 정보 없음)
+; ==========================================================
+F3ResultToGita(hwnd) {
+    global IsMacroRunning, BgStopNote
+    target := "기타_기타"
+    t0 := A_TickCount
+    editOpened := false   ; 이 함수가 연필을 눌러 편집 모드를 열었는지 (경고 문구용)
+    ; 저장 전에 막힘 -> 저장하지 않고 발송업무 계속 (로그 1줄 + 마지막 안내에 덧붙일 경고)
+    Skip(why, what) {
+        Log("F3   처리결과 못 바꿈 -> 저장 안 하고 발송업무 계속: " why)
+        return { stop: false, note: "처리결과 못 바꿈(" why ")", warn: "`n⚠️ " what " 처리결과를 '" target "'로 바꾸지 못했습니다. 직접 바꿔 주세요." }
+    }
+    ; 추천 창이 보임 -> 더 누르지 않고 넘김 (stage: 어느 단계에서 봤는지 - 로그용)
+    RecSkip(stage) {
+        Log("F3   처리결과 멈춤: 추천 창이 떠 있음 (" stage ") -> 더 누르지 않음")
+        return { stop: false, note: "처리결과 건너뜀(추천 창)"
+            , warn: "`n⚠️ 추천 창이 떠 있어 처리결과를 '" target "'로 저장하지 않았습니다." (editOpened ? " (편집 모드가 열려 있음 - 직접 [저장]하거나 [취소]해 주세요)" : "") }
+    }
+    NoRect(r) => (r.cx == 0 && r.cy == 0)   ; 위치를 못 읽은 요소 (SafeClick이 안내 없이 거부함 -> 누르지 않음)
+    Tip("🗂️ [F3] 처리결과 '" target "'로 바꾸는 중...", 0)
+    s := UIAHelper.ScanResultField(hwnd)
+    if (!s.ok)
+        return Skip("화면 읽기 실패", "처리결과 칸을 읽지 못해")
+    if (s.recModal)
+        return RecSkip("시작")
+    if (s.ambiguous != "")
+        return Skip("처리결과 칸이 여럿(" s.ambiguous ")", "상담 화면에 처리결과 칸이 여럿 보여 (다른 고객 화면이 열려 있는지 확인)")
+    ; [이미 기타_기타] 저장된 값(보기 화면 줄)만 봄 - 편집 모드의 콤보 값은 저장 전일 수 있어 아래에서 [저장]까지 함 (사용자 선택)
+    if (!s.combo && s.row && s.rowValue == target) {
+        Log("F3   처리결과 이미 '" target "' -> 건너뜀")
+        return { stop: false, note: "처리결과 이미 " target, warn: "" }
+    }
+    fromVal := s.combo ? s.combo.value : s.rowValue
+
+    ; 1) 편집 모드가 아니면 연필 -> 편집 칸 콤보가 보일 때까지 (개발 PC 실측 0.3초, 최대 3초)
+    if (!s.combo) {
+        if (!s.pencil || NoRect(s.pencil))
+            return Skip("처리결과 칸 못 찾음", "상담 화면에서 처리결과 칸을 찾지 못해 ('고객상담' 탭인지 확인)")
+        BgStopNote := "처리결과는 아직 바꾸지 않았습니다 (연필 누르기 전)"
+        if !SafeClick(s.pencil.cx, s.pencil.cy, 50, 60, s.pencil)
+            return { stop: true, note: "처리결과 연필 누르지 못함", warn: "" }
+        editOpened := true
+        if !WaitUntil(() => ((s := UIAHelper.ScanResultField(hwnd)).combo || s.recModal || s.ambiguous != ""), 3000, 50)
+            return Skip("편집 칸 안 열림", "연필을 눌렀지만 편집 칸이 열리지 않아")
+        if (s.recModal)
+            return RecSkip("연필 뒤")
+        if (s.ambiguous != "")
+            return Skip("처리결과 칸이 여럿(" s.ambiguous ")", "상담 화면에 처리결과 칸이 여럿 보여 (편집 모드가 열려 있으면 직접 [취소]해 주세요)")
+    }
+
+    ; 2) 콤보 -> 목록 안 '기타_기타' -> 값 확인 (편집 모드에서 이미 '기타_기타'가 골라져 있으면 고르기 생략하고 [저장]만 - 사용자 선택)
+    ;  - 항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 위치가 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
+    editNote := " (편집 모드가 열려 있으면 직접 고르고 [저장]하거나 [취소]해 주세요)"
+    if (s.combo.value != target) {
+        if NoRect(s.combo)
+            return Skip("콤보 위치 못 읽음", "처리결과 편집 칸의 위치를 읽지 못해" editNote)
+        BgStopNote := "처리결과 편집 모드가 열려 있습니다 (값은 아직 안 바꿈 - 직접 바꾸고 [저장]하거나 [취소]해 주세요)"
+        if !SafeClick(s.combo.cx, s.combo.cy, 50, 60, s.combo)
+            return { stop: true, note: "처리결과 콤보 누르지 못함", warn: "" }
+        PickOpt() {   ; 반환: 고를 항목 / "REC" = 추천 창이 보임 / 0 = 아직 (위치를 못 읽은 항목은 다음 스캔을 기다림)
+            s := UIAHelper.ScanResultField(hwnd, target, true)
+            if (s.recModal)
+                return "REC"
+            return (s.opt && !NoRect(s.opt) && s.combo && s.combo.expanded == 1) ? s.opt : 0
+        }
+        if !(opt := WaitUntil(PickOpt, 3000, 50))   ; 못 받으면 s = 마지막 스캔 (항목이 여럿이었는지 구분 - 4차 점검 지적)
+            return (s.optCount > 1)
+                ? Skip("'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)", "목록에 '" target "' 항목이 여럿 보여" editNote)
+                : Skip("'" target "' 항목 못 찾음", "목록에서 '" target "' 항목을 찾지 못해" editNote)
+        if !IsObject(opt)
+            return RecSkip("목록 연 뒤")
+        if !SafeClick(opt.cx, opt.cy, 50, 60, opt)
+            return { stop: true, note: "처리결과 '" target "' 누르지 못함", warn: "" }
+        if !WaitUntil(() => (((s := UIAHelper.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), 1500, 50)   ; 개발 PC 실측 0.26초
+            return Skip("값이 안 바뀜", "'" target "'를 눌렀지만 값이 바뀐 것을 확인하지 못해" editNote)
+        if (s.recModal)
+            return RecSkip("값 확인 뒤")
+    }
+
+    ; 3) [저장] - 누르기 전 확인 (바로 앞 스캔 기준): 추천 창 없음 / 값 '기타_기타' / 화면 안 나란한 [취소]·[저장] 짝이 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
+    if (s.recModal)
+        return RecSkip("저장 전")
+    if (s.pairs != 1 || !s.save || s.save.enabled == 0 || NoRect(s.save)) {
+        why := (s.pairs == 0) ? "편집 아래 [저장] 못 찾음" : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가"
+        Log("F3   처리결과 저장 못 함 -> 발송업무 계속: " why)
+        return { stop: false, note: "처리결과 저장 못 함(" why ")"
+            , warn: "`n⚠️ 편집 아래 [저장]을 정할 수 없어 처리결과를 '" target "'로 골라만 두고 저장하지 않았습니다. [저장]을 직접 눌러 주세요." }
+    }
+    BgStopNote := "처리결과는 '" target "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"
+    saveTick := A_TickCount
+    if !SafeClick(s.save.cx, s.save.cy, 50, 60, s.save)
+        return { stop: true, note: "처리결과 [저장] 누르지 못함", warn: "" }
+    BgStopNote := ""
+
+    ; 4) 저장 확인: 편집 칸이 닫히고 보기 화면 줄 값이 '기타_기타' (최대 5초, 확인되는 즉시) - 안 되면 다시 누르지 않음 (사용자 선택: 안내만 하고 계속)
+    if WaitUntil(() => ((s := UIAHelper.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == target), 5000, 100) {
+        Log("F3   처리결과 '" fromVal "' -> '" target "' 저장 확인 (저장 클릭 뒤 " (A_TickCount - saveTick) "ms / 전체 " (A_TickCount - t0) "ms)")
+        return { stop: false, note: "처리결과 " target " 저장", warn: "" }
+    }
+    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (편집 칸 " (s.combo ? "남아 있음" : "닫힘") " / 보기 화면 값 '" s.rowValue "') -> 다시 누르지 않고 발송업무 계속")
+    return { stop: false, note: "처리결과 저장 확인 안 됨", warn: "`n⚠️ 처리결과 [저장]을 눌렀지만 저장이 확인되지 않았습니다. 화면에서 처리결과를 확인해 주세요." }
+}
+
 ; pressSend: 입력 뒤 '보내기'까지 누름 (팝업 [F3]·[F4]) - 발송이 확인될 때만 변수삭제, 아니면 안내만 하고 변수는 그대로
 ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false, pressSend := false) {
     global SendTitleText, SendContentText, IsMacroRunning
-    global Step4ClipBakText, Step4ClipBakAll, AiClickTick, RecShownTick
+    global Step4ClipBakText, Step4ClipBakAll, AiClickTick, RecShownTick, BgStopNote
     global SendMsgProblem   ; 발송문구에 옵션 줄·코드 섞임 (검토 지적 #16·#17 - 읽기만)
 
     ; [중복 실행 방지] 다른 매크로 진행 중 동시 실행으로 인한 입력 꼬임 차단
@@ -9819,6 +10134,8 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false, pres
     clipBackedUp := false
     bodyWasEmpty := false   ; 내용 칸이 시작할 때 비어 있었는지 (그래야 '붙여넣기 확인됨'이 지우기 전 내용이 아닌 새 붙여넣기임을 보장)
     runResult    := ""      ; 완료·중단 결과 (개선사항 5번 ② - 멈추는 곳마다 채우고 finally의 EndMacro로 넘김 / '보내기' 결과 sent·skip·unconfirmed 반영)
+    resNote      := ""      ; [6.3.0] 처리결과 단계 결과 (실행 결과 줄에 ' / …'로 덧붙임 - F3ResultToGita)
+    resWarn      := ""      ; [6.3.0] 처리결과를 못 바꿨거나 저장 확인이 안 됐을 때 마지막 안내에 덧붙일 경고
 
     try {
         ; [하이브리드 듀얼 백업: 텍스트 + 바이너리 무손실 동시 기억] (try 안에서 수행 -> 예외 시에도 finally에서 플래그 해제)
@@ -9826,6 +10143,18 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false, pres
         Step4ClipBakAll  := ClipboardAll()
         clipBackedUp := true        ; 백업 성공 시에만 finally에서 복원 (백업 실패 시 빈 값으로 클립보드를 지우지 않음)
         ReleaseModifiers(15)        ; 물리적 보조키 간섭 해제 대기
+
+        ; [6.3.0 처리결과 '기타_기타' + 저장] 발송업무 전에 (팝업 [F1]~[F4] 모두 - 2026-10-23 사용자 요청, 자세한 것은 F3ResultToGita)
+        ;  - 저장 전에 막히거나 저장 확인이 안 되면 경고만 남기고 발송업무는 계속 / 누르기 거부(다른 창이 앞 등)면 F3도 멈춤
+        ;  - 경고(resWarn)는 발송업무가 끝까지 가서 마지막 안내가 뜰 때만 보임 - 발송업무 단계에서 멈추면 로그·실행 결과에만 (사용자 선택 2026-10-23: 지금처럼)
+        resStep := F3ResultToGita(targetHwnd)
+        resNote := resStep.stop ? "" : resStep.note   ; 멈춤이면 사유는 runResult에만 (실행 결과 줄에 두 번 들어가지 않도록 - 검토 지적 2026-10-23)
+        resWarn := resStep.warn
+        if (resStep.stop) {
+            runResult := "중단 - " resStep.note
+            return
+        }
+        BgStopNote := ""   ; 처리결과 단계의 '어디까지 했는지' 메모는 여기서 끝 (발송업무 단계의 멈춤 안내에 섞이지 않도록)
 
         Tip("🚀 [F3] 제목 & 내용 입력칸 UIA 탐색 중...", 0)
 
@@ -10039,7 +10368,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false, pres
         ; ---------------------------------------------------------
         ; [안전 복귀] 이전 클립보드 무손실 복원 (마우스는 백그라운드 클릭이라 복귀 없음)
         ; ---------------------------------------------------------
-        EndMacro(runResult)
+        EndMacro(runResult . ((runResult != "" && resNote != "") ? " / " resNote : ""))   ; [6.3.0] 처리결과 단계 결과를 덧붙임
         ; 브라우저의 클립보드 핸들 닫힘 및 렌더링 안정화 대기 150ms -> 붙여넣기가 끝난 것이 확실하면 생략
         ;  - 0 = 확인 안 됨(이미 0.7초 여유를 둠) / 1 + 내용 칸이 처음에 비어 있었음 = 새 붙여넣기가 들어간 것이 확실 -> 바로 복원
         ;  - 1인데 내용 칸에 처음부터 글이 있었음(다시 실행 등) = 지우기 전 내용을 본 것일 수 있음 / -1 / 붙여넣기 전에 끝남 -> 기존처럼 150ms
@@ -10052,6 +10381,7 @@ ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false, pres
 
     ; 클립보드 복원 실패 안내가 완료(또는 확인 안 됨) 문구에 덮여 사라지지 않도록 함께 표시
     clipWarn := (IsSet(clipRestored) && !clipRestored) ? "`n⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요." : ""
+    clipWarn .= resWarn   ; [6.3.0] 처리결과를 못 바꿨거나 저장 확인이 안 됐으면 마지막 안내에 함께 (아래 마지막 안내 툴팁들이 모두 clipWarn을 붙임 - 앞에서 멈춘 경로는 해당 없음)
     if (IsSet(pasteRes) && pasteRes == 0) {
         Tip("⚠️ 발송 내용이 붙은 것을 확인하지 못했습니다. 내용칸을 확인해주세요."
             . (pressSend ? "`n('보내기'는 누르지 않았고 변수삭제도 하지 않았습니다)" : resetVars ? "`n(변수삭제는 하지 않았습니다)" : "") clipWarn, 3500)

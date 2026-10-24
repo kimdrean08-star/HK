@@ -1,0 +1,23 @@
+﻿# [8단계 - 1·2·6단계 시험 블록 다시 만들기] 두 파일(실행 파일 + 라이브러리)에서 떼어 t1_blocks·t1o_blocks·t1l_blocks·t2c_blocks·t6w_blocks로
+#  (1·2단계 때는 블록 파일을 손으로 한 번 떼어 두었음 - 같은 이름 목록으로 다시 뗌, -Fake 여부도 그때와 같게)
+$W = Split-Path $PSScriptRoot -Parent
+$src = Join-Path $W 'salesforce_auto_v7.ahk'
+$lib = Join-Path $W 'hk_lib_v7.ahk'
+$ex = Join-Path $W 'tools\extract_blocks.ps1'
+$sets = @(
+    @{ out = 't1_blocks.ahk'; fake = $true; names = @('Tip', 'HideTip', 'WaitUntil', 'StepWaitLog', 'CanStartMacro', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'ErrStackBrief',
+        'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'CleanupOldLogs', 'WaitMs', 'OptGet', 'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'StopRecord', 'StopMacro',
+        'WaitOrStop', 'StopForBgClickFail', 'StopForFocusLost', 'HandleGlobalError',
+        'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.dumpUntil', 'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
+    @{ out = 't1o_blocks.ahk'; fake = $false; names = @('OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions') },
+    @{ out = 't1l_blocks.ahk'; fake = $false; names = @('ScreenLabels', 'ScreenLabelPrefixes', 'RefreshScreenLabels', 'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
+    @{ out = 't2c_blocks.ahk'; fake = $true; names = @('SafeRestoreClipboard', 'CopySelection', 'ReleaseModifiers') },
+    @{ out = 't6w_blocks.ahk'; fake = $false; names = @('WaitMs', 'FlowScan.WaitDrawerTreeItem', 'FlowScan.TreeSignature', 'FlowScan.KeywordHit', 'FlowScan.SelectedCount') }
+)
+$bad = 0
+foreach ($s in $sets) {
+    $o = Join-Path $PSScriptRoot $s.out
+    if ($s.fake) { & $ex -Src $src, $lib -Names $s.names -Out $o -Fake } else { & $ex -Src $src, $lib -Names $s.names -Out $o }
+    if ($LASTEXITCODE -ne 0) { $bad++ }
+}
+exit $bad

@@ -1,0 +1,13 @@
+#NoTrayIcon
+#Warn All, Off
+OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | line " e.Line "`n", "*", "UTF-8"), ExitApp(2), 1))
+#Requires AutoHotkey v2.0
+#Include %A_ScriptDir%\t1l_blocks.ahk
+global ProductMap := Map("상냉장", { mid: "냉장고", midIndex: 2, subIndex: 1 }), F3ResultTarget := "기타_완료", DefaultSearchTerm := "정수기"
+global SymptomList := [{ name: "계약 관련", keyword: "계약 관련" }, { name: "명의 변경/상이", keyword: "명의 변경" }]
+P(s) => FileAppend(s "`n", "*", "UTF-8")
+RefreshScreenLabels()
+P("라벨 " UIAHelper.labels.Count "개 / 앞부분 " UIAHelper.prefixes.Length "개")
+for nm in ["Search", "냉장고", "상냉장", "명의 변경", "기타_완료", "정수기", "홍길동", "구독여부 편집", "처리결과기타_완료처리결과 편집", "상담 결과 추천 (2)"]
+    P("'" nm "' -> " UIAHelper.NameShown(nm))
+ExitApp(0)

@@ -1,0 +1,68 @@
+---
+paths:
+  - "**/*.ahk"
+  - "**/*.ps1"
+---
+
+# AutoHotkey·PowerShell 개발 메모 (ahk·ps1 파일을 열 때만 읽힘)
+
+## 문법 검사
+
+PowerShell로, 시간 제한을 두고 합니다(exit=0이고 출력이 없으면 통과).
+
+```powershell
+$err = "$env:TEMP\v6val.txt"
+$p = Start-Process -FilePath "C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" -ArgumentList '/ErrorStdOut=UTF-8','/validate','"C:\Users\user\.gemini\antigravity\scratch\salesforce_auto_v7.ahk"' -NoNewWindow -PassThru -RedirectStandardError $err
+$null = $p.Handle
+if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
+"exit=" + $p.ExitCode; Get-Content $err -Encoding UTF8
+```
+
+- `$p.Handle`을 먼저 읽어 두어야 종료 코드가 비지 않습니다.
+- v7은 **실행 파일만** 검사합니다(같은 폴더의 라이브러리를 `#Include`로 함께 검사함). 라이브러리(`hk_lib_v7.ahk`)만 따로 `/validate`하면, 실행 파일에 있는 이름을 몰라 경고 창이 사용자 화면에 뜨고 멈춥니다(2026-10-24 실제로 30초 시간 초과). 라이브러리만 볼 때는 약속 이름을 흉내 낸 스텁 파일과 함께 검사합니다.
+
+## 실행 시험
+
+`/validate`는 불러오기 오류만 잡습니다. 바꾼 함수는 아래 두 방법으로 실제로 돌려 봅니다.
+
+- **v7 시험 도구(2026-10-24):** `tests\run_all.ps1`이 문법 검사 → 시험 파일 다시 만들기(`tests\make_t*.ps1`이 `tools\extract_blocks.ps1`로 원본 블록을 떼고 화면·키·창 함수를 가짜로 바꿈) → 흉내 실행 t1~t7 → 배포 스크립트 시험을 차례로 돌립니다. 바꾼 함수의 시험은 해당 `tests\t*_*.ahk`에 덧붙입니다. 하나만 돌릴 때는 `tools\run_test.ps1 -Test tests\t6_f2.ahk`.
+
+- **흉내 실행:** 본 파일에서 필요한 함수·클래스 블록만 떼어 시험 본문과 묶습니다.
+  - 블록 범위는 줄 맨 앞 `이름(`부터 줄 맨 앞 `}`까지이고, 클래스 메서드는 4칸 `static 이름(`부터 4칸 `}`까지입니다.
+  - 화면 동작(스캔·`SafeClick`)은 가짜로 흉내 냅니다.
+  - 결과는 `FileAppend(…, "*", "UTF-8")`로 출력합니다.
+- **실제 크롬 읽기 전용 스캔:** `UIAHelper` 스캔 함수만 불러 개수·위치·상태를 출력합니다.
+  - 이름·값은 출력하지 않습니다.
+  - 클릭·포커스·스크롤은 하지 않습니다.
+  - 창을 앞으로 가져와야 하면 미리 말합니다.
+- 시험 파일은 스크래치 폴더에 둡니다.
+  - 맨 앞에 `#NoTrayIcon`, `#Warn All, Off`, 오류를 출력하고 끝내는 `OnError`를 넣습니다.
+  - 실행 전 `/validate`, 실행 때 시간 제한.
+  - 창(GUI)을 띄우지 않습니다. uia_test.ahk를 그대로 실행하면 창이 뜹니다.
+
+## AHK v2 함정
+
+- 이름은 대소문자를 가리지 않습니다.
+  - 최상위(전역) 변수가 함수 이름과 같으면 불러오기 오류입니다(예: 최상위 `cnt := 0`과 함수 `Cnt`).
+  - 매개변수와 같은 이름을 `global`로 선언해도 불러오기 오류입니다.
+  - 함수 안 지역 변수가 함수 이름과 같으면, 그 함수 안에서 그 함수를 부를 때 실행 중 오류가 납니다. `/validate`로는 잡히지 않습니다.
+- 함수 안에서 전역에 대입하려면 `global` 선언이 필요합니다. 최상위 fat arrow 안의 대입은 그 arrow의 지역 변수가 됩니다.
+- 중첩 함수와 fat arrow는 바깥 지역 변수를 캡처합니다. 바깥에서 먼저 대입해 두어야 합니다.
+- 따옴표 안이어도 빈칸 뒤 `;`부터는 주석입니다. `/* */`는 줄 맨 앞에 둡니다.
+- 없는 속성은 실행할 때에야 오류가 납니다. 없을 수 있으면 `HasOwnProp`으로 확인합니다.
+- `==`는 대소문자를 구분하고 `=`는 구분하지 않습니다. 내장 함수 이름(`Run` 등)으로 함수를 만들지 않습니다.
+
+## PowerShell 5.1 함정
+
+- 한글이 든 `.ps1`은 BOM 있는 UTF-8로 저장합니다.
+- 변수 이름도 대소문자를 가리지 않습니다(`$From`과 `$from`은 같은 변수). `R`처럼 별칭과 겹치는 함수 이름은 쓰지 않습니다.
+- `>`로 저장하면 UTF-16이 됩니다. git 파일을 꺼낼 때는 `cmd /c "git show … > 파일"`로 합니다.
+- 문자열의 BOM(U+FEFF)을 `.StartsWith([char]0xFEFF)`나 `.StartsWith("`u{FEFF}")`로 확인하면 늘 참이 됩니다(문화권 비교가 이 글자를 무시함). 그대로 첫 글자를 잘라 줄 맨 앞 글자를 잃은 일이 있습니다(2026-10-23 v7 작업). `$s.Length -gt 0 -and $s[0] -eq [char]0xFEFF`로 확인하거나 `StartsWith(…, [StringComparison]::Ordinal)`을 씁니다.
+- .NET 메서드의 문자열 인자에 `$null`을 넘기면 빈 문자열('')로 바뀝니다(예: `File.Replace`의 백업 경로). '없음'을 넘기려면 `[NullString]::Value`를 씁니다(2026-10-24 v7 배포 스크립트).
+
+## 크롬 화면 읽기 (시험할 때 알아 둘 것)
+
+- 크롬 창이 다른 창에 **완전히 가려지면** 웹 요소가 비어 아무것도 못 읽습니다. 앞에 있는 탭만 읽힙니다.
+- 개발 PC 크롬 155는 렌더 창이 비어 최상위 창에서만 읽힙니다.
+- 개발 PC는 LGDisplayExtension 오버레이가 `ElementFromPoint`를 가로챕니다. 그래서 좌표로 요소를 찾는 시험은 믿을 수 없습니다.
+- 백그라운드로 눌러도 크롬이 스스로 앞으로 나오는 경우가 많습니다.

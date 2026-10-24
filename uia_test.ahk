@@ -7,7 +7,7 @@
 ;          -> 사용자가 [결과 복사]로 대화창에 붙여 주면, 그 결과로 v6의 요소 이름·판정·클릭 방식을 고침
 ;  - 단축키 (v6와 함께 켜 두고 씀):
 ;      F9              화면 점검 - 환경 / v6 핵심 요소 / 서랍 목록 / 드롭다운 옵션 / 추천 표·라디오 / 소프트폰
-;      F10             마우스 커서 아래 요소 분석 - 속성·패턴·부모 3단계 + 'v6 백그라운드 클릭이 쓸 동작' 예상
+;      F10             마우스 커서 아래 요소 분석 - 속성·패턴·부모 3단계 + 스크롤 영역(1.2.0) + 'v6 백그라운드 클릭이 쓸 동작' 예상
 ;      Ctrl+F9         CSMS 화면 전체 구조 - 화면 줄별 모든 요소 + 라벨 -> 값 후보 (글·값은 모양만 - RunCsmsDump, 2026-10-22)
 ;      Ctrl+F10        누른 뒤 5초 동안 화면 변화 기록 (Ctrl+Shift+F10 = 15초)
 ;      Ctrl+C / Esc    결과 복사 / 종료 (이 도구 창이 앞에 있을 때만 - 다른 창의 복사·v6 비상 중지(Esc)를 가로채지 않음)
@@ -34,12 +34,17 @@ CoordMode("Mouse", "Screen")
 ; [도구 버전] 2026-10-22 사용자 요청 - 세 자리 '판.기능.수정' (v6 ScriptVersion과 같은 규칙, 이 도구는 1.x)
 ;  - 결과 첫 줄과 창 제목에 찍힘 -> 붙여 준 결과가 어느 판 도구에서 나온 것인지 구분 / 바뀐 것은 개발 PC 버전기록.md에
 ;  - 1.0.0 = 읽기 전용으로 간소화한 판(커밋 27d9ec9) / 1.1.0 = Ctrl+F9 CSMS 화면 전체 구조 추가
-global ToolVersion := "1.1.0"
+;  - 1.2.0 = v6 6.3.0 F3 처리결과 이름을 찾는 이름 목록에 추가 (2026-10-23 사용자 선택 - 다른 고객 탭의 처리결과 칸이 읽히는지 확인용)
+;            + 변화 기록(Ctrl+F10)에 서랍 목록 행(50024)의 선택 상태 (v6 '선택이 풀리면 새 목록'의 순서 실측용 - 읽기만)
+;            + CSMS '고객 계약 목록' 계약번호 읽기 실측용 (2026-10-23 '고객번호 8자리 찾기' 세션 제안, 사용자 요청: 같이 적용)
+;              Ctrl+F9 화면 밖 표 칸(모양만)·화면 밖 요소 종류별 개수 / 25로 시작하는 8자리 = 〈계약번호꼴〉 / F10 스크롤 영역(위치·보이는 비율)
+global ToolVersion := "1.2.0"
 
 ; ==========================================================
 ; [v6가 찾는 요소 이름] - v6와 맞출 곳 1 (v6에서 name == "..." / InStr(name, "...")로 찾는 이름)
 ;  - TargetNames: 이름이 정확히 같은 것 / TargetContains: 이름에 들어 있는 것 (AI 추천 단추·유/무상 그룹·상담 결과 추천 창)
-;  - TargetPatterns: 이름 정규식 (v6 연필 찾기 2순위 - '구독여부'로 시작하고 '편집'으로 끝나는 한 줄 컨테이너 50007, 예: 구독여부Y구독여부 편집)
+;  - TargetPatterns: 이름 정규식 (v6 연필 찾기 2순위 - '구독여부'로 시작하고 '편집'으로 끝나는 한 줄 컨테이너 50007, 예: 구독여부Y구독여부 편집
+;                    / v6 F3 처리결과 보기 줄 50007, 예: 처리결과응대중처리결과 편집)
 ;  - SoftCallWords: 소프트폰 통화 판정·제어 문구 (v6 IsSoftphoneInCall / SoftphoneReserveAndCallWait)
 ;  - AlertKeywords: 변화 기록에서 알림·완료 글(일반 글 50020 등, 40자 이하)을 남길 때 보는 낱말
 ; ==========================================================
@@ -47,9 +52,10 @@ global TargetNames := ["구독여부 편집", "구독여부", "구독계약번�
     , "검색 도구", "제품검색", "증상검색", "Search", "최소화", "저장", "초기화"                ; F2 2부: 검색 도구 서랍·저장
     , "처리내용", "무상", "유상"                                                               ; 상담 결과 추천 창
     , "제목", "내용", "발송업무", "보내기"                                                     ; F3 발송업무
+    , "처리결과", "처리결과 편집", "기타_기타", "취소"                                         ; F3 처리결과 (v6 6.3.0 ScanResultField - 콤보·연필·목록 항목·편집 아래 [취소])
     , "고객 통합 관리", "입력하세요.", "조회"]                                                 ; F1 CSMS 하단 탭·번호 조회
 global TargetContains := ["AI 추천", "유/무상", "상담 결과 추천"]
-global TargetPatterns := ["^구독여부.*편집$"]
+global TargetPatterns := ["^구독여부.*편집$", "^처리결과.*처리결과 편집$"]   ; 2번째: 처리결과 보기 줄 50007 '처리결과<값>처리결과 편집' (값은 목록 값 - 고객 정보 아님)
 global SoftCallWords  := ["통화중", "전화끊기", "업무예약", "콜대기"]
 global AlertKeywords  := ["저장", "완료", "성공", "오류", "실패", "추천", "처리되었습니다", "되었습니다", "Saved", "Success", "Error"]
 
@@ -131,7 +137,7 @@ SameRect(a, b)  => (Abs(a.x - b.x) <= 2 && Abs(a.y - b.y) <= 2 && Abs(a.x + a.w 
 ;                                  (Cached 값은 각 번호 + 32: 이름 55 / 종류 53 / 영역 75 ...)
 ; ==========================================================
 class UIAHelper {
-    static uia := 0, trueCond := 0, cacheReq := 0, walker := 0, conds := Map()
+    static uia := 0, trueCond := 0, cacheReq := 0, walker := 0, conds := Map(), selCached := false
 
     static Init() {
         if (this.uia)
@@ -160,6 +166,13 @@ class UIAHelper {
                 ComCall(3, cr, "Int", pid)                             ; AddProperty
             this.cacheReq := cr
         }
+        ; [1.2.0] 선택됨(SelectionItemIsSelected 30079)도 캐시로 - 변화 기록에서 서랍 행마다 크롬 왕복을 하지 않도록 (4차 점검 지적: 표본 간격이 늘어남)
+        ;  따로 넣음 (실패해도 위 캐시 요청은 그대로)
+        if (this.cacheReq)
+            try {
+                ComCall(3, this.cacheReq, "Int", 30079)
+                this.selCached := true
+            }
         ; 부모로 올라가는 탐색기 (Raw View - v6 Walker()·SameSizeInvokeParent와 같은 것)
         try {
             wk := 0
@@ -363,6 +376,20 @@ class UIAHelper {
         try ComCall(43 + k, el, "Ptr", b)
         l := NumGet(b, 0, "Int"), t := NumGet(b, 4, "Int")
         return { x: l, y: t, w: NumGet(b, 8, "Int") - l, h: NumGet(b, 12, "Int") - t }
+    }
+    ; [1.2.0] Collect로 받은 요소의 캐시된 '선택됨' 값: 1 / 0 / -1 = 캐시 없음·지원 안 함 (크롬 왕복 없음)
+    ;  - GetCachedPropertyValueEx(ignoreDefaultValue = 1): 선택 패턴이 없는 요소는 기본값(0) 대신 '지원 안 함'을 받아 -1로 (PatState와 같게)
+    static CachedSel(el) {
+        if (!this.selCached)
+            return -1
+        v := Buffer(24, 0), r := -1
+        try {
+            ComCall(13, el, "Int", 30079, "Int", 1, "Ptr", v)
+            if (NumGet(v, 0, "UShort") == 11)                          ; VT_BOOL
+                r := NumGet(v, 8, "Short") ? 1 : 0
+        }
+        DllCall("oleaut32\VariantClear", "Ptr", v)
+        return r
     }
     static Pat(el, id) {                 ; 패턴 (없으면 0 / 받은 것은 호출부가 ObjRelease)
         p := 0
@@ -799,6 +826,7 @@ ListSection(items, wx, wy, title, cap, match) {
 ;  - 좌표의 요소가 크롬 요소가 아니면(화면 워터마크 등 다른 프로그램의 투명 창이 덮음) 그 사실을 표시하고,
 ;    커서 아래 창(WindowFromPoint의 최상위 창)이 크롬이면 그 크롬 창 요소 중 좌표를 담은 가장 작은 요소를 대신 분석
 ;  - 창 제목은 표시하지 않음 (창 핸들·프로세스 이름만)
+;  - [1.2.0] 스크롤 영역: 이 요소부터 위로 15단계 안에서 스크롤 패턴이 있는 요소 3개까지 (스크롤 가능·위치·보이는 비율 - 읽기만, 스크롤하지 않음)
 ;  - 커서가 이 도구 창 위면 분석하지 않고 안내만: [F10] 단추를 마우스로 누르면 그 순간 커서가 이 창의 단추 위라
 ;    도구 자신의 단추를 분석하게 됨 -> 확인할 요소 위에 마우스를 올리고 키보드 F10을 누르라고 안내
 ; ==========================================================
@@ -886,6 +914,41 @@ RunCursorInspect() {
         if (cur)
             ObjRelease(cur)
     }
+    ; [1.2.0] 스크롤 영역 (2026-10-23 - CSMS '고객 계약 목록' 표처럼 줄이 스크롤로 가려지는 곳을 v6가 화면 읽기로 스크롤할 수 있는지 판정용, 읽기만)
+    ;  - 커서 아래 요소부터 위로 15단계까지 스크롤 패턴(10004)이 있는 요소를 3개까지: 세로·가로 스크롤 가능 / 세로 위치(%) / 보이는 비율(%)
+    ;  - 하나도 없으면 화면 읽기로는 그 영역을 움직일 수 없음 (표가 스크롤 막대를 따로 그리는 경우 등)
+    out .= "• 스크롤 영역    : "
+    scN := 0
+    if (wk := UIAHelper.walker) {
+        cur := el
+        ObjAddRef(cur)
+        Loop 16 {
+            if (sp := UIAHelper.Pat(cur, 10004)) {
+                vs := 0, hs := 0, vp := -1.0, vv := -1.0, hp := -1.0
+                try ComCall(10, sp, "Int*", &vs)                           ; get_CurrentVerticallyScrollable
+                try ComCall(9, sp, "Int*", &hs)                            ; get_CurrentHorizontallyScrollable
+                try ComCall(6, sp, "Double*", &vp)                         ; get_CurrentVerticalScrollPercent (-1 = 스크롤 없음)
+                try ComCall(8, sp, "Double*", &vv)                         ; get_CurrentVerticalViewSize (보이는 비율 %)
+                try ComCall(5, sp, "Double*", &hp)                         ; get_CurrentHorizontalScrollPercent
+                ObjRelease(sp)
+                sr := UIAHelper.Rect(cur)
+                out .= (scN ? "`n                   " : "") (A_Index == 1 ? "이 요소" : "위 " (A_Index - 1) "단계")
+                     . " [" UIAHelper.Num(cur, 21, 0, 0) "] class=" SubStr(UIAHelper.Str(cur, 30), 1, 40) " 크기 " sr.w "x" sr.h
+                     . " 세로=" vs (vs ? " (위치 " Round(vp, 1) "% / 보이는 비율 " Round(vv, 1) "%)" : "")
+                     . " 가로=" hs (hs ? " (위치 " Round(hp, 1) "%)" : "")
+                if (++scN >= 3)
+                    break
+            }
+            pp := 0
+            try ComCall(3, wk, "Ptr", cur, "Ptr*", &pp)
+            ObjRelease(cur), cur := pp
+            if (!cur)
+                break
+        }
+        if (cur)
+            ObjRelease(cur)
+    }
+    out .= (scN ? "" : "없음 (위로 15단계 안에 스크롤 패턴 없음)") "`n"
     out .= "`n• v6 클릭 예상   : " PredictClick(el) "`n"
     ObjRelease(el)
     out .= "`n⏱️ " (A_TickCount - t0) "ms  |  💡 [결과 복사]로 복사해 보내주세요"
@@ -941,6 +1004,11 @@ RunChangeRecord(durMs := 5000) {
             st := (it.rc.x - wx) "," (it.rc.y - wy) " " it.rc.w "x" it.rc.h " 밖=" it.off " 사용=" it.en " aria=" it.aria " 상태=" Mask(it.stat)
             if (IsTarget(it.name) && (exp := PatState(it.el, 10005)) != -1)
                 st .= " 펼침=" exp
+            ; [1.2.0] 서랍 목록 행 선택 상태 - v6 6.3.0 '선택이 풀리면 새 목록' 순서 실측용 (캐시 값, 없으면 직접 읽음)
+            ;  - 다른 이름 목록으로 바뀌면 '- 사라짐'·'+ 나타남'과 '~ 바뀜 … 선택=0'의 ms 순서로 봄
+            ;  - 같은 이름 목록이 다시 그려지면 키(종류|이름#순번)가 같아 행 교체는 보이지 않고 '선택=' 바뀜만 보임 (4차 점검 지적)
+            if (it.ct == 50024 && ((sel := UIAHelper.CachedSel(it.el)) != -1 || (sel := PatState(it.el, 10010)) != -1))
+                st .= " 선택=" sel
             cur[key] := st
         }
         ReleaseItems(items)
@@ -975,7 +1043,9 @@ RunChangeRecord(durMs := 5000) {
 ;  - 목적: CSMS에 등록된 고객 정보(이름·주소·생년월일 등)를 v6가 어느 요소에서 읽을 수 있는지 찾기
 ;  - CSMS 탭이 앞에 있는 크롬 창의 웹 화면 요소를 '전부' 읽어, 화면 줄 순서(위 -> 아래, 줄 안에서 왼쪽 -> 오른쪽)로 보여 줌
 ;    · 입력칸(50004)·콤보(50003)는 값(값 패턴 get_CurrentValue - 읽기만)·읽기 전용 여부·AutomationId도
-;    · 이름 없는 묶음·그림·크기 0 요소는 개수만 / 화면 밖 요소도 개수만
+;    · 이름 없는 묶음·그림·크기 0 요소는 개수만 / 화면 밖 요소는 종류별 개수 + 화면 밖 표 칸(role=gridcell·cell)만 모양으로 따로 (1.2.0 -
+;      스크롤로 가려진 표 줄이 요소로 남아 있는지 확인용)
+;    · 25로 시작하는 8자리 숫자 = 〈계약번호꼴 25…8자리〉 (1.2.0 - CSMS 계약번호, 숫자는 가림)
 ;  - [라벨 -> 값 후보]: 라벨로 보이는 글 오른쪽 같은 줄(없으면 바로 아래 40px 안)의 값 요소를 짝지어 보여 줌
 ;    + 이름(라벨)이 붙은 입력칸은 그 값 / '라벨 : 값'이 한 글에 붙은 것도
 ;  - 고객 정보 보호 (결과를 대화창에 붙여 주므로): 화면 글·입력값은 실제 글자 대신 '모양'만 (CsmsShape)
@@ -1058,6 +1128,8 @@ CsmsShape(s, asValue := false) {
         return "〈날짜 yy-mm-dd꼴〉"
     if RegExMatch(s, "^0\d{1,2}-?\d{3,4}-?\d{4}$")
         return "〈전화번호꼴 " StrLen(RegExReplace(s, "\D")) "자리〉"
+    if RegExMatch(s, "^25\d{6}$")                                      ; [1.2.0] CSMS 계약번호 (25로 시작하는 8자리 - 사용자 확인 2026-10-23) - 숫자는 가리고 꼴만
+        return "〈계약번호꼴 25…8자리〉"
     if RegExMatch(s, "^\d+$")
         return "〈숫" StrLen(s) "〉"
     ko := StrLen(RegExReplace(s, "[^가-힣]")), nu := StrLen(RegExReplace(s, "\D"))
@@ -1151,9 +1223,13 @@ RunCsmsDump() {
     WinGetPos(&wx, &wy, , , "ahk_id " hwnd)
     items := UIAHelper.Collect(hwnd, &info)
     vis := [], offN := 0, skipN := 0, inN := 0
+    offCells := [], offKinds := Map()   ; [1.2.0] 화면 밖 표 칸(role=gridcell·cell) / 화면 밖 요소 종류별 개수
     for it in items {
         if (it.off == 1) {
             offN++
+            offKinds[it.ct] := (offKinds.Has(it.ct) ? offKinds[it.ct] : 0) + 1
+            if (it.role == "gridcell" || it.role == "cell")   ; 표 칸 (CSMS 표의 ARIA 역할은 실측 전 - gridcell·cell 모두, 5차 점검 지적)
+                offCells.Push(it)
             continue
         }
         isInput := (it.ct == 50004 || it.ct == 50003)
@@ -1190,7 +1266,7 @@ RunCsmsDump() {
     out := "=== 📋 Ctrl+F9 CSMS 화면 전체 구조 (" FormatTime(, "HH:mm:ss") " · uia_test v" ToolVersion ") ===`n"
     out .= "[환경] 웹 화면 영역(창 기준) " (w.x - wx) "," (w.y - wy) " " w.w "x" w.h " / 요소 " items.Length "개 중 표시 " vis.Length "개"
          . " (입력칸·콤보 " inN "개) / 화면 밖 " offN "개·이름 없는 묶음 등 " skipN "개는 뺌 / 읽은 창: " info.src "`n"
-    out .= "※ 고객 정보 보호: 글·입력값은 모양만 - 〈한3〉 한글 3자 / 〈숫8〉 숫자 8자리 / 〈날짜 yyyy-mm-dd꼴〉 / 〈전화번호꼴〉 / 공 = 띄어쓰기`n"
+    out .= "※ 고객 정보 보호: 글·입력값은 모양만 - 〈한3〉 한글 3자 / 〈숫8〉 숫자 8자리 / 〈계약번호꼴〉 25로 시작 8자리 / 〈날짜 yyyy-mm-dd꼴〉 / 〈전화번호꼴〉 / 공 = 띄어쓰기`n"
     out .= "   '…' = 라벨로 보이는 정해진 낱말(그대로) - 라벨인데 〈한4〉처럼 나오면 낱말 목록에 없는 것 (알려 주시면 넣겠습니다)`n"
     out .= "※ 앞에 있는 탭·펼친 영역만 읽힙니다 (다른 하단 탭·접힌 영역은 펼친 뒤 다시 Ctrl+F9)`n"
     if (vis.Length < 10)
@@ -1280,6 +1356,27 @@ RunCsmsDump() {
         out .= CsmsRowText(row, rowY, wx, wy) "`n"
     if (cut)
         out .= "... (400줄까지만 표시)`n"
+
+    ; 3) [1.2.0] 화면 밖 요소 (2026-10-23 - '고객 계약 목록' 표에서 스크롤로 가려진 줄이 화면 읽기에 요소로 남아 있는지 판정용)
+    ;  - 종류별 개수 한 줄 + 화면 밖 표 칸(role=gridcell·cell)만 모양으로 (값 자리 모양 - CsmsShape asValue / 위 → 아래, 왼쪽 → 오른쪽, 150개까지)
+    ;  - 가려진 계약번호 칸이 여기 〈계약번호꼴〉로 나오면: 스크롤 없이도 읽을 수 있음 / 안 나오면: 표가 보이는 줄만 요소로 만듦
+    kinds := ""
+    for ct, n in offKinds
+        kinds .= (kinds != "" ? " / " : "") ct " " n "개"
+    out .= "`n[화면 밖 요소] " offN "개" (kinds != "" ? " (종류별: " kinds ")" : "") "`n"
+    keys := ""
+    for i, it in offCells
+        keys .= Format("{:07}|{:07}|{}", it.rc.y + it.rc.h // 2 - wy + 100000, it.rc.x - wx + 100000, i) "`n"
+    out .= "  화면 밖 표 칸(role=gridcell·cell): " offCells.Length "개`n"
+    shown := 0
+    if (keys != "")
+        for line in StrSplit(Sort(RTrim(keys, "`n")), "`n") {
+            if (++shown > 150) {
+                out .= "  ... (150개까지만 표시)`n"
+                break
+            }
+            out .= "  • " CsmsToken(offCells[Integer(StrSplit(line, "|")[3])], wx, wy, true) "`n"
+        }
     ReleaseItems(items)
     out .= "`n⏱️ " (A_TickCount - t0) "ms  |  💡 [결과 복사]로 복사해 보내주세요 (실제 고객 글자가 보이면 가려 주세요)"
     SetLog(out)

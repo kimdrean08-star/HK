@@ -1,0 +1,701 @@
+#NoTrayIcon
+#Warn All, Off
+#Requires AutoHotkey v2.0
+OnError(ErrOut)
+ErrOut(e, mode) {
+    FileAppend("ERROR: " e.Message " | " e.What " | " e.File " line " e.Line "`n", "*", "UTF-8")
+    ExitApp(2)
+}
+; [6단계 흉내 실행] f2_mock_test.ahk T1~T15를 실제 v7 블록(make_t6.ps1 -> t6_blocks.ahk)으로 + D5 연속 2번 + f2 10장 3번 (a)~(d) + 1부·2부 전체 흐름
+;  - 창·키·클립보드·크롬을 건드리지 않음 (Send·클립보드·창 함수·FlowScan·UIAHelper·SafeClick·StopMacro는 가짜)
+#Include t6_blocks.ahk
+
+Out(s) => FileAppend(s "`n", "*", "UTF-8")
+global PassN := 0, FailN := 0
+Ck(name, cond, detail := "") {
+    global PassN, FailN
+    if (cond)
+        PassN++
+    else
+        FailN++
+    Out((cond ? "ok   " : "FAIL ") name (detail != "" ? "  | " detail : ""))
+}
+
+; ---------- 가짜 전역 ----------
+global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := "", StopRecorded := false
+global WaitScale := 0.3   ; 시험을 빠르게 (한도 x 0.3 - 최소 횟수는 그대로)
+global CurrentContractNo := "", CurrentProductGroup := "", CurrentPhoneNumber := "", TargetChromeHwnd := 1
+global Step3Context := {}, Step3ClipBak := "", Step3ClipBakAll := "", PendingRelease := "", IsWaitingCall := false
+global LastProdSearch := { term: "", sig: "" }, F2RecMenuPending := false
+global AiClickTick := 0, AiClickContract := "", RecShownTick := 0
+global RecommendWatchStartTick := 0, RecommendWatchActive := false, RecommendWatchMaxMs := 20000, RecommendWaitSec := 20
+global ContractNoPattern := "^[1-9]\d{6,9}$", DummyContractNo := "12345678", DefaultSearchTerm := "정수기"
+global SettingsFile := A_ScriptFullPath
+global ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex: 1 })
+global Configs := { Product: { Load: (*) => 0 } }
+global FakeClipboard := "", FakeFocus := 0, FocusOverride := "", NoTypeEcho := false, MsgRet := "OK"
+global Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := [], ClickQ := [], InnerQ := []
+global Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := [], WorkTextRet := "", BlockRet := ""
+global Recs := [], TabSelFixed := ""   ; 점검 고침(2026-10-24): StopRecord(WARN) 기록 / 탭 선택 상태 고정값 ("" = 누르기 전 0·누른 뒤 1)
+global SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""   ; 2차 점검 G3: 상태 저장·HUD 갱신 흉내 기록
+
+; ---------- 가짜 함수 ----------
+FakeSend(k) {
+    global Sent
+    Sent.Push(k)
+}
+FakeSendText(t) {
+    global Sent, FakeFocus, NoTypeEcho
+    Sent.Push("TEXT")
+    if (IsObject(FakeFocus) && !NoTypeEcho)
+        FakeFocus.v := t
+}
+FakeSendEvent(k) => FakeSend(k)
+FakeSendInput(k) => FakeSend(k)
+FakeClipWait(*) => true
+FakeClipboardAll(*) => ""
+FakeToolTip(*) => 0
+FakeMsgBox(*) => MsgRet
+FakeWinExist(*) => 1
+FakeWinActive(*) => 1
+FakeWinGetTitle(*) => "제목"
+FakeWinGetMinMax(*) => 0
+Tip(msg, ms := 2000) {
+    global Tips
+    Tips.Push(msg)
+}
+HideTip() => 0
+Log(msg, rawTail := "") {
+    global Logs
+    Logs.Push(msg)
+}
+SetStep(n) {
+    global MacroStep
+    MacroStep := n
+}
+CanStartMacro(quiet := false) => !(IsMacroRunning || IsConfirming)
+BeginMacro(name, keep := false) {
+    global IsMacroRunning, MacroName, MacroStep, BgStopNote
+    IsMacroRunning := true, MacroName := name, MacroStep := "", BgStopNote := ""
+}
+EndMacro(result := "") {
+    global IsMacroRunning, Runs, MacroName
+    if (IsMacroRunning)
+        Runs.Push(result)
+    IsMacroRunning := false, MacroName := ""
+}
+StopMacro(reason, opt := 0) {
+    global Stops, IsMacroRunning, MacroStep, BgStopNote
+    if (!IsMacroRunning && OptGet(opt, "run", "") == "")
+        return ""
+    els := OptGet(opt, "els", 0)
+    Stops.Push({ reason: reason, step: MacroStep, done: BgStopNote, tip: OptGet(opt, "tip", ""), cts: IsObject(els) ? els.cts : -9, focus: IsObject(els) ? els.focus : false })
+    c := OptGet(opt, "cleanup", 0)
+    if IsObject(c)
+        c.Call()
+    if (IsMacroRunning)
+        EndMacro(OptGet(opt, "result", "중단 - " reason))
+    return "오류_시험.log"
+}
+StopRecord(reason, opt := 0) {   ; 점검 C3: '확인 안 됨' 기록 흉내 (멈추지 않음)
+    global Recs
+    els := OptGet(opt, "els", 0)
+    Recs.Push({ reason: reason, kind: OptGet(opt, "kind", "STOP"), cts: IsObject(els) ? els.cts : 0 })
+    return "오류_시험.log"
+}
+RestoreStep3Clipboard() {
+    global Restores, Step3ClipBak, Step3ClipBakAll
+    Restores++
+    Step3ClipBak := "", Step3ClipBakAll := ""
+}
+SafeClick(t, post := 50, x := 0, y := 0) {
+    global ClickQ, Clicks, FakeFocus, FocusOverride
+    ok := ClickQ.Length ? ClickQ.RemoveAt(1) : true
+    Clicks.Push((IsObject(t) && t.HasOwnProp("tag")) ? t.tag : "?")
+    if (ok && IsObject(t) && t.HasOwnProp("fname"))
+        FakeFocus := (FocusOverride == "none") ? 0 : IsObject(FocusOverride) ? FocusOverride : { n: t.fname, ct: t.fct, v: "" }
+    return ok
+}
+CountTag(tag) {
+    global Clicks
+    n := 0
+    for c in Clicks
+        n += (c == tag)
+    return n
+}
+GetTargetChromeHwnd() => 1
+ActivateWin(*) {
+    global ActivateRet, ActivateN
+    ActivateN++
+    return ActivateRet
+}
+GetWinRect(*) => [0, 0, 1936, 1048]
+ReleaseModifiers(*) => 0
+CopySelection(*) {
+    global CopyQ
+    return CopyQ.Length ? CopyQ.RemoveAt(1) : ""
+}
+GetWorkText() => WorkTextRet
+ExtractCurrentWorkBlock(t, p) => BlockRet
+SaveSessionState(*) {   ; 2차 점검 G3: 저장한 횟수와 그때의 계약번호·제품군 (D4로 멈춰도 저장되는지)
+    global SaveN, SavedNo, SavedProd, CurrentContractNo, CurrentProductGroup
+    SaveN++, SavedNo := CurrentContractNo, SavedProd := CurrentProductGroup
+}
+UpdateHud() {
+    global HudN
+    HudN++
+}
+WinTitleChanged(*) => true
+ConfirmCallScanTick() => 0
+ShowSymptomMenu() {
+    PopupManager.active := "symptom", PopupManager.IsOpen := true
+}
+ShowRecommendMenu() {
+    global MenuShown
+    MenuShown++
+}
+ShowHistoryMenu() {
+    global HistShown
+    HistShown++
+}
+class PopupManager {
+    static IsOpen := false, active := ""
+    static IsActive(id) => (this.active == id)
+    static Close() {
+        this.active := "", this.IsOpen := false
+    }
+}
+class UIAHelper {
+    static GetFocused(&name, &value, wantValue := true, &ct := 0, &nameOk := false) {
+        nameOk := true   ; (점검 A5 2026-10-24 공통: GetFocused에 이름 읽기 성공 표시가 더해짐 - 가짜는 늘 성공)
+        global FakeFocus
+        name := "", value := "", ct := 0
+        if !IsObject(FakeFocus)
+            return false
+        name := FakeFocus.n, ct := FakeFocus.ct, value := FakeFocus.v
+        return true
+    }
+    static NameShown(n, lab := -1, hit := "") => n
+    static ScrollToTopFor(*) => ""
+    static CondCT(*) => 0
+    static InnerCheckState(t) {
+        global InnerQ
+        return InnerQ.Length ? InnerQ.RemoveAt(1) : 1
+    }
+}
+class FakeScan {
+    static lastScanOk := true, treeMixed := false, treeScrolled := false, recModalSeen := false
+    static drawerFn := 0, treeFn := 0, treeQ := [], modalFn := 0, recFn := 0, entry := 0, inlineFn := 0
+    static waitItemQ := [], waitArgs := [], treeScans := 0
+    static Reset() {
+        this.lastScanOk := true, this.treeMixed := false, this.treeScrolled := false, this.recModalSeen := false
+        this.drawerFn := 0, this.treeFn := 0, this.treeQ := [], this.modalFn := 0, this.recFn := 0, this.entry := 0, this.inlineFn := 0
+        this.waitItemQ := [], this.waitArgs := [], this.treeScans := 0
+    }
+    static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
+        d := this.drawerFn ? this.drawerFn.Call() : { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0 }
+        this.recModalSeen := d.HasOwnProp("rec") ? d.rec : false
+        return d
+    }
+    static ScanDrawerTreeColumn(h, col, x, y, sel := 0) {
+        this.treeScans++
+        this.treeMixed := false, this.treeScrolled := false
+        r := this.treeQ.Length ? this.treeQ.RemoveAt(1) : this.treeFn ? this.treeFn.Call(col) : []
+        if (r == "fail") {
+            this.lastScanOk := false
+            return []
+        }
+        this.lastScanOk := true
+        if (r == "mixed") {
+            this.treeMixed := true
+            return []
+        }
+        if (r == "modal") {
+            this.recModalSeen := true
+            return []
+        }
+        this.recModalSeen := false
+        return r
+    }
+    static WaitDrawerTreeItem(h, col, idx, x, y, ms, prevSig := "", kw := "", stale := "", selBefore := 0) {
+        this.waitArgs.Push({ col: col, idx: idx, ms: ms, prevSig: prevSig, kw: kw, stale: stale, selBefore: selBefore })
+        it := this.waitItemQ.Length ? this.waitItemQ.RemoveAt(1) : 0
+        if IsObject(it)
+            it.listSig := "1:|" it.name   ; 실제 함수처럼 그 시점 목록 서명을 붙임
+        return it
+    }
+    static TreeSignature(items) {
+        sig := items.Length ":"
+        for it in items
+            sig .= "|" it.name
+        return sig
+    }
+    static SelectedCount(items) {
+        n := 0
+        for it in items
+            if (it.selected == 1)
+                n++
+        return n
+    }
+    static IsRecommendModalOpen(h) => this.modalFn ? this.modalFn.Call() : 0
+    static ScanRecommendModal(h) => this.recFn.Call()
+    static ScanF2Entry(h, a, b) {
+        this.recModalSeen := false
+        return this.entry
+    }
+    static ScanInlineSubFields(h, a, b, listY := false) {
+        this.recModalSeen := false
+        return this.inlineFn.Call()
+    }
+}
+
+; 영역(요소) 흉내: tag(누른 기록용)·fname/fct(누르면 커서가 그 칸으로)
+Rc(o := 0) {
+    r := { x: 10, y: 500, w: 100, h: 20, cx: 60, cy: 510, ref: {} }
+    if IsObject(o)
+        for k, v in o.OwnProps()
+            r.%k% := v
+    return r
+}
+Row(name, sel, tag := "row") => Rc({ name: name, selected: sel, tag: tag })
+
+ResetAll() {
+    global
+    IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := ""
+    CurrentContractNo := "", CurrentProductGroup := "", CurrentPhoneNumber := "", Step3Context := {}, Step3ClipBak := "", Step3ClipBakAll := ""
+    LastProdSearch := { term: "", sig: "" }, F2RecMenuPending := false, AiClickTick := 0, AiClickContract := "", RecShownTick := 0
+    FakeClipboard := "", FakeFocus := 0, FocusOverride := "", NoTypeEcho := false, MsgRet := "OK"
+    Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := [], ClickQ := [], InnerQ := []
+    Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := [], WorkTextRet := "", BlockRet := ""
+    Recs := [], TabSelFixed := ""
+    SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""
+    StopRecommendWatcher()
+    PopupManager.Close()
+    FakeScan.Reset()
+}
+LastStop() => Stops.Length ? Stops[Stops.Length] : { reason: "", step: "", done: "", tip: "", cts: 0, focus: false }
+LastRun() => Runs.Length ? Runs[Runs.Length] : ""
+HasLog(s) {
+    for l in Logs
+        if InStr(l, s)
+            return true
+    return false
+}
+HasTip(s) {
+    for t in Tips
+        if InStr(t, s)
+            return true
+    return false
+}
+
+; =====================================================================
+; A. 도우미 (f2_mock_test T1~T15를 실제 블록으로)
+; =====================================================================
+Out("== A. 도우미 ==")
+item := Row("A", 0, "item")
+StartUnit() {
+    global IsMacroRunning
+    ResetAll()
+    IsMacroRunning := true
+}
+StartUnit(), FakeScan.treeQ := [[Row("A", 1)]]
+Ck("T1 행 선택 바로 확인", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == 1)
+StartUnit(), FakeScan.treeQ := [[Row("A", -1)]], t := A_TickCount
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("T2 판정 불가 -1 바로 (고정 대기 없음 - w137)", r == -1 && (A_TickCount - t) < 150, r " / " (A_TickCount - t) "ms")
+StartUnit(), FakeScan.treeFn := (c) => [Row("B", 1)]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("T3 행 이름 바뀜 -2 (한도까지 본 뒤)", r == -2 && HasLog("행 이름이 바뀜"), r)
+StartUnit(), FakeScan.treeFn := (c) => (Clicks.Length >= 2) ? [Row("A", 1)] : [Row("A", 0)]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("T4 선택 미반영 -> 1번 다시 누름 -> 1 (c114)", r == 1 && Clicks.Length == 2 && HasLog("1회 다시 누름"), r " / 누름 " Clicks.Length)
+StartUnit(), FakeScan.treeFn := (c) => [Row("A", 0)]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("T4b 다시 눌러도 0 -> 0 (누름 2번)", r == 0 && Clicks.Length == 2, r " / 누름 " Clicks.Length)
+StartUnit(), FakeScan.recModalSeen := true
+Ck("T5 추천 창 -4 (누르지 않음)", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == -4 && Clicks.Length == 0)
+StartUnit(), ClickQ := [false]
+Ck("T6 클릭 거부 -3", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == -3)
+Ck("T7 D2·D3 문구", F2SympStopWhy(1) == "" && F2SympStopWhy(0) == "증상 행 선택 안 됨 (다시 눌러도)" && F2SympStopWhy(-1) == "증상 행 선택 상태 못 읽음" && F2SympStopWhy(-2) == "증상 행 이름이 바뀜")
+Ck("T8 D4 판정 (매핑된 이름은 속성 오류 없이 거짓 / 매핑 없음 참 / 빈 값 거짓)", !F2ProductUnmapped(" 정수기 ") && F2ProductUnmapped("공기청정기") && !F2ProductUnmapped(""))
+StartUnit()
+fi := ""
+FakeFocus := { n: "Search", ct: 50004, v: "" }, a1 := FocusCheck("Search", 50004, &fi)
+FakeFocus := 0, a2 := FocusCheck("Search", 50004, &fi)
+FakeFocus := { n: "다른칸", ct: 50004, v: "" }, a3 := FocusCheck("Search", 50004, &fi)
+FakeFocus := { n: "Search", ct: 50000, v: "" }, a4 := FocusCheck("Search", 50004, &fi)
+FakeFocus := { n: "처리내용", ct: 50030, v: "" }, a5 := FocusCheck("처리내용", 0, &fi)
+Ck("T9 D1 커서 판정 1 / -1 / 0 / 0 / 이름만 1", a1 == 1 && a2 == -1 && a3 == 0 && a4 == 0 && a5 == 1, a1 " " a2 " " a3 " " a4 " " a5)
+Part1Like() {
+    global IsMacroRunning
+    try {
+        F2Step("제품 검색")
+        FakeScan.recModalSeen := true
+        if RecModalBlocks("제품 검색", false)
+            return
+        Out("  (여기 오면 안 됨)")
+    } finally {
+        if (IsMacroRunning)
+            F2Stop("안내 없이 끝남")
+        RestoreStep3Clipboard()
+        F2AfterRun()
+    }
+}
+StartUnit()
+Part1Like()
+Sleep(80)
+Ck("T10 추천 창 멈춤 -> 정리 뒤 추천 메뉴 1번 (w141)", Stops.Length == 1 && LastStop().step == "제품 검색" && InStr(LastStop().reason, "추천 창") && Restores == 2 && MenuShown == 1 && LastStop().cts[1] == 50032
+    , Stops.Length " / " LastStop().reason " / 복원 " Restores " / 메뉴 " MenuShown)
+Part1Missed() {
+    global IsMacroRunning
+    try {
+        F2Step("구독여부 'Y' 선택")
+        return
+    } finally {
+        if (IsMacroRunning)
+            F2Stop("안내 없이 끝남")
+        F2AfterRun()
+    }
+}
+StartUnit()
+Part1Missed()
+Ck("T11 놓친 return -> '안내 없이 끝남' 기록", Stops.Length == 1 && LastStop().reason == "안내 없이 끝남" && !IsMacroRunning && LastStop().tip == "⚠️ 안내 없이 끝남")
+StartUnit(), F2Step("저장 확인"), BgStopNote := "서랍 [저장]은 이미 눌렀습니다. 다시 저장하지 마세요."
+F2Stop("x")
+Ck("T12 [저장] 뒤 '이미 끝난 일' 전달 (#103)", InStr(LastStop().done, "다시 저장하지 마세요") && LastStop().step == "저장 확인")
+StartUnit()
+FakeScan.treeQ := [[]]
+c1 := F2ListCleared(FakeScan.ScanDrawerTreeColumn(1, 3, 0, 0, 0))
+FakeScan.treeQ := ["fail"]
+c2 := F2ListCleared(FakeScan.ScanDrawerTreeColumn(1, 3, 0, 0, 0))
+FakeScan.treeQ := ["mixed"]
+c3 := F2ListCleared(FakeScan.ScanDrawerTreeColumn(1, 3, 0, 0, 0))
+FakeScan.treeQ := [[Row("S", 1)]]
+c4 := F2ListCleared(FakeScan.ScanDrawerTreeColumn(1, 3, 0, 0, 0))
+Ck("T13·T14 D5 신호 (빈 목록만 / 실패·열 섞임·행 있음은 아님)", c1 && !c2 && !c3 && !c4, c1 " " c2 " " c3 " " c4)
+Ck("T13b TreeCause", (FakeScan.treeMixed := true, TreeCause()) == " (목록 열 섞임)" && (FakeScan.treeMixed := false, FakeScan.treeScrolled := true, TreeCause()) == " (목록 스크롤됨)")
+FakeScan.treeScrolled := false
+StartUnit(), FakeScan.treeQ := ["fail", "fail", [Row("S", 0)]]
+b := ScanTreeBaseline(1, 3, 0, 0)
+StartUnit(), FakeScan.treeFn := (c) => "fail"
+b2 := ScanTreeBaseline(1, 3, 0, 0)
+Ck("T13c ScanTreeBaseline: 실패 뒤 성공 목록 / 끝내 실패 0", IsObject(b) && b.Length == 1 && b2 == 0)
+Ck("T13d AiReclickSkipOk", AiReclickSkipOk("1", "1", 5, 9) && !AiReclickSkipOk("1", "2", 5, 9) && !AiReclickSkipOk("1", "1", 5, 3) && !AiReclickSkipOk("", "", 5, 9))
+
+; T15 OnError가 finally보다 먼저 (1부 try 합치기의 전제)
+global Order := []
+RecErr(e, mode) {
+    global Order
+    Order.Push("OnError")
+    return 1
+}
+ThrowInTry() {
+    global Order
+    try {
+        throw Error("시험 오류")
+    } finally {
+        Order.Push("finally")
+    }
+}
+OnError(ErrOut, 0)
+OnError(RecErr, -1)
+SetTimer(ThrowInTry, -1)
+Sleep(200)
+OnError(RecErr, 0)
+OnError(ErrOut)
+Ck("T15 OnError -> finally 순서", Order.Length == 2 && Order[1] == "OnError" && Order[2] == "finally")
+
+; =====================================================================
+; B. 2부 전체 흐름 (D5 연속 2번 4가지 + D2·D3 + Q11 + D1)
+; =====================================================================
+Out("== B. 2부 ==")
+; 열린 서랍 흉내 - 탭 선택 상태는 그 탭을 누르기 전 0·누른 뒤 1 (TabSelFixed를 주면 그 값 고정 - 점검 X1 시험)
+TabSel(tag) => (TabSelFixed != "") ? TabSelFixed : (CountTag(tag) ? 1 : 0)
+OpenDrawer(util) => { isSearchOpen: true, utilityBtn: util, prodTab: Rc({ tag: "prod", selected: TabSel("prod") }), sympTab: Rc({ tag: "symp", selected: TabSel("symp") })
+    , searchInput: Rc({ tag: "search", fname: "Search", fct: 50004 }), saveBtn: Rc({ tag: "save" }), aiBtn: 0, aiOutside: 0 }
+global Symp := { name: "계약 관련", keyword: "계약 관련" }
+Setup2(afterSave, modalAfterSave := 0, aiBtn := true, sympAfterClick := 0) {
+    global
+    ResetAll()
+    CurrentContractNo := "23456789"
+    Step3Context := { chromeHwnd: 1, prodInfo: { mid: "정수기", midIndex: 1, subIndex: 1 } }
+    util := Rc({ tag: "util" })
+    closedD := { isSearchOpen: false, utilityBtn: util, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: aiBtn ? Rc({ tag: "ai" }) : 0, aiOutside: 0 }
+    FakeScan.drawerFn := () => (CountTag("util") == 1) ? OpenDrawer(util) : closedD
+    sa := sympAfterClick ? sympAfterClick : [Row("S", 1)]
+    AfterSaveQ := afterSave.Clone()
+    FakeScan.treeFn := (c) => (CountTag("save") >= 1) ? (AfterSaveQ.Length ? AfterSaveQ.RemoveAt(1) : afterSave[afterSave.Length])
+                           : (CountTag("symprow") >= 1) ? sa : [Row("old", 0)]
+    FakeScan.waitItemQ := [Row("S", 0, "symprow")]
+    FakeScan.modalFn := () => (CountTag("save") >= 1) ? modalAfterSave : 0
+}
+EmptyThenStay(rows*) => rows
+; D5-1 3행 -> 빔 -> 빔 = 확인
+Setup2([[Row("S", 1)], [], [], []])
+ProcessStep3_Part2_Symptom(Symp)
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("D5-1 [저장] 뒤 목록 비워짐 연속 2번 -> 완료", LastRun() == "완료" && Stops.Length == 0 && HasLog("비워짐 확인") && CountTag("util") == 2 && watchOn && AiClickContract == "" && Restores >= 1 && !Step3Context.HasOwnProp("chromeHwnd")
+    , LastRun() " / 멈춤 " Stops.Length " / 접기 누름 " CountTag("util") " / 감시 " watchOn)
+Ck("D5-1b 순서: AI 추천 -> 서랍 -> 탭 -> Search -> 행 -> 저장", CountTag("ai") == 1 && CountTag("symp") == 1 && CountTag("search") == 1 && CountTag("symprow") == 1 && CountTag("save") == 1)
+Ck("D5-1c 증상 직전 목록 거부 없음 (staleSig 빈 값)·대기 한도 x 대기배율", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].stale == "" && FakeScan.waitArgs[1].ms == WaitMs(5000) && FakeScan.waitArgs[1].prevSig == "1:|old")
+; D5-2a 빔 -> 읽기 실패 -> 빔 -> 행 있음 = 미확인 (실패가 셈을 0으로)
+Setup2([[], "fail", [], [Row("S", 1)]])
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("D5-2a 빔·실패·빔 뒤 행 = 미확인 멈춤", InStr(LastStop().reason, "[저장] 뒤 저장 반영 확인 안 됨") && CountTag("util") == 1, LastStop().reason)
+; D5-2b 빔 -> 읽기 실패 -> 빔 -> 빔 = 다시 세어 확인
+Setup2([[], "fail", [], [], []])
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("D5-2b 빔·실패·빔·빔 = 다시 세어 확인 -> 완료", LastRun() == "완료" && Stops.Length == 0, LastRun())
+; D5-3 계속 3행 = 미확인 -> F2Stop·서랍 안 접음
+Setup2([[Row("S", 1)]])
+ProcessStep3_Part2_Symptom(Symp)
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+st := LastStop()
+Ck("D5-3 계속 행 있음 -> 멈춤·서랍 그대로·감시 켬", InStr(st.reason, "[저장] 뒤 저장 반영 확인 안 됨") && InStr(st.done, "눌렀지만") && st.step == "저장 확인" && CountTag("util") == 1 && CountTag("save") == 1 && watchOn && MenuShown == 0 && InStr(LastRun(), "중단 - [저장] 뒤")
+    , st.reason " / " st.done " / 접기 " CountTag("util"))
+Ck("D5-3b 요소 정보 종류 [50024, 50000]", IsObject(st.cts) && st.cts.Length == 2 && st.cts[1] == 50024)
+; D5-4 확인 + 추천 창 = 완료·메뉴 1번·감시 안 켬·접기 생략
+Setup2([[], [], []], 1)
+ProcessStep3_Part2_Symptom(Symp)
+Sleep(80)
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("D5-4 확인 + 추천 창 -> 완료·메뉴 1번", LastRun() == "완료" && MenuShown == 1 && !watchOn && CountTag("util") == 1 && AiClickContract == "", LastRun() " / 메뉴 " MenuShown " / 감시 " watchOn)
+; D5-5 미확인 + 추천 창 = 멈춤 + 메뉴 1번 (감시 안 켬)
+Setup2([[Row("S", 1)]], 1)
+ProcessStep3_Part2_Symptom(Symp)
+Sleep(80)
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("D5-5 미확인 + 추천 창 -> 멈춤·메뉴 1번", InStr(LastStop().reason, "추천 창 떠 있음") && MenuShown == 1 && !watchOn)
+; D3 증상 행 선택 상태 못 읽음 -> [저장] 전 멈춤
+Setup2([[]], 0, true, [Row("S", -1)])
+ProcessStep3_Part2_Symptom(Symp)
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("D3 선택 상태 -1 -> [저장] 전 멈춤 (저장 안 누름)", LastStop().reason == "증상 행 선택 상태 못 읽음 - [저장] 전 멈춤" && CountTag("save") == 0 && watchOn, LastStop().reason)
+; D2 행 이름 바뀜 -> [저장] 전 멈춤
+Setup2([[]], 0, true, [Row("X", 1)])
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("D2 행 이름 바뀜 -> [저장] 전 멈춤", LastStop().reason == "증상 행 이름이 바뀜 - [저장] 전 멈춤" && CountTag("save") == 0, LastStop().reason)
+; Q11 AI 추천 단추 못 찾음 -> 완료 안내에 한 줄
+Setup2([[], [], []], 0, false)
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("Q11 AI 추천 못 찾음 -> 완료 + 안내 한 줄", LastRun() == "완료" && HasTip("AI 추천 단추를 못 찾아 누르지 않았습니다") && CountTag("ai") == 0)
+; D1 2부 Search 칸 커서 판정 불가 -> 키 없이 멈춤
+Setup2([[]])
+FocusOverride := "none"
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+st := LastStop()
+Ck("D1 2부 Search 커서 판정 불가 -> 멈춤 (키 0개·focus 정보)", st.reason == "증상 Search 칸 커서 확인 안 됨 (판정 불가)" && st.focus && Sent.Length == 0, st.reason " / 키 " Sent.Length)
+; 점검 X1: '증상검색' 탭이 이미 선택(1)이면 누르지 않고 전환 확인 -> 진행 / 판정 불가(-1)면 지금처럼 누름
+Setup2([[], [], []])
+TabSelFixed := 1
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("X1 2부 '증상검색' 탭 이미 선택 -> 누르지 않고 완료", LastRun() == "완료" && CountTag("symp") == 0 && HasLog("'증상검색' 탭이 이미 선택됨") && CountTag("save") == 1, LastRun() " / 탭 누름 " CountTag("symp"))
+Setup2([[], [], []])
+TabSelFixed := -1
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("X1b 2부 탭 선택 판정 불가 -> 지금처럼 누름 (0.35초 뒤 인정)", LastRun() == "완료" && CountTag("symp") == 1, LastRun() " / 탭 누름 " CountTag("symp"))
+; 2부 컨텍스트 없음 = 시작 전 거절 (기록 없음)
+ResetAll()
+ProcessStep3_Part2_Symptom(Symp)
+Ck("2부 컨텍스트 만료 -> 시작 전 거절 (멈춤 기록 없음)", Stops.Length == 0 && Runs.Length == 0 && HasTip("만료"))
+; 2부 크롬 창 활성화 실패
+Setup2([[]])
+ActivateRet := false
+ProcessStep3_Part2_Symptom(Symp)
+Ck("2부 활성화 실패 -> 멈춤 + 정리", LastStop().reason == "크롬 창 다시 활성화 실패" && Restores >= 1 && !Step3Context.HasOwnProp("chromeHwnd"))
+
+; =====================================================================
+; C. 추천 선택 (a)·감시 (b)
+; =====================================================================
+Out("== C. 추천 ==")
+SetupRec(freeSel, bodyName := "처리내용", hasFree := true) {
+    global
+    ResetAll()
+    recBody := Rc({ tag: "body", fname: bodyName, fct: 50004 })
+    recRow := Rc({ tag: "row1", off: false })
+    recFree := Rc({ tag: "free", selected: 0 })
+    FakeScan.recFn := () => { bodyEdit: recBody, rowCells: [recRow, Rc({ off: false }), Rc({ off: false })], freeRadio: hasFree ? Rc({ tag: "free", selected: (CountTag("free") ? freeSel : 0) }) : 0, radioGroup: 0 }
+    InnerQ := [0, 1]
+}
+SetupRec(1)
+ProcessRecommendSelect(1)
+Ck("(a1) 체크·무상 1·커서 1 -> 이력셋 팝업", HistShown == 1 && LastRun() == "완료" && Stops.Length == 0 && CountTag("row1") == 1 && CountTag("free") == 1)
+SetupRec(0)
+ProcessRecommendSelect(1)
+Ck("(a2) 무상 선택 0 -> 멈춤 (팝업 없음)", HistShown == 0 && LastStop().reason == "'무상' 선택 확인 안 됨 (선택 상태 0)" && CountTag("body") == 0, LastStop().reason)
+SetupRec(-1)
+ProcessRecommendSelect(4)
+Ck("(a3) 무상 선택 -1 -> 멈춤 (#121 확인될 때만)", HistShown == 0 && LastStop().reason == "'무상' 선택 확인 안 됨 (선택 상태 -1)", LastStop().reason)
+SetupRec(1, "다른칸")
+ProcessRecommendSelect(4)
+Ck("(a4) 처리내용 커서 다른 요소 -> 멈춤", HistShown == 0 && LastStop().reason == "처리내용 커서 확인 안 됨 (다른 요소) - 이력셋 팝업 안 띄움" && LastStop().focus, LastStop().reason)
+SetupRec(1)
+FocusOverride := "none"
+ProcessRecommendSelect(4)
+Ck("(a5) 처리내용 커서 판정 불가 -> 멈춤", HistShown == 0 && LastStop().reason == "처리내용 커서 확인 안 됨 (판정 불가) - 이력셋 팝업 안 띄움", LastStop().reason)
+SetupRec(1, "처리내용", false)
+ProcessRecommendSelect(4)
+Ck("(a6) 무상 라디오 없음 -> '완료(무상 못 찾음)' + 팝업 + 안내", HistShown == 1 && LastRun() == "완료(무상 못 찾음)" && HasTip("'무상' 단추를 찾지 못해"))
+Ck("(a6b) 점검 C3: 무상 못 찾음 -> WARN 기록 1개(라디오·그룹 요소) + 안내에 기록 이름 / 멈춤 없음", Recs.Length == 1 && Recs[1].kind == "WARN" && Recs[1].reason == "'무상' 라디오 못 찾음 - 누르지 않음"
+    && Recs[1].cts[1] == 50013 && HasTip("(기록: 오류_시험.log)") && Stops.Length == 0)
+SetupRec(1)
+ProcessRecommendSelect(4)
+Ck("(a6c) 무상 있음 -> WARN 기록 없음", Recs.Length == 0 && HistShown == 1)
+SetupRec(1)
+InnerQ := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+ProcessRecommendSelect(2)
+Ck("(a7) 추천 2번 체크 반영 안 됨 -> 멈춤 (#123)", LastStop().reason == "추천 2번 유형 체크 반영 안 됨" && HistShown == 0, LastStop().reason)
+
+; (b) 감시 한도
+WatchCase(busy, popup) {
+    global
+    ResetAll()
+    RecommendWatchActive := true, RecommendWatchStartTick := A_TickCount - 30000, RecommendWatchMaxMs := 20000
+    IsMacroRunning := busy
+    PopupManager.IsOpen := popup
+    WatchRecommendModal()
+    return { tip: HasTip("20초 동안 뜨지 않아"), active: RecommendWatchActive }
+}
+w1 := WatchCase(true, false), w2 := WatchCase(false, true), w3 := WatchCase(false, false)
+Ck("(b) 한도 넘김: 작업 중·팝업 중은 조용히 끝 / 평소 '안 뜸' 한 줄 (모두 감시 꺼짐)", !w1.tip && !w2.tip && w3.tip && !w1.active && !w2.active && !w3.active)
+ResetAll()
+RecommendWatchActive := true, RecommendWatchStartTick := A_TickCount, RecommendWatchMaxMs := 20000
+FakeScan.modalFn := () => 1
+WatchRecommendModal()
+Ck("(b2) 한도 안 추천 창 열림 -> 메뉴 1번·감시 꺼짐", MenuShown == 1 && !RecommendWatchActive)
+
+; =====================================================================
+; D. 1부 전체 흐름 ((c) #106·(d) 성공 finally + D4·w133·확인창 취소)
+; =====================================================================
+Out("== D. 1부 ==")
+Setup1() {
+    global
+    ResetAll()
+    CopyQ := ["23456789", "정수기"]
+    util1 := Rc({ tag: "util" })
+    pencil := { x: 10, y: 500, ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }
+    closed1 := { isSearchOpen: false, utilityBtn: util1, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0 }
+    open1 := { isSearchOpen: true, utilityBtn: util1, prodTab: Rc({ tag: "prod", selected: 1 }), sympTab: Rc({ tag: "symp", selected: -1 })
+             , searchInput: Rc({ tag: "search", fname: "Search", fct: 50004 }), saveBtn: Rc({ tag: "save" }), aiBtn: 0, aiOutside: 0 }
+    FakeScan.entry := { pencil: pencil, drawer: closed1, pencilHidden: false }
+    FakeScan.drawerFn := () => (CountTag("util") >= 1) ? OpenDrawer(util1) : closed1
+    combo := Rc({ tag: "combo", value: "--없음--", cx: 500 })
+    contractR := Rc({ tag: "contract", fname: "구독계약번호", fct: 50004 })
+    yR := Rc({ tag: "Y", cx: 520 })
+    FakeScan.inlineFn := () => { isReady: true, subCombo: Rc({ tag: "combo", value: (CountTag("Y") ? "Y" : "--없음--"), cx: 500 })
+        , yOption: (CountTag("combo") && !CountTag("Y")) ? yR : 0, yListOpt: 0, contractEdit: contractR, hidden: false }
+    FakeScan.treeFn := (c) => (c == 2) ? [Row("M", 1)] : (CountTag("sub") ? [Row("S", 1)] : [Row("s0", 1)])
+    FakeScan.waitItemQ := [Row("M", 1, "mid"), Row("S", 0, "sub")]
+}
+; (d) 성공
+Setup1()
+ProcessStep3_Salesforce()
+Ck("(d) 1부 성공 -> '완료(증상 선택 팝업으로)'·1부 결과 넘김", LastRun() == "완료(증상 선택 팝업으로)" && Stops.Length == 0 && Step3Context.HasOwnProp("midName") && Step3Context.midName == "M" && Step3Context.subSt == 1
+    , LastRun() " / 멈춤 " Stops.Length (Stops.Length ? " " LastStop().reason : ""))
+order := ""
+for c in Clicks
+    order .= c " "
+Ck("(d2) 누른 순서 pencil·combo·Y·contract·util·prod·search·mid·sub", Trim(order) == "pencil combo Y contract util prod search mid sub", order)
+Ck("(d3) 대기 인자: 제품(중) staleSig·선택 수 / 제품(소) 4초", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].selBefore == 1 && FakeScan.waitArgs[1].kw == "정수기" && FakeScan.waitArgs[2].ms == WaitMs(4000) && LastProdSearch.term == "정수기")
+Ck("(d4) 클립보드 백업은 팝업 대기 중 남김 (복원 0번)", Restores == 0)
+PopupManager.Close()
+; (c) #106 계약번호 못 찾음
+ResetAll()
+CopyQ := [""], FakeClipboard := "", WorkTextRet := "", BlockRet := ""
+ProcessStep3_Salesforce()
+st := LastStop()
+Ck("(c) #106 셀·클립보드·업무.txt 모두 없음 -> 멈춤 (이전 값 안 씀)", st.reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && st.step == "계약번호·제품군 읽기" && Restores >= 1 && !IsConfirming && st.cts == 0 && ActivateN == 0
+    , st.reason " / " st.step)
+ResetAll()
+CurrentContractNo := "23456789", CopyQ := [""], FakeClipboard := ""
+ProcessStep3_Salesforce()
+Ck("(c2) 기억된 계약번호가 있어도 못 찾으면 멈춤 (#106)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && ActivateN == 0)
+; D4 매핑에 없는 제품군 -> 창을 건드리기 전에 멈춤
+Setup1()
+CopyQ := ["23456789", "공기청정기"]
+ProcessStep3_Salesforce()
+Ck("D4 매핑 없는 제품군 -> 상담 창 건드리기 전 멈춤", LastStop().reason == "제품매핑에 없는 제품군" && ActivateN == 0 && Clicks.Length == 0 && InStr(LastStop().tip, "공기청정기"), LastStop().reason)
+Ck("G3 D4로 멈춰도 이번 계약번호·제품군 저장 + HUD 갱신 (D4 판정 앞)", SaveN == 1 && HudN == 1 && SavedNo == "23456789" && SavedProd == "공기청정기", "저장 " SaveN " / HUD " HudN)
+Setup1()
+CopyQ := ["23456789", "12345"]
+ProcessStep3_Salesforce()
+Ck("G3b 제품군 칸 숫자 모양으로 멈추면 저장 안 함 (기억값을 바꾸기 전)", LastStop().reason == "제품군 칸 숫자·날짜 모양" && SaveN == 0 && HudN == 0, LastStop().reason " / 저장 " SaveN)
+; 빈 제품군(클립보드 번호만) -> 기본 검색어로 진행 (D4 대상 아님)
+Setup1()
+CopyQ := [""], FakeClipboard := "23456789"
+ProcessStep3_Salesforce()
+Ck("D4b 클립보드 번호만(빈 제품군) -> 확인창 뒤 기본 검색어로 진행", LastRun() == "완료(증상 선택 팝업으로)" && FakeScan.waitArgs[1].kw == "정수기", LastRun())
+PopupManager.Close()
+; 확인창 취소 -> 기록 없이 '중단 - 계약번호 확인창에서 취소'
+Setup1()
+CopyQ := [""], FakeClipboard := "23456789", MsgRet := "Cancel"
+ProcessStep3_Salesforce()
+Ck("확인창 취소 -> 오류 기록 없음·복원·결과", Stops.Length == 0 && LastRun() == "중단 - 계약번호 확인창에서 취소" && Restores >= 1 && !IsConfirming)
+; w133 계약번호 입력 확인 안 됨
+Setup1()
+NoTypeEcho := true
+ProcessStep3_Salesforce()
+Ck("w133 칸 값이 계약번호와 다름 -> 서랍 열기 전 멈춤", LastStop().reason == "계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)" && CountTag("util") == 0 && LastStop().focus, LastStop().reason)
+; D1 계약번호 칸 커서 다른 요소
+Setup1()
+FocusOverride := { n: "다른칸", ct: 50004, v: "" }
+ProcessStep3_Salesforce()
+sentTxt := ""
+for k in Sent
+    sentTxt .= k " "
+; 보낸 키는 엑셀 오른쪽 이동({Right down}{Right up})과 ^1뿐 - 계약번호 칸에는 ^a·입력을 하나도 보내지 않음
+Ck("D1 계약번호 칸 커서 다른 요소 -> 키 없이 멈춤", LastStop().reason == "계약번호 칸 커서 확인 안 됨 (다른 요소)" && Trim(sentTxt) == "{Right down} {Right up} ^1" && LastStop().step == "계약번호 입력", LastStop().reason " / 키 " sentTxt)
+; #112 'Y' 못 찾음 -> 멈춤 (다시 누르지 않음)
+Setup1()
+FakeScan.inlineFn := () => { isReady: true, subCombo: Rc({ tag: "combo", value: "--없음--", cx: 500 }), yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
+ProcessStep3_Salesforce()
+Ck("#112 'Y' 못 찾음 -> 멈춤 (콤보 1번만)", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 1, LastStop().reason)
+; 제품(중) 못 찾음 + 목록이 검색 전과 같음
+Setup1()
+FakeScan.waitItemQ := []
+ProcessStep3_Salesforce()
+Ck("#116 제품(중) 목록이 검색 전과 같음 -> 멈춤", LastStop().reason == "제품(중) 목록이 검색 전과 같음 (새 결과인지 모름)", LastStop().reason)
+Setup1()
+FakeScan.waitItemQ := []
+FakeScan.treeFn := (c) => (CountTag("search") ? "mixed" : [Row("M", 1)])
+ProcessStep3_Salesforce()
+Ck("#116 제품(중) N번째 못 찾음 + 원인(열 섞임)", LastStop().reason == "제품(중) 1번째 항목 못 찾음 (목록 열 섞임)", LastStop().reason)
+; 서랍 열린 채 시작 -> 먼저 접기 (c110)
+Setup1()
+FakeScan.entry := { pencil: { x: 10, y: 500, ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: open1, pencilHidden: false }
+FakeScan.drawerFn := () => open1
+ProcessStep3_Salesforce()
+Ck("c110 서랍 열린 채 -> 접기 눌렀는데 안 접힘 -> 멈춤", LastStop().reason == "검색 도구 서랍이 접히지 않음" && CountTag("pencil") == 0, LastStop().reason)
+; 점검 X1: '제품검색' 탭이 이미 선택(1)이면 누르지 않고 전환 확인 -> 1부 끝까지
+Setup1()
+TabSelFixed := 1
+ProcessStep3_Salesforce()
+Ck("X1 1부 '제품검색' 탭 이미 선택 -> 누르지 않고 완료", LastRun() == "완료(증상 선택 팝업으로)" && CountTag("prod") == 0 && HasLog("'제품검색' 탭이 이미 선택됨") && CountTag("mid") == 1, LastRun() " / 탭 누름 " CountTag("prod"))
+PopupManager.Close()
+; 점검 C4: 설정 파일이 없으면(매핑 빔) 시작 전 거절은 지나가고 D4에서 '설정 파일 없음'으로 멈춤 (상담 창 건드리기 전)
+Setup1()
+SettingsFile := A_ScriptDir "\없는_설정_파일_시험.txt", ProductMap := Map()
+ProcessStep3_Salesforce()
+st := LastStop()
+Ck("C4 설정 파일 없음 + 제품군 있음 -> D4 '설정 파일 없음' 멈춤", st.reason == "제품매핑에 없는 제품군 (설정 파일 없음)" && InStr(st.tip, "HK_설정.txt 설정 파일이 없어") && ActivateN == 0 && Clicks.Length == 0, st.reason)
+Setup1()
+CopyQ := [""], FakeClipboard := "23456789"
+ProcessStep3_Salesforce()
+Ck("C4b 설정 파일 없음 + 빈 제품군 -> 기본 검색어로 진행", LastRun() == "완료(증상 선택 팝업으로)" && FakeScan.waitArgs[1].kw == "정수기", LastRun())
+PopupManager.Close()
+SettingsFile := A_ScriptFullPath, ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex: 1 })
+
+Out("== 합계: 통과 " PassN " / 실패 " FailN " ==")
+ExitApp(FailN ? 1 : 0)

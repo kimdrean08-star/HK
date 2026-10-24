@@ -1,0 +1,10 @@
+﻿# [3단계 시험 블록 만들기] 실제 v7 파일에서 엔진·FlowScan 블록을 떼어 t3_blocks.ahk로 (화면·키를 건드리는 내장 함수는 이 블록에 없음)
+$W = Split-Path $PSScriptRoot -Parent
+$src = Join-Path $W 'salesforce_auto_v7.ahk'
+$lib = Join-Path $W 'hk_lib_v7.ahk'   # 8단계: 라이브러리 블록도 함께 찾음
+$out = Join-Path $PSScriptRoot 't3_blocks.ahk'
+$names = 'LogOnce', 'WaitUntil', 'WaitMs', 'OptGet', 'MaskDigits', 'GetWinRect', 'SoftReservePlan',
+         'class:UIAEl', 'class:UIAScan', 'class:UIAHelper', 'class:ScreenRef', 'class:FlowScan'
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out
+if ($LASTEXITCODE -ne 0) { exit 1 }
+"블록 -> $out"

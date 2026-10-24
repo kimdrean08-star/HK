@@ -1,0 +1,5238 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+#UseHook true
+A_MenuMaskKey := "vkE8"
+ListLines(false)
+KeyHistory(0)
+ProcessSetPriority("Normal")
+SetTitleMatchMode(2)
+CoordMode("Mouse", "Screen")
+SendMode("Event")
+SetKeyDelay(-1, -1)
+SetStoreCapsLockMode(false)
+SetDefaultMouseSpeed(0)
+SetControlDelay(10)
+SetWinDelay(10)
+OnError(HandleGlobalError)
+global ScriptVersion        := "7.0.0"
+global HKLibWant            := "7.0.0"
+if (Ord("한") != 0xD55C) {
+MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
+. A_ScriptName "`n"
+. "Notepad: File > Save As > Encoding = UTF-8", "AutoHotkey", "Iconx 0x40000")
+ExitApp()
+}
+#Include %A_ScriptDir%\HK_lib.ahk
+if (!IsSet(HKLibVersion) || HKLibVersion != HKLibWant) {
+hkLibVer := IsSet(HKLibVersion) ? HKLibVersion : "없음"
+hkFixFile := (hkLibVer != "없음" && VerCompare(hkLibVer, HKLibWant) > 0) ? "HK.ahk (실행 파일)" : "HK_lib.ahk (라이브러리)"
+MsgBox("라이브러리 판이 맞지 않아 시작하지 않습니다.`n`n"
+. "HK.ahk가 원하는 판: " HKLibWant "`nHK_lib.ahk 판: " hkLibVer "`n`n"
+. "개발 PC 배포본으로 " hkFixFile "를 다시 붙여 넣어 저장한 뒤 HK.ahk를 다시 실행해 주세요.", "HK 판 확인", "Icon! 0x40000")
+ExitApp()
+}
+global WorkFilePath         := A_Desktop "\업무.txt"
+global SettingsFile         := A_ScriptDir "\HK_설정.txt"
+global HudIniFile           := A_ScriptDir "\hud_config.ini"
+global LogEnabledIni        := true
+global LogKeepDays          := 14
+SplitPath(WorkFilePath, &WorkFileName, , , &WorkFileNameNoExt)
+global ContractNoPattern    := "^[1-9]\d{6,9}$"
+global DummyContractNo      := "12345678"
+global ProductMap           := Map()
+global HistoryTemplates     := Map()
+global DefaultSearchTerm    := "정수기"
+global Configs              := ""
+global StaleRecheckSec      := 10
+global CsmsLookupOn         := true
+global F3ResultTarget       := "기타_기타"
+global PrevHwnd               := 0
+global Step3Context           := {}
+global CurrentCustomerName  := ""
+global CurrentPhoneNumber   := ""
+global CurrentArsType       := ""
+global CurrentContractNo    := ""
+global CurrentProductGroup  := ""
+global LastRecordedPhone    := ""
+global CallWaitBasePhone    := ""
+global Step3ClipBak         := ""
+global Step3ClipBakAll      := ""
+global Step4ClipBakText     := ""
+global Step4ClipBakAll      := ""
+global PendingRelease       := ""
+global HudGui               := ""
+global HudTextCtrl          := ""
+global HudAlpha             := 170
+global IsWaitingCall        := false
+global CallDeferNoticed     := false
+global CallDeferPending     := false
+global CallWaitEscTick      := 0
+global CallWaitSoftMissing  := false
+global CallWaitSawWait      := false
+global CallWaitAfterCnt     := 0
+global CallWaitSoftWarn     := { tick: 0, run: 0 }
+global StaleRecheck         := { active: false, hwnd: 0, shownPhone: "", startTick: 0, checks: 0, kind: "samePhone", sec: 10 }
+global F2RecMenuPending     := false
+global RecommendWatchStartTick := 0
+global RecommendWatchMaxMs     := 20000
+global RecommendWaitSec        := 20
+global AiClickTick             := 0
+global RecShownTick            := 0
+global AiClickContract         := ""
+global RecommendWatchActive    := false
+global LastProdSearch    := { term: "", sig: "" }
+global RegGuide          := { active: false, startTick: 0, lastHwnd: 0 }
+global SymptomList := [
+{ name: "계약 관련",      keyword: "계약 관련" },
+{ name: "결제 방법",      keyword: "결제 방법" },
+{ name: "케어십 해지",    keyword: "케어십 해지" },
+{ name: "계약 해지/반환", keyword: "계약 해지/반환" },
+{ name: "명의 변경/상이", keyword: "명의 변경" },
+{ name: "유지 관리",      keyword: "유지 관리" }
+]
+global SendTitleText := "[LG전자] 고객님, 안녕하세요."
+global SendContentText :=
+(
+"LG전자 고객센터 김드린입니다.
+
+고객님, 어렵게 연락 주시고도 좋은 말씀해 주셔서 제가 상담을 잘 마칠 수 있었습니다. 어렵게 연결 되었던 만큼, 상담이 도움이 되었길 바랍니다.
+
+언제든 연락 주시면 늘 최선을 다해 상담 하겠습니다. 언제나 기분 좋은 일들만 가득하시길 바라겠습니다. 감사합니다.
+
+※ 가전구독 결제 및 계약 정보 확인/변경은 LGE.COM 앱 또는 홈페이지에서 간편하게 이용하실 수 있습니다.
+▶ LG전자 가전구독 홈페이지 바로가기 ☞ https://www.lge.co.kr/care-solutions
+▶ ① 결제정보 변경 (로그인→마이페이지 [구독관리]→계약현황 하단 [납부방법 변경]) *계약자 명의 결제 수단만 변경가능 ② 멤버십포인트 요금 차감신청 (로그인→마이페이지 [구독관리]→계약현황 하단 [멤버십포인트]) ③ 정기방문/자가관리 일정 (로그인→마이페이지 [구독관리]→[방문일정/예약])
+▶ LG전자 고객센터: 1544-7777 (ARS `"구독`" 선택)"
+)
+global SendMsgProblem := ""
+ScreenLabels() {
+global ProductMap, SymptomList, F3ResultTarget, DefaultSearchTerm
+static fixed := [
+"콜대기", "업무예약", "통화중", "전화끊기", "대기", "후처리"
+, "입력하세요.", "조회", "고객 통합 관리", "열기", "닫기", "Open", "Close"
+, "계약자연락처", "실사용자연락처"
+, "구독여부", "구독여부 편집", "구독계약번호", "구독계약번호 편집", "Y"
+, "검색 도구", "검색도구", "제품검색", "증상검색", "Search", "저장", "취소", "초기화", "최소화", "AI 추천"
+, "처리내용", "무상", "유/무상"
+, "처리결과", "처리결과 편집", "기타_기타", "응대중"
+, "발송업무", "제목", "내용", "보내기" ]
+out := fixed.Clone()
+try {
+for k, v in ProductMap {
+out.Push(k)
+if (IsObject(v) && v.HasOwnProp("mid"))
+out.Push(v.mid)
+}
+}
+try {
+for s in SymptomList {
+if (IsObject(s) && s.HasOwnProp("name"))
+out.Push(s.name)
+if (IsObject(s) && s.HasOwnProp("keyword"))
+out.Push(s.keyword)
+}
+}
+try out.Push(F3ResultTarget, DefaultSearchTerm)
+return out
+}
+ScreenLabelPrefixes() => ["AI 추천", "상담 결과 추천", "유/무상", "처리결과"]
+RefreshScreenLabels() {
+try UIAHelper.SetLabels(ScreenLabels(), ScreenLabelPrefixes())
+}
+try LogEnabledIni := (IniRead(HudIniFile, "Debug", "Log", "1") != "0")
+LogEnabled := LogEnabledIni
+Configs := {
+Option:  ConfigFile(SettingsFile, "옵션",     ParseOptions,          ApplyOptions,          () => Map(), { optional: true, missFn: StrayOptionLinesNote }),
+Product: ConfigFile(SettingsFile, "제품매핑", ParseProductMap,       ApplyProductMap,       () => Map(), { missText: "설정 구역에 '===== [제품매핑] =====' 줄이 없습니다 (고칠 때까지 F2는 세일즈포스 입력 전에 멈춥니다)" }),
+History: ConfigFile(SettingsFile, "이력셋",   ParseHistoryTemplates, ApplyHistoryTemplates, () => Map(), { missText: "설정 구역에 '===== [이력셋] =====' 줄이 없어 F4에 이력셋이 나오지 않습니다" }),
+Symptom: ConfigFile(SettingsFile, "증상목록", ParseSymptomList,      ApplySymptomList,      () => []),
+Send:    ConfigFile(SettingsFile, "발송문구", ParseSendMessage,      ApplySendMessage,      () => ({ title: "", body: "", problem: "" }))
+}
+LoadOptions()
+CleanupOldLogs(LogKeepDays)
+Log("==== 스크립트 시작 (v" ScriptVersion ", 라이브러리 v" HKLibVersion ", AHK " A_AhkVersion ", DPI " A_ScreenDPI ", 화면 " A_ScreenWidth "x" A_ScreenHeight ") ====")
+for cfg in [Configs.Product, Configs.History, Configs.Symptom, Configs.Send]
+cfg.Load()
+if !FileExist(SettingsFile) {
+Log("CFG  설정 파일(HK_설정.txt) 없음 -> 기본값으로 동작")
+ConfigNotice.SetMissing()
+}
+RefreshScreenLabels()
+wasStopped := LoadSessionState()
+stopFile := ""
+try stopFile := IniRead(HudIniFile, "Stop", "File", "")
+try IniDelete(HudIniFile, "Stop")
+CreateHudGui()
+stopLine := wasStopped ? "🛑 [비상 중지] 작업을 멈추고 다시 시작했습니다." ((stopFile != "") ? " (기록: " stopFile ")" : "") : ""
+if !StartupWindowRegistration((stopLine != "") ? stopLine "`n" : "")
+Tip((stopLine != "") ? stopLine : "✅ [v" ScriptVersion " · lib " HKLibVersion "] 가동 준비 완료 (F1:인입추출, F2:상담입력, F3:발송업무, F4:이력셋/변수, F8:일시정지+HUD, F12:새로고침, Alt+Q:창등록)", 3000)
+LockTargetChrome() {
+global IsMacroRunning
+if (IsMacroRunning)
+return
+if PopupManager.IsActive("winlock") {
+PopupManager.Close()
+return
+}
+if !WinActive("ahk_group SfBrowser") {
+Tip("⚠️ 등록할 크롬(Chrome) 창을 클릭한 상태에서 Alt+Q를 눌러주세요.", 2500)
+return
+}
+ShowWindowLockMenu(WinActive("A"))
+}
+ShowWindowLockMenu(hwnd) {
+global TargetChromeHwnd, SoftphoneChromeHwnd
+title := ""
+try title := WinGetTitle("ahk_id " hwnd)
+shortTitle := (StrLen(title) > 34) ? SubStr(title, 1, 34) "…" : title
+mainState := !(TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) ? "미등록" : (TargetChromeHwnd == hwnd) ? "현재 창" : "등록됨"
+softState := !(SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd)) ? "미등록" : (SoftphoneChromeHwnd == hwnd) ? "현재 창" : "등록됨"
+PopupManager.Show({
+id: "winlock",
+title: "크롬 창 등록",
+header: "=== 📌 크롬 창 등록 ===",
+width: 380,
+footer: "[F1 / F2] 선택   |   [Esc] 닫기",
+rows: [
+{ text: "대상: " shortTitle, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
+{ key: "F1", text: "[F1]  📌 메인 상담창으로 등록  (" mainState ")", color: "81C784", stepY: 30, action: (*) => RegisterLockedWindow(hwnd, "main") },
+{ key: "F2", text: "[F2]  📞 소프트폰 창으로 등록  (" softState ")", color: "4FC3F7", stepY: 32, action: (*) => RegisterLockedWindow(hwnd, "softphone") }
+]
+})
+}
+RegisterLockedWindow(hwnd, kind) {
+global TargetChromeHwnd, SoftphoneChromeHwnd
+if (!hwnd || !WinExist("ahk_id " hwnd)) {
+Tip("⚠️ 등록할 창을 찾을 수 없습니다. 다시 시도해주세요.", 2000)
+return
+}
+if (kind == "main") {
+TargetChromeHwnd := hwnd
+if (SoftphoneChromeHwnd == hwnd)
+SoftphoneChromeHwnd := 0
+SaveSessionState()
+Tip("📌 [메인 상담창 등록 완료] F1~F4 상담 작업이 이 창에서 실행됩니다.", 2000)
+} else {
+SoftphoneChromeHwnd := hwnd
+if (TargetChromeHwnd == hwnd)
+TargetChromeHwnd := 0
+SaveSessionState()
+Tip("📞 [소프트폰 창 등록 완료] F1 실행 시 업무예약 체크 & 콜대기가 백그라운드에서 진행됩니다.", 2500)
+}
+}
+StartupWindowRegistration(prefix := "") {
+global RegGuide
+missing := MissingRegistrations()
+if (missing == "")
+return false
+RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }
+Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
+Tip(prefix "📌 [창 등록 필요] " missing " 창이 등록되지 않았습니다.`n등록할 크롬 창을 클릭하면 등록 메뉴가 열립니다. (Esc: 나중에 Alt+Q)", 8000)
+SetTimer(RegGuideTick, 300)
+return true
+}
+MissingRegistrations() {
+global TargetChromeHwnd, SoftphoneChromeHwnd
+s := ""
+if !(TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd))
+s .= "메인 상담창"
+if !(SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd))
+s .= (s != "" ? " / " : "") "소프트폰"
+return s
+}
+StopRegGuide(msg := "") {
+global RegGuide
+SetTimer(RegGuideTick, 0)
+RegGuide.active := false
+if (msg != "")
+Tip(msg, 3000)
+}
+RegGuideTick() {
+global RegGuide, IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd
+if (!RegGuide.active) {
+SetTimer(RegGuideTick, 0)
+return
+}
+if (PopupManager.IsOpen || IsMacroRunning || IsConfirming || A_IsSuspended)
+return
+missing := MissingRegistrations()
+if (missing == "") {
+Log("REG  창 등록 완료")
+StopRegGuide("✅ [창 등록 완료] 메인 상담창과 소프트폰 창이 모두 등록되었습니다.")
+return
+}
+if ((A_TickCount - RegGuide.startTick) > 300000) {
+StopRegGuide("ℹ️ 창 등록 안내를 마칩니다. 필요하면 크롬 창을 클릭하고 Alt+Q를 눌러 등록하세요.")
+return
+}
+hwnd := WinActive("ahk_group SfBrowser")
+if (!hwnd || hwnd == RegGuide.lastHwnd || hwnd == TargetChromeHwnd || hwnd == SoftphoneChromeHwnd)
+return
+RegGuide.lastHwnd := hwnd
+ShowWindowLockMenu(hwnd)
+}
+#HotIf IsMacroRunning
+*F1::
+*F2::
+*F3::
+*F4::
+*F5::
+*F6::
+*F7::
+*F8::
+*F9::
+*F10::
+*F11::
+*F12::
+*F1 up::
+*F2 up::
+*F3 up::
+*F4 up::
+*F5 up::
+*F6 up::
+*F7 up::
+*F8 up::
+*F9 up::
+*F10 up::
+*F11 up::
+*F12 up:: return
+#HotIf
+$F1::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F1")  : ProcessFirstChromeData()
+$F2::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F2")  : ProcessStep3_Salesforce()
+$F3::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F3")  : ProcessStep4_SendMessage()
+$F4::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F4")  : ShowHistoryMenu()
+$F1 up::
+$F2 up::
+$F3 up::
+$F4 up::
+$F8 up:: return
+$F12 up:: {
+if (PopupManager.ActionKey == "F12")
+PopupManager.ActionKey := ""
+}
+!q::      LockTargetChrome()
+#SuspendExempt
+EmergencyStopMacro(cause := "") {
+global IsMacroRunning, Step3Context, Step4ClipBakAll, Step4ClipBakText, LastPasteTick, PendingRelease
+global MacroName, StopRecorded, LastStopFile, HudIniFile
+static stopping := false
+if (stopping)
+return
+stopping := true
+IsMacroRunning := true
+if (PendingRelease != "") {
+try PendingRelease.Call()
+PendingRelease := ""
+Log("STOP 눌린 채 끊긴 키를 뗌")
+}
+try BlockInput("MouseMoveOff")
+StopRecommendWatcher()
+PopupManager.Close()
+StopSoftphoneCallWatcher()
+StopStalePhoneRecheck()
+if (LastPasteTick && A_TickCount - LastPasteTick < 1500)
+Sleep(500)
+Step3Context := {}
+RestoreStep3Clipboard()
+if (IsObject(Step4ClipBakAll) || Step4ClipBakText != "") {
+SafeRestoreClipboard(Step4ClipBakAll, Step4ClipBakText)
+Step4ClipBakAll := "", Step4ClipBakText := ""
+}
+why := (cause != "") ? cause : "원인 미상"
+if (!StopRecorded && MacroName != "")
+try StopRecord("비상 중지 - " why)
+try LogRunEnd("중단 - 비상 중지(" why ")")
+if (LastStopFile != "")
+try IniWrite(LastStopFile, HudIniFile, "Stop", "File")
+SaveSessionState(true)
+Reload()
+Sleep(10000)
+Log("STOP 새로고침 뒤 10초 동안 이 프로세스가 닫히지 않음 (새로고침 실패) -> 종료")
+MsgBox("스크립트 새로고침에 실패했습니다.`n스크립트를 다시 실행해 주세요.", "비상 중지", "Icon! 0x40000")
+ExitApp()
+}
+~*Esc:: {
+global IsMacroRunning, IsWaitingCall, IsConfirming, StaleRecheck, RegGuide
+if (IsConfirming)
+return
+if (IsMacroRunning) {
+EmergencyStopMacro("Esc")
+} else if (IsWaitingCall) {
+CallWaitEsc(A_TickCount)
+} else if (StaleRecheck.active) {
+StopStalePhoneRecheck()
+Tip("❌ [F1] 직전 고객 화면 재확인을 취소했습니다.", 1500)
+} else if (RegGuide.active) {
+StopRegGuide("ℹ️ 창 등록 안내를 껐습니다. 필요하면 크롬 창을 누르고 Alt+Q로 등록하세요.")
+}
+}
+$F8:: {
+global IsMacroRunning, IsConfirming
+if (!A_IsSuspended && (IsMacroRunning || IsConfirming))
+return
+if (!A_IsSuspended && PopupManager.IsOpen) {
+PopupManager.HandleKey("F8")
+return
+}
+Suspend(-1)
+SetHudVisible(!A_IsSuspended)
+if (A_IsSuspended)
+Tip("⏸️ [자동화 일시정지] 단축키가 잠시 중단되고 HUD를 숨겼습니다.`n(다시 켜려면 F8을 누르세요)", 2500)
+else
+Tip("▶️ [자동화 가동] 단축키가 다시 정상 작동합니다! (HUD 표시)", 2000)
+}
+$F12:: {
+global IsMacroRunning
+if (IsMacroRunning) {
+if (PopupManager.Busy && PopupManager.ActionKey == "F12" && GetKeyState("F12", "P"))
+return
+EmergencyStopMacro("F12")
+return
+}
+Tip("🔄 스크립트 새로고침", 800)
+Reload()
+}
+#SuspendExempt false
+#HotIf PopupManager.IsOpen
+$F5:: PopupManager.HandleKey("F5")
+$F5 up:: return
+$F6::  PopupFKey("F6")
+$F7::  PopupFKey("F7")
+$F9::  PopupFKey("F9")
+$F10:: PopupFKey("F10")
+$F11:: PopupFKey("F11")
+$F12:: (IsMacroRunning) ? EmergencyStopMacro("F12(팝업 열림)") : PopupManager.HandleKey("F12")
+$F12 up:: return
+Esc:: (IsMacroRunning && !IsConfirming) ? EmergencyStopMacro("Esc(팝업 열림)") : PopupManager.Cancel()
+#HotIf PopupFKey("", true)
+$F6 up::
+$F7 up::
+$F9 up::
+$F10 up::
+$F11 up:: PopupFKey("", false, true)
+#HotIf
+PopupFKey(k, checkUp := false, releaseUp := false) {
+static pend := Map()
+key := RegExReplace(A_ThisHotkey, "i)^\$|\s+up$")
+if (checkUp)
+return (pend.Has(key) && A_TickCount - pend[key] < 3000)
+if (releaseUp) {
+if pend.Has(key)
+pend.Delete(key)
+return
+}
+pend[k] := A_TickCount
+PopupManager.HandleKey(k)
+}
+RestoreStep3Clipboard() {
+global Step3ClipBak, Step3ClipBakAll
+if (IsObject(Step3ClipBakAll) && Step3ClipBakAll.Size > 0)
+SafeRestoreClipboard(Step3ClipBakAll, Step3ClipBak)
+else if (Step3ClipBak != "")
+SafeRestoreClipboard("", Step3ClipBak)
+Step3ClipBak := ""
+Step3ClipBakAll := ""
+}
+IsValidContractNo(no) {
+global ContractNoPattern, DummyContractNo, CurrentPhoneNumber
+no := Trim(no)
+return (no != "" && no != DummyContractNo && no != CurrentPhoneNumber && RegExMatch(no, ContractNoPattern))
+}
+GetWorkNotepadHwnd() {
+global WorkFileName, WorkFileNameNoExt
+titleRx := "^[*●]?\s*(?:\Q" WorkFileName "\E|\Q" WorkFileNameNoExt "\E)\s+-\s+(?:Windows\s+)?(?:메모장|Notepad)$"
+for hwnd in WinGetList("ahk_exe notepad.exe") {
+try {
+if RegExMatch(WinGetTitle("ahk_id " hwnd), titleRx)
+return hwnd
+}
+}
+return 0
+}
+SelectWorkNotepadTab() {
+global WorkFileName, WorkFileNameNoExt
+if !UIAHelper.Init()
+return 0
+nameRx := "^[*●•]?\s*(?:\Q" WorkFileName "\E(?:$|\.\s|[\s,:;•●*(\-])|\Q" WorkFileNameNoExt "\E(?:$|\.\s))"
+cond := UIAHelper.CondCT(50019)
+if (!cond)
+return 0
+selected := false
+for hwnd in WinGetList("ahk_exe notepad.exe") {
+rootEl := 0, arr := 0, len := 0
+try ComCall(6, UIAHelper.uia, "Ptr", hwnd, "Ptr*", &rootEl)
+if (!rootEl)
+continue
+try ComCall(6, rootEl, "Int", 4, "Ptr", cond, "Ptr*", &arr)
+ObjRelease(rootEl)
+if (!arr)
+continue
+try ComCall(3, arr, "Int*", &len)
+Loop len {
+el := 0
+try ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
+if (!el)
+continue
+if (!selected && UIAHelper.GetControlType(el) == 50019 && RegExMatch(Trim(UIAHelper.GetName(el)), nameRx)) {
+pat := 0
+try ComCall(16, el, "Int", 10010, "Ptr*", &pat)
+if (pat) {
+try {
+ComCall(3, pat)
+selected := true
+}
+ObjRelease(pat)
+}
+}
+ObjRelease(el)
+}
+ObjRelease(arr)
+if (selected)
+break
+}
+if (!selected)
+return 0
+if (h := WaitUntil(GetWorkNotepadHwnd, WaitMs(1500), 50, 1))
+return h
+Log("NOTE 업무.txt 탭을 선택했지만 메모장 제목이 바뀌지 않음 -> 기존처럼 파일 열기")
+return 0
+}
+GetWorkText() {
+global WorkFilePath
+if (hwnd := GetWorkNotepadHwnd()) {
+for ctrl in NoteBodyIds(NoteEditCtl(hwnd)) {
+try {
+t := ControlGetText(ctrl, "ahk_id " hwnd)
+if (t != "")
+return t
+}
+}
+}
+return ""
+}
+ExtractCurrentWorkBlock(text, phone) {
+if (text == "" || phone == "")
+return ""
+if !(startPos := InStr(text, phone))
+return ""
+nl := InStr(text, "`n", , startPos)
+if (!nl)
+return SubStr(text, startPos)
+if RegExMatch(text, "m)^0\d{8,10}(?=\s|$)", &mNext, nl + 1)
+return SubStr(text, startPos, mNext.Pos - startPos)
+return SubStr(text, startPos)
+}
+class ScreenRef {
+static WinW    := 1936
+static WinH    := 1048
+}
+SoftReservePlan(hasChk, hasLabel, state) {
+if (!hasChk)
+return hasLabel ? "'업무예약' 체크 칸이 없고 글자만 보임" : "'업무예약'을 찾지 못함"
+if (state == 1)
+return "pass"
+if (state == 0)
+return "press"
+return (state == -1) ? "'업무예약' 체크 상태를 읽지 못함" : "'업무예약' 체크 상태가 애매함 (" state ")"
+}
+class FlowScan {
+static lastScanOk   := false
+static treeMixed    := false
+static treeScrolled := false
+static recModalSeen := false
+static IsSoftphoneInCall(softHwnd, &status := "") {
+status := ""
+sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "통화확인")
+if !sc.ok
+return (sc.n == 0) ? 0 : -1
+waitN := 0, afterN := 0, softMark := false
+for el in sc {
+name := el.Name
+if (InStr(name, "통화중") || InStr(name, "전화끊기"))
+return 1
+if (!softMark && (InStr(name, "업무예약") || InStr(name, "콜대기")))
+softMark := true
+if (StrLen(name) <= 10) {
+st := Trim(StrReplace(name, Chr(0xA0), " "), " `t`r`n")
+if ((st == "대기" || st == "후처리") && el.CT == 50020 && !el.Off)
+(st == "대기") ? waitN++ : afterN++
+}
+}
+if (softMark)
+status := (waitN && !afterN) ? "대기" : (afterN && !waitN) ? "후처리" : ""
+return 0
+}
+static SoftphoneReserveAndCallWait(softHwnd) {
+global IsMacroRunning
+res := { r: 0, why: "", reservePressed: false }
+sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "소프트폰")
+if !sc.ok {
+res.why := (sc.n == 0) ? "소프트폰에서 이름 있는 요소를 찾지 못함" : "소프트폰 화면을 읽지 못함"
+return res
+}
+chk := 0, btn := 0, txtFound := false
+for el in sc {
+name := el.Name
+if (InStr(name, "통화중") || InStr(name, "전화끊기")) {
+res.r := 2
+return res
+}
+if InStr(name, "업무예약") {
+ct := el.CT
+if (ct == 50002 && !chk)
+chk := el
+else if (ct == 50020)
+txtFound := true
+} else if (!btn && InStr(name, "콜대기") && el.CT == 50000)
+btn := el
+}
+if (!chk && !txtFound && !btn) {
+res.why := "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
+return res
+}
+plan := SoftReservePlan(chk ? true : false, txtFound, chk ? UIAHelper.GetToggleState(chk, true) : -1)
+if (plan == "press") {
+rc := chk.Rect, cwhy := ""
+how := UIAHelper.ClickElement(chk, rc.cx, rc.cy, &cwhy)
+res.reservePressed := (how != "")
+Log("SOFT 업무예약 체크 누름 (" (how != "" ? how : "누를 동작 없음") ")")
+if (how == "")
+plan := "'업무예약' 체크 칸에 누를 동작이 없음"
+else if WaitUntil(() => UIAHelper.GetToggleState(chk, true) == 1, WaitMs(1500), 100)
+plan := "pass"
+else
+plan := IsMacroRunning ? "'업무예약' 체크 확인 안 됨 (누른 뒤 1.5초)" : "중지됨"
+}
+if (plan != "pass") {
+res.why := plan
+return res
+}
+if (btn) {
+rc := btn.Rect, cwhy := ""
+res.r := (UIAHelper.ClickElement(btn, rc.cx, rc.cy, &cwhy) != "") ? 1 : -1
+} else
+res.r := -1
+return res
+}
+static IsArsVerifiedText(txt) {
+if !(InStr(txt, "ARS") && InStr(txt, "확인된"))
+return false
+norm := RegExReplace(txt, "[\s\p{P}\p{S}]")
+return RegExMatch(norm, "i)^(?:.{1,20}고객님안녕하세요)?ARS를통해이름및전화번호가확인된고객(?:입니다)?$") ? true : false
+}
+static ExtractCustomerInfo(chromeHwnd) {
+res := { phone: "", name: "", nameSrc: "", ars: "", arsSeen: false, verified: false, arsNameY: false }
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondNameNotEmpty(), "F1정보")
+if !sc.ok
+return res
+fallbackName := "", fallbackSrc := ""
+for el in sc {
+txt := Trim(StrReplace(el.Name, Chr(0xA0), " "), " `t`r`n")
+if (txt == "")
+continue
+if (res.phone == "" && InStr(txt, "인입번호") && RegExMatch(txt, "인입번호\s*[:：]?\s*([0-9\-]+)", &mP)) {
+if !el.Off
+res.phone := RegExReplace(mP[1], "\D", "")
+}
+if (res.ars == "" && InStr(txt, "ARS") && RegExMatch(txt, "ARS\s*구분\s*[:：]?\s*([^\s\r\n:：]+)", &mA)) {
+if !el.Off
+res.ars := Trim(mA[1])
+} else if (res.ars == "" && InStr(txt, "ARS") && RegExMatch(txt, "ARS\s*구분\s*[:：]?\s*$")) {
+if !el.Off
+res.arsSeen := true
+}
+if (!res.verified && this.IsArsVerifiedText(txt) && !el.Off)
+res.verified := true
+if (!res.arsNameY && InStr(txt, "일치") && RegExMatch(txt, "ARS\s*이름\s*일치\s*여부[^:：]*[:：]\s*(\S*)", &mM)
+&& StrUpper(mM[1]) == "Y" && !el.Off)
+res.arsNameY := true
+if (res.name == "" && InStr(txt, "고객님") && el.CT == 50020) {
+cand := ""
+if RegExMatch(txt, "^([^\s\r\n,*]+)\s+고객님(?:\s*안녕하세요)?$", &mN)
+cand := Trim(mN[1])
+else if (InStr(txt, "안녕하세요") && RegExMatch(txt, "([^\s\r\n,*]+)\s*고객님\s*안녕하세요", &mN2))
+cand := Trim(mN2[1])
+if (cand != "" && !el.Off)
+res.name := cand, res.nameSrc := "인사말"
+}
+if (fallbackName == "" && InStr(txt, "콜센터")) {
+if (InStr(txt, "콜센터-") && RegExMatch(txt, "콜센터-([^\s|/]+)", &mTab)) {
+if (el.CT == 50019 && UIAHelper.GetSelectedState(el) == 1)
+fallbackName := Trim(mTab[1]), fallbackSrc := "탭"
+} else if (InStr(txt, "콜센터 |") && RegExMatch(txt, "콜센터\s*\|\s*([^\s|]+)", &mTitleItem)) {
+if !el.Off
+fallbackName := Trim(mTitleItem[1]), fallbackSrc := "제목"
+}
+}
+if (res.phone != "" && (res.ars != "" || res.arsSeen) && res.name != "" && res.verified)
+break
+}
+if (res.name == "" && fallbackName != "")
+res.name := fallbackName, res.nameSrc := fallbackSrc
+return res
+}
+static ScanCsmsPhoneSearch(chromeHwnd) {
+res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", opener: 0 }
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50000, 50019, 50003), "CSMS")
+if !sc.ok
+return res
+inputs := [], buttons := [], combos := [], openers := []
+for el in sc {
+ct := el.CT
+if (ct != 50004 && ct != 50000 && ct != 50019 && ct != 50003)
+continue
+name := Trim(el.Name)
+if ((ct == 50004 && name == "입력하세요.") || (ct == 50000 && name == "조회") || (ct == 50019 && name == "고객 통합 관리")) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && !el.Off) {
+if (ct == 50004)
+inputs.Push(rc)
+else if (ct == 50000)
+buttons.Push(rc)
+else if (!res.tab || rc.cy > res.tab.cy)
+res.tab := rc
+}
+} else if ((ct == 50003 && InStr(el.Cls, "MuiAutocomplete-input"))
+|| (ct == 50000 && (name == "Open" || name == "열기"
+|| (InStr(cls0 := el.Cls, "MuiAutocomplete-popupIndicator") && !InStr(cls0, "popupIndicatorOpen") && name != "Close" && name != "닫기")))) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && !el.Off) {
+if (ct == 50003)
+combos.Push(rc)
+else
+openers.Push(rc)
+}
+}
+}
+if (res.tab)
+res.tabSel := UIAHelper.GetSelectedState(res.tab.ref)
+pairN := 0, pIn := 0, pBtn := 0
+for b in buttons
+for e in inputs
+if (Abs(e.cy - b.cy) <= 12 && e.x + e.w <= b.x + 2)
+pairN++, pIn := e, pBtn := b
+if (pairN != 1)
+return res
+res.input := pIn, res.button := pBtn
+for c in combos {
+if (Abs(c.cy - res.input.cy) > 12 || c.x + c.w > res.input.x + 2)
+continue
+if (!res.combo || c.x + c.w > res.combo.x + res.combo.w)
+res.combo := c
+}
+if (res.combo) {
+res.comboVal := Trim(UIAHelper.GetValue(res.combo.ref))
+for o in openers
+if (Abs(o.cy - res.combo.cy) <= 12 && o.cx >= res.combo.x + res.combo.w - 2 && o.cx < res.input.x
+&& (!res.opener || o.cx < res.opener.cx))
+res.opener := o
+}
+return res
+}
+static ScanCsmsListOption(chromeHwnd, want, combo) {
+res := { opt: 0, n: 0, any: 0, hi: false, hiY: -1 }
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007), "CSMS목록")
+if !sc.ok
+return res
+found := 0, foundHi := false
+for el in sc {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && !el.Off
+&& rc.x < combo.x + combo.w + 60 && rc.x + rc.w > combo.x - 60
+&& Abs(rc.cy - combo.cy) <= 400
+&& InStr(cls := el.Cls, "MuiAutocomplete-option")) {
+res.any++
+hi := InStr(cls, "Mui-focused") ? true : false
+if (hi)
+res.hiY := rc.cy
+if (Trim(StrReplace(el.Name, Chr(0xA0), " ")) == want)
+res.n++, found := rc, foundHi := hi
+}
+}
+if (res.n == 1)
+res.opt := found, res.hi := foundHi
+return res
+}
+static ScanF2Entry(chromeHwnd, minY, maxY) {
+res := { pencil: 0, drawer: 0, pencilHidden: false }
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50000, 50004, 50019, 50032), "F2시작")
+if !sc.ok
+return res
+hidden := false
+res.pencil := this.PencilFromArray(sc, minY, maxY, &hidden)
+res.pencilHidden := (!res.pencil && hidden)
+if (res.pencil)
+res.drawer := this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd))
+return res
+}
+static PencilFromArray(sc, minY, maxY, &hidden := false) {
+hidden := false, editingPt := 0
+for el in sc {
+ct := el.CT
+if (ct != 50000 && ct != 50004)
+continue
+name := Trim(el.Name)
+if (ct == 50000 && name == "구독여부 편집") {
+rc := el.Rect
+if (rc.w > 0 && rc.cy >= minY && rc.cy <= maxY)
+return { x: rc.cx, y: rc.cy, h: rc.h, alreadyEditing: false, contractEdit: 0, source: "UIA_구독여부편집", ref: rc.ref }
+if (rc.w > 0)
+hidden := true
+} else if (!editingPt && ct == 50004 && name == "구독계약번호") {
+rc := el.Rect
+if (rc.w > 50 && rc.cy >= minY && rc.cy <= maxY)
+editingPt := { x: rc.cx, y: rc.cy, h: rc.h, alreadyEditing: true, contractEdit: rc, source: "UIA_이미편집모드", ref: rc.ref }
+else if (rc.w > 50)
+hidden := true
+}
+}
+return editingPt
+}
+static ScanInlineSubFields(chromeHwnd, minY, maxY, listY := false) {
+res := { isReady: false, subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
+if !sc.ok
+return res
+recSeen := false
+yCands := []
+for el in sc {
+ct := el.CT
+if (ct == 50007) {
+if (Trim(el.Name) == "Y") {
+rc := !el.Off ? el.Rect : 0
+if (rc && rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY)
+yCands.Push(rc)
+else if (listY && !res.yListOpt && UIAHelper.InSubList(el, "구독여부"))
+res.yListOpt := el.Rect
+}
+} else if (ct == 50004 && !res.contractEdit) {
+if (Trim(el.Name) == "구독계약번호") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
+res.contractEdit := rc
+res.isReady      := true
+} else if (rc.w > 0 && rc.h > 0)
+res.hidden := true
+}
+} else if ((ct == 50000 || ct == 50003) && !res.subCombo) {
+if (Trim(el.Name) == "구독여부") {
+rc := el.Rect
+if (rc.w > 40 && rc.h > 0 && !(rc.cy >= minY && rc.cy <= maxY))
+res.hidden := true
+if (rc.w > 40 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
+rc.value     := Trim(UIAHelper.GetValue(el))
+res.subCombo := rc
+res.isReady  := true
+}
+}
+} else if (ct == 50032 && !recSeen && this.IsRecommendDialog(el)) {
+recSeen := true
+}
+}
+this.recModalSeen := recSeen
+if (yCands.Length == 1)
+res.yOption := yCands[1], res.isReady := true
+if (res.yListOpt) {
+exp := res.subCombo ? UIAHelper.GetExpandState(res.subCombo.ref) : -1
+if (exp != 1)
+res.yListOpt := 0
+}
+return res
+}
+static ScanResultField(hwnd, optName := "", wantExpand := false) {
+res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: "" }
+sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032), "처리결과")
+if !sc.ok
+return res
+res.ok := true
+saves := [], cancels := [], rows := [], pencils := [], combos := [], opts := []
+for el in sc {
+ct := el.CT
+if (ct == 50032) {
+if (!res.recModal && this.IsRecommendDialog(el))
+res.recModal := true
+continue
+}
+name := Trim(el.Name)
+if (ct == 50007) {
+if RegExMatch(name, "^처리결과(.*)처리결과 편집$", &m) {
+rc := el.Rect, rc.value := Trim(m[1]), rc.off := el.Off
+rows.Push(rc)
+} else if (optName != "" && name == optName && UIAHelper.InSubList(el, "처리결과"))
+opts.Push(el.Rect)
+} else if (ct == 50000 && name == "처리결과 편집") {
+rc := el.Rect, rc.off := el.Off
+pencils.Push(rc)
+} else if ((ct == 50000 || ct == 50003) && name == "처리결과") {
+rc := el.Rect
+if (rc.w > 40 && rc.h > 0) {
+rc.off      := el.Off
+rc.value    := Trim(UIAHelper.GetValue(el))
+rc.expanded := wantExpand ? UIAHelper.GetExpandState(el) : -1
+combos.Push(rc)
+}
+} else if (ct == 50000 && (name == "저장" || name == "취소") && !el.Off) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0) {
+if (name == "저장") {
+rc.enabled := el.Enabled
+saves.Push(rc)
+} else
+cancels.Push(rc)
+}
+}
+}
+for sv in saves
+for c in cancels
+if (Abs(sv.cy - c.cy) <= 15 && Abs(sv.cx - c.cx) <= 200) {
+res.pairs++
+if (res.pairs == 1)
+res.save := sv, res.cancel := c
+}
+res.opt := (opts.Length == 1) ? opts[1] : 0
+res.optCount := opts.Length
+anyOn := false
+for lst in [rows, pencils, combos]
+for c in lst
+if (!c.off)
+anyOn := true
+amb := ""
+res.row    := this.OnePick(rows, "줄", &amb, !anyOn)
+res.pencil := this.OnePick(pencils, "연필", &amb, !anyOn)
+res.combo  := this.OnePick(combos, "콤보", &amb, !anyOn)
+res.rowValue  := res.row ? res.row.value : ""
+res.ambiguous := amb
+return res
+}
+static OnePick(list, what, &amb, allowOff := true) {
+on := []
+for c in list
+if (!c.off)
+on.Push(c)
+if (on.Length == 1)
+return on[1]
+if (on.Length > 1 || (allowOff && list.Length > 1)) {
+amb .= (amb != "" ? " / " : "") what " " (on.Length > 1 ? on.Length : list.Length) "개"
+return 0
+}
+return (allowOff && list.Length == 1) ? list[1] : 0
+}
+static ScanSearchToolDrawer(chromeHwnd, stateTab := "", aiRgn := 0) {
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50032), (stateTab != "") ? "서랍탭" : "서랍")
+if !sc.ok
+return this.DrawerFromArray(0, 0)
+return this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd), stateTab, aiRgn)
+}
+static BottomMinY(geo, topOff) => Max(geo.top + 140
+, Min(geo.top + topOff, geo.bottom - (ScreenRef.WinH - topOff)))
+static DrawerFromArray(sc, geo, stateTab := "", aiRgn := 0) {
+res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, resetBtn: 0, saveBtn: 0, minBtn: 0, aiBtn: 0, aiOutside: 0 }
+if (!sc)
+return res
+tabMinY  := this.BottomMinY(geo, 350)
+inMinY   := this.BottomMinY(geo, 400)
+btnMinY  := this.BottomMinY(geo, 450)
+utilMinY := this.BottomMinY(geo, 700)
+mins := [], saves := [], resets := [], dlgs := [], searches := [], recSeen := false
+for el in sc {
+name := Trim(el.Name)
+if (name == "")
+continue
+ct := el.CT
+if (ct == 50032) {
+if (name == "검색 도구") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0)
+dlgs.Push(rc)
+} else if (this.IsRecommendDialog(el)) {
+recSeen := true
+}
+} else if (ct == 50019 && (name == "제품검색" || name == "증상검색")) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > tabMinY) {
+rc.selected := (stateTab == ((name == "제품검색") ? "prodTab" : "sympTab")) ? UIAHelper.GetSelectedState(el) : -1
+if (name == "제품검색")
+res.prodTab := rc
+else
+res.sympTab := rc
+}
+} else if (ct == 50004 && name == "Search") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > inMinY && !el.Off)
+searches.Push(rc)
+} else if (ct == 50000) {
+if (name == "검색 도구") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > utilMinY)
+res.utilityBtn := rc
+} else if (name == "최소화" || name == "저장" || name == "초기화") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > btnMinY)
+(name == "최소화") ? mins.Push(rc) : (name == "저장") ? saves.Push(rc) : resets.Push(rc)
+} else if (aiRgn && !res.aiBtn && InStr(name, "AI 추천")) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.cy >= aiRgn.y1 && rc.cy <= aiRgn.y2 && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2)
+res.aiBtn := rc
+else
+res.aiOutside++
+}
+}
+}
+anchor := res.prodTab ? res.prodTab : res.sympTab
+InRect(b, r) => (b.cx >= r.x - 2 && b.cx <= r.x + r.w + 2 && b.cy >= r.y - 2 && b.cy <= r.y + r.h + 2)
+dlg := 0
+if (anchor)
+for r in dlgs
+if InRect(anchor, r) {
+dlg := r
+break
+}
+OnlyOneIn(list) {
+hit := 0, n := 0
+if (dlg)
+for b in list
+if InRect(b, dlg)
+n++, hit := b
+return (n == 1) ? hit : 0
+}
+res.minBtn      := OnlyOneIn(mins)
+res.saveBtn     := OnlyOneIn(saves)
+res.resetBtn    := OnlyOneIn(resets)
+res.searchInput := OnlyOneIn(searches)
+this.recModalSeen := recSeen
+res.isSearchOpen := (res.prodTab || res.sympTab) ? true : false
+return res
+}
+static ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selIdx := 0) {
+wasMixed := this.treeMixed
+this.treeMixed := false
+wasScrolled := this.treeScrolled
+this.treeScrolled := false
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50024, 50032), "목록", selIdx ? "state" : "base")
+if !sc.ok {
+this.lastScanOk := (sc.n >= 0)
+if (this.lastScanOk)
+this.recModalSeen := false
+return []
+}
+this.lastScanOk := true
+return this.TreeFromArray(sc, col, drawerLeftX, minY, selIdx, wasMixed, wasScrolled)
+}
+static TreeFromArray(sc, col, drawerLeftX, minY, selIdx, wasMixed := false, wasScrolled := false) {
+xMin := drawerLeftX + ((col == 2) ? 200 : 480)
+xMax := drawerLeftX + ((col == 2) ? 480 : 900)
+items := [], hidden := []
+recSeen := false
+for el in sc {
+ct := el.CT
+if (ct == 50024) {
+rc := el.Rect
+if (rc.w > 30 && rc.h > 10 && rc.x >= xMin && rc.x < xMax) {
+if (rc.y >= minY && !el.Off) {
+rc.name     := Trim(el.Name)
+rc.selected := -1
+items.Push(rc)
+} else {
+hidden.Push(rc)
+}
+}
+} else if (ct == 50032 && !recSeen && this.IsRecommendDialog(el)) {
+recSeen := true
+}
+}
+this.recModalSeen := recSeen
+UIAHelper.SortByY(items)
+if (items.Length >= 2) {
+lo := items[1].x, hi := items[1].x
+for it in items
+lo := Min(lo, it.x), hi := Max(hi, it.x)
+if (hi - lo > 150) {
+this.treeMixed := true
+if (!wasMixed)
+Log("UIA  서랍 목록 " col "열 범위에 왼쪽 X가 다른 항목 섞임 (차이 " (hi - lo) "px) -> 선택 안 함")
+items := []
+}
+}
+if (items.Length && hidden.Length) {
+top := items[1]
+pitch := Max(top.h, (items.Length >= 2) ? items[2].y - items[1].y : 0)
+for hr in hidden {
+d := top.y - hr.y
+if (Abs(hr.x - top.x) <= 2 && d > 0 && d <= pitch * 1.5 + 2) {
+this.treeScrolled := true
+if (!wasScrolled)
+Log("UIA  서랍 목록 " col "열이 스크롤되어 위쪽 행이 가려짐 (첫 보이는 행 위 " d "px, 행 간격 " pitch "px) -> 선택 안 함")
+items := []
+break
+}
+}
+}
+for i, it in items {
+if (selIdx != -1 && i != selIdx)
+continue
+it.selected := UIAHelper.GetSelectedState(it.ref)
+}
+return items
+}
+static SelectedCount(items) {
+n := 0
+for it in items
+if (it.selected == 1)
+n++
+return n
+}
+static TreeSignature(items) {
+sig := items.Length ":"
+for it in items
+sig .= "|" it.name
+return sig
+}
+static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0) {
+global IsMacroRunning, WaitScale
+targetIdx := Max(1, targetIdx)
+startTick := A_TickCount
+unchangedMs := (WaitScale > 0) ? Round(timeoutMs / WaitScale) // 2 : timeoutMs // 2
+items := []
+sig := ""
+candSig := ""
+Loop {
+if (!IsMacroRunning)
+return 0
+scanTick := A_TickCount
+items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)
+sig := this.TreeSignature(items)
+if (this.lastScanOk && items.Length >= targetIdx && (prevSig == "" || sig != prevSig) && (staleSig == "" || sig != staleSig)) {
+if (prevSig == "" || keyword == "" || this.KeywordHit(items, keyword) || sig == candSig) {
+items[targetIdx].listSig := sig
+return items[targetIdx]
+}
+if (candSig == "")
+Log("UIA  목록 갱신: 검색어와 맞지 않는 새 목록 -> 같은 목록인지 한 번 더 확인")
+candSig := sig
+} else {
+candSig := ""
+}
+elapsed := A_TickCount - startTick
+if (selBefore && this.lastScanOk && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
+&& this.SelectedCount(items) == 0) {
+Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> 새 목록으로 인정 (" elapsed "ms)")
+items[targetIdx].listSig := sig
+return items[targetIdx]
+}
+if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
+&& elapsed >= unchangedMs && this.KeywordHit(items, keyword))
+break
+if (elapsed >= timeoutMs && A_Index >= 3)
+break
+Sleep(Max(50, Min(200, (A_TickCount - scanTick) // 3)))
+}
+if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
+&& this.KeywordHit(items, keyword)) {
+items[targetIdx].listSig := sig
+return items[targetIdx]
+}
+return 0
+}
+static KeywordHit(items, keyword) {
+if (keyword == "" || items.Length == 0)
+return false
+hit := 0
+for it in items {
+if InStr(it.name, keyword)
+hit++
+}
+return (hit * 2 >= items.Length)
+}
+static IsRecommendModalOpen(chromeHwnd) {
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50032), "추천창확인")
+if !sc.ok
+return -1
+yMin := GetWinRect(chromeHwnd)[2] + 250
+bodies := [], groups := [], dialogs := []
+for el in sc {
+ct := el.CT
+if (ct == 50004 || ct == 50026) {
+name := Trim(el.Name)
+if ((ct == 50004) ? (name == "처리내용") : InStr(name, "유/무상")) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off)
+(ct == 50004) ? bodies.Push(rc) : groups.Push(rc)
+}
+} else if (ct == 50032 && this.IsRecommendDialog(el)) {
+dialogs.Push(el.Rect)
+}
+}
+return this.ModalBodyOf(bodies, groups, chromeHwnd, dialogs) ? 1 : 0
+}
+static IsRecommendDialog(el) {
+if (InStr(Trim(el.Name), "상담 결과 추천") != 1)
+return false
+rc := el.Rect
+return (rc.w > 0 && rc.h > 0 && !el.Off)
+}
+static ModalBodyOf(bodies, groups, chromeHwnd, dialogs := [], allowNoGroup := true) {
+cands := []
+for b in bodies {
+inDlg := !dialogs.Length
+for d in dialogs {
+if (b.cx >= d.x && b.cx <= d.x + d.w && b.cy >= d.y && b.cy <= d.y + d.h) {
+inDlg := true
+break
+}
+}
+if (inDlg)
+cands.Push(b)
+}
+best := 0, bestD := 0
+for b in cands {
+for g in groups {
+dy := g.cy - b.cy
+if (dy <= 0 || dy > 150 || Abs(g.cx - b.cx) > 300)
+continue
+d := dy + Abs(g.cx - b.cx)
+if (!best || d < bestD)
+best := b, bestD := d
+}
+}
+if (!best && allowNoGroup && dialogs.Length && cands.Length)
+best := cands[1]
+return best
+}
+static ScanRecommendModal(chromeHwnd) {
+res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, bodyEdit: 0 }
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50013, 50029, 50032), "추천창")
+if !sc.ok
+return res
+yMin := GetWinRect(chromeHwnd)[2] + 250
+bodies := [], groups := [], radios := [], dialogs := []
+for el in sc {
+ct := el.CT
+if (ct == 50004) {
+if (Trim(el.Name) == "처리내용") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off)
+bodies.Push(rc)
+}
+} else if (ct == 50026) {
+if InStr(el.Name, "유/무상") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off)
+groups.Push(rc)
+}
+} else if (ct == 50013) {
+if (Trim(el.Name) == "무상") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off) {
+rc.selected := UIAHelper.GetSelectedState(el)
+radios.Push(rc)
+}
+}
+} else if (ct == 50029) {
+if InStr(el.Cls, "divTableTRColForGeneralD-No") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0) {
+rc.off := (rc.y <= yMin) || el.Off
+res.rowCells.Push(rc)
+}
+}
+} else if (ct == 50032 && this.IsRecommendDialog(el)) {
+dialogs.Push(el.Rect)
+}
+}
+res.bodyEdit := this.ModalBodyOf(bodies, groups, chromeHwnd, dialogs, false)
+res.isOpen   := res.bodyEdit ? true : false
+DistToBody(g) => Abs(g.cx - res.bodyEdit.cx) + Abs(g.cy - res.bodyEdit.cy)
+for g in groups {
+if (!res.radioGroup || !res.bodyEdit || DistToBody(g) < DistToBody(res.radioGroup))
+res.radioGroup := g
+}
+gTol := 3
+InGroup(rc) => (res.radioGroup && rc.cx >= res.radioGroup.x - gTol && rc.cx <= res.radioGroup.x + res.radioGroup.w + gTol
+&& rc.cy >= res.radioGroup.y - gTol && rc.cy <= res.radioGroup.y + res.radioGroup.h + gTol)
+for r in radios {
+if InGroup(r) {
+res.freeRadio := r
+break
+}
+}
+UIAHelper.SortByY(res.rowCells)
+return res
+}
+static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false) {
+res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0, sendBtn: 0, sendBtnCount: 0 }
+cond := wantSend ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
+sc := UIAHelper.Scan(hwnd, cond, wantSend ? "보내기" : "발송")
+if !sc.ok
+return res
+titles := [], bodies := [], panels := [], dlgs := [], dTabs := [], sendBtns := []
+for el in sc {
+ct := el.CT
+if (ct == 50004) {
+name := Trim(el.Name)
+if (name == "제목" || name == "내용") {
+rc := el.Rect
+if (rc.w > 100 && rc.h > 0 && rc.cy >= minY && !el.Off) {
+if (wantSend) {
+v := UIAHelper.GetValue(el)
+rc.hasText := (Trim(v) != "")
+if (name == "제목")
+rc.text := v
+}
+(name == "제목") ? titles.Push(rc) : bodies.Push(rc)
+}
+}
+} else if (ct == 50000) {
+if (Trim(el.Name) == "보내기") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0) {
+rc.enabled := el.Enabled
+sendBtns.Push(rc)
+}
+}
+} else if (ct == 50033) {
+if (Trim(el.Name) == "발송업무") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && !el.Off)
+panels.Push(rc)
+}
+} else if (ct == 50019) {
+name := Trim(el.Name)
+if (name == "발송업무") {
+rc := el.Rect
+if (rc.w > 0 && rc.cy >= (tabMinY ? tabMinY : minY))
+res.sendTab := rc
+} else if ((name == "제품검색" || name == "증상검색") && !el.Off) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0)
+dTabs.Push(rc)
+}
+} else if (ct == 50032) {
+if (!res.recModal && this.IsRecommendDialog(el)) {
+res.recModal := true
+} else if (Trim(el.Name) == "검색 도구") {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0)
+dlgs.Push(rc)
+}
+}
+}
+InPanel(rc, p) => (rc.cx >= p.x && rc.cx <= p.x + p.w && rc.cy >= p.y && rc.cy <= p.y + p.h)
+FirstIn(list) {
+for rc in list
+for p in panels
+if InPanel(rc, p)
+return rc
+return 0
+}
+res.titleEdit := FirstIn(titles)
+res.bodyEdit  := FirstIn(bodies)
+inBtns := []
+for rc in sendBtns
+for p in panels
+if InPanel(rc, p) {
+inBtns.Push(rc)
+break
+}
+res.sendBtnCount := inBtns.Length
+res.sendBtn := (inBtns.Length == 1) ? inBtns[1] : 0
+for d in dlgs
+for t in dTabs
+if (t.cx >= d.x && t.cx <= d.x + d.w && t.cy >= d.y && t.cy <= d.y + d.h)
+res.drawerRc := d
+return res
+}
+static ScrollSendIntoView(hwnd, minY, tabMinY, &err := "") {
+err := ""
+sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50004, 50019, 50033), "발송스크롤")
+if !sc.ok
+return ""
+panel := 0, tab := 0, titles := [], bodies := []
+for el in sc {
+ct := el.CT
+name := (ct == 50004 || ct == 50019 || ct == 50033) ? Trim(el.Name) : ""
+if ((ct == 50033 && name == "발송업무" && !panel) || (ct == 50019 && name == "발송업무" && !tab)
+|| (ct == 50004 && (name == "제목" || name == "내용"))) {
+rc := el.Rect
+if (rc.w > 0 && rc.h > 0 && (ct != 50004 || rc.w > 100)) {
+item := { el: el, rc: rc, off: el.Off }
+if (ct == 50033)
+panel := item
+else if (ct == 50019)
+tab := item
+else
+(name == "제목") ? titles.Push(item) : bodies.Push(item)
+}
+}
+}
+Hidden(it, lim) => (it.off || it.rc.cy < lim)
+InPanel(it) => (it.rc.cx >= panel.rc.x && it.rc.cx <= panel.rc.x + panel.rc.w && it.rc.cy >= panel.rc.y && it.rc.cy <= panel.rc.y + panel.rc.h)
+FirstInPanel(list) {
+for it in list
+if InPanel(it)
+return it
+return 0
+}
+target := 0, what := ""
+if (panel) {
+t := FirstInPanel(titles), b := FirstInPanel(bodies)
+if (t && Hidden(t, minY))
+target := t, what := "제목 칸"
+else if (b && Hidden(b, minY))
+target := b, what := "내용 칸"
+else if (!t || !b)
+target := panel, what := "패널"
+} else if (tab && Hidden(tab, tabMinY ? tabMinY : minY)) {
+target := tab, what := "탭"
+}
+if (target && !UIAHelper.ScrollIntoView(target.el, &err))
+what := ""
+return what
+}
+}
+SaveSessionState(isEmergencyStopped := false) {
+global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone
+global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, DummyContractNo
+cNo := (CurrentContractNo == DummyContractNo) ? "" : CurrentContractNo
+pairs := ""
+for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
+, ["ArsType", CurrentArsType], ["ContractNo", cNo], ["ProductGroup", CurrentProductGroup]
+, ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
+, ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
+pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
+try IniWrite(pairs, HudIniFile, "Session")
+catch
+NoteWriteFail("세션 상태")
+}
+NoteWriteFail(what) {
+static warned := false
+try Log("CFG  " what " 쓰기 실패 (hud_config.ini)")
+if (warned)
+return
+warned := true
+Tip("⚠️ 상태 저장 파일(hud_config.ini)에 쓰지 못했습니다.`n비상 중지·새로고침 뒤 창 등록과 고객 정보가 풀릴 수 있습니다.", 4000)
+}
+LoadSessionState() {
+global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone
+global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, DummyContractNo
+wasStopped := false
+if !FileExist(HudIniFile)
+return false
+try {
+CurrentCustomerName := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
+CurrentPhoneNumber  := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
+LastRecordedPhone   := IniRead(HudIniFile, "Session", "LastPhone", CurrentPhoneNumber)
+CurrentArsType      := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
+CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)
+if (CurrentContractNo == DummyContractNo)
+CurrentContractNo := ""
+CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
+TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
+SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
+if (IniRead(HudIniFile, "Session", "EmergencyStopped", "0") == "1") {
+wasStopped := true
+IniWrite("0", HudIniFile, "Session", "EmergencyStopped")
+}
+}
+return wasStopped
+}
+SavedBrowserHwnd(saved) {
+try {
+if (saved != "0" && IsInteger(saved) && WinExist("ahk_id " saved) && IsBrowserExe(WinGetProcessName("ahk_id " saved)))
+return Integer(saved)
+}
+return 0
+}
+ResetSessionVariables() {
+global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
+global CurrentPhoneNumber, CurrentArsType, Step3Context, PrevHwnd
+global AiClickContract
+AiClickContract     := ""
+CurrentContractNo   := ""
+CurrentProductGroup := ""
+CurrentCustomerName := ""
+CurrentPhoneNumber  := ""
+CurrentArsType      := ""
+Step3Context        := {}
+PrevHwnd            := 0
+SaveSessionState()
+UpdateHud()
+}
+class ConfigNotice {
+static items   := []
+static missing := false
+static AddWarnings(label, warnings) {
+this.items.Push({ label: label, warnings: warnings })
+SetTimer(ShowConfigNotice, -1, -1)
+}
+static SetMissing() {
+this.missing := true
+SetTimer(ShowConfigNotice, -1, -1)
+}
+}
+ShowConfigNotice() {
+global IsMacroRunning, IsConfirming, SettingsFile, IsWaitingCall, StaleRecheck, RecommendWatchActive, CallWaitSoftMissing
+if (!ConfigNotice.items.Length && !ConfigNotice.missing)
+return
+if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || (IsWaitingCall && !CallWaitSoftMissing) || StaleRecheck.active || RecommendWatchActive) {
+SetTimer(ShowConfigNotice, -500, -1)
+return
+}
+items := ConfigNotice.items, missing := ConfigNotice.missing
+ConfigNotice.items := [], ConfigNotice.missing := false
+SplitPath(SettingsFile, &cfgName)
+msg := ""
+if (missing)
+msg .= "설정 파일(" cfgName ")이 없습니다. 이 스크립트와 같은 폴더에 두고 F12를 눌러 주세요.`n(그동안 F2는 제품매핑이 없어 멈추고, F4에는 이력셋이 없습니다)"
+if (items.Length) {
+total := 0
+for it in items
+total += it.warnings.Length
+msg .= (msg != "" ? "`n`n" : "") "⚠️ 설정 파일 형식 확인이 필요합니다. (경고 " total "건)`n"
+for it in items {
+msg .= "`n[" it.label "]"
+for w in it.warnings {
+if (A_Index > 5) {
+msg .= "`n - 외 " (it.warnings.Length - 5) "건"
+break
+}
+msg .= "`n - " w
+}
+}
+msg .= "`n`n잘못된 줄은 무시하거나 기본값으로 처리했습니다 ('멈춥니다' 항목은 고칠 때까지 그 작업이 멈춤)."
+. "`n고쳐 저장하면 다음 사용 때 반영됩니다. (전체 목록: logs 폴더 실행 로그)"
+}
+IsConfirming := true
+try MsgBox(msg, missing ? "설정 파일 없음" : "설정 파일 형식 확인", "Icon! 0x40000")
+finally IsConfirming := false
+}
+ParseSymptomList(text) {
+parsed := [], warnings := []
+lineNo := 0
+Loop Parse, text, "`n", "`r" {
+lineNo++
+line := Trim(A_LoopField)
+if (line == "" || SubStr(line, 1, 1) == "#" || SubStr(line, 1, 1) == ";")
+continue
+if (eqPos := InStr(line, "=")) {
+dispName := Trim(SubStr(line, 1, eqPos - 1))
+kw       := Trim(SubStr(line, eqPos + 1))
+if (dispName != "")
+parsed.Push({ name: dispName, keyword: (kw != "" ? kw : dispName) })
+else
+warnings.Push(lineNo "번째 줄: '=' 앞의 표시명이 비어 있어 무시했습니다")
+} else {
+parsed.Push({ name: line, keyword: line })
+}
+}
+if (parsed.Length == 0)
+warnings.Push("읽을 수 있는 증상이 없어 기존 목록을 그대로 사용합니다")
+else if (parsed.Length > 11)
+warnings.Push("증상이 " parsed.Length "개입니다. 팝업에는 F1~F11 (11개)까지만 표시됩니다")
+return { data: parsed, warnings: warnings }
+}
+ApplySymptomList(data) {
+global SymptomList
+if (data.Length == 0)
+return false
+SymptomList := data
+RefreshScreenLabels()
+return true
+}
+ParseSendMessage(raw) {
+mode := "", newTitle := "", newBody := "", isFirstBody := true
+hasTitleHeader := false, hasBodyHeader := false
+optLineCnt := 0, optLineFirst := "", codeLineFirst := "", secLineNo := 0
+Loop Parse, raw, "`n", "`r" {
+line := A_LoopField
+trimmed := Trim(line)
+secLineNo++
+if (codeLineFirst == "" && (codeKind := SettingsCodeTrace(trimmed)) != "")
+codeLineFirst := secLineNo "번째 줄(" codeKind ")"
+else if ((optKey := OptionLineKey(trimmed)) != "") {
+if (optLineCnt++ == 0)
+optLineFirst := secLineNo "번째 줄 '" optKey "'"
+}
+if (SubStr(trimmed, 1, 1) == "#" || SubStr(trimmed, 1, 1) == ";")
+continue
+if (trimmed == "[제목]") {
+mode := "title", hasTitleHeader := true
+continue
+}
+if (trimmed == "[내용]") {
+mode := "body", hasBodyHeader := true
+isFirstBody := true
+continue
+}
+if (mode == "title" && trimmed != "" && newTitle == "") {
+newTitle := trimmed
+} else if (mode == "body") {
+if (isFirstBody) {
+if (trimmed == "")
+continue
+newBody := line
+isFirstBody := false
+} else {
+newBody .= "`n" line
+}
+}
+}
+warnings := []
+problem := ""
+if (optLineCnt) {
+warnings.Push("[옵션] 줄 " optLineCnt "개가 섞여 있습니다 (처음: " optLineFirst "). '===== [옵션] =====' 줄과 함께 파일 맨 위로 옮겨 주세요. (고칠 때까지 F3는 멈춥니다)")
+problem := "옵션 줄"
+}
+if (codeLineFirst != "") {
+warnings.Push("스크립트 코드 줄이 섞여 있습니다 (처음: " codeLineFirst "). 덧붙은 코드를 지워 주세요. (고칠 때까지 F3는 멈춥니다)")
+problem .= (problem != "" ? "·" : "") "스크립트 코드"
+}
+if (!hasTitleHeader || newTitle == "")
+warnings.Push("[제목] 아래 제목이 없어 기존 제목을 사용합니다")
+if (!hasBodyHeader || Trim(newBody, " `t`r`n") == "")
+warnings.Push("[내용] 아래 본문이 없어 기존 본문을 사용합니다")
+return { data: { title: newTitle, body: newBody, problem: problem }, warnings: warnings }
+}
+ApplySendMessage(d) {
+global SendTitleText, SendContentText, SendMsgProblem
+if (d.title != "")
+SendTitleText := d.title
+if (Trim(d.body, " `t`r`n") != "")
+SendContentText := RTrim(d.body, "`r`n")
+SendMsgProblem := d.problem
+return true
+}
+SettingsCodeTrace(line) {
+if (line == "")
+return ""
+c1 := SubStr(line, 1, 1)
+if (c1 == "#" && RegExMatch(line, "i)^#Requires\s+AutoHotkey"))
+return "#Requires AutoHotkey"
+if (c1 == ";" && RegExMatch(line, "^;\s*={20,}\s*$"))
+return "'; =====' 구분 주석"
+if (c1 == "g" && RegExMatch(line, "^global\s+[A-Za-z_]\w*\s*(?::=|,|$)"))
+return "global 선언"
+if (InStr(line, "::") && RegExMatch(line, "^[~*$!^+#<>]*[A-Za-z0-9_]+(?:\s+&\s+[~*$]*[A-Za-z0-9_]+)?(?:\s+up)?::"))
+return "단축키 줄"
+return ""
+}
+ParseHistoryTemplates(fileText) {
+result := Map(), warnings := []
+currentKey := "", currentTitle := "", currentBody := "", isFirstBodyLine := true
+lineNo := 0, orphanWarned := false
+Loop Parse, fileText, "`n", "`r" {
+lineNo++
+line := A_LoopField
+trimmed := Trim(line)
+if (SubStr(trimmed, 1, 1) == "#" || SubStr(trimmed, 1, 1) == ";")
+continue
+if (SubStr(trimmed, 1, 1) == "[" && (closeIdx := InStr(trimmed, "]"))) {
+keyPart := StrUpper(Trim(SubStr(trimmed, 2, closeIdx - 2)))
+if (StrLen(keyPart) <= 3 && !RegExMatch(keyPart, "[\x{AC00}-\x{D7A3}]")) {
+if (currentKey != "") {
+b := Trim(currentBody, "`r`n")
+result[currentKey] := { title: currentTitle, body: (b == "" ? currentTitle : b) }
+}
+if (result.Has(keyPart))
+warnings.Push(lineNo "번째 줄: [" keyPart "] 단축키가 중복되어 아래쪽 내용을 사용합니다")
+if !RegExMatch(keyPart, "^F([1-9]|1[0-2])$")
+warnings.Push(lineNo "번째 줄: [" keyPart "] 는 팝업에서 선택할 수 없는 단축키입니다 (F1~F12만 가능)")
+currentKey   := keyPart
+currentTitle := Trim(SubStr(trimmed, closeIdx + 1))
+if (currentTitle == "")
+currentTitle := "항목 " currentKey
+currentBody := ""
+isFirstBodyLine := true
+continue
+}
+}
+if (currentKey != "") {
+if (isFirstBodyLine) {
+currentBody := line
+isFirstBodyLine := false
+} else {
+currentBody .= "`n" line
+}
+} else if (trimmed != "" && !orphanWarned) {
+warnings.Push(lineNo "번째 줄: [F1] 같은 단축키 머리줄보다 앞에 있는 내용은 무시됩니다")
+orphanWarned := true
+}
+}
+if (currentKey != "") {
+b := Trim(currentBody, "`r`n")
+result[currentKey] := { title: currentTitle, body: (b == "" ? currentTitle : b) }
+}
+return { data: result, warnings: warnings }
+}
+ApplyHistoryTemplates(data) {
+global HistoryTemplates
+HistoryTemplates := data
+return true
+}
+ParseProductMap(text) {
+result := Map(), warnings := []
+lineNo := 0
+Loop Parse, text, "`n", "`r" {
+lineNo++
+line := Trim(A_LoopField)
+if (line == "" || SubStr(line, 1, 1) == "#" || SubStr(line, 1, 1) == ";")
+continue
+if (InStr(line, "제품군") && InStr(line, "검색단어"))
+continue
+if InStr(line, "`t")
+parts := StrSplit(RTrim(LTrim(A_LoopField), " "), "`t")
+else if InStr(line, "=")
+parts := StrSplit(line, "=")
+else if InStr(line, ",")
+parts := StrSplit(line, ",")
+else
+parts := StrSplit(RegExReplace(line, "[\t\s]+", " "), " ")
+k := Trim(parts[1])
+if (k == "") {
+warnings.Push(lineNo "번째 줄: 제품군 이름이 비어 있어 무시했습니다")
+continue
+}
+midCat := (parts.Length >= 2 && Trim(parts[2]) != "") ? Trim(parts[2]) : k
+midIdx := 1
+subIdx := 1
+PosCol(i, label) {
+v := Trim(parts[i])
+if (v != "" && !ToIndex(v, 0))
+warnings.Push(lineNo "번째 줄(" k "): " label " '" v "'가 1 이상의 숫자가 아니어서 1로 처리합니다")
+return ToIndex(v, 1)
+}
+if (parts.Length >= 4) {
+midIdx := PosCol(3, "제품중위치")
+subIdx := PosCol(4, "제품소위치")
+} else if (parts.Length == 3) {
+subIdx := PosCol(3, "제품소위치")
+}
+if (result.Has(k))
+warnings.Push(lineNo "번째 줄: 제품군 '" k "'이(가) 중복되어 아래쪽 값을 사용합니다")
+result[k] := { mid: midCat, midIndex: midIdx, subIndex: subIdx }
+}
+if (result.Count == 0)
+warnings.Push("읽을 수 있는 매핑이 없습니다 (고칠 때까지 F2는 세일즈포스 입력 전에 멈춥니다)")
+return { data: result, warnings: warnings }
+}
+ApplyProductMap(data) {
+global ProductMap
+ProductMap := data
+RefreshScreenLabels()
+return true
+}
+OptionSpecs() {
+static specs := [
+{ key: "팝업투명도", kind: "num",   def: 225,         min: 120, max: 255 },
+{ key: "HUD투명도",  kind: "num",   def: 170,         min: 60,  max: 255 },
+{ key: "추천대기초", kind: "num",   def: 20,          min: 5,   max: 120 },
+{ key: "기본검색어", kind: "text",  def: "정수기" },
+{ key: "로그",       kind: "onoff", def: "" },
+{ key: "로그보관일", kind: "num",   def: 14,          min: 1,   max: 365 },
+{ key: "대기배율",   kind: "dec",   def: 1.0,         min: 0.5, max: 3.0 },
+{ key: "재확인초",   kind: "num",   def: 10,          min: 3,   max: 30 },
+{ key: "CSMS조회",   kind: "onoff", def: true },
+{ key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },
+{ key: "단계기록",   kind: "onoff", def: true } ]
+return specs
+}
+ParseOptions(text) {
+data := Map(), warnings := []
+lookup := Map(), lookup.CaseSense := "Off"
+keyList := ""
+for s in OptionSpecs() {
+lookup[s.key] := s
+keyList .= (keyList != "" ? ", " : "") s.key
+}
+Short(str) => (StrLen(str) > 20) ? SubStr(str, 1, 20) "…" : str
+lineNo := 0
+Loop Parse, text, "`n", "`r" {
+lineNo++
+line := Trim(A_LoopField)
+if (line == "" || SubStr(line, 1, 1) == "#" || SubStr(line, 1, 1) == ";")
+continue
+if !(eqPos := InStr(line, "=")) {
+warnings.Push(lineNo "번째 줄: '키 = 값' 형식이 아니어서 무시했습니다")
+continue
+}
+k := RegExReplace(Trim(SubStr(line, 1, eqPos - 1)), "\s+")
+v := Trim(SubStr(line, eqPos + 1))
+if !lookup.Has(k) {
+warnings.Push(lineNo "번째 줄: 알 수 없는 옵션 '" Short(k) "'은(는) 무시했습니다 (쓸 수 있는 키: " keyList ")")
+continue
+}
+s := lookup[k]
+if data.Has(s.key)
+warnings.Push(lineNo "번째 줄: " s.key " 줄이 중복되어 아래쪽 값을 사용합니다")
+switch s.kind {
+case "num":
+if !RegExMatch(v, "^[+-]?\d+$") {
+warnings.Push(lineNo "번째 줄: " s.key " 값 '" Short(v) "'이(가) 정수가 아니어서 기본값 " s.def "을(를) 씁니다")
+data[s.key] := s.def
+continue
+}
+n := (StrLen(LTrim(v, "+-")) > 9) ? ((SubStr(v, 1, 1) == "-") ? s.min - 1 : s.max + 1) : Integer(v)
+if (n < s.min || n > s.max) {
+warnings.Push(lineNo "번째 줄: " s.key " " Short(v) "은(는) 범위(" s.min "~" s.max ") 밖이라 기본값 " s.def "을(를) 씁니다")
+n := s.def
+}
+data[s.key] := n
+case "dec":
+if !RegExMatch(v, "^\d{1,2}(\.\d{1,2})?$") {
+warnings.Push(lineNo "번째 줄: " s.key " 값 '" Short(v) "'이(가) 숫자(예: 1.5)가 아니어서 기본값 " s.def "을(를) 씁니다")
+data[s.key] := s.def
+continue
+}
+n := Float(v)
+if (n < s.min || n > s.max) {
+warnings.Push(lineNo "번째 줄: " s.key " " Short(v) "은(는) 범위(" s.min "~" s.max ") 밖이라 기본값 " s.def "을(를) 씁니다")
+n := s.def
+}
+data[s.key] := n
+case "text":
+data[s.key] := (v != "") ? v : s.def
+case "name":
+if (StrLen(v) > s.maxLen) {
+warnings.Push(lineNo "번째 줄: " s.key " 값이 " s.maxLen "자를 넘어 기본값 " s.def "을(를) 씁니다")
+data[s.key] := s.def
+} else
+data[s.key] := v
+case "onoff":
+if RegExMatch(v, "i)^(켜기|켬|켜짐|on|1|true)$")
+data[s.key] := true
+else if RegExMatch(v, "i)^(끄기|끔|꺼짐|off|0|false)$")
+data[s.key] := false
+else if (s.def == "") {
+warnings.Push(lineNo "번째 줄: " s.key " 값 '" Short(v) "'은(는) '켜기'·'끄기'가 아니어서 무시하고 hud_config.ini 설정을 따릅니다")
+if data.Has(s.key)
+data.Delete(s.key)
+} else {
+warnings.Push(lineNo "번째 줄: " s.key " 값 '" Short(v) "'은(는) '켜기'·'끄기'가 아니어서 기본값 " (s.def ? "켜기" : "끄기") "를 씁니다")
+data[s.key] := s.def
+}
+}
+}
+return { data: data, warnings: warnings }
+}
+OptionValue(data, key) {
+if data.Has(key)
+return data[key]
+for s in OptionSpecs() {
+if (s.key = key)
+return s.def
+}
+return ""
+}
+OptionLineKey(line) {
+line := Trim(line)
+if (line == "" || SubStr(line, 1, 1) == "#" || SubStr(line, 1, 1) == ";")
+return ""
+if !(eqPos := InStr(line, "="))
+return ""
+k := RegExReplace(Trim(SubStr(line, 1, eqPos - 1)), "\s+")
+if (k == "")
+return ""
+for s in OptionSpecs() {
+if (s.key = k)
+return s.key
+}
+return ""
+}
+StrayOptionLinesNote(fileText) {
+seenSection := false, inSecCnt := 0, topCnt := 0, firstKey := ""
+Loop Parse, fileText, "`n", "`r" {
+if !InStr(A_LoopField, "=")
+continue
+if RegExMatch(A_LoopField, "^\s*=====\s*\[(.+?)\]\s*=====\s*$") {
+seenSection := true
+continue
+}
+if ((k := OptionLineKey(A_LoopField)) == "")
+continue
+if (firstKey == "")
+firstKey := k
+if (seenSection)
+inSecCnt++
+else
+topCnt++
+}
+total := inSecCnt + topCnt
+if (!total)
+return ""
+return "'===== [옵션] =====' 줄이 없어 옵션 줄(" firstKey " 등 " total "줄)이 " (inSecCnt ? "다른 구역에 들어갔습니다" : "적용되지 않았습니다")
+. ". 옵션은 기본값으로 동작합니다. 옵션 줄 바로 위(파일 맨 위)에 그 구역 줄을 넣어 주세요."
+}
+ApplyOptions(data) {
+global HudAlpha, HudGui, DefaultSearchTerm, RecommendWaitSec, LogEnabled, LogEnabledIni, LogKeepDays
+global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn
+static lastSummary := ""
+popupA := OptionValue(data, "팝업투명도")
+hudA   := OptionValue(data, "HUD투명도")
+recSec := OptionValue(data, "추천대기초")
+term   := OptionValue(data, "기본검색어")
+keep   := OptionValue(data, "로그보관일")
+logOn  := data.Has("로그") ? data["로그"] : LogEnabledIni
+PopupManager.Alpha := popupA
+if (hudA != HudAlpha) {
+HudAlpha := hudA
+if (HudGui != "")
+try WinSetTransparent(HudAlpha, HudGui)
+}
+RecommendWaitSec  := recSec
+DefaultSearchTerm := term
+LogKeepDays       := keep
+WaitScale         := OptionValue(data, "대기배율")
+StaleRecheckSec   := OptionValue(data, "재확인초")
+CsmsLookupOn      := OptionValue(data, "CSMS조회")
+F3ResultTarget    := OptionValue(data, "처리결과")
+StepLogOn         := OptionValue(data, "단계기록")
+RefreshScreenLabels()
+summary := "팝업투명도 " popupA " · HUD투명도 " hudA " · 추천대기초 " recSec " · 기본검색어 " term
+. " · 로그 " (logOn ? "켜기" : "끄기") (data.Has("로그") ? "" : "(hud_config)") " · 로그보관일 " keep
+. " · 대기배율 " WaitScale " · 재확인초 " StaleRecheckSec " · CSMS조회 " (CsmsLookupOn ? "켜기" : "끄기")
+. " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
+first   := (lastSummary == "")
+changed := (summary != lastSummary) && (!first || data.Count > 0)
+lastSummary := summary
+if (changed && logOn)
+LogEnabled := true
+if (changed && (logOn || !first))
+Log("CFG  [옵션] 적용: " summary)
+LogEnabled := logOn
+return true
+}
+LoadOptions() {
+global Configs
+if (!IsObject(Configs) || !Configs.HasOwnProp("Option"))
+return
+try Configs.Option.Load()
+catch Any as e
+try Log("CFG  [옵션] 읽기 오류: " e.Message)
+}
+ApplyTemplateVars(body) {
+global CurrentContractNo, CurrentProductGroup, CurrentCustomerName, CurrentPhoneNumber
+static tagMap := Map(
+"{계약번호}", "contract", "{contract}", "contract",
+"{제품군}",   "product",  "{product}",  "product",
+"{고객명}",   "name",     "{이름}",     "name",
+"{전화번호}", "phone",    "{인입번호}", "phone")
+vals := Map("contract", CurrentContractNo, "product", CurrentProductGroup
+, "name", CurrentCustomerName,   "phone",   CurrentPhoneNumber)
+for tag, key in tagMap
+body := StrReplace(body, tag, vals[key])
+for tag in ["{엔터}", "{줄바꿈}", "{enter}", "\n"]
+body := StrReplace(body, tag, "`n")
+return body
+}
+GetTemplate(key) {
+global HistoryTemplates
+Configs.History.Load()
+keyStr := StrUpper(String(key))
+return HistoryTemplates.Has(keyStr) ? ApplyTemplateVars(HistoryTemplates[keyStr].body) : ""
+}
+GetProductInfo(rawName) {
+global ProductMap, DefaultSearchTerm
+rawName := Trim(rawName)
+if (rawName != "" && ProductMap.Has(rawName))
+return ProductMap[rawName]
+return { mid: (rawName != "" ? rawName : DefaultSearchTerm), midIndex: 1, subIndex: 1, unmapped: (rawName != "") }
+}
+ProductCellLooksWrong(val) {
+val := Trim(val, " `t`r`n")
+if (val == "")
+return false
+info := GetProductInfo(val)
+return (info.HasOwnProp("unmapped") && info.unmapped && RegExMatch(val, "^[\d０-９\s\-./:,%₩￦]+$")) ? true : false
+}
+class PopupManager {
+static ActiveId   := ""
+static ActiveGui  := ""
+static KeyMap     := Map()
+static OnCancel   := ""
+static HeldKeys   := Map()
+static BusyCount  := 0
+static ActionKey  := ""
+static Alpha      := 225
+static IsOpen => (this.ActiveId != "" && this.ActiveGui != "")
+static Busy => (this.BusyCount > 0)
+static IsActive(id) => (this.IsOpen && this.ActiveId == id)
+static Show(config) {
+id := config.HasOwnProp("id") ? config.id : "popup"
+if (this.IsActive(id)) {
+this.Cancel()
+return false
+}
+prevCancel := this.IsOpen ? this.OnCancel : ""
+this.Close()
+LoadOptions()
+width      := config.HasOwnProp("width")      ? config.width      : 380
+title      := config.HasOwnProp("title")      ? config.title      : "Menu"
+header     := config.HasOwnProp("header")     ? config.header     : ""
+noActivate := config.HasOwnProp("noActivate") ? config.noActivate : true
+posOpt     := config.HasOwnProp("posOpt")     ? config.posOpt     : "Center"
+footer     := config.HasOwnProp("footer")     ? config.footer     : "[Esc] 취소 / 닫기"
+opt := "+AlwaysOnTop -Caption +Border +ToolWindow" (noActivate ? " +E0x08000000" : "")
+g := Gui(opt, title)
+g.OnEvent("Close", (gObj, *) => PopupManager.OnGuiClose(gObj))
+g.BackColor := "1E1E1E"
+g.SetFont("s11 bold cWhite", "Malgun Gothic")
+g.Add("Text", "x15 y12 w" (width - 30) " c4FC3F7 Center", header)
+g.SetFont("s10 norm cWhite", "Malgun Gothic")
+this.ActiveId   := id
+this.ActiveGui  := g
+this.KeyMap     := Map()
+this.OnCancel   := config.HasOwnProp("onCancel") ? config.onCancel : ""
+this.HeldKeys := Map()
+Loop 12 {
+if GetKeyState("F" A_Index, "P")
+this.HeldKeys["F" A_Index] := true
+}
+if (this.HeldKeys.Count)
+SetTimer(PopupHeldKeysTick, 30)
+curY := 42
+if (config.HasOwnProp("rows")) {
+for row in config.rows {
+if (row.HasOwnProp("gap")) {
+curY += row.gap
+continue
+}
+if (row.HasOwnProp("section")) {
+g.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
+g.Add("Text", "x15 y" curY " w" (width - 30) " Center", row.section)
+g.SetFont("s10 norm cWhite", "Malgun Gothic")
+curY += (row.HasOwnProp("stepY") ? row.stepY : 26)
+continue
+}
+fontOpt := row.HasOwnProp("fontOpt") ? row.fontOpt : "s10 norm"
+color   := row.HasOwnProp("color")   ? row.color   : "White"
+indent  := row.HasOwnProp("indent")  ? row.indent  : 20
+align   := row.HasOwnProp("align")   ? (" " row.align) : ""
+stepY   := row.HasOwnProp("stepY")   ? row.stepY   : 28
+ctrlW   := width - indent - 20
+g.SetFont(fontOpt " c" color, "Malgun Gothic")
+g.Add("Text", "x" indent " y" curY " w" ctrlW align, row.text)
+g.SetFont("s10 norm cWhite", "Malgun Gothic")
+curY += stepY
+if (row.HasOwnProp("key") && row.key != "" && row.HasOwnProp("action"))
+this.KeyMap[StrUpper(String(row.key))] := row.action
+}
+}
+g.SetFont("s9 c888888", "Malgun Gothic")
+g.Add("Text", "x15 y" (curY + 6) " w" (width - 30) " Center", footer)
+g.Show("w" width " h" (curY + 36) (noActivate ? " NA" : "") " " posOpt)
+try WinSetTransparent(this.Alpha, g)
+if (prevCancel != "")
+prevCancel()
+return true
+}
+static Close() {
+g := this.ActiveGui
+this.ActiveId   := ""
+this.ActiveGui  := ""
+this.KeyMap     := Map()
+this.OnCancel   := ""
+this.HeldKeys   := Map()
+if (g != "") {
+try g.Destroy()
+}
+}
+static OnGuiClose(gObj) {
+if (this.ActiveGui == gObj)
+this.Cancel()
+else
+try gObj.Destroy()
+return true
+}
+static HandleKey(k) {
+if (!this.IsOpen)
+return false
+keyStr := StrUpper(String(k))
+if (this.HeldKeys.Has(keyStr))
+return true
+if (this.KeyMap.Has(keyStr)) {
+fn := this.KeyMap[keyStr]
+this.Close()
+this.BusyCount += 1
+prevKey := this.ActionKey, this.ActionKey := keyStr
+try fn()
+finally {
+this.BusyCount -= 1
+this.ActionKey := prevKey
+}
+return true
+}
+return false
+}
+static Cancel() {
+if (!this.IsOpen)
+return
+cancelFn := this.OnCancel
+this.Close()
+if (cancelFn != "")
+cancelFn()
+}
+}
+PopupHeldKeysTick() {
+held := PopupManager.HeldKeys
+for k in held.Clone()
+if !GetKeyState(k, "P")
+held.Delete(k)
+if (!held.Count)
+SetTimer(PopupHeldKeysTick, 0)
+}
+ShowHistoryMenu() {
+global PrevHwnd, HistoryTemplates, IsMacroRunning, IsConfirming
+global CurrentContractNo, CurrentProductGroup, CurrentCustomerName, CurrentPhoneNumber
+if (IsMacroRunning || IsConfirming)
+return
+Configs.History.Load()
+PrevHwnd := WinActive("A")
+contract := CurrentContractNo   != "" ? CurrentContractNo   : "(계약번호)"
+product  := CurrentProductGroup != "" ? CurrentProductGroup : "(제품군)"
+FormatTitle(t) {
+t := StrReplace(t, "{계약번호}", contract)
+t := StrReplace(t, "{contract}", contract)
+t := StrReplace(t, "{제품군}",   product)
+t := StrReplace(t, "{product}",  product)
+return t
+}
+rows := [], maxTplNum := 0
+Loop 12 {
+k := "F" A_Index
+if !HistoryTemplates.Has(k)
+continue
+rows.Push({ key: k, text: "[" k "]  " FormatTitle(HistoryTemplates[k].title), action: BindAction(PasteHistoryTemplateKey, k) })
+maxTplNum := A_Index
+}
+freeKeys := []
+for pass in [1, 2] {
+Loop 12 {
+n := A_Index
+if ((pass == 1) ? (n > maxTplNum) : (n <= maxTplNum)) && !HistoryTemplates.Has("F" n)
+freeKeys.Push("F" n)
+}
+}
+rows.Push({ gap: 6 })
+rows.Push({ section: "=== 📌 상담 세션 변수 입력 / 초기화 ===", stepY: 26 })
+dispName  := CurrentCustomerName != "" ? CurrentCustomerName : "(비어있음)"
+dispPhone := CurrentPhoneNumber  != "" ? CurrentPhoneNumber  : "(비어있음)"
+dispNo    := CurrentContractNo   != "" ? CurrentContractNo   : "(비어있음)"
+for idx, act in ["name", "phone", "no", "reset"] {
+k := (idx <= freeKeys.Length) ? freeKeys[idx] : ""
+label := (k != "") ? "[" k "]" : "[ - ]"
+Switch act {
+Case "name":
+rows.Push({ key: k, text: label "   이름     : " dispName,  stepY: 26, action: BindAction(VarPick, "name") })
+Case "phone":
+rows.Push({ key: k, text: label "   전화번호 : " dispPhone, stepY: 26, action: BindAction(VarPick, "phone") })
+Case "no":
+rows.Push({ key: k, text: label "   계약번호 : " dispNo,    stepY: 26, action: BindAction(VarPick, "no") })
+Case "reset":
+rows.Push({ key: k, text: label "  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 26, action: BindAction(VarPick, "reset") })
+}
+}
+PopupManager.Show({
+id: "history",
+title: "이력셋 & 상담 변수",
+header: "=== 📋 이력셋 템플릿 선택 ===",
+width: 380,
+footer: "[Esc] 닫기",
+rows: rows
+})
+}
+PasteHistoryTemplateKey(keyStr) {
+text := GetTemplate(keyStr)
+if (text != "")
+PasteToWorkWindow(text, "이력셋")
+}
+VarPick(which) {
+global CurrentCustomerName, CurrentPhoneNumber, CurrentContractNo
+if (which == "reset") {
+ResetSessionVariables()
+Tip("🧹 상담 세션 변수가 모두 삭제되었습니다!", 2000)
+WaitSelectKeysUpAbsorb("변수삭제")
+return
+}
+text := (which == "name") ? CurrentCustomerName : (which == "phone") ? CurrentPhoneNumber : CurrentContractNo
+if (text == "") {
+Tip("⚠️ 저장된 변수 값이 없습니다.", 1500)
+WaitSelectKeysUpAbsorb("빈 변수 안내")
+return
+}
+PasteToWorkWindow(text, "변수")
+}
+WaitSelectKeysUpAbsorb(name) {
+if !CanStartMacro(true)
+return
+BeginMacro(name)
+try {
+WaitSelectKeysUp()
+} finally {
+EndMacro("완료")
+}
+}
+ShowSendOptionMenu() {
+global CurrentProductGroup
+prod := Trim(CurrentProductGroup)
+prodPreview := (prod != "" ? StrReplace(FitOneLine(prod, 7), "&", "&&") " " : "") "납부방법 변경 완료 하였습니다."
+PopupManager.Show({
+id: "sendopt",
+title: "발송 문구 선택",
+header: "=== 📨 발송 문구 선택 (F3) ===",
+width: 380,
+footer: "[F1 ~ F4] 선택   |   [Esc] 취소 / 닫기",
+onCancel: (*) => Tip("❌ 발송업무 취소됨", 1000),
+rows: [
+{ text: "포함 문구: " prodPreview, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
+{ key: "F1", text: "[F1]  미포함",                                 color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) },
+{ key: "F2", text: "[F2]  납부방법 변경 포함",                     color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) },
+{ key: "F3", text: "[F3]  미포함 (보내기 + 변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true, true) },
+{ key: "F4", text: "[F4]  납부방법 변경 포함 (보내기 + 변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true, true) }
+]
+})
+}
+ShowSymptomMenu() {
+global SymptomList, Step3Context
+Configs.Symptom.Load()
+rows := SymptomMenuInfoRows(Step3Context)
+maxItems := Min(SymptomList.Length, 11)
+Loop maxItems {
+i := A_Index
+s := SymptomList[i]
+dispKey := "F" i
+rows.Push({
+key: dispKey,
+text: "[" dispKey "]  " s.name,
+action: BindAction(SelectSymptom, i)
+})
+}
+PopupManager.Show({
+id: "symptom",
+title: "증상 선택",
+header: "=== 📋 증상 / 처리유형 선택 ===",
+width: 360,
+noActivate: false,
+footer: "[F1 ~ F" maxItems "] 선택   |   [Esc] 취소 / 닫기",
+onCancel: SymptomMenuCancel,
+rows: rows
+})
+}
+SymptomMenuCancel(*) {
+global Step3Context
+RestoreStep3Clipboard()
+Step3Context := {}
+Log("F2   증상 선택 취소")
+Tip("❌ 취소됨 (증상 선택)`n구독여부·계약번호·제품(중)·(소)는 이미 넣었습니다. 증상과 [저장]은 직접 해 주세요.", 3000)
+}
+SymptomMenuInfoRows(ctx) {
+rows := []
+if !IsObject(ctx)
+return rows
+midName := ctx.HasOwnProp("midName") ? Trim(ctx.midName) : ""
+subName := ctx.HasOwnProp("subName") ? Trim(ctx.subName) : ""
+static unsure := " (선택 확인 못 함)"
+midUnsure := (ctx.HasOwnProp("midSt") && ctx.midSt != 1)
+subUnsure := (ctx.HasOwnProp("subSt") && ctx.subSt != 1)
+if (midName != "")
+rows.Push({ text: "(중) " StrReplace(FitOneLine(midName, midUnsure ? 12 : 22), "&", "&&") (midUnsure ? unsure : ""), fontOpt: "s9 norm", color: "AAAAAA", stepY: 20 })
+if (subName != "")
+rows.Push({ text: "(소) " StrReplace(FitOneLine(subName, subUnsure ? 12 : 22), "&", "&&") (subUnsure ? unsure : ""), fontOpt: "s9 norm", color: "AAAAAA", stepY: 20 })
+if (rows.Length)
+rows.Push({ gap: 6 })
+return rows
+}
+SelectSymptom(num) {
+global SymptomList, Step3Context, IsMacroRunning, IsConfirming
+if (num < 1 || num > SymptomList.Length)
+return
+if !(Step3Context.HasOwnProp("chromeHwnd") && Step3Context.chromeHwnd)
+return
+if (IsMacroRunning || IsConfirming) {
+Log("F2   증상 고른 순간 다른 작업 중 -> 2부 시작 안 함 (F2 다시)")
+Tip("⚠️ 다른 작업이 진행 중이라 증상 입력을 하지 않았습니다.`n끝난 뒤 F2를 다시 눌러 주세요.", 3000)
+return
+}
+ProcessStep3_Part2_Symptom(SymptomList[num])
+}
+PasteToWorkWindow(text, what) {
+global PrevHwnd, Step4ClipBakText, Step4ClipBakAll
+if !CanStartMacro()
+return
+BeginMacro(what " 붙여넣기")
+runResult := ""
+try {
+Step4ClipBakText := A_Clipboard
+Step4ClipBakAll  := ClipboardAll()
+A_Clipboard := text
+ClipWait(0.8)
+clipTick := A_TickCount
+switched := false
+if (PrevHwnd && !WinActive("ahk_id " PrevHwnd)) {
+Sleep(80)
+ActivateWin(PrevHwnd, 1)
+switched := true
+}
+ReleaseModifiers(50, true)
+Sleep(Max(0, 100 - (A_TickCount - clipTick)))
+if (switched)
+WaitWorkFocus(PrevHwnd)
+if (PrevHwnd && !WinActive("ahk_id " PrevHwnd)) {
+fg := ""
+try fg := WinGetProcessName("A")
+StopWorkPaste(what, "작업 창 확인", "작업 창이 앞에 없음(앞 창 " (fg != "" ? fg : "모름") ")", ""
+, "⚠️ 작업 창이 앞에 있지 않아 붙여넣지 않았습니다.`n붙여넣을 칸을 클릭한 뒤 F4로 다시 골라 주세요.")
+return
+}
+res := PasteAndConfirm(text, 350, true)
+if (res == 0) {
+StopWorkPaste(what, "붙여넣기 반영 확인", "붙여넣기 확인 안 됨", "붙여넣기 키(^v)는 보냄"
+, "⚠️ 붙여넣기가 확인되지 않아 멈췄습니다.`n칸에 내용이 들어갔는지 확인해 주세요. (안 들어갔으면 칸을 클릭한 뒤 F4로 다시)")
+return
+}
+runResult := "완료"
+RestoreClipOrWarn(Step4ClipBakAll, Step4ClipBakText)
+WaitSelectKeysUp()
+} finally {
+Step4ClipBakText := "", Step4ClipBakAll := ""
+EndMacro(runResult)
+}
+}
+StopWorkPaste(what, step, reason, done, notice) {
+global Step4ClipBakText, Step4ClipBakAll, PrevHwnd
+if !SafeRestoreClipboard(Step4ClipBakAll, Step4ClipBakText) {
+Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
+notice .= "`n⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해 주세요."
+}
+Step4ClipBakText := "", Step4ClipBakAll := ""
+WaitSelectKeysUp()
+StopMacro(reason, { step: step, done: done, tip: notice, els: { hwnd: PrevHwnd, focus: true } })
+}
+WaitWorkFocus(hwnd) {
+proc := ""
+try proc := WinGetProcessName("ahk_id " hwnd)
+if IsBrowserExe(proc)
+ready := ChromeEditFocused
+else if (proc = "notepad.exe")
+ready := () => NotepadBodyFocused(hwnd)
+else {
+Sleep(150)
+return -1
+}
+t0 := A_TickCount
+if WaitUntil(ready, WaitMs(1000), 30, 1)
+return 1
+Log("PASTE 창을 바꾼 뒤 커서 칸 확인 안 됨 (" (A_TickCount - t0) "ms, " (IsBrowserExe(proc) ? "크롬" : "메모장") ") -> 그대로 진행")
+return 0
+}
+ChromeEditFocused() {
+n := "", v := "", ct := 0
+return (UIAHelper.GetFocused(&n, &v, false, &ct) && ct == 50004) ? 1 : 0
+}
+NotepadBodyFocused(hwnd) {
+try return RegExMatch(WinGetClass("ahk_id " ControlGetFocus("ahk_id " hwnd)), "^(RichEditD2DPT|Edit)") ? 1 : 0
+return 0
+}
+CreateHudGui() {
+global HudGui, HudTextCtrl, HudIniFile, HudAlpha
+if (HudGui != "")
+return
+HudGui := Gui("+AlwaysOnTop -Caption +ToolWindow +Owner +E0x08000000", "CounselingHUD")
+HudGui.BackColor := "141414"
+HudGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
+HudTextCtrl := HudGui.Add("Text", "x8 y6 w424 cWhite Center", "📌 [대기] 상담 정보 없음 (드래그로 이동 가능)")
+OnMessage(0x0201, OnHudLButtonDown)
+OnMessage(0x0232, OnHudExitSizeMove)
+hudW := 440
+hudH := 32
+hudPxW := Round(hudW * A_ScreenDPI / 96)
+hudPxH := Round(hudH * A_ScreenDPI / 96)
+posX := A_ScreenWidth - hudPxW - 145
+posY := 0
+try {
+if FileExist(HudIniFile) {
+savedX := IniRead(HudIniFile, "HUD", "X", posX)
+savedY := IniRead(HudIniFile, "HUD", "Y", posY)
+if (IsNumber(savedX) && IsNumber(savedY)) {
+posX := Integer(savedX)
+posY := Integer(savedY)
+}
+}
+}
+onScreen := false
+try {
+Loop MonitorGetCount() {
+MonitorGet(A_Index, &ml, &mt, &mr, &mb)
+if (posX >= ml && posX + hudPxW <= mr && posY >= mt && posY + hudPxH <= mb) {
+onScreen := true
+break
+}
+}
+}
+if (!onScreen) {
+if (posX < 0 || posX > A_ScreenWidth - hudPxW)
+posX := A_ScreenWidth - hudPxW - 145
+if (posY < 0 || posY > A_ScreenHeight - hudPxH)
+posY := 0
+}
+HudGui.Show("x" posX " y" posY " w" hudW " h" hudH " NoActivate")
+WinSetTransparent(HudAlpha, HudGui)
+UpdateHud()
+}
+OnHudLButtonDown(wParam, lParam, msg, hwnd) {
+global HudGui
+if (HudGui != "" && hwnd == HudGui.Hwnd)
+PostMessage(0xA1, 2, 0, , "ahk_id " HudGui.Hwnd)
+}
+OnHudExitSizeMove(wParam, lParam, msg, hwnd) {
+global HudGui
+if (HudGui != "" && hwnd == HudGui.Hwnd)
+SaveHudPosition()
+}
+SaveHudPosition() {
+global HudGui, HudIniFile
+if (HudGui == "")
+return
+try WinGetPos(&currX, &currY, , , "ahk_id " HudGui.Hwnd)
+catch
+return
+try {
+IniWrite(currX, HudIniFile, "HUD", "X")
+IniWrite(currY, HudIniFile, "HUD", "Y")
+} catch {
+NoteWriteFail("HUD 위치")
+}
+}
+UpdateHud() {
+global HudGui, HudTextCtrl
+global CurrentCustomerName, CurrentPhoneNumber, CurrentContractNo, CurrentProductGroup
+if (HudGui == "" || HudTextCtrl == "")
+return
+HudTextCtrl.Value := Format("👤 {1}  |  📞 {2}  |  📋 {3} ({4})"
+, CurrentCustomerName != "" ? CurrentCustomerName : "미입력"
+, CurrentPhoneNumber  != "" ? CurrentPhoneNumber  : "미입력"
+, CurrentContractNo   != "" ? CurrentContractNo   : "미입력"
+, CurrentProductGroup != "" ? CurrentProductGroup : "미선택")
+}
+SetHudVisible(show) {
+global HudGui, HudAlpha
+if (HudGui == "") {
+if (show)
+CreateHudGui()
+} else if (show) {
+HudGui.Show("NoActivate")
+WinSetTransparent(HudAlpha, HudGui)
+UpdateHud()
+} else {
+SaveHudPosition()
+HudGui.Hide()
+}
+}
+ProcessFirstChromeData() {
+global IsWaitingCall, StaleRecheck, CallWaitBasePhone
+if !CanStartMacro()
+return
+StopRecommendWatcher()
+if (StaleRecheck.active) {
+StopStalePhoneRecheck()
+softNow := GetSoftphoneChromeHwnd()
+if (softNow && IsSoftphoneInCall(softNow) == 1) {
+ExtractCustomerInfo(false)
+return
+}
+}
+if (IsWaitingCall) {
+StopSoftphoneCallWatcher()
+ExtractCustomerInfo(true)
+return
+}
+BeginMacro("F1 업무예약·콜대기")
+runResult := "", sr := 0
+try {
+SetStep("소프트폰 창 찾기")
+softHwnd := GetSoftphoneChromeHwnd()
+if (!softHwnd) {
+StopMacro("소프트폰 창을 찾지 못함", { step: "소프트폰 창 찾기", box: true, boxTitle: "소프트폰 등록 필요"
+, tip: "⚠️ 소프트폰 창을 찾지 못했습니다.`n소프트폰 창을 누르고 Alt+Q → [F2] 소프트폰 창으로 등록한 뒤 F1을 다시 누르세요." })
+return
+}
+Tip("⏳ [F1] 업무예약·콜대기 누르는 중...", 5000)
+CallWaitBasePhone := ""
+sfHwnd := GetTargetChromeHwnd()
+minMax := -1, sfTitle := ""
+if (sfHwnd) {
+try minMax := WinGetMinMax("ahk_id " sfHwnd)
+try sfTitle := WinGetTitle("ahk_id " sfHwnd)
+}
+if (minMax != -1 && !InStr(sfTitle, "CSMS"))
+CallWaitBasePhone := FlowScan.ExtractCustomerInfo(sfHwnd).phone
+SetStep("소프트폰 업무예약·콜대기")
+sr := FlowScan.SoftphoneReserveAndCallWait(softHwnd)
+if (sr.r == 0) {
+StopMacro(sr.why, { step: "소프트폰 업무예약·콜대기"
+, done: sr.reservePressed ? "업무예약 체크 칸을 1번 눌렀습니다 (체크 확인 안 됨 - 콜대기는 안 누름)" : "아무것도 누르지 않았습니다"
+, els: { hwnd: softHwnd, cts: [50002, 50000] }
+, tip: "⚠️ [F1] " sr.why " - 멈췄습니다.`n소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1을 다시 누르세요." })
+return
+}
+runResult := (sr.r == 2) ? "넘김 - 이미 통화중이라 고객정보 추출로"
+: (sr.r == -1) ? "완료(콜대기 단추 실행 못 함)" : "완료"
+} finally {
+EndMacro(runResult)
+}
+if (!IsObject(sr) || sr.r != 1)
+CallWaitBasePhone := ""
+if (!IsObject(sr) || sr.r == 0)
+return
+if (sr.r == 2) {
+ExtractCustomerInfo(false)
+return
+}
+StartSoftphoneCallWatcher(sr.r == -1 ? "⚠️ '콜대기' 단추를 누르지 못했습니다. 소프트폰이 콜대기 상태인지 확인해 주세요.`n" : "")
+}
+IsSoftphoneInCall(softHwnd, &status := "") {
+status := ""
+if (!softHwnd || !WinExist("ahk_id " softHwnd))
+return 0
+return FlowScan.IsSoftphoneInCall(softHwnd, &status)
+}
+StartSoftphoneCallWatcher(notice := "") {
+global IsWaitingCall, CallDeferNoticed, CallDeferPending
+global CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn
+IsWaitingCall := true
+CallDeferNoticed := false, CallDeferPending := false
+CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
+CallWaitSawWait := false, CallWaitAfterCnt := 0
+SetTimer(WatchSoftphoneCall, 200)
+Tip(notice CallWaitTipText(), 0)
+}
+StopSoftphoneCallWatcher() {
+global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn
+if (IsWaitingCall)
+SetTimer(WatchSoftphoneCall, 0)
+IsWaitingCall := false
+CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
+CallWaitSawWait := false, CallWaitAfterCnt := 0
+}
+CallWaitCancelStep(sawWait, afterCnt, status) {
+if (status == "대기")
+return { sawWait: true, afterCnt: 0, stop: false }
+if (status == "후처리" && sawWait)
+return { sawWait: true, afterCnt: afterCnt + 1, stop: (afterCnt + 1 >= 2) }
+return { sawWait: sawWait, afterCnt: 0, stop: false }
+}
+CallWaitTipText() => "📞 [F1] 콜대기 중 - 통화가 연결되면 고객정보를 기록합니다`n(F1: 지금 기록 / Esc 두 번: 취소)"
+CallWaitEsc(now) {
+global CallWaitEscTick, CallDeferPending, CallWaitSoftWarn
+CallWaitSoftWarn.tick := 0
+if (CallDeferPending) {
+CallWaitEscTick := 0
+Tip("ℹ️ 기록을 미뤄 둔 통화가 있어 콜대기를 취소하지 않았습니다.`n열린 선택 창을 닫으면(선택 또는 Esc) 고객정보를 기록합니다.", 3000)
+return false
+}
+if (IsEscDoublePress(CallWaitEscTick, now)) {
+CallWaitEscTick := 0
+StopSoftphoneCallWatcher()
+Tip("❌ [F1] 콜대기를 취소했습니다.", 1500)
+return true
+}
+CallWaitEscTick := now
+Tip("ℹ️ 콜대기를 취소하려면 Esc를 빠르게 한 번 더 누르세요`n" CallWaitTipText(), 0)
+return false
+}
+IsEscDoublePress(prevTick, nowTick, windowMs := 500) {
+return (prevTick != 0 && nowTick >= prevTick && nowTick - prevTick <= windowMs)
+}
+WatchSoftphoneCall() {
+global IsWaitingCall, IsMacroRunning, IsConfirming, CallDeferNoticed, CallDeferPending
+global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick
+if (!IsWaitingCall) {
+SetTimer(WatchSoftphoneCall, 0)
+return
+}
+if (IsMacroRunning)
+return
+softHwnd := GetSoftphoneChromeHwnd()
+if (!softHwnd) {
+if (!CallWaitSoftMissing) {
+CallWaitSoftMissing := true
+CallWaitAfterCnt := 0
+Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시는 계속")
+Tip("⚠️ 소프트폰 창을 찾지 못했습니다. 콜대기 감시는 계속합니다 (창이 다시 보이면 이어서 감시).", 4000)
+CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick
+}
+return
+}
+if (CallWaitSoftMissing) {
+CallWaitSoftMissing := false
+Log("F1   소프트폰 창을 다시 찾음 -> 콜대기 감시를 이어 감")
+warnUp := (CallWaitSoftWarn.tick && A_TickCount - CallWaitSoftWarn.tick < 4000 && CallWaitSoftWarn.run == MacroStartTick)
+CallWaitSoftWarn.tick := 0
+if (warnUp && IsWaitingCall && !IsConfirming && !PopupManager.IsOpen && !CallDeferPending)
+Tip(CallWaitTipText(), 0)
+}
+softStatus := ""
+inCall := IsSoftphoneInCall(softHwnd, &softStatus)
+if (!IsWaitingCall)
+return
+busy := (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
+if (inCall == 1) {
+if (busy) {
+if (!CallDeferPending)
+Log("F1   통화 연결 감지 - " (IsMacroRunning ? "다른 작업 진행 중" : "선택 팝업·확인창이 열려 있음") "이라 고객정보 기록을 미룸")
+CallDeferPending := true
+if (!CallDeferNoticed && !IsMacroRunning) {
+CallDeferNoticed := true
+Tip("📞 통화가 연결되었습니다. 열린 선택 창을 닫으면(선택 또는 Esc) 고객정보를 기록합니다.", 4000)
+}
+return
+}
+StopSoftphoneCallWatcher()
+ExtractCustomerInfo(true, true)
+return
+}
+if (CallDeferPending && inCall == 0 && !busy) {
+if (IsSoftphoneInCall(softHwnd) != 0 || !IsWaitingCall
+|| IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
+return
+StopSoftphoneCallWatcher()
+Log("F1   미뤘던 통화가 그 사이 끝남 -> 지금 화면 기준으로 고객정보 1회 기록")
+ExtractCustomerInfo(true, false, 0, 0, true)
+return
+}
+if (CallDeferPending)
+return
+r := CallWaitCancelStep(CallWaitSawWait, CallWaitAfterCnt, softStatus)
+CallWaitSawWait := r.sawWait, CallWaitAfterCnt := r.afterCnt
+if (r.stop) {
+if (!IsWaitingCall)
+return
+StopSoftphoneCallWatcher()
+Tip("❌ [F1] 소프트폰이 '후처리'로 바뀌어 콜대기 감시를 끝냈습니다.", 2000)
+Log("F1   소프트폰 상태 글자 '대기' -> '후처리' -> 콜대기 감시 끝")
+}
+}
+ConfirmCallScanTick() {
+global IsWaitingCall, IsConfirming, CallDeferPending
+if (!IsWaitingCall || !IsConfirming) {
+SetTimer(ConfirmCallScanTick, 0)
+return
+}
+if (CallDeferPending)
+return
+softHwnd := GetSoftphoneChromeHwnd()
+if (softHwnd && IsSoftphoneInCall(softHwnd) == 1 && IsWaitingCall && IsConfirming) {
+CallDeferPending := true
+Log("F1   통화 연결 감지 - F2 확인창이 떠 있어 고객정보 기록을 미룸")
+}
+}
+StartStalePhoneRecheck(targetHwnd, shownPhone, kind := "samePhone") {
+global StaleRecheck, StaleRecheckSec
+sec := StaleRecheckSec
+StaleRecheck := { active: true, hwnd: targetHwnd, shownPhone: shownPhone, startTick: A_TickCount, checks: 0, kind: kind, sec: sec }
+SetTimer(StalePhoneRecheckTick, 500)
+Tip((kind == "noPhone" ? "⏳ 인입번호가 아직 안 보입니다." : "⏳ 화면이 아직 직전 고객(" shownPhone ")입니다.")
+. " 약 " sec "초 동안 화면을 다시 봅니다.`n(F1: 지금 기록 / Esc: 취소)", 0)
+}
+RecheckDone(elMs, checks, sec) => (elMs > sec * 1000 && checks >= Round(sec * 1.2)) || elMs > sec * 3000
+IsOldCustomerPhone(phone) {
+global CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
+return (phone != "" && (phone == CurrentPhoneNumber || phone == LastRecordedPhone || phone == CallWaitBasePhone))
+}
+StopStalePhoneRecheck() {
+global StaleRecheck
+SetTimer(StalePhoneRecheckTick, 0)
+StaleRecheck.active := false
+}
+StalePhoneRecheckTick() {
+global StaleRecheck, IsMacroRunning, IsConfirming
+rc := StaleRecheck
+if (!rc.active) {
+SetTimer(StalePhoneRecheckTick, 0)
+return
+}
+if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy) {
+rc.checks += 1
+return
+}
+if (A_TimeIdle < 800)
+return
+rc.checks += 1
+el := A_TickCount - rc.startTick
+if RecheckDone(el, rc.checks, rc.sec) {
+StopStalePhoneRecheck()
+StopMacro((rc.kind == "noPhone") ? "재확인 " rc.sec "초 동안 인입번호가 보이지 않음" : "재확인 " rc.sec "초 동안 화면이 직전 고객 번호 그대로"
+, { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "업무.txt에 기록하지 않았습니다"
+, els: { hwnd: rc.hwnd, cts: [50007, 50019] }
+, tip: (rc.kind == "noPhone")
+? "⚠️ 인입번호가 보이지 않아 기록하지 않았습니다.`n1번 탭 화면을 확인한 뒤 F1을 누르세요."
+: "⚠️ 화면이 직전 고객(" rc.shownPhone ") 그대로라 기록하지 않았습니다.`n같은 고객의 재인입이면 F1을 누르세요." })
+return
+}
+StillMine() => (rc.active && rc == StaleRecheck && !IsMacroRunning && !IsConfirming && !PopupManager.IsOpen && !PopupManager.Busy)
+softHwnd := GetSoftphoneChromeHwnd()
+inCall := softHwnd ? IsSoftphoneInCall(softHwnd) : 0
+if !StillMine()
+return
+if (inCall == -1 && WinExist("ahk_id " rc.hwnd))
+return
+if (!WinExist("ahk_id " rc.hwnd) || !softHwnd || inCall != 1) {
+StopStalePhoneRecheck()
+Tip("ℹ️ 통화가 끝나 직전 고객 화면 재확인을 멈췄습니다.", 2000)
+return
+}
+info := FlowScan.ExtractCustomerInfo(rc.hwnd)
+if !StillMine()
+return
+if (info.phone != "" && !IsOldCustomerPhone(info.phone)) {
+recheckHwnd := rc.hwnd
+StopStalePhoneRecheck()
+ExtractCustomerInfo(true, false, info, recheckHwnd)
+}
+}
+ForgetPrevContract() {
+global CurrentContractNo, CurrentProductGroup, AiClickContract
+CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := ""
+}
+ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false) {
+global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone, CallWaitBasePhone
+global IsMacroRunning, BgStopNote, CsmsLookupOn
+if !CanStartMacro(true)
+return
+BeginMacro("F1 고객정보 추출")
+runResult := ""
+try {
+ReleaseModifiers(fast ? 10 : 30)
+Tip("🚀 [F1] 고객정보 읽는 중...", 0)
+SetStep("상담 창 찾기")
+targetHwnd := GetTargetChromeHwnd()
+if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
+StopMacro("상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"
+, tip: "상담 크롬 창을 찾지 못했습니다.`n상담 창을 누르고 Alt+Q로 등록해 주세요." })
+return
+}
+SetStep("인입번호 읽기")
+phoneNum := "", custName := "", nameSrc := "", arsType := ""
+arsSeen := false
+verified := false, arsNameY := false
+TakeInfo(info) {
+if !(info.phone != "" && (!fast || !IsOldCustomerPhone(info.phone)))
+return false
+phoneNum := info.phone, custName := info.name, nameSrc := info.nameSrc, arsType := info.ars
+arsSeen := info.arsSeen, verified := info.verified, arsNameY := info.arsNameY
+return true
+}
+uiaInfo := (IsObject(preInfo) && preHwnd == targetHwnd) ? preInfo : FlowScan.ExtractCustomerInfo(targetHwnd)
+TakeInfo(uiaInfo)
+if (phoneNum == "") {
+wasActive := WinActive("ahk_id " targetHwnd)
+if !ActivateWin(targetHwnd) {
+StopMacro("상담 크롬 창을 앞으로 가져오지 못함", { step: "상담 창 앞으로", box: true, boxTitle: "알림"
+, tip: "상담 크롬 창을 앞으로 가져오지 못해 멈췄습니다.`n상담 창을 확인한 뒤 F1을 다시 누르세요." })
+return
+}
+Sleep(wasActive ? 20 : 50)
+Send("^1")
+WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd)), WaitMs(fast ? 4000 : 1600), 200, fast ? 10 : 4)
+if (!IsMacroRunning)
+return
+}
+if (phoneNum == "") {
+if (fast) {
+ForgetPrevContract()
+SaveSessionState()
+UpdateHud()
+}
+same := (fast && IsOldCustomerPhone(uiaInfo.phone))
+if (fromWatcher) {
+runResult := same ? "넘김 - 백그라운드 재확인(화면이 아직 직전 고객 번호)" : "넘김 - 백그라운드 재확인(인입번호 아직 안 보임)"
+StartStalePhoneRecheck(targetHwnd, same ? uiaInfo.phone : "", same ? "samePhone" : "noPhone")
+return
+}
+why := same ? "화면이 직전 고객 번호(기록 안 함)" : "1번 탭 인입번호 못 찾음(기록 안 함)"
+opt := { step: "인입번호 읽기", done: fast ? "직전 고객 계약번호·제품군 기억을 지웠습니다" : "", els: { hwnd: targetHwnd, cts: [50007, 50019] } }
+if (callEnded) {
+opt.tip := "⚠️ 미뤘던 통화가 끝났는데 " (same ? "화면이 직전 고객 그대로라" : "인입번호를 찾지 못해") " 기록하지 않았습니다.`n필요하면 업무.txt에 직접 적어 주세요.", opt.ms := 6000
+} else if (same) {
+opt.tip := "⚠️ 화면이 직전 고객(" uiaInfo.phone ") 그대로라 기록하지 않았습니다.`n같은 고객의 재인입이면 F1을 한 번 더 누르세요."
+} else {
+opt.box := true, opt.boxTitle := "알림"
+opt.tip := "1번 탭에서 인입번호를 찾지 못했습니다.`n상담 창 1번 탭 화면을 확인한 뒤 F1을 다시 누르세요."
+}
+StopMacro(why, opt)
+return
+}
+NeedMore() => (custName == "" || (arsType == "" && !arsSeen) || (!verified && arsNameY))
+Sup() {
+more := FlowScan.ExtractCustomerInfo(targetHwnd)
+if (more.phone == "")
+return false
+if (more.phone != phoneNum)
+return true
+if (custName == "" && more.name != "")
+custName := more.name, nameSrc := more.nameSrc
+if (arsType == "")
+arsType := more.ars
+if (!arsSeen)
+arsSeen := more.arsSeen
+if (!verified)
+verified := more.verified
+if (!arsNameY)
+arsNameY := more.arsNameY
+return !NeedMore()
+}
+if NeedMore() {
+WaitUntil(Sup, WaitMs(3000), 200, 8)
+if (!IsMacroRunning)
+return
+}
+recName := verified ? custName "(확인)" : custName
+Log("F1   고객명 출처 " (nameSrc != "" ? nameSrc : "없음"))
+CurrentCustomerName := custName
+CurrentPhoneNumber  := phoneNum
+LastRecordedPhone   := phoneNum
+CallWaitBasePhone   := ""
+CurrentArsType      := arsType
+ForgetPrevContract()
+SaveSessionState()
+UpdateHud()
+pasteResult := phoneNum . (recName != "" ? " " recName : "") . (arsType != "" ? " " arsType : "")
+SetStep("업무.txt 기록")
+pasteSent := false
+if ((noteErr := WriteToNotepad(phoneNum, recName, arsType, &pasteSent)) != "") {
+if (!pasteSent)
+A_Clipboard := pasteResult
+StopMacro(noteErr, { step: "업무.txt 기록", box: true, boxTitle: pasteSent ? "업무.txt 기록 확인 필요" : "업무.txt 기록 실패"
+, done: pasteSent ? "붙여넣기(Ctrl+V)는 보냈습니다" : "업무.txt에는 아무것도 넣지 않았습니다"
+, tip: noteErr "`n`n" (pasteSent
+? "업무.txt 맨 위를 확인해 주세요. 기록이 없으면 맨 위에서 Ctrl+V (기록할 줄은 클립보드에 있습니다).`n다른 위치에 들어갔으면 그 줄을 맨 위로 옮겨 주세요."
+: "기록할 줄을 클립보드에 넣어 두었습니다. 업무.txt 맨 위에 붙여 넣어 주세요.") "`n`n" pasteResult })
+return
+}
+A_Clipboard := phoneNum
+BgStopNote := CsmsLookupOn ? "업무.txt 기록은 이미 끝났습니다. CSMS 조회만 직접 해 주세요. (전화번호는 클립보드에 있습니다)"
+: "업무.txt 기록은 이미 끝났습니다 (2번 탭 이동만 남음 - 전화번호는 클립보드에 있습니다)"
+SetStep(CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동")
+csmsErr := "", csmsNote := ""
+if ActivateWin(targetHwnd) {
+Sleep(80)
+Send("^2")
+if (CsmsLookupOn)
+csmsErr := CsmsSearchPhone(targetHwnd, phoneNum, &csmsNote)
+} else
+csmsErr := "상담 창을 앞으로 가져오지 못함"
+if (csmsErr != "") {
+if (csmsErr == "중지됨")
+return
+StopMacro(csmsErr, { step: CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동"
+, result: CsmsLookupOn ? "완료(CSMS 조회 못 함)" : "완료(2번 탭 이동 못 함)"
+, done: "업무.txt 기록은 끝났습니다 (전화번호는 클립보드에)"
+, els: { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
+, tip: "✅ [F1 완료] " pasteResult "`n⚠️ " (CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동") "는 못 했습니다: " csmsErr "`n전화번호는 클립보드에 있습니다."
+, ms: 5000 })
+return
+}
+if (!CsmsLookupOn) {
+runResult := "완료"
+Tip("✅ [F1 완료] " pasteResult " (CSMS 조회 끔)", 2000)
+} else if (csmsNote != "") {
+runResult := "완료(CSMS 연락처 종류 못 바꿈)"
+Tip("✅ [F1 완료] " pasteResult " / CSMS 조회`n⚠️ " csmsNote, 4000)
+} else {
+runResult := "완료"
+Tip("✅ [F1 완료] " pasteResult " / CSMS 조회", 2000)
+}
+} finally {
+EndMacro(runResult)
+}
+}
+CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
+global IsMacroRunning
+note := ""
+IsCsmsTab() {
+t := ""
+try t := WinGetTitle("ahk_id " targetHwnd)
+return InStr(t, "CSMS")
+}
+Tip("🔎 [F1] CSMS 전화번호 조회 중...", 0)
+sc := 0
+Settled(s) => s.tab && (s.tabSel == 0 || (s.tabSel == 1 && s.input))
+Switched(s) => s.tab && s.tabSel == 1 && s.input
+if !WaitUntil(() => (IsCsmsTab() && Settled(sc := FlowScan.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, WaitMs(3000), 100) {
+if (!IsMacroRunning)
+return "중지됨"
+if !IsCsmsTab()
+return "2번 탭이 CSMS가 아님"
+if (!IsObject(sc) || !sc.tab)
+return "하단 '고객 통합 관리' 탭을 찾지 못함"
+if (sc.tabSel != 1)
+return "하단 '고객 통합 관리' 탭의 선택 상태를 확인하지 못함"
+return "전화번호 입력칸·조회 단추를 찾지 못함"
+}
+if (sc.tabSel != 1) {
+Log("F1   CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름")
+if !SafeClick(sc.tab, 50)
+return IsMacroRunning ? "하단 탭 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+if !WaitUntil(() => (IsCsmsTab() && Switched(sc := FlowScan.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, WaitMs(3000), 100)
+return IsMacroRunning ? "하단 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함" : "중지됨"
+}
+pair := sc
+want := "계약자연락처", kindWhy := "", touched := false
+KindText(v) => (v == "") ? "(빈 값)" : (v == "실사용자연락처" || v == "계약자연락처") ? "'" v "'" : "(다른 값 " StrLen(v) "자)"
+Loop 1 {
+if (!pair.combo) {
+kindWhy := "전화번호 칸 왼쪽 연락처 종류 칸을 찾지 못함"
+break
+}
+if (pair.comboVal == want)
+break
+Log("F1   CSMS 연락처 종류 " KindText(pair.comboVal)
+. " -> '" want "'로 바꿈 (열기 단추 " (pair.opener ? "있음" : "없음") ")")
+combo := pair.combo, s2 := 0, how := "", pick := ""
+Changed() => (IsCsmsTab() && (s2 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input && s2.comboVal == want) ? s2 : 0
+if (pair.opener) {
+touched := true
+if !SafeClick(pair.opener, 50)
+return IsMacroRunning ? "연락처 종류 열기 단추 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+if (o := WaitUntil(() => (x := FlowScan.ScanCsmsListOption(targetHwnd, want, combo)).opt ? x : 0, WaitMs(1500), 50)) {
+how := "열기 단추"
+if !SafeClick(o.opt, 50)
+return IsMacroRunning ? "연락처 종류 항목 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+if WaitUntil(Changed, WaitMs(1000), 100)
+pick := "항목 누름"
+else {
+if (!IsMacroRunning)
+return "중지됨"
+if !IsCsmsTab()
+return "2번 탭이 CSMS가 아님"
+lo := FlowScan.ScanCsmsListOption(targetHwnd, want, combo)
+Log("F1   CSMS 항목을 눌렀는데 값이 그대로 (목록 " (lo.any ? "열린 채 - 누름이 목록 선택으로 안 이어짐" : "닫힘") ") -> 키보드(화살표·Enter)로 다시 고름")
+}
+} else {
+if (!IsMacroRunning)
+return "중지됨"
+if !IsCsmsTab()
+return "2번 탭이 CSMS가 아님"
+Log("F1   CSMS 열기 단추를 눌렀는데 목록에 '" want "' 항목이 안 보임 -> 키보드(화살표·Enter)로 고름")
+}
+}
+if (pick == "") {
+if !IsCsmsTab()
+return "2번 탭이 CSMS가 아님"
+touched := true
+curVal := (IsObject(s2) && s2.combo) ? s2.comboVal : pair.comboVal
+kc := (IsObject(s2) && s2.combo) ? s2.combo : combo
+r := CsmsKeyPick(targetHwnd, want, kc, curVal, IsCsmsTab)
+if (SubStr(r, 1, 1) == "!")
+return SubStr(r, 2)
+if (r != "") {
+kindWhy := r
+break
+}
+if !WaitUntil(Changed, WaitMs(1500), 100) {
+if (!IsMacroRunning)
+return "중지됨"
+kindWhy := "키보드로 골랐는데도 연락처 종류가 '" want "'로 바뀐 것을 확인하지 못함"
+break
+}
+pick := "키보드"
+}
+pair := s2, touched := false
+Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (" (how != "" ? "목록 열기: " how " / " : "") "고르기: " pick ")")
+}
+if (kindWhy != "") {
+if (touched) {
+s3 := 0
+if !WaitUntil(() => (IsCsmsTab() && (s3 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s3 : 0, WaitMs(1500), 100)
+return IsMacroRunning ? (IsCsmsTab() ? "연락처 종류를 못 바꾼 뒤 전화번호 입력칸·조회 단추를 다시 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
+pair := s3
+}
+if (pair.combo && pair.comboVal == want) {
+Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (늦게 확인 - 앞 단계: " kindWhy ")")
+kindWhy := ""
+} else {
+Log("F1   CSMS 연락처 종류를 '" want "'로 못 바꿈 -> 지금 종류 " (pair.combo ? KindText(pair.comboVal) : "(칸 못 찾음)") "로 조회: " kindWhy)
+note := "연락처 종류를 '" want "'로 바꾸지 못해 지금 선택된 종류"
+. ((pair.combo && pair.comboVal != "") ? "('" pair.comboVal "')" : "") "로 조회했습니다 (" kindWhy ")"
+}
+}
+if !SafeClick(pair.input, 50)
+return IsMacroRunning ? "입력칸 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+fi := ""
+if ((fr := WaitFocus("입력하세요.", 0, &fi)) != 1) {
+if (!IsMacroRunning)
+return "중지됨"
+Log("F1   CSMS 입력칸 커서 확인 안 됨 - " fi)
+return (fr == -1) ? "입력칸 커서를 읽지 못해(판정 불가) 입력하지 않음" : "입력칸에 커서가 들어가지 않아 입력하지 않음"
+}
+fn := "", fv := ""
+Send("^a")
+Sleep(50)
+SendText(phoneNum)
+if !WaitUntil(() => (UIAHelper.GetFocused(&fn, &fv, true) && RegExReplace(fv, "\D") == phoneNum), WaitMs(1000), 50, 2)
+return IsMacroRunning ? "입력된 번호를 확인하지 못해 '조회'는 누르지 않음" : "중지됨"
+if !SafeClick(pair.button, 50)
+return IsMacroRunning ? "'조회' 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+return ""
+}
+CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
+global IsMacroRunning
+FocusOk() {
+n := "", v := "", c := 0
+if !UIAHelper.GetFocused(&n, &v, false, &c)
+return false
+if (c == 50007)
+return (n == "계약자연락처" || n == "실사용자연락처")
+return (c == 50003 && UIAHelper.GetFocused(&n, &v, true, &c) && c == 50003 && Trim(v) == curVal)
+}
+KeyCheck() => !IsMacroRunning ? "!중지됨"
+: (!WinActive("ahk_id " targetHwnd) || !isCsms()) ? "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
+: !FocusOk() ? "연락처 종류 칸에서 커서가 벗어나 키보드로 고르지 않음" : ""
+Scan() => FlowScan.ScanCsmsListOption(targetHwnd, want, combo)
+if (!WinActive("ahk_id " targetHwnd) || !isCsms())
+return "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
+if !FocusOk() {
+if !SafeClick(combo, 50)
+return IsMacroRunning ? "!연락처 종류 칸 클릭 뒤 다른 창이 앞으로 나옴" : "!중지됨"
+if !WaitUntil(FocusOk, WaitMs(1000), 50, 2)
+return IsMacroRunning ? "연락처 종류 칸에 커서가 들어가지 않아 키보드로 고르지 않음" : "!중지됨"
+}
+lo := Scan()
+if (!lo.any) {
+if ((why := KeyCheck()) != "")
+return why
+Send("{Down}")
+lo := WaitUntil(() => (o := Scan()).any ? o : 0, WaitMs(1500), 50)
+if (!lo)
+return IsMacroRunning ? "아래 화살표로도 연락처 종류 목록이 열리지 않음" : "!중지됨"
+}
+Loop 4 {
+if (lo.hi)
+break
+if (!lo.opt)
+return "연락처 종류 목록에서 '" want "' 항목을 찾지 못함 (맞는 항목 " lo.n "개 / 키보드)"
+if ((why := KeyCheck()) != "")
+return why
+prevY := lo.hiY
+Send((prevY >= 0 && lo.opt.cy < prevY) ? "{Up}" : "{Down}")
+lo := WaitUntil(() => ((o := Scan()).hi || o.hiY != prevY) ? o : 0, WaitMs(600), 50)
+if (!lo) {
+if (!IsMacroRunning)
+return "!중지됨"
+lo := Scan()
+}
+}
+if (!lo.hi)
+return "'" want "' 항목을 화살표로 강조하지 못함"
+if ((why := KeyCheck()) != "")
+return why
+Send("{Enter}")
+return ""
+}
+WriteToNotepad(phone, name, ars, &pasteSent := false) {
+global WorkFilePath, IsMacroRunning, LastPasteTick
+pasteSent := false
+lineText := phone . (name != "" ? " " name : "") . (ars != "" ? " " ars : "")
+noteHwnd := GetWorkNotepadHwnd()
+if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))
+Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
+if (!noteHwnd) {
+if !FileExist(WorkFilePath)
+try FileAppend("", WorkFilePath, "UTF-8")
+try Run('notepad.exe "' WorkFilePath '"')
+catch
+return "메모장(notepad.exe)을 실행하지 못해 기록하지 못했습니다."
+noteHwnd := WaitUntil(GetWorkNotepadHwnd, WaitMs(8000), 100, 1)
+if (!noteHwnd)
+return "업무.txt 메모장을 열지 못해 기록하지 못했습니다."
+}
+if !ActivateWin(noteHwnd, 2)
+return "업무.txt 메모장을 앞으로 가져오지 못해 기록하지 못했습니다."
+Sleep(80)
+A_Clipboard := lineText "`r`n"
+ClipWait(1)
+eb := NoteEditCtl(noteHwnd)
+ctl := 0
+try SendMessage(0x001F, 0, 0, , "ahk_id " noteHwnd)
+for c in NoteBodyIds(eb) {
+try {
+ControlFocus(c, "ahk_id " noteHwnd)
+if (ControlGetFocus("ahk_id " noteHwnd) == ControlGetHwnd(c, "ahk_id " noteHwnd)) {
+ctl := c
+break
+}
+}
+}
+if (!ctl)
+return "업무.txt 본문에 커서를 넣지 못해 기록하지 않았습니다."
+Sleep(80)
+if !WinActive("ahk_id " noteHwnd)
+return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 기록하지 않았습니다."
+before := ""
+try before := ControlGetText(ctl, "ahk_id " noteHwnd)
+catch
+return "업무.txt 본문을 읽을 수 없어 기록하지 않았습니다."
+SendInput("^{Home}")
+Sleep(80)
+SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
+if WaitUntil(() => NotePasted(ctl, noteHwnd, before, lineText), WaitMs(1500), 30) {
+LastPasteTick := 0
+return ""
+}
+if (!IsMacroRunning)
+return "기록 도중 중지되어 업무.txt 기록을 확인하지 못했습니다."
+return "업무.txt 맨 윗줄에 기록된 것을 확인하지 못했습니다."
+}
+F2Step(name) => SetStep(name)
+F2Stop(reason, tip := "", ms := 3500, cts := 0, focus := false) {
+global IsMacroRunning
+if (!IsMacroRunning)
+return
+StopMacro(reason, { tip: (tip != "") ? tip : "⚠️ " reason, ms: ms, cleanup: F2StopCleanup
+, els: { hwnd: GetTargetChromeHwnd(), cts: (cts ? cts : 0), focus: focus } })
+}
+F2StopCleanup() {
+global Step3Context
+RestoreStep3Clipboard()
+Step3Context := {}
+}
+F2AfterRun() {
+global F2RecMenuPending
+if (F2RecMenuPending) {
+F2RecMenuPending := false
+SetTimer(ShowRecommendMenuIfIdle, -1)
+}
+}
+TreeCause() => (FlowScan.treeMixed ? " (목록 열 섞임)" : FlowScan.treeScrolled ? " (목록 스크롤됨)" : "")
+F2SympStopWhy(st) {
+return (st == 1) ? "" : (st == 0) ? "증상 행 선택 안 됨 (다시 눌러도)" : (st == -1) ? "증상 행 선택 상태 못 읽음"
+: (st == -2) ? "증상 행 이름이 바뀜" : "증상 행 선택 확인 실패 (" st ")"
+}
+F2ListCleared(rows) => (FlowScan.lastScanOk && !FlowScan.treeMixed && !FlowScan.treeScrolled && rows.Length == 0)
+F2ProductUnmapped(rawName) {
+info := GetProductInfo(rawName)
+return (info.HasOwnProp("unmapped") && info.unmapped) ? true : false
+}
+AiReclickSkipOk(contractNo, aiContract, aiTick, recTick) {
+return (contractNo != "" && aiContract != "" && contractNo == aiContract && aiTick > 0 && recTick > aiTick) ? true : false
+}
+ProcessStep3_Salesforce() {
+global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
+global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
+global LastProdSearch, PendingRelease, IsWaitingCall, SettingsFile, ProductMap, F2RecMenuPending
+if !CanStartMacro()
+return
+chkHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_group SfBrowser")
+if (chkHwnd && FlowScan.IsRecommendModalOpen(chkHwnd) == 1) {
+ShowRecommendMenu()
+return
+}
+Configs.Product.Load()
+if (FileExist(SettingsFile) && ProductMap.Count == 0) {
+Log("F2   제품매핑 0개 (설정 파일은 있음) -> 시작 전 거절")
+Tip("⚠️ 제품매핑을 읽지 못해 F2를 멈췄습니다. HK_설정.txt [제품매핑] 구역을 확인해 주세요.", 4000)
+return
+}
+Tip("🚀 [F2 가동] 계약정보 확인 및 세일즈포스 준비 중...", 0)
+PopupManager.Close()
+if (Step3Context.HasOwnProp("chromeHwnd"))
+RestoreStep3Clipboard()
+Step3Context := {}
+BeginMacro("F2 상담입력 1부")
+F2RecMenuPending := false
+F2Step("계약번호·제품군 읽기")
+try {
+Step3ClipBak := A_Clipboard
+Step3ClipBakAll := (Step3ClipBak == "" || DllCall("IsClipboardFormatAvailable", "UInt", 15)) ? ClipboardAll() : ""
+ReleaseModifiers(50)
+extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := ""
+noRx := "(?<!\d)(\d{7,10})(?!\d)"
+Tip("🚀 [F2 가동] 1. 계약번호 복사 중...", 0)
+v := CopySelection(0.4)
+if (v != "" && RegExMatch(v, noRx, &mCell) && IsValidContractNo(mCell[1]))
+extractedNo := mCell[1]
+if (extractedNo != "") {
+newProduct := (extractedNo == CurrentContractNo) ? CurrentProductGroup : ""
+Tip("🚀 [F2 가동] 2. 오른쪽 셀(제품군)로 이동 중...", 0)
+PendingRelease := () => SendEvent("{Right up}")
+SendEvent("{Right down}")
+Sleep(40)
+SendEvent("{Right up}")
+PendingRelease := ""
+Sleep(40)
+Tip("🚀 [F2 가동] 3. 제품군 복사 중...", 0)
+p := "", t0 := A_TickCount
+Loop {
+p := CopySelection((A_Index == 1) ? 0.4 : 1.0)
+if (p != "" && p != v)
+break
+if ((A_TickCount - t0) >= 1500 && A_Index >= 3)
+break
+if (A_Index == 1)
+Log("F2   제품군 셀 " ((p == "") ? "복사 응답 없음/빈 값" : "이동 미반영") " -> 다시 복사")
+Sleep(120)
+}
+if (p != "" && p != v) {
+newProduct := Trim(p, " `t`r`n")
+} else if (newProduct == "") {
+hint := GetKeyState("ScrollLock", "T") ? "`n(Scroll Lock이 켜져 있어 오른쪽 셀로 이동하지 않았을 수 있습니다)" : ""
+F2Stop("제품군 셀 읽기 실패 (" ((p == v) ? "셀 이동 미반영" : "빈 값/복사 응답 없음") ")"
+, "⚠️ 엑셀 오른쪽 셀(제품군)을 읽지 못해 F2를 멈췄습니다." hint
+. "`n(제품군 셀에 값이 있는지 확인한 뒤 계약번호 셀을 다시 선택하고 F2를 눌러 주세요)", 4000)
+return
+}
+if (p != "" && p != v) {
+Configs.Product.Load()
+if ProductCellLooksWrong(newProduct) {
+F2Stop("제품군 칸 숫자·날짜 모양"
+, "⚠️ 계약번호 오른쪽 칸 값이 제품군이 아닙니다(숫자·날짜 모양).`n계약번호 셀을 선택했는지 확인한 뒤 F2를 다시 눌러 주세요.", 4000)
+return
+}
+}
+CurrentContractNo := extractedNo, CurrentProductGroup := newProduct
+} else {
+labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})\s*/\s*([^\r\n/]+)"
+labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})(?!\d)"
+if (Step3ClipBak != "") {
+if (RegExMatch(Step3ClipBak, labeledBothRx, &mBoth) && IsValidContractNo(mBoth[1])) {
+extractedNo := mBoth[1], extractedProduct := Trim(mBoth[2], " `t`r`n")
+} else if (RegExMatch(Step3ClipBak, labeledRx, &mClip) && IsValidContractNo(mClip[1])) {
+extractedNo := mClip[1]
+} else if (StrLen(Step3ClipBak) <= 40 && RegExMatch(Step3ClipBak, noRx, &mClip) && IsValidContractNo(mClip[1])) {
+extractedNo := mClip[1]
+}
+if (extractedNo != "")
+sourceLabel := "클립보드"
+}
+if (extractedNo == "") {
+block := ExtractCurrentWorkBlock(GetWorkText(), CurrentPhoneNumber)
+if (block != "") {
+if (RegExMatch(block, labeledBothRx, &mBothFile) && IsValidContractNo(mBothFile[1])) {
+extractedNo := mBothFile[1], extractedProduct := Trim(mBothFile[2], " `t`r`n")
+} else if (RegExMatch(block, labeledRx, &mFile) && IsValidContractNo(mFile[1])) {
+extractedNo := mFile[1]
+}
+if (extractedNo != "")
+sourceLabel := "업무.txt"
+}
+}
+if (extractedNo != "" && extractedNo == CurrentContractNo) {
+if (extractedProduct != "" && CurrentProductGroup == "")
+CurrentProductGroup := extractedProduct
+} else if (extractedNo != "") {
+needConfirm := true
+} else {
+F2Stop("계약번호 못 찾음 (셀·클립보드·업무.txt)"
+, "⚠️ 계약번호를 찾지 못해 F2를 멈췄습니다.`n(엑셀에서 계약번호 셀을 선택하거나 계약번호를 복사한 뒤 F2를 눌러 주세요)", 3500)
+return
+}
+}
+if (needConfirm) {
+msg := "[" sourceLabel "]에서 찾은 계약번호로 세일즈포스 입력을 진행할까요?`n`n"
+. "계약번호 : " extractedNo
+. "`n제품군   : " (extractedProduct != "" ? extractedProduct : "(미확인 - 기본 '" GetProductInfo("").mid "'로 검색)")
+. (CurrentPhoneNumber != "" ? "`n현재 인입 : " CurrentPhoneNumber : "")
+IsConfirming := true
+if (IsWaitingCall)
+SetTimer(ConfirmCallScanTick, 300)
+answer := MsgBox(msg, "계약번호 확인", "OKCancel Iconi Default1 0x40000")
+SetTimer(ConfirmCallScanTick, 0)
+IsConfirming := false
+if (answer != "OK") {
+RestoreStep3Clipboard()
+EndMacro("중단 - 계약번호 확인창에서 취소")
+Tip("❌ F2 취소됨 (계약번호 미확인)", 1500)
+return
+}
+CurrentContractNo   := extractedNo
+CurrentProductGroup := extractedProduct
+}
+if !IsValidContractNo(CurrentContractNo) {
+CurrentContractNo := ""
+F2Stop("계약번호 확인 불가 (형식)", "⚠️ 계약번호를 확인할 수 없습니다.`n(엑셀 셀을 선택하거나 계약번호를 복사한 뒤 F2를 눌러 주세요)", 3500)
+return
+}
+SaveSessionState()
+UpdateHud()
+Configs.Product.Load()
+if F2ProductUnmapped(CurrentProductGroup) {
+if !FileExist(SettingsFile)
+F2Stop("제품매핑에 없는 제품군 (설정 파일 없음)"
+, "⚠️ HK_설정.txt 설정 파일이 없어 [제품매핑]을 읽지 못해 F2를 멈췄습니다. (제품군 「" FitOneLine(CurrentProductGroup, 20) "」)"
+. "`n스크립트 폴더에 HK_설정.txt를 두고 [제품매핑] 구역에 이 제품군 줄을 넣은 뒤 F2를 다시 눌러 주세요.", 6000)
+else
+F2Stop("제품매핑에 없는 제품군"
+, "⚠️ 제품군 「" FitOneLine(CurrentProductGroup, 20) "」이(가) HK_설정.txt [제품매핑]에 없어 F2를 멈췄습니다."
+. "`n[제품매핑]에 이 제품군 줄(제품군<탭>검색단어<탭>위치<탭>위치)을 넣은 뒤 F2를 다시 눌러 주세요.", 6000)
+return
+}
+Tip("🔄 [F2] 세일즈포스 상담 창으로 이동 중...", 0)
+F2Step("상담 창 열기")
+chromeHwnd := GetTargetChromeHwnd()
+if !ActivateWin(chromeHwnd) {
+F2Stop("상담 크롬 창 없음 (활성화 실패)", "⚠️ 상담 크롬 창이 없습니다. (Alt+Q로 상담 창을 먼저 등록해 주세요)", 3000)
+return
+}
+Sleep(50)
+tabTitle0 := ""
+try tabTitle0 := WinGetTitle("ahk_id " chromeHwnd)
+Send("^1")
+WaitUntil(() => WinTitleChanged(chromeHwnd, tabTitle0), 60, 10, 1)
+rect := GetWinRect(chromeHwnd)
+Tip("🔍 [F2] 세일즈포스 화면(구독여부 편집) 확인 중...", 0)
+F2Step("상담 화면 확인")
+sfY1 := rect[2] + 190
+sfY2 := rect[4] - 100
+entry := 0, pencilScrolls := 0
+PencilMatch(ct, name, rc) => (ct == 50000 && name == "구독여부 편집") ? 1 : (ct == 50004 && name == "구독계약번호" && rc.w > 50) ? 2 : 0
+PencilScan() {
+entry := FlowScan.ScanF2Entry(chromeHwnd, sfY1, sfY2)
+if (!entry.pencil && entry.pencilHidden && pencilScrolls < 2 && IsMacroRunning) {
+pencilScrolls += 1
+scrollHow := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50004), PencilMatch)
+Log("F2   구독여부 편집 단추가 기준 범위 밖(스크롤됨) -> " (scrollHow != "" ? "스크롤 영역 " scrollHow : "움직일 스크롤 영역 없음"))
+}
+return entry.pencil
+}
+uiaPencil := WaitUntil(PencilScan, WaitMs(3000), 100)
+if (!uiaPencil) {
+F2Stop("'구독여부 편집' 단추 못 찾음"
+, "⚠️ '구독여부 편집' 단추를 찾지 못해 F2를 멈췄습니다.`n(세일즈포스 1번 탭에 상담 화면(구독여부 칸)이 보이게 한 뒤 F2를 다시 눌러 주세요)", 3000, [50000, 50004])
+return
+}
+drawer := entry.drawer
+if (!drawer.isSearchOpen && !drawer.utilityBtn) {
+drawer := WaitUntil(() => ((d := FlowScan.ScanSearchToolDrawer(chromeHwnd)).isSearchOpen || d.utilityBtn) ? d : 0, WaitMs(2000), 100, 2)
+if (!drawer) {
+F2Stop("하단 '검색 도구' 단추 못 찾음 (입력 전)"
+, "⚠️ 하단 '검색 도구' 단추를 찾지 못해 F2를 입력 전에 멈췄습니다.`n(세일즈포스 화면 맨 아래 '검색 도구' 단추가 보이는지 확인해 주세요)", 3000, [50000])
+return
+}
+}
+if (drawer.isSearchOpen) {
+Tip("🔽 [F2] 열려 있는 검색 도구 서랍 접는 중...", 0)
+F2Step("검색 도구 서랍 접기")
+if RecModalBlocks("검색 도구 서랍 접기", false)
+return
+if (!drawer.utilityBtn) {
+F2Stop("서랍 접기 - 하단 '검색 도구' 단추 못 찾음"
+, "⚠️ 하단 '검색 도구' 단추를 찾지 못해 서랍을 접지 못했습니다.`n(서랍을 직접 접은 뒤 F2를 다시 눌러 주세요)", 3500, [50000])
+return
+}
+if !SafeClick(drawer.utilityBtn, 60)
+return
+closedEntry := 0
+DrawerFolded() {
+scanE := FlowScan.ScanF2Entry(chromeHwnd, sfY1, sfY2)
+return (scanE.pencil && scanE.drawer.utilityBtn && !scanE.drawer.isSearchOpen) ? (closedEntry := scanE) : 0
+}
+if !WaitUntil(DrawerFolded, WaitMs(3000), 50, 2) {
+if RecModalBlocks("검색 도구 서랍 접기", false)
+return
+F2Stop("검색 도구 서랍이 접히지 않음", "⚠️ 검색 도구 서랍이 접히지 않아 F2를 멈췄습니다.`n(서랍을 직접 접은 뒤 F2를 다시 눌러 주세요)", 3500, [50000, 50019])
+return
+}
+uiaPencil := closedEntry.pencil
+drawer := closedEntry.drawer
+}
+Tip("✏️ [F2] 구독여부 'Y' 선택", 0)
+F2Step("구독여부 'Y' 선택")
+inline := { subCombo: 0, yOption: 0, contractEdit: uiaPencil.contractEdit }
+if RecModalBlocks("연필 클릭", false)
+return
+pencilClicked := false
+if (!uiaPencil.alreadyEditing) {
+if !SafeClick(uiaPencil, 60)
+return
+pencilClicked := true
+}
+inlineScrolled := false
+InlineMatch(ct, name, rc) => ((ct == 50000 || ct == 50003) && name == "구독여부" && rc.w > 40) ? 1 : (ct == 50004 && name == "구독계약번호") ? 2 : 0
+InlineReady() {
+inline := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])
+if (!(inline.subCombo || inline.contractEdit) && inline.hidden && !inlineScrolled && IsMacroRunning) {
+inlineScrolled := true
+inlineScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50003, 50004), InlineMatch)
+Log("F2   구독여부 편집칸이 범위 밖(편집 모드가 열리며 스크롤됨) -> " (inlineScroll != "" ? "스크롤 영역 " inlineScroll : "움직일 스크롤 영역 없음"))
+}
+return pencilClicked ? inline.subCombo : (inline.subCombo || inline.contractEdit)
+}
+WaitUntil(InlineReady, WaitMs(3000))
+if (!inline.contractEdit && uiaPencil.contractEdit)
+inline.contractEdit := uiaPencil.contractEdit
+if RecModalBlocks("구독여부 'Y' 선택", false)
+return
+if (!inline.subCombo) {
+if (inline.contractEdit)
+F2Stop("구독여부 콤보 못 찾음 (계약번호 칸만 보임)"
+, "⚠️ 구독여부 드롭다운을 찾지 못해 F2를 멈췄습니다.`n(편집 모드가 열린 상태입니다. 구독여부 'Y'와 계약번호를 직접 넣거나 편집을 취소해 주세요)", 4000, [50000, 50003, 50004])
+else
+F2Stop("구독여부 편집칸 안 열림"
+, "⚠️ 구독여부 편집칸이 열리지 않아 F2를 멈췄습니다.`n(구독여부 편집 상태를 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50000, 50003, 50004])
+return
+}
+comboX := inline.subCombo.cx
+IsSubYOption(o) => (o && Abs(o.cx - comboX) <= 200)
+yOpt := IsSubYOption(inline.yOption) ? inline.yOption : 0
+ySeen := false
+if (!yOpt) {
+if !SafeClick(inline.subCombo, 60)
+return
+ScanSubYOption() {
+s := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], true)
+if (s.contractEdit)
+inline.contractEdit := s.contractEdit
+if (s.subCombo)
+inline.subCombo := s.subCombo
+if !IsSubYOption(s.yOption) {
+if (s.yListOpt) {
+s.yListOpt.listY := true
+return s.yListOpt
+}
+return 0
+}
+return s.yOption
+}
+yOpt := WaitStableRect(ScanSubYOption, WaitMs(3000), &ySeen)
+}
+if RecModalBlocks("구독여부 'Y' 선택", false)
+return
+if (!yOpt) {
+F2Stop(ySeen ? "구독여부 'Y' 항목 위치가 멈추지 않음" : "구독여부 'Y' 항목 못 찾음"
+, (ySeen ? "⚠️ 구독여부 'Y' 항목 위치가 멈추지 않아" : "⚠️ 구독여부 'Y' 항목을 찾지 못해")
+. " F2를 멈췄습니다.`n(구독여부를 직접 'Y'로 고른 뒤 F2를 다시 눌러 주세요)", 3500, [50007, 50003, 50000])
+return
+}
+if !SafeClick(yOpt, 60)
+return
+yAfter := 0
+WaitUntil(() => ((yAfter := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])).subCombo && yAfter.subCombo.value == "Y"), WaitMs(1000), 100, 2)
+if !IsObject(yAfter)
+return
+if (yAfter.contractEdit)
+inline.contractEdit := yAfter.contractEdit
+yVal := yAfter.subCombo ? yAfter.subCombo.value : ""
+if (yVal != "" && yVal != "Y") {
+F2Stop("구독여부 'Y' 반영 안 됨 (값 '" yVal "')"
+, "⚠️ 구독여부 'Y'를 눌렀지만 값이 '" yVal "'로 남아 F2를 멈췄습니다.`n(구독여부를 직접 'Y'로 고른 뒤 F2를 다시 눌러 주세요)", 4000, [50003, 50000])
+return
+}
+if (yVal == "")
+Log("F2   'Y' 반영 확인 못 함 (구독여부 값 못 읽음) -> 진행")
+Tip("📋 [F2] 계약번호 [" CurrentContractNo "] 입력", 0)
+F2Step("계약번호 입력")
+if (!inline.contractEdit) {
+F2Stop("구독계약번호 칸 못 찾음"
+, "⚠️ '구독계약번호' 입력칸을 찾지 못해 F2를 멈췄습니다.`n(구독여부 'Y' 뒤에 멈췄습니다. 계약번호는 직접 넣어 주세요)", 3500, [50004])
+return
+}
+if RecModalBlocks("계약번호 입력", false)
+return
+if !SafeClick(inline.contractEdit, 50)
+return
+fi := ""
+if ((fr := WaitFocus("구독계약번호", 0, &fi)) != 1) {
+if (!IsMacroRunning)
+return
+if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
+FlowScan.recModalSeen := true
+RecModalBlocks("계약번호 입력", false)
+return
+}
+F2Stop("계약번호 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")"
+, "⚠️ 구독계약번호 칸에 커서가 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(계약번호를 넣기 전에 멈췄습니다. 구독계약번호 칸이 보이게 한 뒤 F2를 다시 눌러 주세요)", 3500, [50004], true)
+return
+}
+Send("^a")
+Sleep(80)
+SendText(CurrentContractNo)
+focName := "", focVal := ""
+if !WaitUntil(() => (UIAHelper.GetFocused(&focName, &focVal, true) && focName == "구독계약번호" && RegExReplace(focVal, "\D") == CurrentContractNo), WaitMs(1000), 50, 2) {
+F2Stop("계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)"
+, "⚠️ 계약번호가 칸에 다 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(구독계약번호 칸 값을 확인해 주세요)", 4000, [50004], true)
+return
+}
+Tip("🔍 [F2] 검색 도구 여는 중...", 0)
+F2Step("검색 도구 열기")
+if (!drawer.isSearchOpen) {
+if (!drawer.utilityBtn) {
+F2Stop("하단 '검색 도구' 단추 못 찾음 (서랍 열기)"
+, "⚠️ 하단 '검색 도구' 단추를 찾지 못해 F2를 멈췄습니다.`n(검색 도구 서랍을 직접 연 뒤 F2를 다시 눌러 주세요)", 3500, [50000])
+return
+}
+if RecModalBlocks("검색 도구 열기", false)
+return
+if !SafeClick(drawer.utilityBtn, 60)
+return
+tabSeen := false
+if !WaitStableRect(() => (drawer := FlowScan.ScanSearchToolDrawer(chromeHwnd)).prodTab, WaitMs(3000), &tabSeen) {
+if RecModalBlocks("검색 도구 열기", false)
+return
+F2Stop(tabSeen ? "검색 도구 서랍이 멈추지 않음 ('제품검색' 탭 위치)" : "'제품검색' 탭 못 찾음 (서랍 연 뒤)"
+, "⚠️ 검색 도구 서랍이 다 열린 것을 확인하지 못해 F2를 멈췄습니다.`n(서랍이 다 열려 '제품검색' 탭이 보이는지 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50019, 50032])
+return
+}
+}
+Tip("📂 [F2] 제품검색 탭 선택", 0)
+F2Step("제품검색 탭 선택")
+if (!drawer.prodTab) {
+F2Stop("'제품검색' 탭 못 찾음", "⚠️ 검색 도구의 '제품검색' 탭을 찾지 못해 F2를 멈췄습니다.`n(서랍이 다 열려 '제품검색' 탭이 보이는지 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50019])
+return
+}
+tabPre := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
+if RecModalBlocks("제품검색 탭 선택", false)
+return
+clickTick := A_TickCount
+if (tabPre.prodTab && tabPre.prodTab.selected == 1)
+Log("F2   '제품검색' 탭이 이미 선택됨 -> 누르지 않고 전환 확인")
+else if !SafeClick(tabPre.prodTab ? tabPre.prodTab : drawer.prodTab, 60)
+return
+if !(drawerNow := WaitDrawerTabSwitch(chromeHwnd, "prodTab", clickTick, WaitMs(3000))) {
+if RecModalBlocks("제품검색 탭 선택", false)
+return
+F2Stop("'제품검색' 탭 전환 확인 안 됨"
+, "⚠️ 검색 도구가 '제품검색' 탭으로 바뀐 것을 확인하지 못해 F2를 멈췄습니다.`n('제품검색' 탭을 직접 누른 뒤 F2를 다시 눌러 주세요)", 3500, [50019, 50004])
+return
+}
+drawer := drawerNow
+if (!drawer.searchInput) {
+F2Stop("제품검색 'Search' 칸 못 찾음", "⚠️ 제품검색 'Search' 칸을 찾지 못해 F2를 멈췄습니다.`n(검색 도구 서랍의 '제품검색' 화면이 다 보이는지 확인해 주세요)", 3500, [50004])
+return
+}
+drawerLeftX := drawer.searchInput.x
+treeMinY    := drawer.searchInput.y + 25
+F2Step("제품 검색")
+prodInfo := GetProductInfo(CurrentProductGroup)
+if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY, true)) {
+F2Stop("제품(중) 목록 읽기 실패 (검색 전)", "⚠️ 제품 목록 화면을 읽지 못해 F2를 멈췄습니다. (잠시 뒤 F2를 다시 눌러 주세요)", 3000, [50024])
+return
+}
+midBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
+if RecModalBlocks("제품 검색", false)
+return
+midSigBefore := FlowScan.TreeSignature(midBefore)
+midSelCnt := FlowScan.SelectedCount(midBefore)
+Tip("✍️ [F2] 제품 검색: " prodInfo.mid, 0)
+if !SafeClick(drawer.searchInput, 50)
+return
+fi := ""
+if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {
+if (!IsMacroRunning)
+return
+if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
+FlowScan.recModalSeen := true
+RecModalBlocks("제품 검색", false)
+return
+}
+F2Stop("제품 Search 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")"
+, "⚠️ 제품검색 'Search' 칸에 커서가 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(다른 칸 내용을 지우지 않도록 검색어 입력 전에 멈췄습니다)", 3500, [50004], true)
+return
+}
+Send("^a{Backspace}")
+Sleep(60)
+SendText(prodInfo.mid)
+Sleep(60)
+Send("{Enter}")
+Sleep(100)
+Tip("📦 [F2] 제품(중) 선택", 0)
+F2Step("제품(중) 선택")
+midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
+midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt)
+if RecModalBlocks("제품(중) 선택", false)
+return
+if (!midItem) {
+midEnd  := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, 0)
+midSame := (FlowScan.lastScanOk && !FlowScan.treeMixed && !FlowScan.treeScrolled && midBeforeOk
+&& FlowScan.TreeSignature(midEnd) == midSigBefore)
+if (midSame && midEnd.Length >= prodInfo.midIndex)
+F2Stop("제품(중) 목록이 검색 전과 같음 (새 결과인지 모름)"
+, "⚠️ 제품(중) 목록이 검색 전과 같아 새 검색 결과인지 알 수 없어 F2를 멈췄습니다.`n"
+. (midSelCnt ? "제품(중)·제품(소)를 직접 선택해 주세요." : "제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요."), 5000, [50024])
+else
+F2Stop("제품(중) " prodInfo.midIndex "번째 항목 못 찾음" TreeCause()
+, "⚠️ 제품(중) 목록에서 " prodInfo.midIndex "번째 항목을 찾지 못해 F2를 멈췄습니다. (검색어: " prodInfo.mid ")", 3500, [50024])
+return
+}
+LastProdSearch := { term: prodInfo.mid, sig: midItem.listSig }
+if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "⚠️ 제품(소) 목록 화면을 읽지 못해 F2를 멈췄습니다. (잠시 뒤 F2를 다시 눌러 주세요)", 3000, [50024])
+return
+}
+subPrevSig := FlowScan.TreeSignature(subBefore)
+subSelCnt  := FlowScan.SelectedCount(subBefore)
+if RecModalBlocks("제품(중) 선택", false)
+return
+midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY)
+if (midSt == -3)
+return
+if (midSt == -4) {
+RecModalBlocks("제품(중) 선택", false)
+return
+}
+if (midSt == 0) {
+F2Stop("제품(중) 선택 확인 안 됨 (다시 눌러도)"
+, "⚠️ 제품(중) '" midItem.name "' 선택이 확인되지 않아 F2를 멈췄습니다.`n제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500, [50024])
+return
+}
+Tip("🎯 [F2] 제품(소) 선택", 0)
+F2Step("제품(소) 선택")
+subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt)
+if RecModalBlocks("제품(소) 선택", false)
+return
+if (!subItem) {
+subEnd := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, 0)
+sameAsBefore := (FlowScan.lastScanOk && subPrevSig != "" && FlowScan.TreeSignature(subEnd) == subPrevSig)
+if (sameAsBefore && midSt == 1)
+F2Stop("제품(소) 목록이 누르기 전과 같음"
+, "⚠️ 제품(중) '" midItem.name "'을 눌렀는데 제품(소) 목록이 누르기 전과 같아 F2를 멈췄습니다.`n"
+. (subSelCnt ? "제품(소)를 직접 선택해 주세요." : "제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요."), 5000, [50024])
+else
+F2Stop("제품(소) " prodInfo.subIndex "번째 항목 못 찾음" TreeCause()
+, "⚠️ 제품(소) 목록에서 " prodInfo.subIndex "번째 항목을 찾지 못해 F2를 멈췄습니다.", 3500, [50024])
+return
+}
+subSt := ClickTreeItemVerified(chromeHwnd, 3, prodInfo.subIndex, subItem, drawerLeftX, treeMinY)
+if (subSt == -3)
+return
+if (subSt == -4) {
+RecModalBlocks("제품(소) 선택", false)
+return
+}
+if (subSt == 0) {
+F2Stop("제품(소) 선택 확인 안 됨 (다시 눌러도)"
+, "⚠️ 제품(소) '" subItem.name "' 선택이 확인되지 않아 F2를 멈췄습니다.`n제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500, [50024])
+return
+}
+F2Step("증상 선택 (팝업)")
+Step3Context := {
+chromeHwnd: chromeHwnd,
+prodInfo:   prodInfo,
+midName:    midItem.name,
+subName:    subItem.name,
+midSt:      midSt,
+subSt:      subSt
+}
+Tip("📋 [F2] 증상 선택", 2000)
+ShowSymptomMenu()
+}
+finally {
+if PopupManager.IsActive("symptom") {
+EndMacro("완료(증상 선택 팝업으로)")
+} else {
+if (IsMacroRunning)
+F2Stop("안내 없이 끝남")
+RestoreStep3Clipboard()
+Step3Context := {}
+IsConfirming := false
+}
+F2AfterRun()
+}
+}
+ProcessStep3_Part2_Symptom(symptomInfo) {
+global Step3Context, CurrentContractNo, IsMacroRunning, AiClickTick
+global AiClickContract, RecShownTick, BgStopNote, F2RecMenuPending
+if (!Step3Context.HasOwnProp("chromeHwnd") || !Step3Context.chromeHwnd) {
+Tip("⚠️ 실행 컨텍스트가 만료되었습니다. F2를 다시 눌러주세요.", 2000)
+return
+}
+BeginMacro("F2 상담입력 2부", true)
+F2RecMenuPending := false
+chromeHwnd := Step3Context.chromeHwnd
+prodInfo   := Step3Context.prodInfo
+finished   := false
+aiResumed  := false
+aiSkipped  := false
+F2Step("크롬 창 다시 열기")
+if !ActivateWin(chromeHwnd) {
+F2Stop("크롬 창 다시 활성화 실패", "⚠️ 크롬 창을 앞으로 가져오지 못해 멈췄습니다. (증상 선택과 [저장]은 직접 해 주세요)", 3000)
+return
+}
+try {
+rect := GetWinRect(chromeHwnd)
+wr := (rect[3] - rect[1]) / ScreenRef.WinW
+aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr))
+, y1: rect[2] + 190, y2: rect[2] + 610 }
+F2Step("검색 도구 확인")
+drawerNow := 0
+WaitUntil(() => ((drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)).isSearchOpen || drawerNow.utilityBtn), WaitMs(2000), 100, 2)
+if !IsObject(drawerNow)
+return
+if RecModalBlocks("AI 추천 클릭")
+return
+aiResumed := AiReclickSkipOk(CurrentContractNo, AiClickContract, AiClickTick, RecShownTick)
+AiMatch(ct, name, rc) => (ct == 50000 && InStr(name, "AI 추천") && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2) ? 1 : 0
+if (!aiResumed && !drawerNow.aiBtn && drawerNow.aiOutside && IsMacroRunning) {
+aiScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000), AiMatch)
+Log("F2   AI 추천 단추가 영역 밖 -> " (aiScroll != "" ? "스크롤 영역 " aiScroll : "움직일 스크롤 영역 없음"))
+if (aiScroll != "") {
+WaitUntil(() => (drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "", aiRgn)).aiBtn, WaitMs(1000), 50, 2)
+if RecModalBlocks("AI 추천 클릭")
+return
+}
+}
+if (aiResumed) {
+Log("F2   2부: 같은 계약 추천 창이 이미 떴음 -> AI 추천 생략")
+F2Step("AI 추천 생략 (같은 계약)")
+} else if (drawerNow.aiBtn) {
+Tip("💡 [F2] AI 추천 적용 중...", 0)
+F2Step("AI 추천")
+if !SafeClick(drawerNow.aiBtn, 120)
+return
+AiClickTick := A_TickCount
+AiClickContract := CurrentContractNo
+drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd)
+} else {
+aiSkipped := true
+Log("F2   AI 추천 단추 못 찾음 -> 건너뜀 (영역 밖 같은 이름 단추 " drawerNow.aiOutside "개)")
+Tip("ℹ️ [F2] AI 추천 단추를 찾지 못해 건너뜁니다." (drawerNow.aiOutside ? "`n(단추가 화면 위쪽 머리글에 가려졌을 수 있습니다)" : ""), 1500)
+}
+F2Step("검색 도구 열기")
+if (!drawerNow.isSearchOpen && drawerNow.utilityBtn) {
+if RecModalBlocks("검색 도구 열기")
+return
+if !SafeClick(drawerNow.utilityBtn, 60)
+return
+tabSeen := false
+if (!WaitStableRect(() => (drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd)).sympTab, WaitMs(3000), &tabSeen) && tabSeen) {
+F2Stop("검색 도구 서랍이 멈추지 않음 ('증상검색' 탭 위치)"
+, "⚠️ 검색 도구 서랍이 움직임을 멈추지 않아 [저장] 전에 멈췄습니다.`n(증상 선택과 [저장]은 직접 해 주세요)", 3500, [50019, 50032])
+return
+}
+}
+if (!drawerNow.sympTab) {
+F2Stop("검색 도구 서랍('증상검색' 탭) 못 찾음"
+, "⚠️ 검색 도구 서랍을 찾지 못해 [저장] 전에 멈췄습니다.`n(증상 선택과 [저장]은 직접 해 주세요)", 3500, [50000, 50019])
+return
+}
+Tip("🔍 [F2] 증상검색 탭 선택", 0)
+F2Step("증상검색 탭 선택")
+tabPre := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab")
+if RecModalBlocks("증상검색 탭 선택")
+return
+clickTick := A_TickCount
+if (tabPre.sympTab && tabPre.sympTab.selected == 1)
+Log("F2   '증상검색' 탭이 이미 선택됨 -> 누르지 않고 전환 확인")
+else if !SafeClick(tabPre.sympTab ? tabPre.sympTab : drawerNow.sympTab, 60)
+return
+if !(drawerTab := WaitDrawerTabSwitch(chromeHwnd, "sympTab", clickTick, WaitMs(3000))) {
+if RecModalBlocks("증상검색 탭 선택")
+return
+F2Stop("'증상검색' 탭 전환 확인 안 됨"
+, "⚠️ 검색 도구가 '증상검색' 탭으로 바뀐 것을 확인하지 못해 [저장] 전에 멈췄습니다.`n(증상 선택과 [저장]은 직접 해 주세요)", 3500, [50019, 50004])
+return
+}
+drawerNow := drawerTab
+if (!drawerNow.searchInput) {
+F2Stop("증상검색 'Search' 칸 못 찾음", "⚠️ 증상검색 'Search' 칸을 찾지 못해 [저장] 전에 멈췄습니다.`n(증상 선택과 [저장]은 직접 해 주세요)", 3500, [50004])
+return
+}
+drawerLeftX := drawerNow.searchInput.x
+treeMinY    := drawerNow.searchInput.y + 25
+F2Step("증상 검색")
+if !IsObject(sympBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY)) {
+F2Stop("증상 목록 읽기 실패 (검색 전)", "⚠️ 증상 목록 화면을 읽지 못해 [저장] 전에 멈췄습니다.`n(증상은 직접 골라 주세요)", 3000, [50024])
+return
+}
+if RecModalBlocks("증상 검색")
+return
+sympPrevSig := FlowScan.TreeSignature(sympBefore)
+Tip("✍️ [F2] 증상 검색: " symptomInfo.name, 0)
+if !SafeClick(drawerNow.searchInput, 50)
+return
+fi := ""
+if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {
+if (!IsMacroRunning)
+return
+if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
+FlowScan.recModalSeen := true
+RecModalBlocks("증상 검색")
+return
+}
+F2Stop("증상 Search 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")"
+, "⚠️ 증상검색 'Search' 칸에 커서가 들어간 것을 확인하지 못해 [저장] 전에 멈췄습니다.`n(다른 칸 내용을 지우지 않도록 검색어 입력 전에 멈췄습니다. 증상은 직접 골라 주세요)", 3500, [50004], true)
+return
+}
+Send("^a{Backspace}")
+Sleep(60)
+SendText(symptomInfo.keyword)
+Sleep(60)
+Send("{Enter}")
+Sleep(100)
+Tip("🎯 [F2] 소분류 선택", 0)
+F2Step("증상 선택")
+sympItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, 1, drawerLeftX, treeMinY, WaitMs(5000), sympPrevSig, symptomInfo.keyword)
+if RecModalBlocks("증상 선택")
+return
+if (!sympItem) {
+F2Stop("증상 목록 1번째 항목 못 찾음" TreeCause()
+, "⚠️ 증상 목록을 찾지 못해 [저장] 전에 멈췄습니다. (검색어: " symptomInfo.keyword ")`n(증상 선택과 [저장]은 직접 해 주세요)", 3500, [50024])
+return
+}
+sympSt := ClickTreeItemVerified(chromeHwnd, 3, 1, sympItem, drawerLeftX, treeMinY)
+if (sympSt == -3)
+return
+if (sympSt == -4) {
+RecModalBlocks("증상 선택")
+return
+}
+if ((why := F2SympStopWhy(sympSt)) != "") {
+F2Stop(why " - [저장] 전 멈춤"
+, "⚠️ 증상 '" sympItem.name "' 선택을 확인하지 못해 [저장] 전에 멈췄습니다.`n증상을 확인한 뒤 [저장]은 직접 눌러 주세요."
+. (aiResumed ? "" : "`n(저장하면 상담 결과 추천 창은 자동으로 감지합니다)"), 5000, [50024])
+if (!aiResumed)
+StartRecommendWatcher()
+return
+}
+Tip("💾 [F2] 상담 내용 저장 중...", 0)
+F2Step("저장 클릭")
+if (!drawerNow.saveBtn) {
+F2Stop("[저장] 단추 못 찾음 - 저장 안 함"
+, "⚠️ 검색 도구의 [저장] 단추를 찾지 못해 저장하지 않았습니다.`n증상까지 선택된 상태이니 화면에서 직접 [저장]을 눌러 주세요."
+. (aiResumed ? "" : "`n(저장하면 상담 결과 추천 창은 자동으로 감지합니다)"), 6000, [50000])
+if (!aiResumed)
+StartRecommendWatcher()
+return
+}
+if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
+FlowScan.recModalSeen := true
+if RecModalBlocks("[저장] 클릭")
+return
+if !SafeClick(drawerNow.saveBtn, 80)
+return
+saveTick := A_TickCount
+BgStopNote := "서랍 [저장]은 이미 눌렀습니다. 다시 저장하지 마세요."
+F2Step("저장 확인")
+clearedN := 0
+SaveCleared() {
+rows := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, 0)
+clearedN := F2ListCleared(rows) ? clearedN + 1 : 0
+return (clearedN >= 2)
+}
+saveOk := WaitUntil(SaveCleared, WaitMs(2000), 100, 2)
+if (!IsMacroRunning)
+return
+if (saveOk)
+Log("F2   [저장] 뒤 서랍 목록 비워짐 확인 (" (A_TickCount - saveTick) "ms)")
+modalUp := (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
+if (!saveOk) {
+BgStopNote := "서랍 [저장]은 눌렀지만 저장 반영은 확인하지 못했습니다. 다시 저장하기 전에 화면을 확인하세요."
+if (modalUp)
+F2RecMenuPending := true
+F2Stop("[저장] 뒤 저장 반영 확인 안 됨 (증상 목록이 " WaitMs(2000) "ms 안에 안 비워짐" (modalUp ? ", 추천 창 떠 있음" : "") ")"
+, "⚠️ [저장]을 눌렀지만 저장됐는지 확인하지 못했습니다.`n화면에서 저장됐는지 확인해 주세요. (안 됐으면 직접 [저장] - 서랍은 그대로 두었습니다)", 6000, [50024, 50000])
+if (!modalUp && !aiResumed)
+StartRecommendWatcher()
+return
+}
+Tip("🔽 [F2] 검색 도구 접기...", 0)
+F2Step("검색 도구 접기")
+if (modalUp) {
+F2RecMenuPending := true
+Log("F2   저장 확인 뒤 추천 창이 이미 떠 있어 서랍 접기 생략")
+} else if (drawerNow.utilityBtn) {
+if (SafeClick(drawerNow.utilityBtn, 60)
+&& !WaitUntil(() => !FlowScan.ScanSearchToolDrawer(chromeHwnd).isSearchOpen, WaitMs(1500), 100, 2) && IsMacroRunning)
+Log("F2   서랍 접기 눌렀지만 접힘 확인 안 됨")
+} else {
+Log("F2   '검색 도구' 단추를 찾지 못해 서랍을 그대로 둠")
+}
+if (!IsMacroRunning)
+return
+Tip("🎉 [F2 완료] " prodInfo.mid " / " symptomInfo.name " 저장했습니다."
+. (aiSkipped ? "`nℹ️ AI 추천 단추를 못 찾아 누르지 않았습니다. (필요하면 직접 눌러 주세요)" : "")
+. ((aiResumed || modalUp) ? "" : "`n⏳ 상담 결과 추천 창이 뜨면 메뉴를 띄웁니다 (안 뜨는 경우도 있음)"), 3000)
+if (!aiResumed && !modalUp)
+StartRecommendWatcher()
+AiClickContract := ""
+finished := true
+}
+finally {
+if (IsMacroRunning) {
+if (finished)
+EndMacro("완료")
+else
+F2Stop("안내 없이 끝남")
+}
+RestoreStep3Clipboard()
+Step3Context := {}
+F2AfterRun()
+}
+}
+StartRecommendWatcher() {
+global RecommendWatchStartTick, RecommendWatchActive, RecommendWatchMaxMs, RecommendWaitSec
+RecommendWatchMaxMs     := RecommendWaitSec * 1000
+RecommendWatchStartTick := A_TickCount
+RecommendWatchActive    := true
+SetTimer(WatchRecommendModal, 350)
+}
+StopRecommendWatcher() {
+global RecommendWatchActive
+RecommendWatchActive := false
+SetTimer(WatchRecommendModal, 0)
+}
+WatchRecommendModal() {
+global TargetChromeHwnd, IsMacroRunning, RecommendWatchStartTick, RecommendWatchActive, RecommendWatchMaxMs
+if (!RecommendWatchActive) {
+SetTimer(WatchRecommendModal, 0)
+return
+}
+if ((A_TickCount - RecommendWatchStartTick) > RecommendWatchMaxMs) {
+StopRecommendWatcher()
+if (IsMacroRunning || PopupManager.IsOpen || A_IsSuspended)
+return
+Tip("ℹ️ 상담 결과 추천 창이 " (RecommendWatchMaxMs // 1000) "초 동안 뜨지 않아 기다리기를 멈췄습니다.`n나중에 뜨면 F2를 눌러 추천 메뉴를 열 수 있습니다.", 3000)
+return
+}
+if (IsMacroRunning || PopupManager.IsOpen || A_IsSuspended)
+return
+chromeHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_group SfBrowser")
+if (!chromeHwnd || !WinExist("ahk_id " chromeHwnd))
+return
+st0 := RecommendWatchStartTick
+if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
+if (!RecommendWatchActive || IsMacroRunning || PopupManager.IsOpen || A_IsSuspended || RecommendWatchStartTick != st0)
+return
+StopRecommendWatcher()
+ShowRecommendMenu()
+}
+}
+ShowRecommendMenu() {
+global TargetChromeHwnd, RecShownTick
+StopRecommendWatcher()
+if PopupManager.IsActive("recommend")
+return
+RecShownTick := A_TickCount
+chromeHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("A")
+width := 380
+posOpt := "Center"
+if (chromeHwnd && WinExist("ahk_id " chromeHwnd)) {
+rect := GetWinRect(chromeHwnd)
+wX := (rect[1] >= -10 && rect[1] < 0) ? 0 : rect[1]
+wY := (rect[2] >= -10 && rect[2] < 0) ? 0 : rect[2]
+winW := rect[3] - rect[1]
+posOpt := "x" (wX + (winW - width) // 2) " y" (wY + 45)
+}
+PopupManager.Show({
+id: "recommend",
+title: "상담 결과 추천",
+header: "=== 📋 상담 결과 추천 선택 ===",
+width: width,
+posOpt: posOpt,
+footer: "[F1 ~ F4] 선택   |   [Esc] 취소",
+onCancel: (*) => Tip("❌ 추천 선택 취소됨", 1000),
+rows: [
+{ key: "F1", text: "[F1]  1번 추천 상담유형 선택", fontOpt: "s10 bold", action: (*) => ProcessRecommendSelect(1) },
+{ key: "F2", text: "[F2]  2번 추천 상담유형 선택", fontOpt: "s10 bold", action: (*) => ProcessRecommendSelect(2) },
+{ key: "F3", text: "[F3]  3번 추천 상담유형 선택", fontOpt: "s10 bold", action: (*) => ProcessRecommendSelect(3) },
+{ key: "F4", text: "[F4]  선택안함 (무상 ➔ 처리내용 직행)", fontOpt: "s10 bold", color: "FFD54F", stepY: 32, action: (*) => ProcessRecommendSelect(4) },
+{ text: "선택 시: (유형체크) ➔ 무상선택 ➔ 처리내용 포커스 ➔ 이력셋(F4) 실행", fontOpt: "s9 norm", color: "81C784", align: "Center", stepY: 22 }
+]
+})
+}
+ProcessRecommendSelect(choice) {
+global IsMacroRunning
+PopupManager.Close()
+if !CanStartMacro()
+return
+chromeHwnd := GetTargetChromeHwnd()
+if (!chromeHwnd) {
+Tip("⚠️ 세일즈포스 창을 찾을 수 없습니다.", 2000)
+return
+}
+BeginMacro("상담결과 추천 선택")
+freeMissing := false, ok := false, freeRec := ""
+try {
+F2Step("세일즈포스 창 열기")
+if !ActivateWin(chromeHwnd, 2) {
+RecStop("세일즈포스 창 활성화 실패", "⚠️ 세일즈포스 창 활성화에 실패했습니다.", 2500)
+return
+}
+F2Step("추천 창 읽기")
+need := (choice >= 1 && choice <= 3) ? choice : 0
+modal := 0
+Ready() => ((modal := FlowScan.ScanRecommendModal(chromeHwnd)).bodyEdit && modal.rowCells.Length >= need)
+WaitUntil(Ready, WaitMs(2000), 100, 2)
+if (!IsObject(modal) || !modal.bodyEdit) {
+RecStop("추천 창 '처리내용' 칸 못 찾음", "⚠️ 상담 결과 추천 창 요소를 찾을 수 없습니다.", 3000, [50004, 50026])
+return
+}
+if (need) {
+F2Step("추천 " need "번 유형 체크")
+row := (modal.rowCells.Length >= need) ? modal.rowCells[need] : 0
+if (!row || row.off) {
+RecStop("추천 " need "번 행 못 찾음 (잡힌 행 " modal.rowCells.Length "개)"
+, "⚠️ 추천 " need "번 행을 화면에서 찾지 못했습니다 (보이는 행 " modal.rowCells.Length "개).`n"
+. "추천 창에서 유형을 직접 고른 뒤, 무상·처리내용은 직접 입력하고 이력셋은 F4로 붙여 주세요.", 4500, [50029])
+return
+}
+Tip("📌 [상담결과] " need "번 상담유형 선택 중...", 0)
+rowBefore := UIAHelper.InnerCheckState(row)
+if !SafeClick(row, 60, row.cx, row.cy)
+return
+if !WaitUntil(() => (modal := FlowScan.ScanRecommendModal(chromeHwnd)).bodyEdit, WaitMs(2000), 50, 1) {
+RecStop("유형 체크 뒤 추천 창 다시 못 찾음", "⚠️ 추천 유형 체크 뒤 추천 창을 다시 찾지 못해 멈췄습니다.`n무상·처리내용은 직접 입력하고 이력셋은 F4로 붙여 주세요.", 3500, [50004])
+return
+}
+RowCheckNow() {
+r2 := (modal.rowCells.Length >= need) ? modal.rowCells[need] : 0
+return r2 ? UIAHelper.InnerCheckState(r2) : -1
+}
+rowAfter := RowCheckNow()
+if (rowAfter == 0)
+WaitUntil(() => ((modal := FlowScan.ScanRecommendModal(chromeHwnd)).bodyEdit && (rowAfter := RowCheckNow()) != 0), WaitMs(1000), 100, 2)
+if (rowAfter == 0) {
+RecStop("추천 " need "번 유형 체크 " (rowBefore == 1 ? "풀림" : "반영 안 됨")
+, "⚠️ 추천 " need "번 유형 " (rowBefore == 1 ? "체크가 이미 돼 있어 누른 결과 체크가 풀렸습니다." : "체크가 반영되지 않았습니다.") "`n"
+. "추천 창에서 유형 체크를 직접 확인한 뒤, 무상·처리내용은 직접 입력하고 이력셋은 F4로 붙여 주세요.", 5000, [50029])
+return
+}
+if (rowAfter == -1)
+Log("REC  추천 " need "번 체크 상태 판정 불가 -> 진행")
+}
+F2Step("'무상' 선택")
+if (modal.freeRadio) {
+Tip("📌 [상담결과] '무상' 선택 중...", 0)
+if !SafeClick(modal.freeRadio, 60)
+return
+freeSt := -1
+if !WaitUntil(() => ((modal := FlowScan.ScanRecommendModal(chromeHwnd)).bodyEdit && modal.freeRadio && (freeSt := modal.freeRadio.selected) == 1), WaitMs(1000), 100, 2) {
+RecStop("'무상' 선택 확인 안 됨 (선택 상태 " freeSt ")"
+, "⚠️ '무상'을 눌렀지만 선택된 것을 확인하지 못해 멈췄습니다.`n추천 창에서 '무상'을 직접 확인하고, 처리내용은 직접 입력한 뒤 이력셋은 F4로 붙여 주세요.", 5000, [50013, 50026])
+return
+}
+} else {
+freeMissing := true
+Log("REC  '무상' 라디오 못 찾음 -> 누르지 않음 (이력셋 팝업 뒤 안내)")
+freeRec := StopRecord("'무상' 라디오 못 찾음 - 누르지 않음", { kind: "WARN", els: { hwnd: chromeHwnd, cts: [50013, 50026] } })
+}
+F2Step("처리내용 커서")
+Tip("✍️ [상담결과] '처리내용' 커서 ➔ 이력셋(F4) 실행...", 0)
+if !SafeClick(modal.bodyEdit, 60)
+return
+fi := ""
+if ((fr := WaitFocus("처리내용", 0, &fi)) != 1) {
+RecStop("처리내용 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ") - 이력셋 팝업 안 띄움"
+, "⚠️ '처리내용' 칸에 커서가 있는지 확인되지 않아 이력셋을 띄우지 않았습니다.`n칸을 클릭한 뒤 F4로 이력셋을 골라 주세요.", 3500, [50004], true)
+return
+}
+ok := true
+ToolTip()
+} finally {
+if (IsMacroRunning) {
+if (ok)
+EndMacro(freeMissing ? "완료(무상 못 찾음)" : "완료")
+else
+RecStop("안내 없이 끝남")
+}
+}
+if (!ok)
+return
+ShowHistoryMenu()
+if (freeMissing)
+Tip("⚠️ '무상' 단추를 찾지 못해 선택하지 않았습니다. 상담 결과 추천 창에서 직접 선택해 주세요."
+. ((freeRec != "") ? "`n(기록: " freeRec ")" : ""), 4000)
+}
+RecStop(reason, tip := "", ms := 3500, cts := 0, focus := false) {
+global IsMacroRunning
+if (!IsMacroRunning)
+return
+StopMacro(reason, { tip: (tip != "") ? tip : "⚠️ " reason, ms: ms
+, els: { hwnd: GetTargetChromeHwnd(), cts: (cts ? cts : 0), focus: focus } })
+}
+ScanTreeBaseline(chromeHwnd, col, drawerLeftX, treeMinY, allSel := false) {
+items := []
+ok := WaitUntil(() => ((items := FlowScan.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, treeMinY, allSel ? -1 : 0)), FlowScan.lastScanOk), WaitMs(1500), 50, 2)
+return ok ? items : 0
+}
+ClickTreeItemVerified(chromeHwnd, col, idx, item, drawerLeftX, treeMinY) {
+global IsMacroRunning
+if (FlowScan.recModalSeen)
+return -4
+if !SafeClick(item, 60)
+return -3
+st := "", fresh := 0
+Check() {
+rows := FlowScan.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, treeMinY, idx)
+if (!FlowScan.lastScanOk)
+return 0
+same := (rows.Length >= idx && rows[idx].name == item.name)
+if (same)
+fresh := rows[idx]
+st := same ? rows[idx].selected : -2
+return (st == 1 || st == -1) ? 1 : 0
+}
+WaitUntil(Check, WaitMs(1500), 50, 2)
+if (FlowScan.recModalSeen)
+return -4
+if (st == 0 && IsMacroRunning) {
+Log("UIA  목록 행 선택 미반영 -> 1회 다시 누름 (" col "열 " idx "번)")
+again := fresh ? fresh : item
+if !SafeClick(again, 60)
+return -3
+st := ""
+WaitUntil(Check, WaitMs(1500), 50, 2)
+}
+if (st == "")
+st := -1
+if (st == -1 || st == -2)
+Log("UIA  목록 행 선택 확인 불가 (" ((st == -2) ? "행 이름이 바뀜" : "선택 상태를 읽을 수 없음") ") (" col "열 " idx "번)")
+else if (st == 0)
+Log("UIA  목록 행 선택 확인 안 됨 (다시 눌러도 선택 안 됨) (" col "열 " idx "번)")
+return st
+}
+RecModalBlocks(stage, part2 := true) {
+global F2RecMenuPending, IsMacroRunning
+if !FlowScan.recModalSeen
+return false
+if (IsMacroRunning)
+F2RecMenuPending := true
+F2Stop("상담 결과 추천 창이 떠 있어 '" stage "' 전에 멈춤"
+, part2 ? "⚠️ 상담 결과 추천 창이 먼저 떠서 '" stage "' 전에 멈췄습니다.`n추천 메뉴(F1~F4)로 추천 창을 처리한 뒤 증상 선택과 [저장]은 직접 해 주세요."
+: "⚠️ 상담 결과 추천 창이 떠 있어 '" stage "' 전에 F2를 멈췄습니다.`n추천 메뉴(F1~F4)로 추천 창을 처리한 뒤 F2를 다시 눌러 주세요."
+, 5000, [50032])
+return true
+}
+ShowRecommendMenuIfIdle() {
+global IsMacroRunning
+if (IsMacroRunning)
+return
+if PopupManager.IsActive("recommend")
+return
+if (PopupManager.IsOpen || A_IsSuspended) {
+StartRecommendWatcher()
+return
+}
+ShowRecommendMenu()
+}
+WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 3000) {
+global IsMacroRunning
+last := 0
+IsSwitched() {
+last := FlowScan.ScanSearchToolDrawer(chromeHwnd, tabKey)
+tab := last.%tabKey%
+if (!tab || !last.searchInput)
+return 0
+if (tab.selected == 1)
+return last
+if (tab.selected == -1 && (A_TickCount - clickTick) >= 350)
+return last
+return 0
+}
+if (r := WaitUntil(IsSwitched, timeoutMs, 50)) {
+Log("UIA  검색 도구 탭 전환 확인: " tabKey " (선택상태 " r.%tabKey%.selected ", " (A_TickCount - clickTick) "ms)")
+return r
+}
+if (IsMacroRunning && !FlowScan.recModalSeen && last && last.%tabKey% && last.%tabKey%.selected == 0) {
+Log("RETRY 검색 도구 탭 재클릭: " tabKey " (선택 안 됨 확인)")
+if SafeClick(last.%tabKey%, 60) {
+clickTick := A_TickCount
+if (r := WaitUntil(IsSwitched, timeoutMs, 50)) {
+Log("UIA  검색 도구 탭 전환 확인 (재클릭 뒤): " tabKey " (선택상태 " r.%tabKey%.selected ", " (A_TickCount - clickTick) "ms)")
+return r
+}
+}
+}
+Log("UIA  검색 도구 탭 전환 실패: " tabKey " (선택상태 " ((last && last.%tabKey%) ? last.%tabKey%.selected : "탭 없음") ")")
+return 0
+}
+ProcessStep4_SendMessage() {
+if !CanStartMacro()
+return
+ShowSendOptionMenu()
+}
+BuildSendContentText(includePaymentChange := false) {
+global SendContentText, CurrentProductGroup
+if (!includePaymentChange)
+return SendContentText
+prod := Trim(CurrentProductGroup)
+paymentLine := (prod != "" ? prod " " : "") "납부방법 변경 완료 하였습니다."
+if (nlPos := InStr(SendContentText, "`n")) {
+firstLine := RTrim(SubStr(SendContentText, 1, nlPos - 1), "`r")
+restBody  := LTrim(SubStr(SendContentText, nlPos + 1), "`r`n")
+return firstLine "`n`n" paymentLine "`n`n" restBody
+}
+return SendContentText "`n`n" paymentLine
+}
+ExecuteStep4_SendMessage(includePaymentChange := false, resetVars := false, pressSend := false) {
+if !CanStartMacro()
+return
+BeginMacro("F3 발송업무")
+st := { clip: false, paste: "", warn: "", recs: [] }
+out := 0
+try {
+out := F3Run(st, includePaymentChange, resetVars, pressSend)
+} finally {
+F3Finish(st, out)
+}
+}
+F3Stop(stage, why, done := "", hint := 0) {
+return { act: "stop", stage: stage, why: why, done: done, hint: hint }
+}
+F3Hint(kind) {
+switch kind {
+case "처리결과":
+return { types: [50007, 50000, 50003, 50008, 50032] }
+case "발송":
+return { types: [50004, 50019, 50033, 50032] }
+case "보내기":
+return { types: [50000, 50004, 50033, 50032] }
+}
+return 0
+}
+F3Run(st, includePaymentChange, resetVars, pressSend) {
+global SendTitleText, SendMsgProblem, Step4ClipBakText, Step4ClipBakAll, BgStopNote
+Configs.Send.Load()
+if (SendMsgProblem != "")
+return F3Stop("시작", "[발송문구]에 " SendMsgProblem " 섞임 - 설정 파일 [발송문구] 끝을 고친 뒤 다시", "입력·보내기 안 함")
+body := BuildSendContentText(includePaymentChange)
+hwnd := GetTargetChromeHwnd()
+if (!hwnd)
+return F3Stop("시작", "상담 창이 고정되지 않음 - Alt+Q로 먼저 고정")
+if !ActivateWin(hwnd)
+return F3Stop("시작", "상담 창을 앞으로 가져오지 못함")
+StopRecommendWatcher()
+Step4ClipBakText := A_Clipboard
+Step4ClipBakAll  := ClipboardAll()
+st.clip := true
+ReleaseModifiers(15)
+r := F3SetResult(hwnd)
+if (r.act == "stop" || r.act == "handled")
+return r
+st.warn .= r.warn
+if r.HasOwnProp("rec")
+st.recs.Push(r.rec)
+Tip("🚀 [F3] 제목·내용 칸 찾는 중...", 0)
+f := F3FindSendFields(hwnd)
+if (f.act != "ok")
+return f
+s := f.scan, hint := F3Hint("발송")
+if !SafeClick(s.titleEdit, 50)
+return { act: "handled" }
+fi := ""
+if ((fr := WaitFocus("제목", 50004, &fi)) != 1)
+return F3Stop("제목 입력", "'제목' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") " - " fi ")", "", hint)
+Send("^a{Backspace}")
+Sleep(50)
+SendText(SendTitleText)
+Sleep(50)
+if (FlowScan.IsRecommendModalOpen(hwnd) == 1)
+return F3Stop("내용 입력", "추천 창이 뜸 - 추천 창을 먼저 처리", "제목만 입력됨", hint)
+BgStopNote := "제목은 입력됐습니다 (내용은 아직)"
+if !SafeClick(s.bodyEdit, 50)
+return { act: "handled" }
+if ((fr := WaitFocus("내용", 50004, &fi)) != 1)
+return F3Stop("내용 입력", "'내용' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") " - " fi ")", "제목만 입력됨", hint)
+Send("^a{Backspace}")
+BodyEmpty() {
+n := "", v := "", ct := 0
+return UIAHelper.GetFocused(&n, &v, true, &ct) && ct == 50004 && n == "내용" && Trim(v, " `t`r`n") == ""
+}
+if !WaitUntil(BodyEmpty, WaitMs(1000), 50)
+return F3Stop("내용 입력", "'내용' 칸을 비운 것을 확인하지 못함", "제목만 입력됨", hint)
+A_Clipboard := ""
+A_Clipboard := body
+if !ClipWait(1)
+return F3Stop("내용 입력", "클립보드에 내용을 넣지 못함", "제목만 입력됨")
+Sleep(80)
+st.paste := PasteAndConfirm(body, 100, false, true)
+if (st.paste == 0)
+return F3Stop("내용 입력", "내용 붙여넣기 확인 안 됨", "제목 입력됨 - 내용 칸을 확인", hint)
+if (!pressSend) {
+if (st.paste == -1)
+st.recs.Push({ stage: "내용 입력", why: "붙여넣기 반영을 확인할 수 없는 칸", done: "제목·내용 입력(내용은 확인 안 됨)", hint: hint })
+return { act: "done", sent: false, reset: false, unconfSend: false }
+}
+if (st.paste != 1)
+return F3Stop("보내기", "내용 붙여넣기를 확인할 수 없어 보내기 안 누름", "제목·내용 입력됨, 보내기·변수삭제 안 함 - 확인 뒤 직접", hint)
+p := F3PressSend(hwnd, f.startY, f.tabMinY)
+if (p.act == "sent")
+return { act: "done", sent: true, reset: resetVars, unconfSend: false }
+if (p.act == "unconf") {
+st.recs.Push(p.rec)
+return { act: "done", sent: false, reset: false, unconfSend: true }
+}
+return p
+}
+F3Finish(st, out) {
+global Step4ClipBakAll, Step4ClipBakText, BgStopNote
+if (st.paste == -1)
+Sleep(150)
+clipWarn := ""
+if (st.clip && IsObject(Step4ClipBakAll)) {
+if !SafeRestoreClipboard(Step4ClipBakAll, Step4ClipBakText) {
+Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
+clipWarn := "`n⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해 주세요."
+}
+Step4ClipBakAll := "", Step4ClipBakText := ""
+}
+if (!IsObject(out)) {
+EndMacro("중단 - 오류")
+return
+}
+if (out.act == "handled")
+return
+if (out.act == "stop") {
+done := (out.done != "") ? out.done : BgStopNote
+for rec in st.recs
+done .= ((done != "") ? " / " : "") rec.stage " - " rec.why " (" rec.done ")"
+StopMacro(out.why, { step: out.stage, done: done
+, tip: "⚠️ [F3 멈춤] " out.why ((done != "") ? "`nℹ️ " done : "") clipWarn
+, els: IsObject(out.hint) ? { hwnd: GetTargetChromeHwnd(), cts: out.hint.types } : 0 })
+return
+}
+errName := ""
+for rec in st.recs
+if ((fn := StopRecord(rec.why, { kind: "WARN", step: rec.stage, done: rec.done
+, els: IsObject(rec.hint) ? { hwnd: GetTargetChromeHwnd(), cts: rec.hint.types } : 0 })) != "")
+errName := fn
+EndMacro(st.recs.Length ? "완료(확인 안 됨)" : "완료")
+if (out.reset)
+ResetSessionVariables()
+if (out.unconfSend)
+msg := "⚠️ '보내기'를 눌렀지만 제목·내용 칸이 비워지는 것을 확인하지 못했습니다.`n발송됐는지 화면을 확인해 주세요. (다시 누르지 않았습니다 / 변수삭제는 하지 않았습니다)", ms := 6000
+else if (st.paste == -1)
+msg := "⚠️ 발송 내용이 붙은 것을 확인하지 못했습니다. 내용 칸을 확인해 주세요.", ms := 3500
+else
+msg := "🎉 [F3 완료] 제목·내용 입력" (out.sent ? " + 📨 보내기" (out.reset ? " + 🧹 변수삭제" : "") : "") " 완료!", ms := out.sent ? 2000 : 1500
+tail := st.warn clipWarn (errName != "" ? "`n(기록: " errName ")" : "")
+Tip(msg tail, (tail != "") ? Max(ms, 3000) : ms)
+}
+F3SetResult(hwnd) {
+global F3ResultTarget, BgStopNote
+target := Trim(F3ResultTarget)
+if (target == "") {
+Log("F3   처리결과 단계 건너뜀 ([옵션] 처리결과 비어 있음)")
+return { act: "off", warn: "" }
+}
+pressed := false
+hint := F3Hint("처리결과")
+editDone := "처리결과 편집 모드가 열려 있음 - 직접 고르고 [저장]하거나 [취소]"
+Block(why) {
+if (!pressed) {
+Log("F3   처리결과 못 바꿈 -> 발송업무 계속: " why)
+return { act: "warn", warn: "`n⚠️ 처리결과를 '" target "'로 저장하지 못했습니다 (" why "). 화면에서 처리결과를 확인해 주세요." }
+}
+return F3Stop("처리결과", why, editDone, hint)
+}
+F3RecStop(stage) {
+return F3Stop("처리결과", "추천 창이 떠 있음(" stage ") - 추천 창을 먼저 처리", pressed ? editDone : "", hint)
+}
+Tip("🗂️ [F3] 처리결과 '" target "'로 바꾸는 중...", 0)
+s := FlowScan.ScanResultField(hwnd)
+if (!s.ok)
+return Block("화면 읽기 실패")
+if (s.recModal)
+return F3RecStop("시작")
+if (s.ambiguous != "")
+return Block("처리결과 칸이 여럿(" s.ambiguous ") - 다른 고객 화면이 열려 있는지 확인")
+if (!s.combo && s.row && s.rowValue == target) {
+Log("F3   처리결과 이미 '" target "' -> 건너뜀")
+return { act: "ok", warn: "" }
+}
+fromVal := s.combo ? s.combo.value : s.rowValue
+if (!s.combo) {
+if (!s.pencil)
+return Block("처리결과 칸 못 찾음 - '고객상담' 탭인지 확인")
+if !SafeClick(s.pencil, 60)
+return { act: "handled" }
+pressed := true
+if !WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).combo || s.recModal || s.ambiguous != ""), WaitMs(3000), 50)
+return Block("편집 칸 안 열림")
+if (s.recModal)
+return F3RecStop("연필 뒤")
+if (s.ambiguous != "")
+return Block("처리결과 칸이 여럿(" s.ambiguous ")")
+}
+if (s.combo.value != target) {
+if !SafeClick(s.combo, 60)
+return { act: "handled" }
+pressed := true
+PickOpt() {
+s := FlowScan.ScanResultField(hwnd, target, true)
+if (s.recModal)
+return "REC"
+return (s.opt && s.combo && s.combo.expanded == 1) ? s.opt : 0
+}
+if !(opt := WaitUntil(PickOpt, WaitMs(3000), 50))
+return Block((s.optCount > 1) ? "'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)" : "'" target "' 항목 못 찾음 - [옵션] 처리결과 이름 확인")
+if !IsObject(opt)
+return F3RecStop("목록 연 뒤")
+if !SafeClick(opt, 60)
+return { act: "handled" }
+if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)
+return Block("값이 안 바뀜")
+if (s.recModal)
+return F3RecStop("값 확인 뒤")
+}
+if (s.recModal)
+return F3RecStop("저장 전")
+if (s.pairs != 1 || !s.save || s.save.enabled == 0)
+return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
+BgStopNote := "처리결과는 '" target "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"
+if !SafeClick(s.save, 60)
+return { act: "handled" }
+BgStopNote := ""
+if WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == target), WaitMs(5000), 100) {
+Log("F3   처리결과 '" fromVal "' -> '" target "' 저장 확인")
+return { act: "ok", warn: "" }
+}
+Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음)")
+return { act: "unconf"
+, warn: "`n⚠️ 처리결과 [저장]을 눌렀지만 저장이 확인되지 않았습니다. 화면에서 처리결과를 확인해 주세요."
+, rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint } }
+}
+F3FindSendFields(hwnd) {
+rect := GetWinRect(hwnd)
+startY  := rect[2] + 200
+tabMinY := rect[2] + 185
+hint := F3Hint("발송")
+scrollErr := ""
+Scan() => FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY)
+ScrollToSend() {
+what := FlowScan.ScrollSendIntoView(hwnd, startY, tabMinY, &scrollErr)
+if (what == "")
+return 0
+Log("F3   발송업무 " what "이 화면 밖 -> 보이도록 스크롤 요청")
+got := 0
+WaitUntil(() => ((got := Scan()).titleEdit && got.bodyEdit) || (what == "탭" && got.sendTab) || got.recModal, WaitMs(3000), 50)
+return got
+}
+F3RecStop() => F3Stop("발송업무", "추천 창이 떠 있음 - 추천 창을 먼저 처리", "", hint)
+s := Scan()
+if (s.recModal)
+return F3RecStop()
+if (!(s.titleEdit && s.bodyEdit) && (moved := ScrollToSend()))
+s := moved
+if (s.recModal)
+return F3RecStop()
+tabClicked := false
+if (!s.titleEdit && s.sendTab) {
+if (UIAHelper.GetSelectedState(s.sendTab.ref) == 1)
+Log("F3   '발송업무' 탭이 이미 선택됨 -> 누르지 않고 '제목' 칸 대기")
+else if !SafeClick(s.sendTab, 60)
+return { act: "handled" }
+tabClicked := true
+WaitUntil(() => (s := Scan()).titleEdit || s.recModal, WaitMs(3000), 100)
+}
+if (tabClicked && !s.recModal && !(s.titleEdit && s.bodyEdit)) {
+if (moved := ScrollToSend())
+s := moved
+else if (s.titleEdit)
+WaitUntil(() => ((s := Scan()).titleEdit && s.bodyEdit) || s.recModal, WaitMs(3000), 100)
+}
+if (s.recModal)
+return F3RecStop()
+sErr := (scrollErr != "") ? " (" scrollErr ")" : ""
+if (!s.titleEdit)
+return F3Stop("발송업무", "'제목' 칸 못 찾음" sErr " - 발송업무 화면인지 확인", "", hint)
+if (!s.bodyEdit)
+return F3Stop("발송업무", "'내용' 칸 못 찾음" sErr " - 발송업무 화면인지 확인", "", hint)
+if F3DrawerCovers(s)
+return F3Stop("발송업무", "검색 도구 서랍이 제목·내용 칸을 가림 - 서랍을 최소화한 뒤 다시", "", hint)
+return { act: "ok", scan: s, startY: startY, tabMinY: tabMinY }
+}
+F3DrawerCovers(s) {
+d := s.drawerRc
+if (!d)
+return false
+InD(x, y) => (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h)
+t := s.titleEdit, b := s.bodyEdit
+return InD(t.x + Min(120, t.w // 2), t.cy) || InD(b.x + Min(120, b.w // 2), b.y + Min(45, b.h // 2))
+}
+F3PressSend(hwnd, startY, tabMinY) {
+global SendTitleText, BgStopNote
+hint := F3Hint("보내기")
+done := "제목·내용 입력됨, 보내기·변수삭제 안 함 - 확인 뒤 직접 '보내기'"
+Norm(t) => Trim(RegExReplace(t, "\s+", " "))
+if (Norm(SendTitleText) == "")
+return F3Stop("보내기", "발송 제목(설정 [발송문구])이 비어 있어 보내기 안 누름", done)
+s := 0
+WaitUntil(() => (s := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true)).recModal || (s.sendBtn && s.sendBtn.enabled != 0), WaitMs(1000), 100)
+if !IsObject(s)
+return { act: "handled" }
+if (s.recModal)
+return F3Stop("보내기", "추천 창이 떠 있어 보내기 안 누름", done, hint)
+if (!s.titleEdit || !s.bodyEdit)
+return F3Stop("보내기", "제목·내용 칸을 다시 찾지 못해 보내기 안 누름", done, hint)
+if (Norm(s.titleEdit.text) !== Norm(SendTitleText))
+return F3Stop("보내기", "'제목' 칸 값이 발송 제목과 달라 보내기 안 누름", done, hint)
+if (!s.bodyEdit.hasText)
+return F3Stop("보내기", "'내용' 칸이 비어 있어 보내기 안 누름", done, hint)
+if (!s.sendBtn)
+return F3Stop("보내기", "'보내기' 단추 " (s.sendBtnCount ? s.sendBtnCount "개(여럿)" : "못 찾음"), done, hint)
+if (s.sendBtn.enabled == 0)
+return F3Stop("보내기", "'보내기' 단추 사용 불가", done, hint)
+BgStopNote := "제목·내용 입력은 끝났습니다. '보내기'가 눌렸는지(제목·내용 칸이 비워졌는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요. (변수삭제는 하지 않았습니다)"
+Log("F3   보내기 누름")
+Tip("📨 [F3] '보내기' 누르고 발송 확인 중...", 0)
+if !SafeClick(s.sendBtn, 60)
+return { act: "handled" }
+e := 0
+if WaitUntil(() => ((e := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true)).titleEdit && e.bodyEdit
+&& !e.titleEdit.hasText && !e.bodyEdit.hasText), WaitMs(6000), 150) {
+Log("F3   발송 확인 (제목·내용 칸 비워짐)")
+return { act: "sent" }
+}
+Log("F3   보내기 뒤 발송 확인 안 됨 (다시 누르지 않음)")
+return { act: "unconf", rec: { stage: "보내기", why: "보내기 누름 -> 제목·내용 칸 비워짐 확인 안 됨", done: "보내기 1번 누름(다시 누르지 않음), 변수삭제 안 함", hint: hint } }
+}
+^!F9:: Diag.Start()
+class Diag {
+static maxMs := 10000
+static lines := [], heads := [], cnt := Map(), t0 := 0, seenN := 0, hidN := 0, hid := ""
+static focus := { el: 0, rc: 0, role: "-", info: "" }
+static StateKeys := ["선택", "체크", "펼침", "aria", "사용가능", "종합"]
+static Start() {
+global IsMacroRunning, IsConfirming, ScriptVersion, HKLibVersion, WaitScale
+if (IsMacroRunning || IsConfirming || PopupManager.IsOpen) {
+Tip("⏳ [점검] 다른 작업이 진행 중이거나 확인창·팝업이 열려 있어 시작하지 않았습니다.", 2000)
+return
+}
+BeginMacro("점검 모드")
+this.lines := [], this.heads := [], this.cnt := Map(), this.t0 := A_TickCount, this.seenN := 0, this.hidN := 0, this.hid := ""
+this.focus := { el: 0, rc: 0, role: "-", info: "" }
+try {
+Tip("🔎 [점검] 지금 화면의 단계 전제를 읽는 중... (누르지 않음 / Esc: 중지)", 0)
+this.Head("HK 점검 모드 - 단계별 전제 점검 (Ctrl+Alt+F9) / 읽기만 함 (누르지 않음) / 고객 이름·전화번호·값은 넣지 않음 (7자리 이상 숫자는 가림)")
+this.Head("판: HK " ScriptVersion " / HK_lib " HKLibVersion " / AutoHotkey " A_AhkVersion " / 시각 " FormatTime(, "yyyy-MM-dd HH:mm:ss"))
+this.Head("화면 " A_ScreenWidth "x" A_ScreenHeight " / 시스템 DPI " A_ScreenDPI " / 대기배율 " WaitScale " / 상태 캐시 스위치 " (UIAHelper.stateCacheOK ? "켜짐" : "꺼짐"))
+this.Head("줄: [메인 가능] / [서브 필요 후보] -> 막힌 전제 / [돌려 봐야 앎] -> 화면만으로 모르는 전제 / [읽기 실패] - 각 줄 '찾기 · 누르기 · 확인'")
+this.Now()
+} catch as e {
+this.Add("읽기 실패", "점검", "-", "점검 중 오류로 여기서 그만둠 (" Type(e) ((e is Error) ? " / " e.What " / " e.Line "줄" : "") ")")
+}
+this.EndFlow()
+file := this.Write()
+sum := this.Summary()
+try Log("DIAG 점검 모드 " sum " (" FmtMs(A_TickCount - this.t0) ")" ((file != "") ? " | 기록 " file : " | 기록 파일 못 씀"))
+if (IsMacroRunning)
+EndMacro("완료")
+Tip("🔎 [점검 끝] " sum ((file != "") ? "`n(기록: " file ")" : "`n⚠️ 기록 파일을 쓰지 못했습니다 (logs 폴더 확인)"), 8000)
+}
+static Head(text) => this.heads.Push(MaskDigits("# " text))
+static Note(text) => this.lines.Push(MaskDigits("#   " text))
+static Add(kind, id, name, text) {
+this.cnt[kind] := (this.cnt.Has(kind) ? this.cnt[kind] : 0) + 1
+this.lines.Push(MaskDigits("[" kind "] " id " " name " | " text))
+}
+static N(kind) => this.cnt.Has(kind) ? this.cnt[kind] : 0
+static Summary() => "단계 " this.seenN "개 봄 · 메인 가능 " this.N("메인 가능") " · 서브 필요 후보 " this.N("서브 필요 후보") " · 돌려 봐야 앎 " this.N("돌려 봐야 앎")
+. (this.N("읽기 실패") ? " · 읽기 실패 " this.N("읽기 실패") : "") " · 볼 것 없음 " this.hidN
+static Write() {
+global LogDir, ScriptVersion
+try {
+if !DirExist(LogDir)
+DirCreate(LogDir)
+base := "점검_" FormatTime(, "yyyyMMdd_HHmmss") "_v" ScriptVersion
+name := base ".log", k := 1
+while FileExist(LogDir "\" name)
+k++, name := base "_" k ".log"
+out := ""
+for s in this.heads
+out .= s "`n"
+out .= "# 요약: " this.Summary() " (" FmtMs(A_TickCount - this.t0) ")`n`n"
+for s in this.lines
+out .= s "`n"
+f := FileOpen(LogDir "\" name, "w", "UTF-8")
+f.Write(out)
+f.Close()
+return name
+}
+return ""
+}
+static Over(id, name) {
+if (A_TickCount - this.t0 < this.maxMs)
+return false
+this.Add("읽기 실패", id, name, "시간 한도 " this.maxMs "ms를 넘어 건너뜀 (응답이 느린 창 - 다시 점검)")
+return true
+}
+static Ms() {
+static f := 0
+if (!f)
+DllCall("QueryPerformanceFrequency", "Int64*", &f)
+c := 0
+DllCall("QueryPerformanceCounter", "Int64*", &c)
+return c * 1000 / f
+}
+static Ok(t) => { st: 1, txt: t }
+static Bad(t) => { st: 0, txt: t }
+static Ask(t) => { st: 2, txt: t }
+static NA(t := "-") => { st: -1, txt: t }
+static Step(id, name, f, p, c) {
+this.seenN++
+bad := "", ask := ""
+for x in [["찾기", f], ["누르기", p], ["확인", c]] {
+if (x[2].st == 0)
+bad .= ((bad != "") ? "·" : "") x[1]
+else if (x[2].st == 2)
+ask .= ((ask != "") ? "·" : "") x[1]
+}
+txt := "찾기 " f.txt " · 누르기 " p.txt " · 확인 " c.txt
+if (bad != "")
+this.Add("서브 필요 후보", id, name, txt " -> " bad)
+else if (ask != "")
+this.Add("돌려 봐야 앎", id, name, txt " -> " ask)
+else
+this.Add("메인 가능", id, name, txt)
+}
+static Hide(id, name) {
+this.hidN += InStr(id, "~") ? this.Span(id) : 1
+this.hid .= ((this.hid != "") ? " · " : "") id " " name
+}
+static Span(id) => RegExMatch(id, "-(\d+)~(\d+)$", &mm) ? mm[2] - mm[1] + 1 : 1
+static Flow(name) {
+this.EndFlow()
+this.lines.Push("# ── " name)
+}
+static EndFlow() {
+if (this.hid != "")
+this.lines.Push("#   볼 것 없음: " this.hid)
+this.hid := ""
+}
+static Press(rc) {
+if (!rc)
+return this.NA()
+why := "", x := 0, y := 0
+TargetPoint(rc, &x, &y)
+how := UIAHelper.ClickElement(rc.ref, x, y, &why, true)
+return (how != "") ? this.Ok(how) : this.Bad("누를 동작 없음 (" why ")")
+}
+static Cursor(want, wantCt, rc) {
+f := this.focus
+if (!rc)
+return this.NA()
+if (!f.el || !f.rc)
+return this.Bad("커서 요소를 읽지 못함 (" f.info ")")
+r := f.rc
+if !(r.cx >= rc.x - 2 && r.cx <= rc.x + rc.w + 2 && r.cy >= rc.y - 2 && r.cy <= rc.y + rc.h + 2)
+return this.Ask("커서 판정 (칸을 눌러 커서를 넣고 다시)")
+inf := ""
+k := FocusCheck(want, wantCt, &inf)
+return (k == 1) ? this.Ok("커서 판정 1") : this.Bad("커서 판정 " k " (" inf " / 역할 " f.role " / 기대 이름 '" want "'" (wantCt ? " + 종류 " wantCt : "") ")")
+}
+static CursorValue(rc) {
+f := this.focus
+if (!rc || !f.rc || !(f.rc.cx >= rc.x - 2 && f.rc.cx <= rc.x + rc.w + 2 && f.rc.cy >= rc.y - 2 && f.rc.cy <= rc.y + rc.h + 2))
+return this.NA("(커서를 넣으면 칸 값 읽힘 확인)")
+v := ""
+return ChromeFocusValue(&v) ? this.Ok("커서 칸 값 읽힘 (값은 안 적음)") : this.Bad("커서 칸 값을 못 읽음 - 붙여넣기 확인 못 함")
+}
+static SelOf(rc) => (IsObject(rc) && rc.HasOwnProp("selected")) ? rc.selected : UIAHelper.GetSelectedState(rc.ref)
+static Count(m, name, ct, onScreen := true) => m.cnt.Has(name "|" ct) ? m.cnt[name "|" ct][onScreen ? 1 : 2] : 0
+static MainBad(m, id, name) {
+if !(m.hwnd && m.n <= 0)
+return false
+this.Add("읽기 실패", id, name, "상담 창을 못 읽음 (" this.WinState(m.hwnd) ")")
+return true
+}
+static WinState(hwnd) {
+mm := 0
+try mm := WinGetMinMax("ahk_id " hwnd)
+if (mm == -1)
+return "최소화 - 웹 화면을 못 읽음"
+cov := this.Covered(hwnd)
+return "보임" ((cov >= 0) ? " · 위 창에 가려진 넓이 약 " cov "%" ((cov >= 95) ? " - 완전히 가려짐" : "") : "")
+}
+static Now() {
+rd := this.Ready()
+this.ReadFocus()
+main := GetTargetChromeHwnd(), soft := GetSoftphoneChromeHwnd()
+m := this.ReadMain(main)
+s := this.ReadSoft(soft)
+nt := this.ReadNote()
+this.F1(m, s, nt)
+this.F2a(m)
+this.F2b(m)
+this.Rec(m)
+this.F3(m)
+this.F4()
+this.E0(rd, m)
+}
+static Ready() {
+global LogDir
+rd := { uia: UIAHelper.Init() ? true : false, cond: false, cr: false, to: false, log: false }
+rd.cond := rd.uia && UIAHelper.CondCT(50000) && UIAHelper.CondNameNotEmpty()
+rd.cr := rd.uia && UIAHelper.CacheReq("base") && UIAHelper.CacheReq("state") && UIAHelper.CacheReq("dump")
+if (rd.uia)
+try rd.to := ComObjQuery(UIAHelper.uia, "{34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}") ? true : false
+try {
+if !DirExist(LogDir)
+DirCreate(LogDir)
+probe := LogDir "\점검_쓰기확인.tmp"
+FileOpen(probe, "w").Close()
+FileDelete(probe)
+rd.log := true
+}
+return rd
+}
+static ReadFocus() {
+f := { el: 0, rc: 0, role: "-", info: "" }
+inf := ""
+FocusCheck("", 0, &inf)
+f.info := inf
+if (f.el := UIAHelper.Focused()) {
+try f.rc := UIAHelper.GetRect(f.el)
+if UIAHelper.LiveProp(f.el, 30101, &rv)
+f.role := UIAHelper.ClipText(rv, 30)
+}
+this.focus := f
+}
+static ReadMain(hwnd) {
+global F3ResultTarget
+m := { hwnd: hwnd, n: -1, cnt: Map(), phoneOn: 0, phoneOff: 0, info: 0, entry: 0, drawer: 0, inline: 0, modalOpen: -1, modal: 0
+, result: 0, send: 0, csms: 0, rows: Map() }
+if (!hwnd)
+return m
+sc := UIAHelper.Scan(hwnd, UIAHelper.CondNameNotEmpty(), "점검")
+m.n := sc.n
+want := this.CountNames()
+for el in sc {
+nm := Trim(el.Name)
+if want.Has(nm) {
+key := nm "|" el.CT, c := m.cnt.Has(key) ? m.cnt[key] : [0, 0]
+c[el.Off ? 2 : 1]++, m.cnt[key] := c
+} else if (InStr(nm, "인입번호") && RegExMatch(nm, "인입번호\s*[:：]?\s*[0-9\-]{7,}")) {
+if (el.Off)
+m.phoneOff++
+else
+m.phoneOn++
+}
+}
+sc := 0
+if (m.n <= 0 || this.Over("F1", "상담 창 화면 읽기"))
+return m
+rect := GetWinRect(hwnd)
+r := FlowScan.ExtractCustomerInfo(hwnd)
+m.info := { phone: (r.phone != ""), name: (r.name != ""), nameSrc: r.nameSrc }
+r := 0
+m.entry := FlowScan.ScanF2Entry(hwnd, rect[2] + 190, rect[4] - 100)
+if this.Over("F2", "검색 도구 서랍")
+return m
+wr := (rect[3] - rect[1]) / ScreenRef.WinW
+aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr)), y1: rect[2] + 190, y2: rect[2] + 610 }
+m.drawer := FlowScan.ScanSearchToolDrawer(hwnd, "prodTab", aiRgn)
+if (m.drawer.sympTab)
+m.drawer.sympTab.selected := UIAHelper.GetSelectedState(m.drawer.sympTab.ref)
+if ((m.entry.pencil || m.entry.pencilHidden) && !this.Over("F2a", "구독여부 편집 칸"))
+m.inline := FlowScan.ScanInlineSubFields(hwnd, rect[2] + 190, rect[4])
+if this.Over("R", "상담 결과 추천 창")
+return m
+m.modalOpen := FlowScan.IsRecommendModalOpen(hwnd)
+if (m.modalOpen == 1) {
+m.modal := FlowScan.ScanRecommendModal(hwnd)
+for rc in m.modal.rowCells
+rc.chk := rc.off ? -9 : UIAHelper.InnerCheckState(rc)
+}
+if this.Over("F3", "처리결과 칸")
+return m
+m.result := FlowScan.ScanResultField(hwnd, Trim(F3ResultTarget), true)
+if this.Over("F3", "발송업무 탭")
+return m
+m.send := FlowScan.ScanSendMessageTab(hwnd, rect[2] + 200, rect[2] + 185, true)
+if (m.send.sendTab)
+m.send.sendTab.selected := UIAHelper.GetSelectedState(m.send.sendTab.ref)
+if this.Over("F1", "CSMS")
+return m
+m.csms := FlowScan.ScanCsmsPhoneSearch(hwnd)
+d := m.drawer
+if (d.isSearchOpen && d.searchInput) {
+for col in [2, 3] {
+if this.Over("F2", "서랍 목록 " col "열")
+break
+items := FlowScan.ScanDrawerTreeColumn(hwnd, col, d.searchInput.x, d.searchInput.y + 25, -1)
+m.rows[col] := { ok: FlowScan.lastScanOk, items: items, mixed: FlowScan.treeMixed, scrolled: FlowScan.treeScrolled }
+}
+}
+return m
+}
+static CountNames() {
+static w := 0
+if (!w) {
+w := Map()
+for s in ["구독여부", "Y", "Search", "저장", "제목", "내용", "입력하세요.", "조회", "고객 통합 관리"]
+w[s] := true
+}
+return w
+}
+static ReadSoft(hwnd) {
+s := { hwnd: hwnd, n: -1, chk: 0, chkN: 0, txt: false, btn: 0, btnN: 0, mark: false, state: -1, plan: "", call: -1, status: "" }
+if (!hwnd || this.Over("F1", "소프트폰"))
+return s
+sc := UIAHelper.Scan(hwnd, UIAHelper.CondNameNotEmpty(), "점검소프트폰")
+s.n := sc.n
+for el in sc {
+name := el.Name
+if InStr(name, "업무예약") {
+s.mark := true
+ct := el.CT
+if (ct == 50002) {
+s.chkN++
+if (!s.chk)
+s.chk := el.Rect
+} else if (ct == 50020)
+s.txt := true
+} else if InStr(name, "콜대기") {
+s.mark := true
+if (el.CT == 50000) {
+s.btnN++
+if (!s.btn)
+s.btn := el.Rect
+}
+}
+}
+sc := 0
+if (s.chk)
+s.state := UIAHelper.GetToggleState(s.chk.ref, true)
+s.plan := SoftReservePlan(s.chk ? true : false, s.txt, s.state)
+st := ""
+s.call := FlowScan.IsSoftphoneInCall(hwnd, &st), s.status := st
+return s
+}
+static ReadNote() {
+global WorkFileName, WorkFileNameNoExt
+nt := { hwnd: GetWorkNotepadHwnd(), back: 0, ctl: 0, textOk: false }
+if (!nt.hwnd) {
+nameRx := "^[*●•]?\s*(?:\Q" WorkFileName "\E(?:$|\.\s|[\s,:;•●*(\-])|\Q" WorkFileNameNoExt "\E(?:$|\.\s))"
+for nh in WinGetList("ahk_exe notepad.exe") {
+if this.Over("F1", "메모장 탭")
+break
+sc := UIAHelper.Scan(nh, UIAHelper.CondCT(50019), "점검메모장")
+for el in sc
+if (el.CT == 50019 && RegExMatch(Trim(el.Name), nameRx))
+nt.back++
+}
+return nt
+}
+nt.ctl := NoteEditCtl(nt.hwnd)
+for ctrl in NoteBodyIds(nt.ctl) {
+try {
+ControlGetText(ctrl, "ahk_id " nt.hwnd)
+nt.textOk := true
+break
+}
+}
+return nt
+}
+static F1(m, s, nt) {
+global SoftphoneChromeHwnd
+this.Flow("F1 고객정보 추출 (소프트폰 · 상담 1번 탭 · 업무.txt · CSMS)")
+if (!s.hwnd)
+this.Hide("F1-1~4", "소프트폰 (창 없음)")
+else {
+this.Step("F1-1", "소프트폰 읽기", (s.n > 0) ? this.Ok("이름 있는 요소 " s.n "개" ((s.hwnd == SoftphoneChromeHwnd) ? "" : " (등록 안 됨 - 제목으로 찾음)"))
+: this.Bad("못 읽음 (" this.WinState(s.hwnd) ")"), this.NA(), this.NA())
+if (s.n > 0) {
+this.Step("F1-2", "업무예약 체크 칸", !s.chk ? this.Bad(s.txt ? "체크 칸 없음 - 글자만 보임" : "못 찾음") : this.Ok((s.chkN > 1) ? "첫 것 (" s.chkN "개)" : "1개")
+, !s.chk ? this.NA() : (s.state == 1) ? this.NA("이미 켜짐 - 누르지 않음") : this.Press(s.chk)
+, !s.chk ? this.NA() : (s.state == -1 || s.state == 2) ? this.Bad("체크 상태 판정 불가 (" s.state ")") : this.Ok("체크 상태 " s.state " 읽힘"))
+this.Step("F1-3", "콜대기 단추", !s.btn ? this.Bad("못 찾음") : this.Ok((s.btnN > 1) ? "첫 것 (" s.btnN "개)" : "1개"), this.Press(s.btn)
+, (s.call == -1) ? this.Bad("통화 감시 신호 판정 불가") : this.Ok("통화 감시 신호 읽힘 (F1-4)"))
+this.Step("F1-4", "통화 표지·상태 글자", s.mark ? this.Ok("소프트폰 표지 보임") : this.Bad("소프트폰 표지(업무예약·콜대기) 없음 - 상태 글자를 안 읽음")
+, this.NA(), (s.call == -1) ? this.Bad("판정 불가 (-1)")
+: this.Ok(((s.call == 1) ? "통화중" : "통화중 아님") " / 상태 글자 " ((s.status != "") ? "'" s.status "'" : "없음·애매함")))
+} else
+this.Hide("F1-2~4", "소프트폰 단계 (창을 못 읽음)")
+}
+mb := this.MainBad(m, "F1-5~11", "상담 1번 탭·CSMS")
+if (!mb && !m.hwnd)
+this.Hide("F1-5~11", "상담 1번 탭·CSMS (상담 창 없음)")
+else if (!mb) {
+i := m.info
+if !(i && (m.phoneOn + m.phoneOff || i.phone || i.name))
+this.Hide("F1-5~6", "상담 1번 탭 (인입번호·고객명이 보이지 않음)")
+else {
+this.Step("F1-5", "인입번호", (m.phoneOn == 1) ? this.Ok("화면 안 1개") : (m.phoneOn > 1) ? this.Ok("화면 안 " m.phoneOn "개 (첫 것)")
+: (m.phoneOff) ? this.Bad("화면 밖에만 " m.phoneOff "개 (c37 - 화면 안 값만 씀)") : this.Bad("못 찾음"), this.NA()
+, i.phone ? this.Ok("v7 F1 읽기 읽힘 (번호는 안 적음)") : this.Bad("v7 F1 읽기 못 읽음"))
+this.Step("F1-6", "고객명", (i.nameSrc == "인사말") ? this.Ok("1순위 인사말") : (i.nameSrc != "") ? this.Bad("1순위 인사말 없음 - 2순위 '" i.nameSrc "'로 읽힘")
+: this.Bad("못 찾음 (인사말·선택된 탭·화면 안 제목 모두 없음)"), this.NA(), this.NA("(이름은 안 적음)"))
+}
+c := m.csms
+if !(c && (c.input || c.tab || c.button || c.combo))
+this.Hide("F1-8~11", "CSMS (2번 탭이 앞이 아님)")
+}
+if (!nt.hwnd && !nt.back)
+this.Hide("F1-7", "업무.txt 메모장 (열려 있지 않음 - F1이 새로 엶)")
+else
+this.Step("F1-7", "업무.txt 메모장 본문", nt.hwnd ? this.Ok("제목으로 찾음") : this.Bad("탭 메모장 뒤 탭에만 있음 (" nt.back "개) - 탭 선택(대체 길)")
+, !nt.hwnd ? this.NA() : nt.ctl ? this.Ok("본문 컨트롤 찾음") : this.Bad("보이는 본문 컨트롤 못 찾음")
+, !nt.hwnd ? this.NA() : nt.textOk ? this.Ok("본문 읽힘 (글은 안 적음)") : this.Bad("본문을 못 읽음 - 기록 확인 못 함"))
+c := m.csms
+if (m.hwnd && m.n > 0 && c && (c.input || c.tab || c.button || c.combo)) {
+tabN := this.Count(m, "고객 통합 관리", 50019)
+this.Step("F1-8", "CSMS 하단 탭", c.tab ? this.Ok((tabN > 1) ? "가장 아래 것 (" tabN "개)" : "1개") : this.Bad("못 찾음")
+, !c.tab ? this.NA() : (c.tabSel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(c.tab)
+, !c.tab ? this.NA() : (c.tabSel == -1) ? this.Bad("선택 상태 판정 불가 (-1)") : this.Ok("선택 상태 " c.tabSel " 읽힘"))
+if (!c.combo)
+this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Bad(c.input ? "콤보 못 찾음 (입력칸 왼쪽 같은 줄)" : "입력칸을 못 골라 콤보를 정하지 않음"), this.NA(), this.NA())
+else if (c.comboVal == "계약자연락처")
+this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.NA("이미 '계약자연락처' - 누르지 않음"), this.Ok("콤보 값 읽힘"))
+else if !this.Over("F1-9", "연락처 종류 콤보·'계약자연락처'") {
+lo := FlowScan.ScanCsmsListOption(m.hwnd, "계약자연락처", c.combo)
+this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", c.opener ? this.Ok("콤보·열기 단추 1개씩") : this.Bad("열기 단추 못 찾음"), this.Press(c.opener)
+, lo.any ? ((lo.n == 1) ? this.Ok("목록 열림 - '계약자연락처' 1개") : this.Bad("목록 열림 - '계약자연락처' " lo.n "개"))
+: this.Ask("목록을 연 뒤 '계약자연락처' 1개인지 (목록을 연 채 다시)"))
+}
+this.Step("F1-10", "CSMS 입력칸 (커서)", c.input ? this.Ok("입력칸·조회 짝 1개")
+: this.Bad("짝이 정확히 1개가 아님 (c43) - 화면 안 '입력하세요.' " this.Count(m, "입력하세요.", 50004) " · '조회' " this.Count(m, "조회", 50000))
+, this.Cursor("입력하세요.", 0, c.input), this.CursorValue(c.input))
+this.Step("F1-11", "'조회' 단추", c.button ? this.Ok("1개 (짝)") : this.Bad("짝이 정확히 1개가 아님 (c43)"), this.Press(c.button), this.NA())
+}
+}
+static F2a(m) {
+this.Flow("F2 1부 (구독여부·계약번호 · 서랍 제품검색)")
+if this.MainBad(m, "F2a", "상담 화면")
+return
+if (!m.hwnd || !m.entry) {
+this.Hide("F2a-1~10", "F2 1부 (상담 창 없음·못 읽음)")
+return
+}
+e := m.entry, d := m.drawer, il := m.inline
+onPage := (e.pencil || e.pencilHidden)
+editing := (e.pencil && e.pencil.alreadyEditing) || (il && (il.subCombo || il.contractEdit))
+if (!onPage)
+this.Hide("F2a-1~2", "연필·서랍 접기 (고객상담 화면 아님)")
+else {
+this.Step("F2a-1", "'구독여부 편집' 연필", e.pencil ? this.Ok(e.pencil.alreadyEditing ? "이미 편집 모드 (계약번호 칸)" : "1개") : this.Bad("기준 범위 밖 - 맨 위로 스크롤(대체 길)")
+, !e.pencil ? this.NA() : e.pencil.alreadyEditing ? this.NA("이미 편집 - 누르지 않음") : this.Press(e.pencil)
+, editing ? this.Ok("편집 칸 보임") : this.Ask("누른 뒤 편집 칸이 열리는지 (편집 모드를 연 채 다시)"))
+if (d && d.isSearchOpen)
+this.Step("F2a-2", "서랍 접기 (입력 전)", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn), this.Ok("서랍 열림 판정 읽힘"))
+else
+this.Step("F2a-2", "서랍 접기 (입력 전)", this.Ok("서랍 닫힘"), this.NA("접을 것 없음"), this.Ok("서랍 열림 판정 읽힘"))
+}
+if (!editing)
+this.Hide("F2a-3~5", "구독여부 콤보·'Y'·계약번호 칸 (편집 모드 아님)")
+else {
+sc := il ? il.subCombo : 0
+this.Step("F2a-3", "구독여부 콤보", sc ? this.Ok((this.Count(m, "구독여부", 50003) + this.Count(m, "구독여부", 50000) > 1) ? "범위 안 첫 것" : "1개") : this.Bad("못 찾음 (계약번호 칸만 보임)")
+, !sc ? this.NA() : (sc.value == "Y") ? this.NA("이미 'Y' - 누르지 않음") : this.Press(sc)
+, !sc ? this.NA() : (sc.value != "") ? this.Ok("값 " UIAHelper.NameShown(sc.value) " 읽힘") : this.Bad("값을 못 읽음"))
+if (sc && sc.value == "Y")
+this.Step("F2a-4", "'Y' 항목", this.Ok("이미 'Y'"), this.NA("누르지 않음"), this.Ok("콤보 값 'Y'"))
+else {
+yOn := this.Count(m, "Y", 50007), yo := il ? (il.yOption ? il.yOption : il.yListOpt) : 0
+f := (il && il.yOption) ? this.Ok("화면 안 1개") : (yOn > 1) ? this.Bad("화면 안 " yOn "개 - 여럿 (c43)")
+: (il && il.yListOpt) ? this.Bad("목록 안 화면 밖 'Y' (6.2.0 대체 길)") : this.Ask("목록을 연 뒤 'Y' 1개인지 (목록을 연 채 다시)")
+this.Step("F2a-4", "'Y' 항목", f, this.Press(yo), sc ? this.Ok("콤보 값 읽힘 (누른 뒤 'Y'를 값으로 확인)") : this.Bad("콤보를 못 찾아 값 확인 못 함"))
+}
+ce := (il && il.contractEdit) ? il.contractEdit : (e.pencil && e.pencil.alreadyEditing) ? e.pencil.contractEdit : 0
+hp := false
+if (ce)
+UIAHelper.GetValue(ce.ref, &hp)
+this.Step("F2a-5", "구독계약번호 칸 (커서)", ce ? this.Ok("1개") : (il && il.hidden) ? this.Bad("범위 밖 - 맨 위로 스크롤(대체 길)") : this.Bad("못 찾음")
+, this.Cursor("구독계약번호", 0, ce), !ce ? this.NA() : hp ? this.Ok("칸 값 읽힘 (값은 안 적음)") : this.Bad("값 패턴 없음 - 입력 확인 못 함"))
+}
+if (!onPage && !(d && d.isSearchOpen))
+this.Hide("F2a-6", "서랍 열기 (고객상담 화면 아님)")
+else if (d && d.isSearchOpen)
+this.Step("F2a-6", "서랍 열기", this.Ok("이미 열림"), this.NA("누르지 않음"), this.Ok("탭 보임"))
+else
+this.Step("F2a-6", "서랍 열기", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn)
+, this.Ask("누른 뒤 서랍(제품검색 탭)이 열리는지"))
+if !(d && d.isSearchOpen) {
+this.Hide("F2a-7~10", "제품검색 탭·Search·목록 (서랍 닫힘)")
+return
+}
+this.TabStep("F2a-7", "'제품검색' 탭", d.prodTab)
+if (this.ActiveTab(m) != "prod") {
+this.Hide("F2a-8~10", "제품 Search·목록 (서랍이 증상검색 탭)")
+return
+}
+this.Step("F2a-8", "제품 Search 칸 (커서)", d.searchInput ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 'Search' " this.Count(m, "Search", 50004))
+, this.Cursor("Search", 50004, d.searchInput), this.NA("(검색 뒤 목록 행 = F2a-9)"))
+this.RowsStep("F2a-9", "제품(중) 목록 행 (선택 상태)", m.rows.Has(2) ? m.rows[2] : 0)
+this.RowsStep("F2a-10", "제품(소) 목록 행 (선택 상태)", m.rows.Has(3) ? m.rows[3] : 0)
+}
+static ActiveTab(m) {
+d := m.drawer
+if (d.prodTab && this.SelOf(d.prodTab) == 1)
+return "prod"
+if (d.sympTab && this.SelOf(d.sympTab) == 1)
+return "symp"
+return (m.rows.Has(2) && m.rows[2].items.Length) ? "prod" : "symp"
+}
+static TabStep(id, name, tab) {
+if (!tab)
+return this.Step(id, name, this.Bad("못 찾음"), this.NA(), this.NA())
+sel := this.SelOf(tab)
+this.Step(id, name, this.Ok("1개"), (sel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(tab)
+, (sel != -1) ? this.Ok("선택 상태 " sel " 읽힘") : this.Bad("선택 상태 -1 - 350ms 뒤 화면으로 대신 확인(서브)"))
+}
+static RowsStep(id, name, r) {
+if (!r)
+return this.Step(id, name, this.Bad("목록을 읽지 못함 (시간 한도 등)"), this.NA(), this.NA())
+if (!r.ok || r.mixed || r.scrolled)
+return this.Step(id, name, this.Bad(!r.ok ? "목록 화면 읽기 실패" : r.mixed ? "열 범위에 다른 열 행이 섞임 (크롬 확대?)" : "스크롤돼 위 행이 가려짐"), this.NA(), this.NA())
+if (!r.items.Length)
+return this.Step(id, name, this.Ask("행 없음 (검색·고른 화면에서 다시)"), this.NA(), this.NA())
+n1 := 0, n0 := 0, nN := 0
+for x in r.items
+(x.selected == 1) ? n1++ : (x.selected == 0) ? n0++ : nN++
+this.Step(id, name, this.Ok("행 " r.items.Length "개"), this.Press(r.items[1])
+, (nN == r.items.Length) ? this.Bad("선택 상태 -1뿐 (선택이 UIA에 안 나옴)") : this.Ok("선택 1 " n1 " · 0 " n0 " · -1 " nN))
+}
+static F2b(m) {
+this.Flow("F2 2부 (AI 추천 · 서랍 증상검색 · [저장])")
+if this.MainBad(m, "F2b", "상담 화면")
+return
+if (!m.hwnd || !m.entry) {
+this.Hide("F2b-1~7", "F2 2부 (상담 창 없음·못 읽음)")
+return
+}
+e := m.entry, d := m.drawer
+if !(e.pencil || e.pencilHidden || (d && (d.aiBtn || d.aiOutside)))
+this.Hide("F2b-1", "'AI 추천' (고객상담 화면 아님)")
+else
+this.Step("F2b-1", "'AI 추천' 단추", d.aiBtn ? this.Ok("영역 안 1개" (d.aiOutside ? " (영역 밖 " d.aiOutside "개)" : ""))
+: d.aiOutside ? this.Bad("영역 밖에만 " d.aiOutside "개 - 맨 위로 스크롤(대체 길)") : this.Bad("못 찾음"), this.Press(d.aiBtn), this.NA("(추천 창은 감시가 봄)"))
+if !(d && d.isSearchOpen) {
+this.Hide("F2b-2~7", "증상검색·[저장] (서랍 닫힘)")
+return
+}
+this.TabStep("F2b-2", "'증상검색' 탭", d.sympTab)
+symp := (this.ActiveTab(m) == "symp")
+if (!symp)
+this.Hide("F2b-3~4", "증상 Search·증상 행 (서랍이 제품검색 탭)")
+else {
+this.Step("F2b-3", "증상 Search 칸 (커서)", d.searchInput ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 'Search' " this.Count(m, "Search", 50004))
+, this.Cursor("Search", 50004, d.searchInput), this.NA("(검색 뒤 증상 행 = F2b-4)"))
+this.RowsStep("F2b-4", "증상 행 (선택 상태 - D3)", m.rows.Has(3) ? m.rows[3] : 0)
+}
+this.Step("F2b-5", "서랍 [저장]", d.saveBtn ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 '저장' " this.Count(m, "저장", 50000))
+, this.Press(d.saveBtn), this.NA("(저장 확인 = F2b-6)"))
+r := m.rows.Has(3) ? m.rows[3] : 0
+this.Step("F2b-6", "저장 확인 신호 (D5)", this.NA(), this.NA()
+, (r && r.ok && !r.mixed && !r.scrolled) ? this.Ask("저장 뒤 2초 안 3열 목록 비워짐·시간 (WAIT 줄·uia_test Ctrl+Shift+F10)") : this.Bad("3열 목록을 못 읽음 - 신호를 볼 수 없음"))
+this.Step("F2b-7", "서랍 접기", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn), this.Ok("서랍 열림 판정 읽힘"))
+}
+static Rec(m) {
+this.Flow("추천 선택 (상담 결과 추천 창)")
+if this.MainBad(m, "R", "상담 결과 추천 창")
+return
+md := m.modal
+if (m.modalOpen != 1) {
+this.Hide("R-1~4", "추천 창 (떠 있지 않음)")
+return
+}
+this.Step("R-1", "추천 창 열림 판정", (md && md.isOpen) ? this.Ok("가벼운 판정 1 · 칸 판정 1") : this.Bad("가벼운 판정 1 / 칸 판정 0 (라디오 그룹 위 '처리내용' 칸 없음)"), this.NA(), this.NA())
+if !(md && md.isOpen)
+return this.Hide("R-2~4", "추천 창 칸 (칸 판정 0)")
+vis := [], nN := 0, s := ""
+for i, rc in md.rowCells {
+if (rc.off)
+continue
+vis.Push(rc), nN += (rc.chk == -1)
+s .= ((s != "") ? " · " : "") i "번 " rc.chk
+}
+this.Step("R-2", "유형 체크 칸", vis.Length ? this.Ok("보이는 행 " vis.Length "개" ((md.rowCells.Length > vis.Length) ? " (가려진 행 " md.rowCells.Length - vis.Length ")" : "")) : this.Bad("못 찾음")
+, vis.Length ? this.Press(vis[1]) : this.NA(), !vis.Length ? this.NA() : (nN == vis.Length) ? this.Bad("체크 상태 -1뿐") : this.Ok("체크 상태 읽힘 (" s ")"))
+fr := md.freeRadio
+this.Step("R-3", "'무상' 라디오 (#121)", fr ? this.Ok("유/무상 그룹 안 1개") : this.Bad("못 찾음"), !fr ? this.NA() : (fr.selected == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(fr)
+, !fr ? this.NA() : (fr.selected != -1) ? this.Ok("선택 상태 " fr.selected " 읽힘") : this.Bad("선택 상태 -1 (선택 확인 못 함)"))
+this.Step("R-4", "'처리내용' 칸 (커서)", md.bodyEdit ? this.Ok("1개") : this.Bad("못 찾음"), this.Cursor("처리내용", 0, md.bodyEdit), this.NA("(이력셋 붙여넣기 = F4-1)"))
+}
+static F3(m) {
+global F3ResultTarget
+this.Flow("F3 처리결과 · 발송업무")
+if this.MainBad(m, "F3", "상담 화면")
+return
+r := m.result, target := Trim(F3ResultTarget)
+if !(r && r.ok && (r.row || r.pencil || r.combo || r.ambiguous != ""))
+this.Hide("F3-1~4", "처리결과 (칸이 화면에 없음)")
+else if (target == "")
+this.Step("F3-1", "처리결과 보기 줄·연필", this.NA("[옵션] 처리결과 비어 있음 - 단계 건너뜀"), this.NA(), this.NA())
+else {
+if (r.combo)
+this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("편집 모드 (콤보 보임)"), this.NA("연필 누르지 않음"), this.Ok("콤보 보임"))
+else if (r.row && r.rowValue == target)
+this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("줄 1개"), this.NA("이미 '" target "' - 건너뜀"), this.Ok("보기 값 읽힘"))
+else
+this.Step("F3-1", "처리결과 보기 줄·연필", (r.ambiguous != "") ? this.Bad("여럿 (" r.ambiguous ")") : (r.row && r.pencil) ? this.Ok("줄·연필 1개씩")
+: this.Bad(r.row ? "연필 못 찾음" : "줄 못 찾음"), this.Press(r.pencil), this.Ask("누른 뒤 콤보가 열리는지 (편집 모드를 연 채 다시)"))
+if (!r.combo)
+this.Hide("F3-2~4", "처리결과 콤보·항목·짝 (편집 모드 아님)")
+else {
+cb := r.combo
+this.Step("F3-2", "처리결과 콤보", this.Ok("1개"), (cb.value == target) ? this.NA("이미 '" target "' - 누르지 않음") : this.Press(cb)
+, (cb.expanded != -1) ? this.Ok("펼침 " cb.expanded " · 값 " UIAHelper.NameShown(cb.value) " 읽힘") : this.Bad("펼침 상태 판정 불가 (-1)"))
+if (cb.value == target)
+this.Step("F3-3", "[옵션] 처리결과 항목", this.Ok("이미 골라져 있음"), this.NA("누르지 않음"), this.Ok("콤보 값"))
+else
+this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
+: this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
+this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs == 1) ? this.Ok("화면 안 짝 1개") : this.Bad("화면 안 짝 " r.pairs "개"), this.Press(r.save)
+, !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 편집 칸 닫힘·보기 값 (5초)"))
+}
+}
+sd := m.send
+if !(sd && (sd.sendTab || sd.titleEdit || sd.bodyEdit)) {
+this.Hide("F3-5~8", "발송업무 (탭·칸이 화면에 없음)")
+return
+}
+this.Step("F3-5", "'발송업무' 탭", sd.sendTab ? this.Ok("1개") : this.Bad("탭이 기준 위로 밀림 - 스크롤 요청(대체 길 #164)")
+, sd.titleEdit ? this.NA("제목 칸이 보여 누르지 않음") : this.Press(sd.sendTab), sd.titleEdit ? this.Ok("패널 안 제목 칸 보임") : this.Ask("누른 뒤 제목 칸이 보이는지"))
+for x in [["F3-6", "제목", sd.titleEdit], ["F3-7", "내용", sd.bodyEdit]]
+this.Step(x[1], x[2] " 칸 (커서)", x[3] ? this.Ok("패널 안 1개")
+: this.Bad("패널 안 화면 안에 없음 (화면 안 " this.Count(m, x[2], 50004) " · 밖 " this.Count(m, x[2], 50004, false) ") - 스크롤 요청(대체 길 #164)")
+, this.Cursor(x[2], 50004, x[3]), !x[3] ? this.NA() : x[3].HasOwnProp("hasText") ? this.Ok("칸 값 읽힘 (값은 안 적음)") : this.Bad("칸 값을 못 읽음"))
+if !(sd.titleEdit || sd.bodyEdit)
+this.Hide("F3-8", "'보내기' (패널이 안 보임)")
+else
+this.Step("F3-8", "'보내기' 단추", (sd.sendBtnCount == 1) ? this.Ok("패널 안 1개") : this.Bad("패널 안 " sd.sendBtnCount "개 (정확히 1개일 때만 누름)"), this.Press(sd.sendBtn)
+, !sd.sendBtn ? this.NA() : (sd.sendBtn.enabled == -1) ? this.Bad("사용 가능 판정 불가") : this.Ask("보낸 뒤 두 칸 비워짐 (6초)"))
+}
+static F4() {
+this.Flow("F4 이력셋·변수 붙여넣기")
+fa := WinActive("A"), proc := ""
+try proc := WinGetProcessName("ahk_id " fa)
+if (proc == "") {
+this.Step("F4-1", "붙일 창 커서", this.Bad("앞 창을 못 읽음"), this.NA(), this.NA())
+return
+}
+if IsBrowserExe(proc)
+c := ChromeEditFocused() ? this.Ok("크롬 편집칸 (50004)") : this.Bad("커서 요소가 편집칸이 아님 - 1초 기다린 뒤 그냥 진행")
+else if (proc = "notepad.exe")
+c := NotepadBodyFocused(fa) ? this.Ok("메모장 본문") : this.Bad("메모장 커서가 본문이 아님 - 1초 기다린 뒤 그냥 진행")
+else
+c := this.Bad("신호 없는 창 - 150ms 고정 대기")
+this.Step("F4-1", "붙일 창 커서", this.Ok("앞 창 " proc), this.NA(), c)
+}
+static E0(rd, m) {
+global ScriptVersion, HKLibVersion, HKLibWant
+this.Flow("엔진 E0")
+bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청") (rd.to ? "" : " 시간한도")
+this.Step("E0-1", "화면 읽기 준비 (c33)", this.NA(), this.NA(), (bad == "") ? this.Ok("UIA·조건 필터·캐시 요청 3종·시간 한도(3초·5초) 됨") : this.Bad("안 됨:" bad))
+if (!m.hwnd || m.n <= 0)
+this.Hide("E0-2", "렌더 창 vs 웹 문서 (상담 창을 못 읽음)")
+else
+this.RenderVsDoc(m)
+if (!m.rows.Count)
+this.Hide("E0-3", "상태 캐시 비교 (서랍 목록 없음)")
+else
+this.CacheCmp(m)
+this.Step("E0-4", "logs 폴더 쓰기", this.NA(), this.NA(), rd.log ? this.Ok("됨") : this.Bad("안 됨 - 오류 파일·점검 파일·WAIT 줄을 못 남김"))
+this.Step("E0-5", "라이브러리 판", this.NA(), this.NA(), (HKLibVersion == HKLibWant) ? this.Ok("HK " ScriptVersion " · lib " HKLibVersion) : this.Bad("lib " HKLibVersion " (원하는 판 " HKLibWant ")"))
+}
+static RenderVsDoc(m) {
+id := "E0-2", nm := "렌더 창 vs 웹 문서 (c31)"
+if this.Over(id, nm)
+return
+render := UIAHelper.WakeChromeAccessibility(m.hwnd), top := UIAHelper.TopOf(m.hwnd)
+if (!render || render == top)
+return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창(Chrome_RenderWidgetHostHWND)이 없음 - 크롬 창 자체를 읽음"))
+rRoot := UIAHelper.ElementFromHandle(render), doc := UIAHelper.TopDocOf(top)
+if (!rRoot)
+return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창 루트를 못 받음"))
+parts := "", same := true, renderEmpty := true
+for x in [["F2시작", [50000, 50004, 50019, 50032]], ["목록", [50024, 50032]], ["처리결과", [50007, 50000, 50003, 50032]]] {
+if this.Over(id, nm " " x[1])
+return
+cond := UIAHelper.CondCT(x[2]*)
+a := this.Keys(rRoot, cond, &na, &ta), nb := 0, tb := 0, k := 0
+if (doc) {
+b := this.Keys(doc, cond, &nb, &tb)
+for key in b
+if a.Has(key)
+k++
+}
+same := same && doc && (na == nb && k == nb)
+renderEmpty := renderEmpty && (na == 0)
+parts .= ((parts != "") ? " / " : "") x[1] " 렌더 " na "개 " ta "ms · 문서 " (doc ? nb "개 " tb "ms · 같은 짝 " k : "못 찾음")
+}
+this.Note("E0-2 " parts)
+this.Step(id, nm, this.NA(), this.NA(), renderEmpty ? this.Bad("렌더 창이 비어 웹 문서(서브)로만 읽힘") : this.Ok("렌더 창(메인)으로 읽힘" (same ? " · 문서와 같음" : " · 문서와 다름")))
+}
+static Keys(root, cond, &n, &ms) {
+t := this.Ms()
+arr := UIAHelper.FindAllElements(root, cond)
+n := UIAHelper.ArrLen(arr), ms := Round(this.Ms() - t)
+k := Map()
+for el in UIAScan(0, arr, n) {
+r := el.Rect
+k[el.CT "|" r.x "," r.y "," r.w "," r.h] := true
+}
+return k
+}
+static CacheCmp(m) {
+id := "E0-3", nm := "상태 캐시 비교 (①)"
+if this.Over(id, nm)
+return
+n := 0, miss := 0, diff := 0, per := "", perM := Map(), prev := UIAHelper.stateCacheOK
+try {
+UIAHelper.stateCacheOK := true
+sc := UIAHelper.Scan(m.hwnd, UIAHelper.CondCT(50024, 50032), "점검캐시", "state")
+for el in sc {
+if (el.CT != 50024)
+continue
+n++
+if !this.CacheGot(el)
+miss++
+lv := UIAEl.Borrow(el.Ptr)
+c := this.States(el), l := this.States(lv)
+for i, k in this.StateKeys
+if (c[i] !== l[i])
+diff++, perM[k] := (perM.Has(k) ? perM[k] : 0) + 1
+}
+sc := 0
+} finally {
+UIAHelper.stateCacheOK := prev
+}
+for k, v in perM
+per .= ((per != "") ? " · " : "") k " " v
+if (!n)
+return this.Step(id, nm, this.NA(), this.NA(), this.Ask("비교할 행 없음 (목록을 띄우고 다시)"))
+this.Step(id, nm, this.NA(), this.NA(), (!diff && !miss) ? this.Ok("행 " n "개 다름 0 - stateCacheOK 켜도 됨")
+: this.Bad("행 " n "개 다름 " diff ((per != "") ? " (" per ")" : "") " · 캐시 못 받음 " miss " - 실시간 유지"))
+}
+static States(el) => [UIAHelper.GetIsSelected(el), UIAHelper.GetToggleState(el), UIAHelper.GetExpandState(el), UIAHelper.GetAria(el), UIAHelper.GetEnabled(el), UIAHelper.GetSelectedState(el)]
+static CacheGot(el) {
+for pid in [30036, 30041, 30028, 30102, 30010]
+if !UIAHelper.CachedProp(el, pid, &v)
+return false
+return true
+}
+static Covered(hwnd) {
+try WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
+catch
+return -1
+if (w <= 0 || h <= 0)
+return -1
+above := [], me := DllCall("GetCurrentProcessId")
+for hw in WinGetList() {
+if (hw == hwnd)
+break
+if !this.Blocks(hw, me)
+continue
+try {
+WinGetPos(&x2, &y2, &w2, &h2, "ahk_id " hw)
+above.Push([x2, y2, x2 + w2, y2 + h2])
+}
+}
+hit := 0
+Loop 12 {
+py := y + (A_Index - 0.5) * h / 12
+Loop 20 {
+px := x + (A_Index - 0.5) * w / 20
+for r in above
+if (px >= r[1] && px < r[3] && py >= r[2] && py < r[4]) {
+hit++
+break
+}
+}
+}
+return Round(hit * 100 / 240)
+}
+static Blocks(hw, me) {
+try {
+if (!DllCall("IsWindowVisible", "Ptr", hw) || WinGetMinMax("ahk_id " hw) == -1)
+return false
+if (WinGetExStyle("ahk_id " hw) & 0xA0)
+return false
+if (WinGetPID("ahk_id " hw) == me)
+return false
+cl := 0
+DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hw, "UInt", 14, "UInt*", &cl, "UInt", 4)
+return !cl
+}
+return false
+}
+}

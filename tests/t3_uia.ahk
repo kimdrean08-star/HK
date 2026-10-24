@@ -1,0 +1,353 @@
+#NoTrayIcon
+#Warn All, Off
+OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*", "UTF-8"), ExitApp(1)))
+; [3단계 흉내 실행] 실제 블록(t3_blocks.ahk - make_t3.ps1로 뗌) + 가짜 스캔·가짜 누르기 (화면·창·키·클릭 없음)
+;  T2 소프트폰 B9 / T3 Scan 가지 7개 / T4 c43 고르기 / 기타 (SoftReservePlan, TreeFromArray, WaitDrawerTreeItem 인정 시점)
+#Include t3_blocks.ahk
+
+global IsMacroRunning := true, WaitScale := 1.0, LogLines := []
+Log(msg, rawTail := "") {
+    global LogLines
+    LogLines.Push(msg rawTail)
+}
+global PassN := 0, FailN := 0
+Out(s) => FileAppend(s "`n", "*", "UTF-8")
+Check(name, cond, info := "") {
+    global PassN, FailN
+    if (cond)
+        PassN++
+    else
+        FailN++, Out("FAIL " name (info != "" ? " | " info : ""))
+}
+
+; ---------- 가짜 요소·가짜 스캔 ----------
+class FE {
+    __New(name, ct, x := 0, y := 0, w := 10, h := 10, off := false, cls := "") {
+        this.Name := name, this.CT := ct, this.Off := off, this.Cls := cls, this.Enabled := 1
+        this.rx := x, this.ry := y, this.rw := w, this.rh := h
+    }
+    Rect => { x: this.rx, y: this.ry, w: this.rw, h: this.rh, cx: this.rx + this.rw // 2, cy: this.ry + this.rh // 2, ref: this }
+}
+class FS {
+    __New(a, n := -2) {
+        this.a := a, this.n := (n == -2) ? a.Length : n, this.ok := (this.n > 0)
+    }
+    __Enum(nv) => this.a.__Enum(nv)
+}
+global NextScan := 0
+FakeScan(cls, hwnd, cond, tag := "", kind := "base") {
+    global NextScan
+    return NextScan
+}
+global OrigScan := UIAHelper.GetOwnPropDesc("Scan")
+UIAHelper.DefineProp("Scan", { Call: FakeScan })
+UIAHelper.DefineProp("CondCT", { Call: (cls, types*) => 1 })
+UIAHelper.DefineProp("CondNameNotEmpty", { Call: (cls) => 1 })
+
+; ==========================================================
+; T2 소프트폰 업무예약 + 콜대기 (design_review B9 합친 초안 - 반환 { r, why, reservePressed })
+; ==========================================================
+global Clicks := [], ClickRet := Map(), TogSeq := []
+FakeClick(cls, el, x, y, &why := "") {
+    global Clicks, ClickRet
+    Clicks.Push(el.Name)
+    r := ClickRet.Has(el.Name) ? ClickRet[el.Name] : "Invoke"
+    if (r == "")
+        why := "누를 동작 없음(가짜)"
+    return r
+}
+; 체크 상태: TogSeq 앞에서 하나씩 (마지막 값은 계속) / 누른 뒤에는 TogAfter
+global TogBefore := 0, TogAfter := 0
+FakeToggle(cls, el, live := false) {
+    global Clicks, TogBefore, TogAfter
+    return Clicks.Length ? TogAfter : TogBefore
+}
+UIAHelper.DefineProp("ClickElement", { Call: FakeClick })
+UIAHelper.DefineProp("GetToggleState", { Call: FakeToggle })
+
+Soft(els, before, after := 0, n := -2) {
+    global NextScan, Clicks, TogBefore, TogAfter
+    NextScan := FS(els, n), Clicks := [], TogBefore := before, TogAfter := after
+    t0 := A_TickCount
+    r := FlowScan.SoftphoneReserveAndCallWait(123)
+    r.ms := A_TickCount - t0
+    return r
+}
+chk := () => FE("업무예약", 50002)
+lab := () => FE("업무예약", 50020)
+btn := () => FE("콜대기", 50000)
+
+r := Soft([chk(), FE("통화중", 50020), btn()], 0)
+Check("T2-1 통화중 r2", r.r == 2 && Clicks.Length == 0, r.r " / 누름 " Clicks.Length)
+r := Soft([], 0, 0, 0)
+Check("T2-2a 요소 0개 r0", r.r == 0 && InStr(r.why, "찾지 못함") && Clicks.Length == 0, r.why)
+r := Soft([], 0, 0, -1)
+Check("T2-2b 읽기 실패 r0", r.r == 0 && InStr(r.why, "읽지 못함") && Clicks.Length == 0, r.why)
+r := Soft([FE("기타", 50000)], 0)
+Check("T2-3 업무예약·콜대기 없음 r0", r.r == 0 && InStr(r.why, "찾지 못함") && Clicks.Length == 0, r.why)
+r := Soft([lab(), btn()], 0)
+Check("T2-4 글자만 r0 (#36b)", r.r == 0 && InStr(r.why, "글자만") && Clicks.Length == 0 && !r.reservePressed, r.why)
+r := Soft([btn()], 0)
+Check("T2-4b 체크 없고 콜대기만 r0 (#36b)", r.r == 0 && Clicks.Length == 0, r.why)
+r := Soft([chk(), btn()], -1)
+Check("T2-5a 상태 -1 r0, 누름 0", r.r == 0 && InStr(r.why, "읽지 못함") && Clicks.Length == 0, r.why)
+r := Soft([chk(), btn()], 2)
+Check("T2-5b 상태 2 r0", r.r == 0 && InStr(r.why, "애매") && Clicks.Length == 0, r.why)
+r := Soft([chk(), btn()], 0, 1)
+Check("T2-6 0 -> 누름 1번 -> 켜짐 r1", r.r == 1 && r.reservePressed && Clicks.Length == 2 && Clicks[1] == "업무예약" && Clicks[2] == "콜대기", r.r " / " Clicks.Length)
+LogLines := []
+r := Soft([chk(), btn()], 0, 0)
+Check("T2-7 계속 0 -> 약 1.5초 뒤 r0·reservePressed", r.r == 0 && r.reservePressed && Clicks.Length == 1 && r.ms >= 1400 && r.ms < 2500 && InStr(r.why, "확인 안 됨"), r.ms "ms / " r.why)
+Check("T2-7 로그 'SOFT 업무예약 체크 누름 (Invoke)'", LogLines.Length >= 1 && InStr(LogLines[1], "SOFT 업무예약 체크 누름 (Invoke)"), LogLines.Length ? LogLines[1] : "")
+ClickRet["업무예약"] := ""
+r := Soft([chk(), btn()], 0, 1)
+Check("T2-8 누르기 실패 r0, reservePressed 거짓", r.r == 0 && !r.reservePressed && InStr(r.why, "누를 동작") && Clicks.Length == 1, r.why)
+ClickRet.Delete("업무예약")
+r := Soft([chk()], 1)
+Check("T2-9 켜짐 + 콜대기 없음 r-1", r.r == -1 && Clicks.Length == 0, r.r)
+ClickRet["콜대기"] := ""
+r := Soft([chk(), btn()], 1)
+Check("T2-10 켜짐 + 콜대기 누르기 실패 r-1", r.r == -1 && Clicks.Length == 1, r.r)
+ClickRet.Delete("콜대기")
+r := Soft([chk(), btn()], 1)
+Check("T2-11 켜짐 + 콜대기 r1 (체크는 안 누름)", r.r == 1 && Clicks.Length == 1 && Clicks[1] == "콜대기", r.r)
+StopNow() {
+    global IsMacroRunning
+    IsMacroRunning := false
+}
+SetTimer(StopNow, -300)
+r := Soft([chk(), btn()], 0, 0)
+IsMacroRunning := true
+Check("T2-12 대기 중 중지 -> '중지됨'", r.r == 0 && r.why == "중지됨" && r.ms < 1200, r.why " " r.ms "ms")
+; SoftReservePlan (f1 3-2 순수 함수)
+Check("Plan pass", SoftReservePlan(true, false, 1) == "pass")
+Check("Plan press", SoftReservePlan(true, true, 0) == "press")
+Check("Plan 글자만", InStr(SoftReservePlan(false, true, -1), "글자만"))
+Check("Plan 없음", InStr(SoftReservePlan(false, false, -1), "찾지 못함"))
+Check("Plan -1", InStr(SoftReservePlan(true, false, -1), "읽지 못함"))
+Check("Plan 2", InStr(SoftReservePlan(true, false, 2), "애매"))
+
+; ==========================================================
+; T3 Scan 가지 7개 (실제 Scan·ScanInner + 가짜 루트·목록·깨우기) - 각 20ms 미만
+; ==========================================================
+UIAHelper.DefineProp("Scan", OrigScan)   ; 실제 Scan으로 되돌림 (아래 가짜는 그 안에서 부르는 것만)
+global Cs := {}, WakeForce := 0, FindCalls := 0
+UIAHelper.DefineProp("Init", { Call: (cls) => true })
+FakeWake(cls, hwnd, force := false) {
+    global WakeForce
+    if (force)
+        WakeForce++
+    return 200                          ; 렌더 창 (최상위 창 100과 다름)
+}
+FakeRoot(cls, h) => Cs.root ? { kind: "root" } : 0
+FakeFind(cls, root, cond, kind := "base") {
+    global FindCalls
+    FindCalls++
+    return Cs.arr ? { len: Cs.len } : 0
+}
+UIAHelper.DefineProp("WakeChromeAccessibility", { Call: FakeWake })
+UIAHelper.DefineProp("ElementFromHandle", { Call: FakeRoot })
+UIAHelper.DefineProp("FindAllElements", { Call: FakeFind })
+UIAHelper.DefineProp("ArrLen", { Call: (cls, arr) => arr ? arr.len : 0 })
+UIAHelper.DefineProp("TreeFilled", { Call: (cls, el, n, cond) => Cs.filled })
+UIAHelper.DefineProp("TopOf", { Call: (cls, h) => 100 })
+FakeUseTop(cls, top, cond, &root, &arr, &len, kind := "base") {
+    if (!Cs.doc)
+        return false
+    root := { kind: "doc" }, arr := { len: Cs.doc }, len := Cs.doc
+    return true
+}
+UIAHelper.DefineProp("UseTopDoc", { Call: FakeUseTop })
+ScanCase(name, c, cond := 1) {
+    global Cs, WakeForce, FindCalls, LogLines
+    Cs := c, WakeForce := 0, FindCalls := 0, LogLines := []
+    t0 := A_TickCount
+    sc := UIAHelper.Scan(55, cond, "시험")
+    sc.ms := A_TickCount - t0
+    return sc
+}
+UIAHelper.TopReadMap := Map()
+sc := ScanCase("1", { root: 1, arr: 1, len: 10, filled: true, doc: 0 })
+Check("T3-1 렌더 정상", sc.ok && sc.n == 10 && !UIAHelper.TopReadMap.Count && sc.ms < 20 && UIAHelper.lastLen == 10 && UIAHelper.lastHwnd == 55, sc.n " " sc.ms "ms")
+sc := ScanCase("2", { root: 1, arr: 1, len: 0, filled: false, doc: 7 })
+Check("T3-2 렌더 빔 + 웹 문서 참 -> 기억·로그 1줄", sc.ok && sc.n == 7 && UIAHelper.TopReadMap.Has(100) && LogLines.Length == 1 && InStr(LogLines[1], "웹 문서에서 읽음") && sc.ms < 20, sc.n " / 로그 " LogLines.Length)
+sc := ScanCase("2b", { root: 1, arr: 1, len: 0, filled: false, doc: 7 })
+Check("T3-2b 두 번째는 로그 없음", sc.ok && LogLines.Length == 0, LogLines.Length)
+sc := ScanCase("3", { root: 1, arr: 1, len: 9, filled: true, doc: 0 })
+Check("T3-3 기억된 창 + 렌더 참 -> 기억 지움", sc.ok && sc.n == 9 && !UIAHelper.TopReadMap.Has(100) && LogLines.Length == 1 && InStr(LogLines[1], "다시 읽힘") && sc.ms < 20, LogLines.Length)
+sc := ScanCase("4", { root: 1, arr: 1, len: 0, filled: false, doc: 0 })
+Check("T3-4 렌더·웹 문서 모두 빔 -> -1, 강제 깨우기 1번 (120ms 대기 없음)", !sc.ok && sc.n == -1 && WakeForce == 1 && sc.ms < 20 && UIAHelper.lastLen == -1, sc.n " / 깨우기 " WakeForce " / " sc.ms "ms")
+sc := ScanCase("4b", { root: 1, arr: 1, len: 3, filled: false, doc: 0 })
+Check("T3-4b 빈 트리지만 3개 -> 정상 3 (v6와 같음)", sc.ok && sc.n == 3 && WakeForce == 1, sc.n)
+sc := ScanCase("5", { root: 1, arr: 1, len: 0, filled: true, doc: 0 })
+Check("T3-5 단추 있는 정상 화면 0개 -> n 0", !sc.ok && sc.n == 0 && sc.ms < 20, sc.n)
+sc := ScanCase("6", { root: 1, arr: 1, len: 10, filled: true, doc: 0 }, 0)
+Check("T3-6 조건 0 -> -1 (전체 스캔 안 함)", !sc.ok && sc.n == -1 && FindCalls == 0 && sc.ms < 20 && LogLines.Length == 1, sc.n " / 로그 " LogLines.Length)
+sc := ScanCase("6b", { root: 1, arr: 1, len: 10, filled: true, doc: 0 }, 0)
+Check("T3-6b 조건 0 로그는 1번만 (LogOnce)", LogLines.Length == 0, LogLines.Length)
+sc := ScanCase("7", { root: 0, arr: 1, len: 10, filled: true, doc: 0 })
+Check("T3-7 렌더 루트 못 받음 -> -1, 목록 요청 없음", !sc.ok && sc.n == -1 && FindCalls == 0 && sc.ms < 20, sc.n " / " FindCalls)
+sc := ScanCase("8", { root: 1, arr: 0, len: 10, filled: true, doc: 0 })
+Check("T3-8 목록 못 받음 -> -1", !sc.ok && sc.n == -1, sc.n)
+
+; ==========================================================
+; T4 c43 고르기 (가짜 요소 영역 목록)
+; ==========================================================
+UIAHelper.DefineProp("Scan", { Call: FakeScan })
+UIAHelper.DefineProp("GetSelectedState", { Call: (cls, el) => 1 })
+UIAHelper.DefineProp("GetValue", { Call: (cls, el, &hasPat := false) => (el.HasOwnProp("val") ? el.val : "") })
+UIAHelper.DefineProp("GetExpandState", { Call: (cls, el) => -1 })
+UIAHelper.DefineProp("InSubList", { Call: (cls, el, listName) => false })
+geo := { left: 0, top: 0, right: 1936, bottom: 1048 }
+dlgEl := FE("검색 도구", 50032, 0, 500, 840, 480)
+tab   := FE("제품검색", 50019, 20, 520, 80, 20)
+srch  := FE("Search", 50004, 30, 600, 200, 20)
+sv1   := FE("저장", 50000, 700, 900, 50, 20)
+mn1   := FE("최소화", 50000, 600, 900, 50, 20)
+rs1   := FE("초기화", 50000, 500, 900, 50, 20)
+util  := FE("검색 도구", 50000, 10, 1000, 80, 20)
+d := FlowScan.DrawerFromArray(FS([tab, srch, sv1, mn1, rs1, util]), geo)
+Check("T4-1 서랍 창 없음 -> 단추·Search 모두 0", d.isSearchOpen && !d.saveBtn && !d.minBtn && !d.resetBtn && !d.searchInput && d.utilityBtn)
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, mn1, rs1, util]), geo)
+Check("T4-2b 서랍 창 안 하나씩 ref", d.saveBtn && d.saveBtn.ref == sv1 && d.minBtn.ref == mn1 && d.resetBtn.ref == rs1 && d.searchInput.ref == srch)
+sv2 := FE("저장", 50000, 760, 900, 50, 20)
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, sv2, mn1, rs1, util]), geo)
+Check("T4-3 서랍 창 안 [저장] 2개 -> saveBtn 0, 나머지 그대로", !d.saveBtn && d.minBtn && d.resetBtn && d.searchInput)
+svOut := FE("저장", 50000, 1200, 900, 50, 20)
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, svOut, mn1, rs1, util]), geo)
+Check("T4-3b 서랍 창 밖 [저장]은 세지 않음", d.saveBtn && d.saveBtn.ref == sv1)
+ai1 := FE("AI 추천", 50000, 400, 300, 60, 20)
+ai2 := FE("AI 추천", 50000, 1500, 300, 60, 20)
+d := FlowScan.DrawerFromArray(FS([ai2, ai1]), geo, "", { x1: 340, x2: 960, y1: 190, y2: 610 })   ; (v6와 같이 영역 안 단추를 찾기 전의 영역 밖 단추만 셈)
+Check("T4-4 AI 추천 영역 안 1개 + 영역 밖 개수 (enabled·위치 목록 없음)", d.aiBtn && d.aiBtn.ref == ai1 && d.aiOutside == 1 && !d.aiBtn.HasOwnProp("enabled") && !d.HasOwnProp("aiOutsidePos"))
+; CSMS 짝
+inp1 := FE("입력하세요.", 50004, 1291, 215, 110, 18)
+btn1 := FE("조회", 50000, 1794, 208, 56, 32)
+tabC := FE("고객 통합 관리", 50019, 0, 1000, 127, 32)
+cmb  := FE("", 50003, 1150, 210, 99, 28, false, "MuiAutocomplete-input x"), cmb.val := "계약자연락처"
+NextScan := FS([inp1, btn1, tabC, cmb])
+p := FlowScan.ScanCsmsPhoneSearch(1)
+Check("T4-5 CSMS 짝 1개 -> 그 짝 + 콤보 + 탭", p.input && p.input.ref == inp1 && p.button.ref == btn1 && p.combo && p.comboVal == "계약자연락처" && p.tab.ref == tabC && p.tabSel == 1 && !p.HasOwnProp("count"))
+inp2 := FE("입력하세요.", 50004, 1291, 400, 110, 18)
+btn2 := FE("조회", 50000, 1794, 393, 56, 32)
+NextScan := FS([inp1, btn1, inp2, btn2, tabC, cmb])
+p := FlowScan.ScanCsmsPhoneSearch(1)
+Check("T4-6 CSMS 짝 2개 -> 고르지 않음 (input 0)", !p.input && !p.button && !p.combo && p.tab)
+; 구독여부 'Y'
+y1 := FE("Y", 50007, 800, 680, 60, 20)
+y2 := FE("Y", 50007, 300, 500, 60, 20)
+sub := FE("구독여부", 50003, 760, 640, 200, 30), sub.val := "--없음--"
+NextScan := FS([sub, y1])
+s := FlowScan.ScanInlineSubFields(1, 190, 948)
+Check("T4-7 화면 안 'Y' 1개 -> 그것", s.yOption && s.yOption.ref == y1 && s.subCombo && s.subCombo.value == "--없음--" && !s.subCombo.HasOwnProp("expanded"))
+NextScan := FS([sub, y1, y2])
+s := FlowScan.ScanInlineSubFields(1, 190, 948)
+Check("T4-8 화면 안 'Y' 2개 -> 0", !s.yOption && s.subCombo)
+; 처리결과 줄 화면 안 + 줄 안 연필 화면 밖 -> pencil 0 (c43)
+row := FE("처리결과응대중처리결과 편집", 50007, 100, 500, 400, 30)
+pen := FE("처리결과 편집", 50000, 480, 505, 16, 16, true)
+NextScan := FS([row, pen])
+f := FlowScan.ScanResultField(1)
+Check("T4-9 처리결과 줄 안 화면 밖 연필 -> pencil 0", f.ok && f.row && f.rowValue == "응대중" && !f.pencil, f.ambiguous)
+pen2 := FE("처리결과 편집", 50000, 480, 505, 16, 16, false)
+NextScan := FS([row, pen2])
+f := FlowScan.ScanResultField(1)
+Check("T4-10 처리결과 연필 화면 안 1개 -> 그것", f.pencil && f.pencil.ref == pen2)
+; 발송업무 (wantSend 아니면 값 읽기 없음 / 패널 안만)
+panel := FE("발송업무", 50033, 100, 300, 777, 433)
+ti := FE("제목", 50004, 120, 320, 600, 30), ti.val := "제목값"
+bo := FE("내용", 50004, 120, 400, 600, 200), bo.val := ""
+sendB := FE("보내기", 50000, 700, 700, 60, 30)
+NextScan := FS([panel, ti, bo])          ; (실제 스캔은 wantSend가 아니면 단추를 받지 않음)
+m := FlowScan.ScanSendMessageTab(1, 200, 0, false)
+Check("T4-11 발송 칸 (값 안 읽음)", m.titleEdit && m.bodyEdit && !m.titleEdit.HasOwnProp("text") && !m.bodyEdit.HasOwnProp("hasText") && !m.sendBtn)
+NextScan := FS([panel, ti, bo, sendB])
+m := FlowScan.ScanSendMessageTab(1, 200, 0, true)
+Check("T4-12 보내기 단계 (제목 값·글 있음·보내기 1개)", m.titleEdit.text == "제목값" && m.titleEdit.hasText && !m.bodyEdit.hasText && m.sendBtn && m.sendBtnCount == 1 && m.sendBtn.enabled == 1)
+; ScrollSendIntoView: 제목 칸 화면 밖 -> '제목 칸' (스크롤 요청 가짜)
+global ScrollAsk := []
+UIAHelper.DefineProp("ScrollIntoView", { Call: (cls, el, &err := "") => (ScrollAsk.Push(el.Name), true) })
+tiOff := FE("제목", 50004, 120, 320, 600, 30, true)
+NextScan := FS([panel, tiOff, bo])
+w := FlowScan.ScrollSendIntoView(1, 200, 0)
+Check("T4-13 화면 밖 제목 칸 -> 스크롤 요청", w == "제목 칸" && ScrollAsk.Length == 1 && ScrollAsk[1] == "제목")
+UIAHelper.DefineProp("ScrollIntoView", { Call: (cls, el, &err := "") => (err := "스크롤 요청 미지원", false) })
+NextScan := FS([panel, tiOff, bo])
+e := ""
+w := FlowScan.ScrollSendIntoView(1, 200, 0, &e)
+Check("T4-14 스크롤 요청 미지원 -> '' + err", w == "" && e == "스크롤 요청 미지원", w "/" e)
+; 추천 창 (라벨 글자 50020은 받지 않음)
+dlgR := FE("상담 결과 추천", 50032, 0, 100, 1900, 900)
+body := FE("처리내용", 50004, 600, 500, 541, 53)
+grp := FE("유/무상", 50026, 600, 556, 300, 30)
+rad := FE("무상", 50013, 700, 555, 2, 1)
+NextScan := FS([dlgR, body, grp, rad])
+mo := FlowScan.ScanRecommendModal(1)
+Check("T4-15 추천 창: 처리내용·무상 라디오 (freeLabel 없음)", mo.isOpen && mo.bodyEdit.ref == body && mo.freeRadio && mo.freeRadio.ref == rad && mo.freeRadio.selected == 1 && !mo.HasOwnProp("freeLabel"))
+
+; ==========================================================
+; 서랍 목록 (TreeFromArray·WaitDrawerTreeItem 인정 시점 - 대기배율)
+; ==========================================================
+mk(n, x := 400) {
+    a := []
+    Loop n
+        a.Push(FE("항목" A_Index, 50024, x, 600 + A_Index * 30, 200, 24))
+    return a
+}
+NextScan := FS(mk(3))
+items := FlowScan.ScanDrawerTreeColumn(1, 2, 0, 500, -1)
+Check("T5-1 2열 3행 + 선택 상태 모두", FlowScan.lastScanOk && items.Length == 3 && items[1].selected == 1 && items[3].name == "항목3")
+NextScan := FS(mk(3))
+items := FlowScan.ScanDrawerTreeColumn(1, 2, 0, 500, 0)
+Check("T5-2 선택 계산 안 함 -> -1", items.Length == 3 && items[2].selected == -1)
+mixed := mk(2), mixed.Push(FE("섞임", 50024, 470, 700, 200, 24))
+mixed[1].rx := 250
+NextScan := FS(mixed)
+LogLines := []
+items := FlowScan.ScanDrawerTreeColumn(1, 2, 0, 500, 0)
+Check("T5-3 열 섞임 -> 빈 목록 + 로그 (배율 글자 없음)", items.Length == 0 && FlowScan.treeMixed && LogLines.Length == 1 && !InStr(LogLines[1], "배율"))
+NextScan := FS([], -1)
+items := FlowScan.ScanDrawerTreeColumn(1, 2, 0, 500, 0)
+Check("T5-4 읽기 실패 -> lastScanOk 거짓", items.Length == 0 && !FlowScan.lastScanOk)
+NextScan := FS([], 0)
+FlowScan.recModalSeen := true
+items := FlowScan.ScanDrawerTreeColumn(1, 2, 0, 500, 0)
+Check("T5-5 정상 0개 -> lastScanOk 참, recModalSeen 거짓", FlowScan.lastScanOk && !FlowScan.recModalSeen)
+; WaitDrawerTreeItem: 같은 목록 + 검색어 포함 -> '곱하기 전 한도의 절반'에서 인정 (대기배율 2.0이어도 그대로)
+same := mk(2)
+same[1].Name := "청소기A", same[2].Name := "청소기B"
+NextScan := FS(same)
+sig := FlowScan.TreeSignature([{ name: "청소기A" }, { name: "청소기B" }])
+WaitScale := 2.0
+t0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, WaitMs(1000), sig, "청소기")
+el := A_TickCount - t0
+WaitScale := 1.0
+Check("T5-6 변경 없음 인정 시점 = 곱하기 전 한도의 절반 (약 500ms)", it && it.name == "청소기A" && el >= 450 && el < 900, el "ms")
+NextScan := FS(mk(2))
+t0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 600, FlowScan.TreeSignature(mk(2)), "")
+el := A_TickCount - t0
+Check("T5-7 갱신 안 됨 -> 한도 뒤 0", !it && el >= 550, el "ms")
+NextScan := FS(mk(2))
+it := FlowScan.WaitDrawerTreeItem(1, 2, 2, 0, 500, 600, "다른서명", "")
+Check("T5-8 바뀐 목록 -> 바로 그 행 + listSig", it && it.name == "항목2" && it.listSig != "")
+NextScan := FS(mk(2))
+LogLines := []
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 600, FlowScan.TreeSignature(mk(2)), "", "", 1)
+Check("T5-9 선택 풀림 신호 (selBefore) - 가짜 선택 1이라 인정 안 됨 -> 0", !it)
+
+; ==========================================================
+; ClickAction '이미 선택된 항목' (결정 c19 ③ - 확인은 실시간, 누르지 않고 "" + 이유)
+; ==========================================================
+UIAHelper.DefineProp("Pat", { Call: (cls, el, id) => 0 })
+global SelLive := 1
+UIAHelper.DefineProp("GetIsSelected", { Call: (cls, el, live := false) => (live ? SelLive : -9) })
+w := ""
+how := UIAHelper.ClickAction({ Ptr: 0 }, &w)
+Check("CA-1 이미 선택됨(실시간 1) -> 누르지 않음 + 이유", how == "" && InStr(w, "이미 선택된"), how "/" w)
+SelLive := 0, w := "x"
+how := UIAHelper.ClickAction({ Ptr: 0 }, &w)
+Check("CA-2 선택 안 됨 + 패턴 없음 -> '' (이유 없음 - ClickElement가 '누를 동작 없음')", how == "" && w == "", how "/" w)
+Out("t3_uia: 통과 " PassN " / 실패 " FailN)
+ExitApp(FailN ? 1 : 0)

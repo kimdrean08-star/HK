@@ -1,0 +1,221 @@
+#NoTrayIcon
+#Warn All, Off
+OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | line " e.Line "`n" e.Stack "`n", "*", "UTF-8"), ExitApp(2), 1))
+#Requires AutoHotkey v2.0
+; [2단계 흉내 실행] 실제 salesforce_auto_v7.ahk에서 뗀 PasteAndConfirm·FocusCheck·WaitFocus·SafeClick·TargetPoint·StartupWindowRegistration (t2_blocks.ahk)
+;  - 키·클립보드·창·화면 조작 없음: Send·WinActive·WinGetProcessName·PasteReader·UIAHelper.GetFocused·ClickElement는 가짜 (make_t2.ps1이 글자를 바꿈)
+#Include %A_ScriptDir%\t2_blocks.ahk
+global IsMacroRunning := false, WaitScale := 1.0, LastPasteTick := 0, RegGuide := 0
+global FakeSendTick := 0, FakeMode := "", FakeFocusMode := "", FakeStart := 0
+global FakeActive := 100, FakeAfterClick := 0, FakeExe := "chrome.exe", FakeClickHow := "Invoke", Calls := []
+P(s) => FileAppend(s "`n", "*", "UTF-8")
+Check(name, ok) => P((ok ? "통과 " : "실패 ") name)
+Log(msg, rawTail := "") => P("   [로그] " msg)
+FakeToolTip(*) => 0
+FakeMsgBox(*) => 0
+Tip(msg, ms := 2000) => (Calls.Push("Tip:" msg), P("   [툴팁 " ms "] " StrReplace(msg, "`n", " / ")))
+FakeSend(k) {
+    global FakeSendTick := A_TickCount
+}
+; ---- 붙여넣기 가짜 읽기 (design_base 7.1과 같은 경우) ----
+FakeReaderGet() {
+    global FakeMode
+    return (FakeMode == "none") ? 0 : FakeRead
+}
+FakeRead(&v) {
+    global FakeMode, FakeSendTick
+    sent := FakeSendTick != 0
+    el := sent ? A_TickCount - FakeSendTick : -1
+    pre := "기존 글"
+    switch FakeMode {
+        case "A":   ; 붙이기 전 읽힘, 120ms 뒤 반영
+            v := (sent && el >= 120) ? pre "안녕하세요 고객님" : pre
+            return true
+        case "B":   ; ^v 직후 200ms 동안 못 읽음, 그 뒤 반영
+            if (sent && el < 200)
+                return false
+            v := sent ? pre "안녕하세요 고객님" : pre
+            return true
+        case "C":   ; 붙이기 전은 읽히고 그 뒤로 못 읽음
+            if (sent)
+                return false
+            v := pre
+            return true
+        case "D":   ; F3: 칸을 비운 뒤 50ms 뒤 반영 (읽기 생략)
+            v := (sent && el >= 50) ? "안녕하세요 고객님" : ""
+            return true
+        case "K", "D0":   ; 칸을 비운 뒤 ^v 즉시 반영 (K = knownEmpty / D0 = 읽기 생략 - 견줌)
+            v := sent ? "안녕하세요 고객님" : ""
+            return true
+        case "F":   ; 끝까지 안 바뀜
+            v := pre
+            return true
+    }
+    return false
+}
+RunPaste(mode, minWait, preRead, knownEmpty := false) {
+    global FakeMode, FakeSendTick, LastPasteTick, IsMacroRunning
+    FakeMode := mode, FakeSendTick := 0, IsMacroRunning := true
+    r := PasteAndConfirm("안녕하세요 고객님`n둘째 줄", minWait, preRead, knownEmpty)
+    ms := A_TickCount - FakeSendTick
+    P("PASTE " mode " (min " minWait " pre " preRead " known " knownEmpty ") -> " r " (^v 뒤 " ms "ms) LastPasteTick=" (LastPasteTick ? "그대로" : "0"))
+    return { r: r, ms: ms }
+}
+; ---- 커서 가짜 ----
+class FakeFocus {
+    static Get(&name, &value, wantValue := true, &ct := 0, &nameOk := false) {   ; 점검 A5: nameOk (이름 읽기 성공)
+        global FakeFocusMode, FakeStart
+        el := A_TickCount - FakeStart
+        name := "", value := "", ct := 0, nameOk := (FakeFocusMode != "noname" && FakeFocusMode != "fail")
+        switch FakeFocusMode {
+            case "noname":   ; 요소는 받았지만 이름 읽기 실패 (크롬이 바쁨) - 종류는 읽힘
+                return (ct := 50004, true)
+            case "late":   ; 120ms 뒤 Search 편집칸
+                if (el < 120)
+                    return (ct := 50030, name := "", true)
+                return (ct := 50004, name := "Search", true)
+            case "fail":
+                return false
+            case "other":
+                return (ct := 50004, name := "구독계약번호", true)
+            case "noct":
+                return (name := "x", ct := 0, true)
+            case "nameonly":   ; 이름은 맞고 종류는 다른 칸 (wantCt 0이면 통과)
+                return (ct := 50025, name := "처리내용", true)
+            case "cust":       ; 고객 이름이 든 요소 (기록에 이름이 나오면 안 됨)
+                return (ct := 50004, name := "홍길동 고객님", true)
+        }
+        return false
+    }
+}
+RunFocus(mode, want := "Search", wantCt := 50004, scale := 1.0) {
+    global FakeFocusMode, FakeStart, WaitScale, IsMacroRunning
+    FakeFocusMode := mode, FakeStart := A_TickCount, WaitScale := scale, IsMacroRunning := true
+    info := ""
+    r := WaitFocus(want, wantCt, &info)
+    ms := A_TickCount - FakeStart
+    P("FOCUS " mode " (" want "/" wantCt " 배율 " scale ") -> " r " (" ms "ms) " info)
+    WaitScale := 1.0
+    return { r: r, ms: ms, info: info }
+}
+; ---- SafeClick 가짜 ----
+FakeWinActive(t := "") {
+    global FakeActive, FakeAfterClick
+    if (t == "A")
+        return FakeActive
+    return (FakeAfterClick ? 0 : (t == "ahk_id " FakeActive) ? FakeActive : 0)
+}
+FakeProcName(t) => FakeExe
+IsBrowserExe(name) => (name = "chrome.exe")
+FakeClick(el, x, y, &why) {
+    global FakeClickHow, Calls
+    Calls.Push("Click:" (IsObject(el) ? el.p : el) "@" x "," y)   ; 3단계: SafeClick이 target.ref(감싸개)를 그대로 넘김
+    if (FakeClickHow == "")
+        why := "찾아 둔 요소(종류 50020)에 누를 동작이 없음"
+    return FakeClickHow
+}
+StopForBgClickFail(target, why) => Calls.Push("BgFail:" why)
+StopForFocusLost(h, before := false) => Calls.Push("FocusLost:" (before ? "전" : "뒤"))
+RunClick(name, target, postWait := 50, x := 0, y := 0) {
+    global Calls, IsMacroRunning
+    Calls := [], IsMacroRunning := true
+    t0 := A_TickCount
+    r := SafeClick(target, postWait, x, y)
+    s := ""
+    for c in Calls
+        s .= " " c
+    P("CLICK " name " -> " r " (" (A_TickCount - t0) "ms)" s)
+    return { r: r, calls: s, ms: A_TickCount - t0 }
+}
+; ---- 시작 등록 안내 가짜 ----
+global FakeMissing := ""
+MissingRegistrations() => FakeMissing
+RegGuideTick() => 0
+
+UIAHelper.SetLabels(["Search", "처리내용", "구독계약번호"])
+
+; 1) 붙여넣기 (design_base 7.1 + knownEmpty)
+a := RunPaste("A", 350, true)
+Check("A 붙이기 전 읽음 -> 고정 대기 없이 1·LastPasteTick 0", a.r == 1 && a.ms < 330 && LastPasteTick == 0)
+b := RunPaste("B", 350, true)
+Check("B ^v 직후 못 읽음 -> 다시 읽어 1", b.r == 1)
+c := RunPaste("C", 350, true)
+Check("C 계속 못 읽음 -> 350 이상에서 -1", c.r == -1 && c.ms >= 340)
+d := RunPaste("D", 100, false)
+Check("D F3 읽기 생략 -> 최소 100 뒤 1", d.r == 1 && d.ms >= 95)
+k := RunPaste("K", 100, false, true)
+d0 := RunPaste("D0", 100, false)
+Check("K knownEmpty -> 최소 대기 없이 바로 1 (읽기 생략 D0는 100ms 뒤)", k.r == 1 && k.ms < 50 && d0.r == 1 && d0.ms >= 95)
+n := RunPaste("none", 350, true)
+Check("none 읽을 방법 없음 -> 350 뒤 -1", n.r == -1 && n.ms >= 340)
+LastPasteTick := 0
+f := RunPaste("F", 350, true)
+Check("F 끝까지 안 바뀜 -> 0 (2초 + 0.7초)·LastPasteTick 그대로", f.r == 0 && f.ms >= 2600 && LastPasteTick != 0)
+WaitScale := 0.5
+LastPasteTick := 0
+f2 := RunPaste("F", 350, true)
+Check("F 대기배율 0.5 -> 약 1초 + 0.7초", f2.r == 0 && f2.ms < 2300)
+WaitScale := 1.0
+
+; 2) 커서 확인 (D1)
+r := RunFocus("late")
+Check("late -> 1", r.r == 1 && r.ms < 400)
+r := RunFocus("fail")
+Check("fail -> -1 (약 1초)", r.r == -1 && r.ms >= 950 && InStr(r.info, "읽지 못함"))
+r := RunFocus("other")
+Check("other -> 0, 이름은 라벨이라 그대로", r.r == 0 && InStr(r.info, "'구독계약번호'"))
+r := RunFocus("noct")
+Check("noct -> -1", r.r == -1 && InStr(r.info, "종류를 읽지 못함"))
+r := RunFocus("fail", "Search", 50004, 2.0)
+Check("대기배율 2.0 -> 약 2초", r.r == -1 && r.ms >= 1900)
+r := RunFocus("nameonly", "처리내용", 0)
+Check("wantCt 0 이름만 -> 1", r.r == 1)
+r := RunFocus("nameonly", "처리내용", 50004)
+Check("같은 칸 wantCt 50004 -> 0", r.r == 0)
+r := RunFocus("cust", "제목", 50004)
+Check("고객 이름은 기록에 안 나옴", r.r == 0 && InStr(r.info, "(가림)") && !InStr(r.info, "홍길동"))
+r := RunFocus("noct", "입력하세요.", 0)
+Check("wantCt 0이면 종류 못 읽어도 이름으로 판정 (다른 이름 -> 0)", r.r == 0)
+r := RunFocus("noname", "구독계약번호", 0)
+Check("A5 이름 못 읽음 -> 판정 불가(-1)·이유 문구", r.r == -1 && InStr(r.info, "이름을 읽지 못함"))
+r := RunFocus("noname", "Search", 50004)
+Check("A5 종류는 읽고 이름 못 읽음(50004 칸) -> -1", r.r == -1)
+
+; 3) SafeClick (design_base 7.2 T5)
+FakeExe := "chrome.exe", FakeActive := 100, FakeAfterClick := 0, FakeClickHow := "Invoke"
+el := { x: 10, y: 20, w: 30, h: 40, cx: 25, cy: 40, ref: { p: 777 } }
+r := RunClick("보통", el, 50)
+Check("보통 -> true, 가운데 점", r.r == true && InStr(r.calls, "Click:777@25,40") && r.ms >= 45)
+r := RunClick("요소 없음", { cx: 1, cy: 2 }, 50)
+Check("요소 없음 -> 좌표로 안 찾고 멈춤", r.r == false && InStr(r.calls, "BgFail:찾아 둔 요소가 없음") && !InStr(r.calls, "Click:"))
+r := RunClick("0 대상", 0, 50)
+Check("대상 0 -> 멈춤", r.r == false && InStr(r.calls, "BgFail:찾아 둔 요소가 없음"))
+FakeClickHow := ""
+r := RunClick("못 누름", el, 50)
+Check("못 누름 -> 멈춤(이유)", r.r == false && InStr(r.calls, "BgFail:찾아 둔 요소(종류 50020)에 누를 동작이 없음"))
+FakeClickHow := "Invoke"
+r := RunClick("cx 없는 대상(연필)", { x: 300, y: 400, ref: { p: 5 } }, 60)
+Check("cx 없는 대상 -> x,y 점", r.r == true && InStr(r.calls, "Click:5@300,400"))
+r := RunClick("x,y 넘김(추천 행)", el, 60, 11, 22)
+Check("x,y 넘김 -> 그 점", InStr(r.calls, "Click:777@11,22"))
+r := RunClick("postWait 0", el, 0)
+Check("postWait 0 -> 쉬지 않음", r.r == true && r.ms < 30)
+FakeExe := "EXCEL.EXE"
+r := RunClick("앞 창 엑셀", el, 50)
+Check("앞 창 크롬 아님 -> 누르기 전 포커스 잃음", r.r == false && InStr(r.calls, "FocusLost:전") && !InStr(r.calls, "Click:"))
+FakeExe := "chrome.exe", FakeAfterClick := 1
+r := RunClick("누른 뒤 앞 창 바뀜", el, 10)
+Check("누른 뒤 다른 창 -> 포커스 잃음(뒤)", r.r == false && InStr(r.calls, "FocusLost:뒤"))
+FakeAfterClick := 0
+IsMacroRunning := false
+Check("실행 중 아님 -> false", SafeClick(el) == false)
+
+; 4) 시작 등록 안내 (design_base 7.2 T4)
+Calls := []
+FakeMissing := "메인 상담창 / 소프트폰"
+r := StartupWindowRegistration("🛑 [비상 중지] 다시 시작`n")
+Check("빠짐 -> true + 접두 + 타이머", r == true && RegGuide.active && InStr(Calls[1], "Tip:🛑 [비상 중지] 다시 시작`n📌 [창 등록 필요] 메인 상담창 / 소프트폰"))
+SetTimer(RegGuideTick, 0)
+FakeMissing := ""
+Check("다 있음 -> false", StartupWindowRegistration() == false)
+ExitApp(0)
