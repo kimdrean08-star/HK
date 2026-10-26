@@ -86,7 +86,7 @@ OnError(HandleGlobalError)
 ;    -> 이 파일을 고친 뒤 개발 PC에서 배포본_만들기.ps1로 다시 만듦 (배포본은 직접 고치지 않음)
 ;  - v7 (2026-10-24, design_split 3장): 이 실행 파일의 판 ScriptVersion + 이 파일이 원하는 라이브러리 판 HKLibWant
 ;    (라이브러리를 고치면 라이브러리 HKLibVersion과 이 HKLibWant를 함께 올림 - 다르면 아래 [판 확인]이 시작하지 않고 안내)
-global ScriptVersion        := "7.1.4"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
+global ScriptVersion        := "7.1.5"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
 global HKLibWant            := "7.1.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
@@ -1947,10 +1947,12 @@ class FlowScan {
     ;  - 1번째 읽기는 대화상자만 (가벼움 - 추천 창이 없는 평소 F3는 여기서 끝) / 떠 있고 wantBtn이면 단추를 한 번 더 읽음
     ;  - 단추: 이름이 정확히 '적용' + 화면 안 + 대화상자 영역 안 / 정확히 1개일 때만 btn (여럿이면 고르지 않음 - btnCount로 이유)
     ;  - 반환 { ok(읽기 성공), open(대화상자 보임), btn(enabled 포함), btnCount }
+    ;  - 7.1.5 (업무 PC 오류 파일 2026-10-26 14:30): 읽기 실패는 sc.n -1만 - sc.ok는 '1개 이상 받음'이라, 추천 창이 닫혀 대화상자가 0개가 되면
+    ;    거짓이 됨 -> 7.1.4는 이것을 읽기 실패로 보아 닫힘을 못 알아채고 5초 뒤 '안 닫힘'으로 멈췄음 (그때 화면은 이미 닫히고 편집 모드·적용 알림)
     static ScanRecommendApply(hwnd, wantBtn := true) {
         res := { ok: false, open: false, btn: 0, btnCount: 0 }
         sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50032), "추천적용")
-        if !sc.ok
+        if (sc.n < 0)   ; 읽기 실패 (0 = 정상 스캔인데 대화상자가 하나도 없음 = 추천 창 없음)
             return res
         dialogs := []
         for el in sc
@@ -1960,7 +1962,7 @@ class FlowScan {
         if (!res.open || !wantBtn)
             return res
         sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50000), "추천적용")
-        if !sc.ok {
+        if (sc.n < 0) {   ; 읽기 실패만 (단추 0개는 '못 찾음'으로 아래에서)
             res.ok := false
             return res
         }
@@ -6315,10 +6317,11 @@ F3Finish(st, out) {
 ; ==========================================================
 ; [F3 시작 - 추천 창 '적용'] 7.1.4 (사용자 요청 2026-10-26: F3를 시작했을 때 상담 결과 추천 창이 떠 있으면 '적용'을 누르고 나머지 작업을 이어서)
 ;  - 읽는 곳: '상담 결과 추천' 대화상자와 그 안의 '적용' 단추 (FlowScan.ScanRecommendApply - 업무 PC F10 실측 2026-10-26)
-;  - 하는 일: 추천 창이 떠 있으면 '적용'을 1번 누르고, 추천 창이 닫힐 때까지 최대 5초 x 대기배율 -> 이어서 처리결과([F3]·[F4])·발송업무
+;  - 하는 일: 추천 창이 떠 있으면 '적용'을 1번 누르고, 추천 창이 닫힐 때까지 최대 10초 x 대기배율(7.1.5: 5초 -> 10초, 사용자 - 추천 창이 바로 닫히지는 않음) -> 이어서 처리결과([F3]·[F4])·발송업무
 ;    (추천 창이 없으면 아무것도 안 함 - 대화상자만 읽는 가벼운 읽기 1번)
 ;  - 누르기 전: '적용' 단추가 대화상자 안에 정확히 1개 + 사용 가능(판정 불가는 그대로) / 누른 뒤: 대화상자 사라짐 - 안 닫히면 다시 누르지 않고 멈춤
-;  - 짐작 (업무 PC 스크린샷 2026-10-26 한 장): '적용' 뒤 'TA 추천 적용이 완료 되었습니다' 알림이 뜨고 상담 화면이 편집 모드([취소]·[저장])로 남는 듯함
+;  - 업무 PC 확인 (스크린샷 + 7.1.4 오류 파일 2026-10-26 14:30): '적용' 뒤 'TA 추천 적용이 완료 되었습니다' 알림('닫기' 단추 창 기준 1172,240)이 뜨고
+;    상담 화면이 편집 모드로 남음(편집 아래 [취소]·[저장] 창 기준 912,960·974,960 - 처리결과 단계가 누르는 그 짝) / 닫히는 데 걸리는 시간은 로그로 봄
 ;    -> [F3]·[F4]는 이어지는 처리결과 단계(F3SetResult)가 편집 모드에서 처리결과를 고르고 [저장]까지 누름 / [F1]·[F2]는 [저장]하지 않음(사용자 선택)
 ;  - 반환 act: "none" 추천 창 없음(읽기 실패 포함 - 뒤 단계의 추천 창 확인이 그대로 막음) / "ok" 적용하고 닫힘 확인 / F3Stop / "handled"
 ; ==========================================================
@@ -6338,7 +6341,7 @@ F3ApplyRecommend(hwnd) {
         return { act: "handled" }
     BgStopNote := ""
     t0 := A_TickCount
-    if !WaitUntil(() => ((a := FlowScan.ScanRecommendApply(hwnd, false)).ok && !a.open), WaitMs(5000), 100)
+    if !WaitUntil(() => ((a := FlowScan.ScanRecommendApply(hwnd, false)).ok && !a.open), WaitMs(10000), 100)
         return F3Stop("추천 창 적용", "'적용'을 눌렀지만 추천 창이 닫히지 않음 (다시 누르지 않음)", "추천 창 '적용' 1번 누름 - 추천 창에 빠진 값·오류 문구가 있는지 확인", hint)
     Log("F3   추천 창 '적용' -> 닫힘 확인 (" (A_TickCount - t0) "ms)")
     return { act: "ok" }

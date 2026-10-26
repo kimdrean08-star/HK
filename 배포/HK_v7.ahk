@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.1.4"
+global ScriptVersion        := "7.1.5"
 global HKLibWant            := "7.1.0"
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -1247,7 +1247,7 @@ return res
 static ScanRecommendApply(hwnd, wantBtn := true) {
 res := { ok: false, open: false, btn: 0, btnCount: 0 }
 sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50032), "추천적용")
-if !sc.ok
+if (sc.n < 0)
 return res
 dialogs := []
 for el in sc
@@ -1257,7 +1257,7 @@ res.ok := true, res.open := (dialogs.Length > 0)
 if (!res.open || !wantBtn)
 return res
 sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50000), "추천적용")
-if !sc.ok {
+if (sc.n < 0) {
 res.ok := false
 return res
 }
@@ -4287,7 +4287,7 @@ if !SafeClick(a.btn, 60)
 return { act: "handled" }
 BgStopNote := ""
 t0 := A_TickCount
-if !WaitUntil(() => ((a := FlowScan.ScanRecommendApply(hwnd, false)).ok && !a.open), WaitMs(5000), 100)
+if !WaitUntil(() => ((a := FlowScan.ScanRecommendApply(hwnd, false)).ok && !a.open), WaitMs(10000), 100)
 return F3Stop("추천 창 적용", "'적용'을 눌렀지만 추천 창이 닫히지 않음 (다시 누르지 않음)", "추천 창 '적용' 1번 누름 - 추천 창에 빠진 값·오류 문구가 있는지 확인", hint)
 Log("F3   추천 창 '적용' -> 닫힘 확인 (" (A_TickCount - t0) "ms)")
 return { act: "ok" }
