@@ -48,8 +48,8 @@ ResetMock() {
     global G, IsMacroRunning, BgStopNote, Step4ClipBakText, Step4ClipBakAll, FakeClipboard, F3ResultTarget, SendMsgProblem, SendTitleText
     G := { RQ: [], SQ: [], BQ: [], XQ: [], FQ: [], GQ: [{ n: "내용", v: "", ct: 50004 }], PR: 1, clicks: [], clickFail: Map(), logs: [], tips: []
          , halt: [], recs: [], recKinds: [], ends: [], resets: 0, restores: 0, restoreOk: true, sends: [], sendTexts: 0, optNames: []
-         , rCount: 0, sCount: 0, bCount: 0, xCount: 0, pastes: 0, pasteArgs: "", throwAt: "", emergClear: false, recOpen: 0, clipOk: true, tabSel: 0
-         , btnArgs: [], lastScan: 0, xFromOk: true }
+         , rCount: 0, sCount: 0, bCount: 0, xCount: 0, pastes: 0, pasteArgs: "", throwAt: "", emergClear: false, recOpen: 0, recLight: 0, recHeavy: 0, clipOk: true, tabSel: 0
+         , btnArgs: [], lastScan: 0, xFromOk: true, AQ: [], aCount: 0 }
     IsMacroRunning := true, BgStopNote := "", Step4ClipBakText := "", Step4ClipBakAll := ""
     FakeClipboard := "원래", F3ResultTarget := "기타_기타", SendMsgProblem := "", SendTitleText := "[LG전자] 고객님, 안녕하세요."
 }
@@ -76,7 +76,7 @@ Merge(base, p) {
     return base
 }
 RF(p := 0) => Merge({ ok: true, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: "" }, p)
-SM(p := 0) => Merge({ titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0, sendBtn: 0, sendBtnCount: 0 }, p)
+SM(p := 0) => Merge({ titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0 }, p)   ; (7.0.3: 서랍 영역 drawerRc는 읽지 않음)
 TT(text) {
     x := E("title", 100, 500, 400, 30), x.text := text, x.hasText := (Trim(text) != "")
     return x
@@ -126,8 +126,20 @@ class FakeScan {
         err := IsObject(x) ? x.err : ""
         return IsObject(x) ? x.what : ""
     }
-    static IsRecommendModalOpen(h) {
+    static ScanRecommendApply(hwnd, wantBtn := true) {   ; 7.1.4 F3 시작 추천 창 '적용' - AQ 차례대로 (없으면 추천 창 없음)
         global G
+        G.aCount++
+        x := Pop(G.AQ)
+        return IsObject(x) ? x : { ok: true, open: false, btn: 0, btnCount: 0 }
+    }
+    static IsRecommendModalOpen(h) {   ; 7.0.2: F3는 이 무거운 확인을 쓰지 않음 (부르면 recHeavy로 셈)
+        global G
+        G.recHeavy++
+        return G.recOpen
+    }
+    static IsRecommendDialogOpen(h) {   ; 7.0.2 '가볍게 확인' - 대화상자 이름만
+        global G
+        G.recLight++
         return G.recOpen
     }
 }
@@ -136,9 +148,13 @@ class UIAHelper {
     ; 값 읽는 호출(F3Run BodyEmpty) = 빈 칸 확인: GQ
     static GetFocused(&n, &v, wantValue := true, &ct := 0, &nameOk := false) {
         nameOk := true   ; (점검 A5 2026-10-24 공통: GetFocused에 이름 읽기 성공 표시가 더해짐 - 가짜는 늘 성공)
-        global G
+        global G, SendTitleText
         n := "", v := "", ct := 0
-        if (wantValue) {
+        last := G.clicks.Length ? G.clicks[G.clicks.Length] : ""
+        if (wantValue && last == "title") {
+            ; 7.0.3 제목 반영 확인: 제목 칸을 누른 뒤의 값 읽기 = TQ가 있으면 그것(0 = 못 읽음), 없으면 넣은 제목 그대로
+            fx := G.HasOwnProp("TQ") && G.TQ.Length ? Pop(G.TQ) : { n: "제목", v: SendTitleText, ct: 50004 }
+        } else if (wantValue) {
             fx := Pop(G.GQ)
         } else if (G.FQ.Length) {
             fx := Pop(G.FQ)
@@ -151,7 +167,7 @@ class UIAHelper {
         n := fx.n, v := fx.v, ct := fx.ct
         return true
     }
-    static NameShown(n, lab := -1, hit := "") => (n == "제목" || n == "내용" || n == "처리내용") ? n : "(이름 " StrLen(n) "자)"
+    static NameShown(n, lab := -1) => (n == "제목" || n == "내용" || n == "처리내용") ? n : "(이름 " StrLen(n) "자)"
     static GetSelectedState(el) {   ; 점검 X1: '발송업무' 탭 선택 상태 (G.tabSel - 기본 0 = 선택 안 됨)
         global G
         return G.tabSel
@@ -183,7 +199,7 @@ Log(t, raw := "") {
     global G
     G.logs.Push(t)
 }
-SafeClick(t, post := 50, x := 0, y := 0) {
+SafeClick(t, post := 50) {
     global G, Step4ClipBakAll, Step4ClipBakText
     nm := IsObject(t) ? t.name : "?"
     G.clicks.Push(nm)
@@ -194,10 +210,10 @@ SafeClick(t, post := 50, x := 0, y := 0) {
     }
     return true
 }
-PasteAndConfirm(t, m := 350, p := true, k := false) {
+PasteAndConfirm(t, m := 350, k := false) {   ; (7.1.0: 라이브러리가 '붙이기 전 값 읽기' preRead 인자를 뺌 - 셋째가 knownEmpty)
     global G
     G.pastes++
-    G.pasteArgs := m "," p "," k
+    G.pasteArgs := m "," k
     return G.PR
 }
 SafeRestoreClipboard(a, t) {
@@ -309,6 +325,46 @@ TestSetResult() {
     ResetMock(), G.RQ := [View(), EditM(), RF({ recModal: true })]
     r := F3SetResult(1)
     Check("T19 목록 뒤 추천 창 = 멈춤", r.act == "stop" && InStr(r.why, "목록 연 뒤"))
+    ; 7.1.2·7.1.3 (사용자 요청 2026-10-26): [옵션] 항목이 아닌 '기타_…'·완료 등도 바꾸지 않음
+    ResetMock(), G.RQ := [Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("T20 저장된 값 '기타_…' = 건너뜀", r.act == "ok" && G.clicks.Length == 0 && G.rCount == 1 && HasLog("이미 '기타_부재' (그대로 두는 항목) -> 건너뜀"))
+    ResetMock(), G.RQ := [Saved()]
+    r := F3SetResult(1)
+    Check("T20b 저장된 값 = [옵션] 항목 -> 로그에 '그대로 두는 항목' 안 붙음", r.act == "ok" && HasLog("이미 '기타_기타' -> 건너뜀"))
+    ResetMock(), G.RQ := [ValOk("기타_부재"), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("T21 편집 모드 '기타_…' 골라져 있음 = 바꾸지 않고 [저장]만", r.act == "ok" && Joined(G.clicks) == "save" && G.optNames.Length == 0 && HasLog("-> '기타_부재' 저장 확인"))
+    ResetMock(), G.RQ := [ValOk("기타_부재"), Saved("기타_기타")]
+    r := F3SetResult(1)
+    Check("T21b 편집 모드 '기타_…' [저장] 뒤 값이 다름 = 확인 안 됨 (다시 안 누름)", r.act == "unconf" && Joined(G.clicks) == "save")
+    ResetMock(), G.RQ := [RF({ combo: C("기타_부재"), pairs: 0 })]
+    r := F3SetResult(1)
+    Check("T21c 편집 모드 '기타_…' + 짝 없음 = 경고에 그 값", r.act == "warn" && G.clicks.Length == 0 && InStr(r.warn, "'기타_부재'로 저장하지 못했습니다"))
+    ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk(), Saved()]
+    r := F3SetResult(1)
+    Check("T22 '응대중' = 지금처럼 바꿈", r.act == "ok" && Joined(G.clicks) == "pencil,combo,opt,save")
+    ; 7.1.3 (사용자 요청 2026-10-26): 바꿀 값만 정함 - '--없음--'(빈 값)·'재통화'·'응대중'만 바꾸고 나머지(목록에 없던 이름도)는 그대로
+    ; 업무 PC 스크린샷 2026-10-26 처리결과 목록 그대로 + 목록에 없는 이름
+    for v in ["기타_기타", "기타_부재", "기타_기접수", "기타_고객직접해결/타사", "완료", "수리접수", "기타", "새항목"] {
+        ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: v })]
+        r := F3SetResult(1)
+        Check("T25 '" v "' = 그대로 두고 건너뜀", r.act == "ok" && G.clicks.Length == 0)
+    }
+    for v in ["--없음--", "", "재통화", "응대중"] {   ; 바꾸러 감 (연필 없어 경고 = 건너뛰지 않음)
+        ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: v })]
+        r := F3SetResult(1)
+        Check("T25b '" v "' = 바꾸러 감 (연필 없어 경고)", r.act == "warn" && InStr(r.warn, "칸 못 찾음"))
+    }
+    ResetMock(), G.RQ := [RF({ combo: C("재통화"), pairs: 1, save: Sv() }), Pick(), ValOk(), Saved()]
+    r := F3SetResult(1)
+    Check("T25d 편집 모드 '재통화' = [옵션] 항목으로 바꾸고 저장", r.act == "ok" && Joined(G.clicks) == "combo,opt,save" && HasLog("'재통화' -> '기타_기타' 저장 확인"))
+    ResetMock(), G.RQ := [ValOk("완료"), Saved("완료")]
+    r := F3SetResult(1)
+    Check("T25c 편집 모드 '완료' 골라져 있음 = 바꾸지 않고 [저장]만", r.act == "ok" && Joined(G.clicks) == "save" && HasLog("-> '완료' 저장 확인"))
+    ResetMock(), F3ResultTarget := "재통화", G.RQ := [Saved("기타_기타")]
+    r := F3SetResult(1)
+    Check("T24 [옵션] 항목이 다른 이름이어도 '기타_…'면 건너뜀", r.act == "ok" && G.clicks.Length == 0)
 }
 
 TestFind() {
@@ -339,27 +395,23 @@ TestFind() {
     ResetMock(), G.SQ := [SM({ sendTab: TB })], G.XQ := [{ what: "", err: "" }]
     r := F3FindSendFields(1)
     Check("U6 탭 다시 안 누름 -> 제목 칸 못 찾음", r.act == "stop" && InStr(r.why, "'제목' 칸 못 찾음") && Joined(G.clicks) == "tab")
+    ; 7.0.3 (사용자 선택 - c162 바뀜): 열린 '검색 도구' 서랍이 칸을 덮어도 멈추지 않음 (읽기 결과에 서랍 영역이 있어도 쓰지 않음)
     ResetMock(), G.SQ := [SM({ titleEdit: T, bodyEdit: B, drawerRc: { x: 150, y: 480, w: 840, h: 480 } })]
     r := F3FindSendFields(1)
-    Check("U7 서랍 가림 = 멈춤", r.act == "stop" && InStr(r.why, "서랍"))
+    Check("U7 서랍이 덮어도 멈추지 않음 (7.0.3)", r.act == "ok" && G.clicks.Length == 0)
     ResetMock(), G.SQ := [SM({ titleEdit: T }), SM({ titleEdit: T, bodyEdit: B })], G.XQ := [{ what: "내용 칸", err: "" }]
     r := F3FindSendFields(1)
     Check("U8 화면 밖 칸 끌어오기", r.act == "ok" && G.clicks.Length == 0 && G.xCount == 1 && HasLog("보이도록 스크롤"))
     Check("U8b 끌어오기는 첫 읽기 결과로 (최적화 F3-3)", G.xFromOk)
-    same := true, d := 0
-    InDrawer6(x, y) => (d && x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h)
-    Loop 3000 {
-        t := E("t", Random(0, 900), Random(150, 800), Random(101, 600), Random(1, 120))
-        b := E("b", Random(0, 900), Random(150, 800), Random(101, 600), Random(1, 200))
-        d := { x: Random(0, 900), y: Random(0, 800), w: Random(1, 900), h: Random(1, 600) }
-        mine := F3DrawerCovers({ titleEdit: t, bodyEdit: b, drawerRc: d })
-        v6 := InDrawer6(t.x + Min(120, t.w // 2), t.cy) || InDrawer6(b.x + Min(120, b.w // 2), b.y + Min(45, b.h // 2))
-        if (!!mine != !!v6) {
-            same := false
-            break
-        }
-    }
-    Check("U9 서랍 판정 v6와 같음", same)
+    ; (7.0.3: U9 '서랍 판정 v6와 같음'은 F3DrawerCovers를 빼서 없앰)
+    ; 7.0.3 (사용자 선택 - #148 바뀜): 칸 찾기 중간(끌어오기·탭 뒤)의 추천 창 표시로는 멈추지 않음 - 첫 읽기 확인(U2)·'보내기' 직전 확인(V2a)은 그대로
+    ResetMock(), G.SQ := [SM({ titleEdit: T }), SM({ titleEdit: T, bodyEdit: B, recModal: true })], G.XQ := [{ what: "내용 칸", err: "" }]
+    r := F3FindSendFields(1)
+    Check("U13 끌어오기 뒤 읽기에 추천 창 -> 멈추지 않고 진행", r.act == "ok" && G.xCount == 1)
+    ResetMock(), G.SQ := [SM({ sendTab: TB }), SM({ titleEdit: T, sendTab: TB, recModal: true }), SM({ titleEdit: T, bodyEdit: B, sendTab: TB, recModal: true })]
+    G.XQ := [{ what: "", err: "" }, { what: "", err: "스크롤 요청 미지원" }]
+    r := F3FindSendFields(1)
+    Check("U14 탭 뒤 대기 중 추천 창 -> 대기를 끊지 않고 두 칸 찾아 진행", r.act == "ok" && Joined(G.clicks) == "tab" && G.sCount == 3)
     ; 점검 X1: '발송업무' 탭이 이미 선택(1)이면 누르지 않고 '제목' 칸 대기 -> 진행 / 판정 불가(-1)면 지금처럼 누름
     ResetMock(), G.tabSel := 1, G.SQ := [SM({ sendTab: TB }), SM({ titleEdit: T, bodyEdit: B, sendTab: TB })], G.XQ := [{ what: "", err: "" }]
     r := F3FindSendFields(1)
@@ -423,7 +475,7 @@ TestE2E() {
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()]
     ExecuteStep4_SendMessage(false, false, false)
     Check("E1 [F1] 완료", Joined(G.ends) == "완료" && InStr(LastTip(), "완료!") && G.restores == 1 && G.sends.Length == 2 && G.sendTexts == 1 && G.pastes == 1 && G.halt.Length == 0)
-    Check("E1b 붙여넣기 인자 (100, 붙이기 전 읽기 생략, 빈 칸 확인함 - B5)", G.pasteArgs == "100,0,1")
+    Check("E1b 붙여넣기 인자 (100, 빈 칸 확인함 - B5 / 7.1.0 preRead 뺌)", G.pasteArgs == "100,1")
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)
@@ -469,8 +521,8 @@ TestE2E() {
     ExecuteStep4_SendMessage(false, false, false)
     Check("E10b 클립보드 복원 실패 안내(멈춤)", G.halt.Length == 1 && InStr(G.halt[1].tail, "클립보드"))
 
-    ResetMock(), G.throwAt := "result"
-    try ExecuteStep4_SendMessage(false, false, false)
+    ResetMock(), G.throwAt := "result"   ; 7.1.4: 처리결과는 [F3]·[F4]만 -> [F3]로
+    try ExecuteStep4_SendMessage(false, true, true)
     Check("E11 예외 = 클립보드만 되돌리고 EndMacro", G.restores == 1 && Joined(G.ends) == "중단 - 오류" && G.halt.Length == 0)
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.clickFail["title"] := true
@@ -482,18 +534,37 @@ TestE2E() {
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.recOpen := 1
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E13 내용 전 추천 창 = 멈춤(제목만)", G.halt.Length == 1 && InStr(G.halt[1].why, "추천 창이 뜸") && G.sendTexts == 1 && G.pastes == 0)
-
-    ResetMock(), F3ResultTarget := "", G.SQ := [Both()]
+    Check("E13 내용 칸 앞 추천 창 확인 없음 (7.0.3 뺌) = 그대로 붙여넣기", G.halt.Length == 0 && G.pastes == 1 && G.recLight == 0 && G.recHeavy == 0)
+    ; 7.0.3: 추천 창이 커서를 가져가면(커서 이름 '처리내용') 내용 칸 커서 확인(D1)이 키 없이 멈춤 - 빠진 확인 대신
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()]
+    G.FQ := [{ n: "제목", v: "", ct: 50004 }]
+    Loop 60
+        G.FQ.Push({ n: "처리내용", v: "", ct: 50004 })
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E14 처리결과 끔 = 처리결과 읽기 없이 완료", Joined(G.ends) == "완료" && G.rCount == 0 && HasLog("건너뜀"))
+    Check("E13b 추천 창이 커서를 가져감 = '내용' 칸 커서 확인 안 됨으로 멈춤 (지우기·붙여넣기 없음)", G.halt.Length == 1 && InStr(G.halt[1].why, "'내용' 칸 커서 확인 안 됨") && G.sendTexts == 1 && G.pastes == 0 && G.sends.Length == 1)
+    ; 7.0.3 제목 반영 확인 (고친 부분 점검 rC-1): 제목 칸 값이 넣은 제목과 다르면(글자가 덜 들어감) 내용 칸을 누르지 않고 멈춤
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.TQ := [{ n: "제목", v: "[LG", ct: 50004 }]
+    ExecuteStep4_SendMessage(false, false, false)
+    bodyClicked := false
+    for c in G.clicks
+        if (c == "body")
+            bodyClicked := true
+    Check("E13c 제목 값이 덜 들어감 = '제목 입력 확인 안 됨'으로 멈춤 (내용 칸 누름·붙여넣기 없음)", G.halt.Length == 1 && InStr(G.halt[1].why, "제목 입력 확인 안 됨") && !bodyClicked && G.pastes == 0)
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.TQ := [{ n: "제목", v: "[LG", ct: 50004 }, { n: "제목", v: SendTitleText, ct: 50004 }]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E13d 제목 값이 늦게 다 들어옴 = 기다렸다가 그대로 진행", G.halt.Length == 0 && G.pastes == 1)
+
+    ; (7.1.4: 처리결과는 팝업 [F3]·[F4]만 - 아래 처리결과 시험은 [F3](보내기)로)
+    ResetMock(), F3ResultTarget := "", G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
+    ExecuteStep4_SendMessage(false, true, true)
+    Check("E14 처리결과 끔 = 처리결과 읽기 없이 완료", Joined(G.ends) == "완료" && G.rCount == 0 && HasLog("([옵션] 처리결과 비어 있음)"))
 
     ResetMock(), G.RQ := [View()], G.SQ := [Both()]
-    ExecuteStep4_SendMessage(false, false, false)
+    ExecuteStep4_SendMessage(false, true, true)
     Check("E15 처리결과 연필 뒤 막힘 = F3 멈춤(입력 안 함)", G.halt.Length == 1 && G.halt[1].stage == "처리결과" && G.sendTexts == 0 && InStr(G.halt[1].done, "편집 모드"))
 
-    ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: "응대중" })], G.SQ := [Both()]
-    ExecuteStep4_SendMessage(false, false, false)
+    ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: "응대중" })], G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
+    ExecuteStep4_SendMessage(false, true, true)
     Check("E16 처리결과 칸 못 찾음 = 경고 들고 완료", Joined(G.ends) == "완료" && InStr(LastTip(), "처리결과를 '기타_기타'로 저장하지 못했습니다"))
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.clipOk := false
@@ -502,15 +573,65 @@ TestE2E() {
 
     ; 점검 C2: 처리결과 [저장] 확인 안 됨(unconf) 뒤 발송업무 단계에서 멈추면 그 사실이 멈춤의 '이미 끝난 일'에 (WARN 파일은 따로 안 씀 - 멈춤 파일 하나)
     ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk()], G.SQ := [Both()], G.FQ := [0]
-    ExecuteStep4_SendMessage(false, false, false)
+    ExecuteStep4_SendMessage(false, true, true)
     Check("E18 C2 처리결과 확인 안 됨 뒤 제목 D1 멈춤 -> '이미 끝난 일'에 [저장] 누름", G.halt.Length == 1 && G.halt[1].stage == "제목 입력"
         && InStr(G.halt[1].done, "처리결과 - [저장] 누름 -> 저장 확인 안 됨") && InStr(G.halt[1].done, "1번 누름") && InStr(G.halt[1].tail, "1번 누름") && G.recs.Length == 0)
     ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk()], G.SQ := [SM({})]
-    ExecuteStep4_SendMessage(false, false, false)
+    ExecuteStep4_SendMessage(false, true, true)
     Check("E18b C2 처리결과 확인 안 됨 뒤 칸 못 찾음 멈춤 -> '이미 끝난 일'에 [저장] 누름", G.halt.Length == 1 && G.halt[1].stage == "발송업무" && InStr(G.halt[1].done, "[저장] 누름 -> 저장 확인 안 됨"))
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.FQ := [0]
+    ExecuteStep4_SendMessage(false, true, true)
+    Check("E18c 처리결과 정상 뒤 멈춤 -> '이미 끝난 일'에 처리결과 없음", G.halt.Length == 1 && G.rCount >= 1 && !InStr(G.halt[1].done, "처리결과"))
+
+    ; 7.1.4 (사용자 요청 2026-10-26): 팝업 [F1]·[F2]는 처리결과를 손대지 않음 / [F3]·[F4]만 처리결과
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()]
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E18c 처리결과 정상 뒤 멈춤 -> '이미 끝난 일'에 처리결과 없음", G.halt.Length == 1 && !InStr(G.halt[1].done, "처리결과"))
+    Check("E19 [F1] 처리결과 읽기·누르기 없이 발송업무 완료", Joined(G.ends) == "완료" && G.rCount == 0 && HasLog("처리결과 단계 건너뜀 (팝업 [F1]·[F2]") && Joined(G.clicks) == "title,body")
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()]
+    ExecuteStep4_SendMessage(true, false, false)
+    Check("E19b [F2] 처리결과 손대지 않음", Joined(G.ends) == "완료" && G.rCount == 0)
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
+    ExecuteStep4_SendMessage(true, true, true)
+    Check("E19c [F4] 처리결과 바꾸고 저장 뒤 보내기", Joined(G.ends) == "완료" && InStr(Joined(G.clicks), "pencil,combo,opt,save,title,body") && G.resets == 1)
+
+    ; 7.1.4 (사용자 요청 2026-10-26): F3 시작 때 상담 결과 추천 창이 떠 있으면 '적용'을 누르고 닫힘 확인 뒤 이어서
+    AOpen() => { ok: true, open: true, btn: 0, btnCount: 0 }
+    AClosed() => { ok: true, open: false, btn: 0, btnCount: 0 }
+    ABtn(en := 1, n := 1) {
+        ap := E("apply", 1203, 810, 54, 33), ap.enabled := en   ; (이름 b는 바깥 B(내용 칸)와 같은 변수가 됨 - 대소문자 무시)
+        return { ok: true, open: true, btn: (n == 1) ? ap : 0, btnCount: n }
+    }
+    ResetMock(), G.AQ := [AClosed()], G.RQ := ResOK(), G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E20 추천 창 없음 = 가벼운 읽기 1번, 누르지 않음", Joined(G.ends) == "완료" && G.aCount == 1 && !HasLog("'적용'"))
+    ResetMock(), G.AQ := [AOpen(), ABtn(), AClosed()], G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E21 [F1] 추천 창 -> '적용' -> 닫힘 -> 처리결과 없이 발송업무", Joined(G.ends) == "완료" && Joined(G.clicks) == "apply,title,body" && G.rCount == 0
+        && HasLog("추천 창이 떠 있음 -> '적용' 누름") && HasLog("'적용' -> 닫힘 확인"))
+    ResetMock(), G.AQ := [AOpen(), ABtn(), AClosed()], G.RQ := [EditM(), Pick(), ValOk(), Saved()], G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
+    ExecuteStep4_SendMessage(false, true, true)
+    Check("E21b [F3] 추천 창 '적용' -> 편집 모드 처리결과 바꾸고 저장 -> 보내기", Joined(G.ends) == "완료" && InStr(Joined(G.clicks), "apply,combo,opt,save,title,body") && G.resets == 1)
+    ResetMock(), G.AQ := [AOpen(), ABtn(1, 2)], G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E22 '적용' 단추 2개 = 누르지 않고 멈춤", G.halt.Length == 1 && G.halt[1].stage == "추천 창 적용" && InStr(G.halt[1].why, "2개(여럿") && G.clicks.Length == 0 && G.sendTexts == 0 && G.halt[1].hasHint)
+    ResetMock(), G.AQ := [AOpen(), ABtn(1, 0)], G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E22b '적용' 단추 못 찾음 = 멈춤", G.halt.Length == 1 && InStr(G.halt[1].why, "'적용' 단추 못 찾음") && G.clicks.Length == 0)
+    ResetMock(), G.AQ := [AOpen(), ABtn(0)], G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E22c '적용' 사용 불가 = 멈춤", G.halt.Length == 1 && InStr(G.halt[1].why, "사용 불가") && G.clicks.Length == 0)
+    ResetMock(), G.AQ := [AOpen(), ABtn(-1), AClosed()], G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E22d '적용' 사용 가능 판정 불가 = 그대로 누름", Joined(G.ends) == "완료" && G.clicks.Length >= 1 && G.clicks[1] == "apply")
+    ResetMock(), G.AQ := [AOpen(), ABtn(), AOpen()], G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E23 '적용' 뒤 안 닫힘 = 다시 안 누르고 멈춤", G.halt.Length == 1 && InStr(G.halt[1].why, "닫히지 않음") && Joined(G.clicks) == "apply" && InStr(G.halt[1].done, "1번 누름") && G.sendTexts == 0)
+    ResetMock(), G.AQ := [{ ok: false, open: false, btn: 0, btnCount: 0 }], G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E24 추천 창 읽기 실패 = 여기서는 넘어감 (뒤 단계 확인이 막음)", Joined(G.ends) == "완료" && G.aCount == 1)
+    ResetMock(), G.AQ := [AOpen(), ABtn()], G.SQ := [Both()], G.clickFail["apply"] := true
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E25 '적용' 누르기 못 함 = 끝 정리 없음(handled)", G.ends.Length == 0 && G.halt.Length == 0 && Joined(G.clicks) == "apply")
 }
 
 TestFinishTiming() {

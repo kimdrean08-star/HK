@@ -20,7 +20,7 @@
 ;    / 아래 전역에 실행 파일에서 'global 이름 := 값'을 다시 쓰지 않음 (오류 없이 나중 값이 조용히 이김 - 개발 PC 시험 2026-10-23 t12)
 ;  - 단축키·#HotIf·타이머 시작 코드를 두지 않음 (맨 위 실행 코드는 판·인코딩 점검·전역 초기값·GroupAdd뿐)
 ; ==========================================================
-global HKLibVersion := "7.0.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
+global HKLibVersion := "7.1.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일도 따로 점검 (두 파일은 따로 저장되므로 - 원자료 notes base) ----------
 ;  - ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패 -> 원인을 알리고 끝냄 (실행 파일의 판 확인보다 먼저 돎)
@@ -308,8 +308,9 @@ ErrStackBrief(stack, maxLines := 4) {
 
 ; ==========================================================
 ; [전역 에러 트랩 안전장치] (등록은 실행 파일 맨 위 OnError(HandleGlobalError) - #Include보다 위)
-; 예외 발생 시 마우스 제어권 즉시 복구, 진행 툴팁 정리, 실행 플래그 해제
+; 예외 발생 시 진행 툴팁 정리, 실행 플래그 해제
 ; (try 밖에서 예외가 나도 IsMacroRunning이 true로 고착되어 모든 단축키가 "진행 중"으로 막히는 사고 방지)
+;  - (7.1.0 2026-10-26 - 필요 없는 로직 정리: 마우스 잠금 풀기 BlockInput("MouseMoveOff")를 뺌 - 두 파일 어디서도 마우스를 잠그지 않음, 실행 파일 쪽은 7.0.3에서 뺌)
 ;  - v7 (2026-10-23, 결정 c2 빼기 + 명세 2장 1 '멈춤 한 길'): 맥락 문구(작업·F2 단계·경과)를 ERR 줄에 붙이던 것을 빼고
 ;    오류 파일(StopRecord kind "ERR")에 작업·단계·이번 작업 로그·호출 경로를 남김 -> ERR 줄은 '오류: 메시지 | What | 파일 n줄'
 ;  - AHK는 이 함수를 흐름의 finally보다 먼저 부름 (개발 PC 시험 2026-10-23 core t10) -> 이때 작업 이름·로그 모음이 아직 남아 있음
@@ -322,7 +323,6 @@ ErrStackBrief(stack, maxLines := 4) {
 ; ==========================================================
 HandleGlobalError(thrown, mode) {
     global IsMacroRunning, IsConfirming, MacroName, StopRecorded, LastStopFile
-    try BlockInput("MouseMoveOff")
     ToolTip()
     msgPart := "", where := "", stk := ""
     if IsObject(thrown) {
@@ -516,7 +516,7 @@ WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
 
 ; [멈춤 기록] 로그 한 줄 + 오류 파일 (멈추지는 않음) - 반환: 오류 파일 이름 ("" = 쓰지 않음·실패·로그 꺼짐·이번 작업에서 이미 씀)
 ;  opt (모두 선택): kind("STOP"|"WARN"|"ERR" - 기본 STOP) / step(기본 MacroStep) / done(기본 BgStopNote)
-;                   / els: { hwnd, cts: [종류…], hints: [이름 단서…], near: {cx, cy}, targets: [rc…], focus } (멈춘 순간 요소 정보)
+;                   / els: { hwnd, cts: [종류…], targets: [rc…], focus } (멈춘 순간 요소 정보)
 ;                   / hwnd(머리 '창' 줄 - 기본 els.hwnd 또는 앞 창) / extra: [머리에 덧붙일 줄…] / run: 실행 중 작업이 없을 때 쓸 작업 이름
 ;  - 이번 작업에서 이미 STOP·ERR 기록을 했으면(StopRecorded) 새 파일 없이 줄만 (전역 오류 뒤 finally·안내창 중 비상 중지가 두 번 쓰지 않게)
 ;    실행 중 작업도 run도 없으면(작업 밖 타이머 오류 등) 늘 새 파일
@@ -560,7 +560,7 @@ StopRecord(reason, opt := 0) {
 ;       (예전: 기록만 하고 돌아가 그 작업의 실행 표시가 켜진 채 남아 F키가 모두 막혔음)
 ;    / 같은 static을 쓰므로 안쪽 멈춤이 끝나면 앞 멈춤의 상태(busy·작업 기준)를 되돌림
 StopMacro(reason, opt := 0) {
-    global IsMacroRunning, IsConfirming, LastPasteTick, MacroStartTick, StopRecorded, StopRecordedFor, MacroName
+    global IsMacroRunning, IsConfirming, MacroStartTick
     static busy := false, busyTick := -1
     if (!IsMacroRunning && OptGet(opt, "run", "") == "")
         return ""
@@ -584,21 +584,14 @@ StopMacro(reason, opt := 0) {
             EmergencyStopMacro(reason)          ; 실행 파일 약속 함수 - 새로고침하므로 돌아오지 않음
             return file
         }
+        ; (7.1.0 2026-10-26 - 필요 없는 로직 정리: 정리(cleanup) 앞 '확인 안 된 ^v 직후 0.5초 대기'를 뺌 - cleanup을 넘기는 곳은 F2 멈춤 하나이고 F2는 ^v를 보내지 않음
+        ;  / ^v를 보내는 F1·F3·F4는 cleanup을 넘기지 않음(F3·F4는 스스로 클립보드를 되돌린 뒤 멈춤) / 비상 중지의 같은 대기는 그대로)
         cleanup := OptGet(opt, "cleanup", 0)
-        if IsObject(cleanup) {
-            ; 확인 안 된 ^v 직후: 크롬·메모장이 클립보드를 읽을 때까지 기다린 뒤 되돌림 (비상 중지와 같은 규칙 - w23)
-            ;  - 점검 X5·C1 (2026-10-24): 이 멈춤 도우미가 정리(cleanup)로 클립보드를 되돌릴 때만 기다림
-            ;    (F3·F4처럼 흐름이 클립보드를 먼저 되돌린 뒤 부르는 경로는 막아 줄 것이 없어 기다리지 않음 - 안내만 늦어지던 0.5초)
-            if (LastPasteTick && A_TickCount - LastPasteTick < 1500)
-                Sleep(500)
+        if IsObject(cleanup)
             try cleanup.Call()
-        }
         if (runTick != -1 && MacroStartTick != runTick) {   ; B1: 작업 밖 멈춤을 기록하는 사이에 다른 작업이 돎 -> 안내 생략
-            ; 2차 점검 R1 안전망: 그 작업이 멈춤 기록만 남기고 실행 표시가 켜진 채면 여기서 끝내 줌 (위 busy 고침 뒤에는 생기지 않아야 함)
-            if (IsMacroRunning && StopRecorded && StopRecordedFor == MacroName) {
-                Log("STOP 멈춤 기록 뒤 끝나지 않은 작업 [" MacroName "]을 끝냄 (안전망)")
-                EndMacro("중단 - 멈춤 기록 뒤 끝나지 않음")
-            }
+            ; (7.1.0 2026-10-26 - 필요 없는 로직 정리: 2차 점검 R1 '안전망'(멈춤 기록만 남기고 실행 표시가 켜진 작업을 여기서 끝냄)을 뺌
+            ;  - 위 busy 고침으로 끼어든 다른 작업의 멈춤은 스스로 EndMacro까지 하고, AHK는 끼어든 스레드가 끝나야 이 스레드를 이으므로 닿지 않음 / 남아도 Esc로 풀림)
             Log("STOP 안내 생략 (기록하는 사이 다른 작업이 돎 - 그 작업 안내를 덮지 않음): " reason)
             return file
         }
@@ -698,16 +691,13 @@ SafeRestoreClipboard(clipAll, clipText) {
 }
 
 ; [클립보드 복원 + 실패 안내] 원래 클립보드를 끝내 되돌리지 못하면 로그와 안내를 남김 (조용히 실패하면 다음 붙여넣기에 엉뚱한 내용이 들어감)
-;  - notice: 함께 보여줄 안내 (예: 붙여넣기 생략 안내) -> 복원에 실패하면 그 아래에 복원 실패 안내를 덧붙여 한 번에 표시
 ;  - 반환: 복원 성공 true / 실패 false
-RestoreClipOrWarn(clipAll, clipText, notice := "", noticeMs := 3000) {
-    if SafeRestoreClipboard(clipAll, clipText) {
-        if (notice != "")
-            Tip(notice, noticeMs)
+;  - (7.1.0 2026-10-26 - 필요 없는 로직 정리: 함께 보여줄 안내 notice·noticeMs 인자를 뺌 - 넘기는 곳이 없어 늘 빈 안내였음, 실패 안내는 3초 그대로)
+RestoreClipOrWarn(clipAll, clipText) {
+    if SafeRestoreClipboard(clipAll, clipText)
         return true
-    }
     Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
-    Tip((notice != "" ? notice "`n" : "") "⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요.", Max(noticeMs, 3000))
+    Tip("⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요.", 3000)
     return false
 }
 
@@ -716,21 +706,23 @@ RestoreClipOrWarn(clipAll, clipText, notice := "", noticeMs := 3000) {
 ;  - 이력셋·변수(F4)·F3 내용 공통 / 클립보드는 호출부가 '이 함수가 끝난 뒤' 복원 (확인 전에 복원하면 늦게 처리된 ^v가 이전 클립보드를 붙임)
 ;  - v7 (2026-10-23, 결정 c15 빼기·w25·w26 신호 대기로·w23 줄이기·w27 멈춤으로 / design_base 3.12 + design_review B5): 규칙 하나
 ;    1. 반영을 읽는 방법(PasteReader): 크롬 = 커서 칸 값(UIA) / 그 밖의 창(메모장 포함) = 없음 (메모장 신호는 실측 전 - B5)
-;    2. 붙이기 전 값을 읽었으면(preOk) 고정 대기 없이 바로 확인 (w25) / 못 읽었거나(읽기 생략 포함) 읽을 방법이 없으면 minWaitMs를 기다림
+;    2. 붙이기 전 값을 읽었으면(preOk) 고정 대기 없이 바로 확인 (w25) / 못 읽었거나 읽을 방법이 없으면 minWaitMs를 기다림
 ;       (신호 없음 - 붙이기 전 값을 모르면 칸에 같은 첫 줄이 이미 있을 때 거짓 확인이 될 수 있어 지금처럼 최소 대기, 원자료 #15)
 ;    3. 읽을 방법이 없으면 -1 (이미 minWaitMs를 기다림)
 ;    4. 100ms마다 읽음. ^v 직후 잠깐 못 읽는 것은 다시 읽음 (w26) - ^v 뒤 minWaitMs까지 한 번도 못 읽으면 -1 (v6 검토 지적 #13과 같은 시점·판정)
-;    5. 확인됨 -> LastPasteTick := 0 (w23 - 비상 중지·멈춤이 0.5초 기다리지 않음) -> 1
+;    5. 확인됨 -> LastPasteTick := 0 (w23 - 비상 중지가 0.5초 기다리지 않음) -> 1
 ;       한도(2초 x 대기배율, 최소 3회)까지 안 되면 0.7초 보호 대기(w27 - 늦게 처리되는 ^v가 되돌린 클립보드를 읽지 않게, 신호 없음 - 유지) -> 0
 ;    (옛 F4 '빠른 최소 대기 100ms' 넷째 인자와 그 고르기 함수는 뺌 - c15)
 ;  - 비교: 첫 줄 앞 30자, 공백 차이 무시 / 숫자만인 값(전화번호·계약번호)은 숫자만 비교 (입력칸이 하이픈 서식을 넣어도 확인되도록)
 ;  - [이미 같은 줄이 있던 칸] 붙여넣기 전 칸 값에 같은 첫 줄이 몇 번 있는지 세어 두고, 붙여넣기 뒤 그 횟수가 늘었을 때만 확인됨
 ;    (칸에 원래 같은 첫 줄이 있으면 ^v가 처리되기 전에 '확인됨'으로 보고 클립보드를 일찍 되돌리던 문제 방지 - v6 그대로)
-;  - preRead = false: 호출부가 칸을 방금 비운 경우 (붙여넣기 전 값 읽기 생략 - 입력 직후 값 읽기는 크롬 응답이 느려 300ms 이상 걸린 실측)
-;  - knownEmpty = true: 호출부가 칸이 비었음을 이미 확인함 (F3 내용 칸 - 지운 뒤 빈 칸 확인) -> 붙이기 전 값 = "" 로 보고 최소 대기 없이 확인 (B5)
+;  - knownEmpty = true: 호출부가 칸이 비었음을 이미 확인함 (F3 내용 칸 - 지운 뒤 빈 칸 확인) -> 붙이기 전 값 = "" 로 보고 읽지 않고 최소 대기 없이 확인 (B5)
+;    (7.1.0 2026-10-26 - 필요 없는 로직 정리: '붙이기 전 값 읽기 생략' preRead 인자를 뺌 - 생략을 넘기던 F3는 knownEmpty가 먼저 걸려 그 값을 보지 않았음)
 ;  - 반환: 1 = 확인됨 / 0 = 한도까지 확인 안 됨 / -1 = 확인할 수 없는 칸·창 (크롬이 아님, 값 읽기 미지원 -> 최소 대기만)
 ; ==========================================================
-PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
+;  - _old: 쓰지 않음 - 7.0.3 실행 파일이 인자 4개로 부르므로, 새 라이브러리에 옛 실행 파일만 붙였을 때 불러오기 오류 창 대신
+;    판 확인 안내가 뜨도록 한 판만 남김 (7.1.0 점검 L6 - 다음 라이브러리 판에서 뺌)
+PasteAndConfirm(text, minWaitMs := 350, knownEmpty := false, _old := 0) {
     global LastPasteTick, IsMacroRunning, StepLogOn
     probe := ""
     for ln in StrSplit(text, "`n", "`r") {
@@ -751,7 +743,7 @@ PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
     before := 0, preOk := false, preV := ""  ; 붙여넣기 전 칸에 이미 있던 첫 줄 횟수 / 붙이기 전 값을 아는지 / 그 값
     if (reader && knownEmpty)
         preOk := true                        ; 호출부가 빈 칸을 확인함 (before 0, preV "")
-    else if (reader && preRead) {
+    else if (reader) {
         v := ""
         if reader(&v)
             before := ProbeCount(v), preOk := true, preV := v
@@ -776,7 +768,7 @@ PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
             ; 확인됨: 첫 줄 횟수가 늘었거나, (선택 영역을 같은 첫 줄의 글로 바꿔 붙여 횟수가 그대로인 경우) 값이 바뀌었고 첫 줄이 들어 있음
             ;  - 값 비교는 대소문자까지 구분 (!==) / 한계: 칸의 글을 '완전히 같은 글'로 바꿔 붙이면 바뀐 것을 알 수 없어 확인 안 됨으로 남음
             if ((c := ProbeCount(v)) > before || (preOk && c >= 1 && v !== preV)) {
-                LastPasteTick := 0           ; w23: 반영 확인 -> 비상 중지·멈춤이 0.5초 기다리지 않음
+                LastPasteTick := 0           ; w23: 반영 확인 -> 비상 중지가 0.5초 기다리지 않음
                 return 1
             }
         } else if (!readOnce && (A_TickCount - pasteTick) >= minWaitMs) {
@@ -1060,17 +1052,18 @@ BindAction(fn, args*) => (*) => fn(args*)
 ;   - 찾아 둔 요소에 UIA 동작을 보냄 (UIAHelper.ClickElement: 입력칸 = 커서 넣기 / 그 밖 = 크롬의 클릭 동작)
 ;   - 못 하면 마우스 클릭으로 대신하지 않고 안내창 + 비상 중지 (StopForBgClickFail - 멈춤 한 길, 오류 파일에 누르려던 요소)
 ;  - v7 (2026-10-23, 결정 c19 빼기·c13 빼기·c20 두기·w28 / design_base 2.3 + design_review B16):
-;    · 모양 SafeClick(target, postWait := 50, x := 0, y := 0) - 옛 (x, y, holdMs, postWait, target)에서 좌표·누름 시간(holdMs) 인자를 뺌
+;    · 모양 SafeClick(target, postWait := 50) - 옛 (x, y, holdMs, postWait, target)에서 좌표·누름 시간(holdMs) 인자를 뺌
 ;    · 요소가 없으면(target에 ref 없음) 좌표로 찾지 않고 멈춤 (옛 '좌표로 요소 찾기' ClickAt 길 뺌)
 ;    · 그 요소가 다시 그려져 사라졌어도 다시 찾지 않고 멈춤 (옛 '같은 자리 다시 찾기' 1회 뺌 - c13)
 ;    · HUD 숨기기 뺌 (요소 동작은 좌표 판정을 안 하므로 HUD가 가려도 상관없음) / CLICK 측정 로그 뺌 (c10)
-;  - target: 스캔 결과 영역 (ref에 요소 - UIAHelper.GetRect) 또는 ref·x·y만 담은 대상 (F2 연필 판정 결과 uiaPencil)
+;  - target: 스캔 결과 영역 (ref에 요소 - UIAHelper.GetRect) 또는 ref만 담은 대상 (F2 연필 판정 결과 - 점을 쓰지 않는 종류)
 ;  - postWait: 누른 뒤 짧은 쉼 (기본 50 / 대기배율 곱하지 않음 - 짧은 쉼)
-;  - x, y: 요소 안쪽 고르기(UIAHelper.InnerTarget)에 쓸 점 - 생략하면 요소 가운데(TargetPoint). 안쪽에 체크·라디오가 있는 칸(추천 행)만 의미 있음
+;  - 누를 점: 요소 가운데(TargetPoint) - 요소 안쪽 고르기(UIAHelper.InnerTarget)에만 씀 (안쪽에 체크·라디오가 있는 칸 - 추천 행)
+;    (7.1.0 2026-10-26 - 필요 없는 로직 정리: 점을 따로 넘기는 x·y 인자를 뺌 - 넘기는 곳이 없음, 추천 행도 7.0.3부터 가운데)
 ;  - 앞 창 확인 (c20 두기): 누르기 전에 앞 창이 크롬이 아니면 / 누른 뒤 다른 창이 앞으로 나오면 -> 포커스 잃음 멈춤 (뒤따르는 키 입력이 그 창에 들어가지 않게)
 ;  - 반환: 누름 true / 못 누름 false (그때는 이미 안내창 + 비상 중지로 감)
 ; ==========================================================
-SafeClick(target, postWait := 50, x := 0, y := 0) {
+SafeClick(target, postWait := 50) {
     global IsMacroRunning
     if (!IsMacroRunning)            ; 매크로 중단 시 즉시 탈출
         return false
@@ -1087,8 +1080,8 @@ SafeClick(target, postWait := 50, x := 0, y := 0) {
         StopForBgClickFail(target, "찾아 둔 요소가 없음")
         return false
     }
-    if (!x && !y)
-        TargetPoint(target, &x, &y)
+    x := 0, y := 0
+    TargetPoint(target, &x, &y)
     why := ""
     how := UIAHelper.ClickElement(target.ref, x, y, &why)   ; 찾아 둔 그 요소(감싸개 UIAEl - v7 UIA-v2 ②)에 바로 (좌표 판정 없음)
     if (how == "") {
@@ -1106,10 +1099,12 @@ SafeClick(target, postWait := 50, x := 0, y := 0) {
     return true
 }
 
-; 대상의 누를 점: 스캔 영역(cx, cy) / 가운데만 담은 대상(x, y - F2 연필 판정 결과 uiaPencil)
+; 대상의 누를 점: 스캔 영역의 가운데(cx, cy) / 가운데가 없는 대상(F2 연필 판정 결과 - ref만)은 0, 0 (연필은 점을 쓰지 않는 종류)
+;  - SafeClick과 점검 모드 누르기 판정(실행 파일 Diag.Press)이 같이 씀
+;  - (7.1.0 2026-10-26 - 필요 없는 로직 정리: 가운데 대신 x·y를 읽던 갈래를 뺌 - 연필 판정 결과가 7.0.3부터 x·y를 담지 않아 닿지 않음)
 TargetPoint(t, &x, &y) {
-    x := t.HasOwnProp("cx") ? t.cx : t.HasOwnProp("x") ? t.x : 0
-    y := t.HasOwnProp("cy") ? t.cy : t.HasOwnProp("y") ? t.y : 0
+    x := t.HasOwnProp("cx") ? t.cx : 0
+    y := t.HasOwnProp("cy") ? t.cy : 0
 }
 
 ; [검증 단계] 백그라운드 클릭을 못 했을 때: 안내창 후 비상 중지 (클립보드 복원 + 리로드)
@@ -1276,6 +1271,13 @@ class UIAHelper {
         uia := 0, cr := 0
         try {
             ; CLSID_CUIAutomation = {FF48DBA4-60EF-4201-AA87-54103EEF594E} / IID_IUIAutomation = {30CBE57D-D9D0-452A-AB13-7AC5AC4825EE}
+            ;  [7.1.0 결정 - 사용자 '추천'(2026-10-26)] 예전 CUIAutomation 객체 그대로 = 호출 시간 한도 없음 (크롬 응답을 끝까지 기다림)
+            ;  - 이 객체는 IUIAutomation2를 주지 않아 v6부터 '연결 3초·요청 5초' 한도(c48)가 한 번도 걸리지 않았음(업무 PC 점검 모드 E0-1)
+            ;  - CUIAutomation8 {E22AD333-B25F-460C-83D0-0581107395C9}로 한도를 켜 보았으나(개발 PC에서 3초·5초 걸림 확인) 고친 부분 점검에서,
+            ;    이 코드는 '요청은 답이 올 때까지 기다린다'는 전제라 시간 초과 실패를 '없음·빈 값·안 눌림'으로 읽는 곳이 확인됨
+            ;    (붙여넣기 확인이 곧바로 '확인할 수 없는 칸'이 되어 클립보드를 일찍 되돌림 / 누름 시간 초과 뒤 다음 동작을 또 보내 두 번 눌림 /
+            ;     값 읽기 실패가 빈 값으로) -> 한도를 켜려면 시간 초과(0x80131505)를 따로 가려 '응답 없음 - 기록하고 멈춤'으로 보내는 엔진 고침이 먼저
+            ;  - 한도가 없어도 크롬이 멈추면 오래 기다릴 뿐 잘못 누르지는 않음 (멈추는 일은 드묾)
             uia := ComObject("{FF48DBA4-60EF-4201-AA87-54103EEF594E}", "{30CBE57D-D9D0-452A-AB13-7AC5AC4825EE}")
             ; [c34 속도] 기본 캐시 요청: 이름·종류·클래스·화면밖·영역을 목록 요청 1번에 함께 받음
             ;  (업무 PC 상담 화면 요소 약 3천 개 - 없으면 스캔 1회가 수백 ms~수 초로 늘어 모든 조건 대기가 느려짐 / 실측 검증: 개수·값 100% 일치)
@@ -1286,18 +1288,9 @@ class UIAHelper {
                 Log("UIA  화면 읽기 준비 실패 (UIA·캐시 요청)"), failLogged := true
             return false
         }
-        ; [c48 멈춤 방지] UIA 호출 시간 한도: 크롬이 응답하지 않을 때 요청 1건이 기본값(연결 2초 / 요청 20초)만큼 스크립트를 붙잡지 않도록
-        ;  - 연결 3초 / 요청 5초 -> 시간 초과는 스캔 실패로 처리되어 호출부의 멈춤 경로를 탐 (정상 응답 0.1~0.5초에는 영향 없음)
-        ;  - IUIAutomation2 = {34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}: put_ConnectionTimeout = vtable 61 / put_TransactionTimeout = 63
-        ;  - 지원하지 않으면 로그만 남기고 기본값 그대로 계속 (멈출 이유 아님 - 원자료 #33 의견)
-        try {
-            u2 := ComObjQuery(uia, "{34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}")
-            ComCall(61, u2, "UInt", 3000)
-            ComCall(63, u2, "UInt", 5000)
-            Log("UIA  호출 시간 한도 설정 (연결 3초 / 요청 5초)")
-        } catch {
-            Log("UIA  호출 시간 한도 미지원 (기본값 유지)")
-        }
+        ; [c48 호출 시간 한도] 7.1.0: 쓰지 않음 (위 객체 설명 - 시간 초과를 따로 가리는 엔진 고침 전에는 켜지 않음)
+        ;  (예전 코드는 IUIAutomation2로 연결 3초·요청 5초를 넣으려 했지만 이 객체에서는 늘 '미지원'이었음 - 같은 동작이라 줄만 정리)
+        Log("UIA  호출 시간 한도 쓰지 않음 (크롬 응답을 끝까지 기다림 - 7.1.0 결정)")
         this.creqs["base"] := cr
         this.uia := uia
         return true
@@ -2064,7 +2057,7 @@ class UIAHelper {
     ;    - 대상이 단추·입력칸·콤보·목록/트리 항목·탭·체크·라디오·링크(direct)면 그 요소 자체
     ;    - 그 밖(추천 행 체크박스 칸 50029·라벨 글자 50020·묶음 등)이면 실제 클릭이 닿는 안쪽 요소부터 (InnerTarget)
     ;      -> 없으면 대상 자체 (라벨 글자는 크롬 기본 동작이 '감싼 라벨 클릭' - 라디오가 선택됨)
-    ;    - x, y: 안쪽 요소를 고를 점 (InnerTarget - 요소 가운데 또는 호출부가 준 점)
+    ;    - x, y: 안쪽 요소를 고를 점 (InnerTarget - SafeClick·점검 모드 모두 요소 가운데 TargetPoint)
     ;    - 반환: 보낸 동작 이름 / "" = 못 함 (why: 못 한 이유 - 요소 종류 번호만, 이름·값 없음)
     ;    - v7: via(어느 길로 눌렀는지)·gone(사라짐 - 다시 찾기용) 출력을 뺌 (쓰던 곳이 없어짐 - c10·c13)
     ;    - dry = true: 누르지 않고 '보낼 동작 이름'만 (점검 모드 나4 - 사용자 요청 2026-10-24, 실행 파일 [파트 9])
@@ -2251,7 +2244,8 @@ class UIAHelper {
 
     ; ----------------------------------------------------------
     ; [멈춘 순간 요소 정보] 오류 파일용 (명세 2장 1 / design_core 1.6 + design_review B7) - 화면을 읽기만 함 (클릭·포커스·스크롤 없음)
-    ;  els: { hwnd, cts: [종류…], hints: [이름 단서…], near: {cx, cy}, targets: [rc…], focus: true/false } -> 줄 배열 (어떤 오류도 밖으로 넘기지 않음)
+    ;  els: { hwnd, cts: [종류…], targets: [rc…], focus: true/false } -> 줄 배열 (어떤 오류도 밖으로 넘기지 않음)
+    ;   (7.1.0 2026-10-26 - 필요 없는 로직 정리: 이름 단서 hints·가까운 점 near를 뺌 - 넘기는 곳이 없어 줄 순서가 늘 라벨·화면 안·문서 순이었음)
     ;  대상 고르기
     ;   1. targets(rc 배열 - rc.ref가 있는 것)가 있으면 스캔 없이 그 요소만 (SafeClick 실패 - 누르려던 요소)
     ;   2. 아니면 cts 종류로 좁힌 스캔 1회 (태그 '진단', 캐시 "dump") - 글자 50020은 넘겨받아도 뺌
@@ -2259,7 +2253,7 @@ class UIAHelper {
     ;      (응답 없는 크롬에 요청 한도 5초짜리 스캔을 다시 보내 멈춤 안내·클립보드 복원이 늦어지지 않게 - 검토 지적 #15·#40)
     ;   3. 둘 다 없으면 '넘겨받은 것 없음'
     ;   + focus: 지금 커서가 있는 요소를 맨 앞에 한 줄 (F2 - 키 입력 전 커서 확인에서 멈춤, design_review B7)
-    ;  줄 세우기: 이름에 단서 조각이 든 것 -> 라벨 목록에 있는 것 -> 그 밖 / 같은 순위면 화면 안 -> near에 가까운 순 -> 문서 순, 최대 8개 (시간 한도 2초)
+    ;  줄 세우기: 라벨 목록에 있는 것 -> 그 밖 / 같은 순위면 화면 안 -> 문서 순, 최대 8개 (시간 한도 2초)
     ;  [시간 한도·응답 느림] 점검 A1 (2026-10-24) - 응답 없는 크롬에서 멈춤 안내가 수십 초 늦어지지 않게
     ;   - 한도(시작 + 2초)는 요소 사이뿐 아니라 실시간 읽기마다 봄 (DumpLive) -> 넘으면 캐시 값(종류·이름·위치·화면 밖)만 적고 나머지는 '생략'
     ;   - 실시간 읽기 한 번이 1초를 넘으면 응답이 느린 창으로 보고 남은 실시간 읽기를 모두 그만 (DumpTook)
@@ -2298,9 +2292,8 @@ class UIAHelper {
         prevUntil := this.dumpUntil, seq0 := this.slowSeq
         this.dumpUntil := t0 + budgetMs
         try {
-            hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), hints := OptGet(els, "hints", 0)
-            near := OptGet(els, "near", 0), targets := OptGet(els, "targets", 0), wantFocus := OptGet(els, "focus", false)
-            cts := IsObject(cts) ? cts : [], hints := IsObject(hints) ? hints : [], targets := IsObject(targets) ? targets : []
+            hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), targets := OptGet(els, "targets", 0), wantFocus := OptGet(els, "focus", false)
+            cts := IsObject(cts) ? cts : [], targets := IsObject(targets) ? targets : []
             wx := 0, wy := 0
             if (hwnd) {
                 try {
@@ -2353,7 +2346,7 @@ class UIAHelper {
                 out.Push("요소: 넘겨받은 것 없음")
                 return out
             }
-            rows := [], skipped := 0, onN := 0, hitN := 0, notRead := 0
+            rows := [], skipped := 0, onN := 0, notRead := 0
             for el in src {
                 cachedEl := this.CachedCT(el, &ct)
                 if (!cachedEl && !this.DumpLive()) {               ; 캐시 없는 요소(실시간 읽기)는 한도 안에서만 (점검 A1)
@@ -2370,24 +2363,16 @@ class UIAHelper {
                     skipped++
                     continue
                 }
-                hit := ""
-                for h in hints
-                    if InStr(name, h) {
-                        hit := h
-                        break
-                    }
-                hitN += (hit != "")
                 lab := this.LabelOf(name)
-                rc := el.Rect, off := el.Off
+                off := el.Off
                 if (!cachedEl)
                     this.DumpTook(tr)
                 onN += !off
-                rank := ((hit != "") ? 0 : (lab != "") ? 1 : 2) * 2 + (off ? 1 : 0)
-                dist := IsObject(near) ? Abs(rc.cx - near.cx) + Abs(rc.cy - near.cy) : 0
-                rows.Push({ el: el, hit: hit, rank: rank, dist: dist })
+                rank := ((lab != "") ? 0 : 2) + (off ? 1 : 0)       ; 라벨 -> 그 밖 / 같으면 화면 안 먼저
+                rows.Push({ el: el, rank: rank })
             }
-            out.Push("요약: 화면 안 " onN "개 / 단서 맞음 " hitN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : "")
-                . " / 아래 최대 " maxShow "개 (단서·라벨·화면 안·가까운 순)")
+            out.Push("요약: 화면 안 " onN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : "")
+                . " / 아래 최대 " maxShow "개 (라벨·화면 안·문서 순)")
             ; 앞 maxShow개만 고르기 (정렬 대신 반복 최소 고르기 - 요소가 수백 개여도 가벼움 / 같으면 문서 순)
             picked := 0
             while (picked < maxShow && rows.Length) {
@@ -2397,11 +2382,11 @@ class UIAHelper {
                 }
                 bi := 1
                 for i, r in rows
-                    if (r.rank < rows[bi].rank || (r.rank == rows[bi].rank && r.dist < rows[bi].dist))
+                    if (r.rank < rows[bi].rank)
                         bi := i
                 r := rows.RemoveAt(bi)
                 picked++
-                out.Push(MaskDigits("#" picked " " this.ElLine(r.el, wx, wy, r.hit)))
+                out.Push(MaskDigits("#" picked " " this.ElLine(r.el, wx, wy)))
             }
             if (rows.Length)
                 out.Push("… 외 " rows.Length "개")
@@ -2417,7 +2402,7 @@ class UIAHelper {
     ; 요소 한 줄 (DumpEls) - 이름은 NameShown 규칙, 값은 읽지 않음 (MaskDigits는 부르는 쪽)
     ;  - 머리(종류·이름·위치·화면 밖): 스캔에서 받은 요소는 캐시 값이라 빠름 / 캐시 없는 요소(커서 요소)는 실시간이라 한도 안에서만
     ;  - 상태·aria·동작·부모는 실시간 읽기가 섞임 -> 부분마다 한도를 보고 넘으면 '생략' (점검 A1 2026-10-24)
-    static ElLine(el, wx, wy, hit := "") {
+    static ElLine(el, wx, wy) {
         cached := this.CachedCT(el, &ct)                            ; 캐시 있는 요소인지 (스캔 요소 = 캐시)
         if (!cached) {
             if !this.DumpLive()
@@ -2432,7 +2417,7 @@ class UIAHelper {
         name := Trim(el.Name), rc := el.Rect, off := el.Off
         if (!cached)
             this.DumpTook(th)
-        s := ct "(" this.CtName(ct) ") | 이름 " this.NameShown(name, this.LabelOf(name), hit)
+        s := ct "(" this.CtName(ct) ") | 이름 " this.NameShown(name, this.LabelOf(name))
            . " | 창 기준 " (rc.x - wx) "," (rc.y - wy) " " rc.w "x" rc.h " | " (off ? "화면 밖" : "화면 안")
         s .= " | 역할 " this.DumpText(el, 30101, 30) " | 클래스 " this.DumpText(el, 30012, 60)   ; 사용자 요청 2026-10-24 (캐시 먼저, 실시간은 한도 안 1회)
         Loop 7 {
@@ -2498,8 +2483,9 @@ class UIAHelper {
         return ""
     }
     ; 기록에 적을 이름: 라벨이면 그대로('앞부분…'(n자)), 아니면 '(이름 n자)' / '콜센터'·'고객님'이 들면 '(가림)' (고객 이름 - v6 후보 기록 규칙)
-    ;  - lab을 생략하면 LabelOf로 찾음 / hit: 이름에 든 단서 조각(코드에 적은 낱말)
-    static NameShown(name, lab := -1, hit := "") {
+    ;  - lab을 생략하면 LabelOf로 찾음
+    ;  - (7.1.0 2026-10-26 - 필요 없는 로직 정리: 단서 조각 hit 인자('…' 포함 표시)를 뺌 - DumpEls의 hints와 함께, 넘기는 곳이 없었음)
+    static NameShown(name, lab := -1) {
         if (name == "")
             return "(이름 없음)"
         if (InStr(name, "콜센터") || InStr(name, "고객님"))
@@ -2508,7 +2494,7 @@ class UIAHelper {
             lab := this.LabelOf(name)
         if (lab != "")
             return "'" lab "'" ((SubStr(lab, -1) == "…") ? "(" StrLen(name) "자)" : "")
-        return "(이름 " StrLen(name) "자" ((hit != "") ? ", '" hit "' 포함" : "") ")"
+        return "(이름 " StrLen(name) "자)"
     }
     static CtName(ct) {
         static m := Map(50000, "단추", 50002, "체크", 50003, "콤보", 50004, "편집칸", 50005, "링크", 50007, "목록항목", 50008, "목록"

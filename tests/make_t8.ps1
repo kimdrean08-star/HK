@@ -1,5 +1,6 @@
 ﻿# [8단계 판 확인·인코딩 점검 흉내 실행] tests\t8\<경우>\ 에 라이브러리 사본(HK_lib.ahk)과 시험 실행 파일을 만들고 돌림 (창 없음 - MsgBox는 FakeMsg로)
-#  - 경우: same(7.0.0) / low(6.9.9) / high(7.0.1) / none(HKLibVersion 줄 없음) / enc(라이브러리를 CP949로 저장)
+#  - 경우: same(원본 라이브러리 판) / low(6.9.9) / high(99.0.0) / none(HKLibVersion 줄 없음) / enc(라이브러리를 CP949로 저장)
+#    (7.1.0 2026-10-26: 판 번호를 원본 라이브러리에서 읽음 - 예전에는 7.0.0을 글자로 적어 라이브러리 판이 오르면 바꿔 끼우기가 빗나감)
 #  - 판 확인 블록은 실제 실행 파일에서 떼어 옴 ('if (!IsSet(HKLibVersion)' ~ 닫는 '}')
 $I = Split-Path $PSScriptRoot -Parent
 $enc = [Text.UTF8Encoding]::new($false)
@@ -9,13 +10,17 @@ if ($s -lt 0) { "판 확인 블록 없음"; exit 1 }
 $e = $s; while ($exeLines[$e] -ne '}') { $e++ }
 $verBlock = ($exeLines[$s..$e] -join "`n").Replace('MsgBox(', 'FakeMsg(')
 $libText = [IO.File]::ReadAllText((Join-Path $I 'hk_lib_v7.ahk'), $enc)
+$verM = [regex]::Match($libText, '(?m)^global HKLibVersion := "([^"]+)"')
+if (-not $verM.Success) { "라이브러리 판 줄 없음"; exit 1 }
+$libVer = $verM.Groups[1].Value
+$verLine = 'global HKLibVersion := "' + $libVer + '"'
 $head = @'
 #NoTrayIcon
 #Warn All, Off
 OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line "`n", "*", "UTF-8"), ExitApp(1)))
 FakeMsg(text, title := "", opt := "") => FileAppend("MSG[" title "] " StrReplace(text, "`n", " / ") "`n", "*", "UTF-8")
-global ScriptVersion := "7.0.0"
-global HKLibWant     := "7.0.0"
+global ScriptVersion := "@VER@"
+global HKLibWant     := "@VER@"
 EmergencyStopMacro(cause := "") {
 }
 LoadOptions() {
@@ -26,14 +31,15 @@ class ConfigNotice {
 }
 #Include %A_ScriptDir%\HK_lib.ahk
 '@
-$cases = [ordered]@{ same = '7.0.0'; low = '6.9.9'; high = '7.0.1'; none = ''; enc = '7.0.0'; encsmall = '7.0.0' }
+$head = $head.Replace('@VER@', $libVer)
+$cases = [ordered]@{ same = $libVer; low = '6.9.9'; high = '99.0.0'; none = ''; enc = $libVer; encsmall = $libVer }
 $root = Join-Path $PSScriptRoot 't8'
 foreach ($c in $cases.Keys) {
     $d = Join-Path $root $c
     New-Item -ItemType Directory -Force -Path $d | Out-Null
     $lt = $libText.Replace('MsgBox(KStr(', 'FakeMsg(KStr(')
-    if ($cases[$c] -eq '') { $lt = [regex]::Replace($lt, '(?m)^global HKLibVersion := "7\.0\.0".*$', '; (판 줄 없음 - 시험)') }
-    else { $lt = $lt.Replace('global HKLibVersion := "7.0.0"', 'global HKLibVersion := "' + $cases[$c] + '"') }
+    if ($cases[$c] -eq '') { $lt = [regex]::Replace($lt, '(?m)^' + [regex]::Escape($verLine) + '.*$', '; (판 줄 없음 - 시험)') }
+    else { $lt = $lt.Replace($verLine, 'global HKLibVersion := "' + $cases[$c] + '"') }
     if ($c -eq 'encsmall') {   # 머리(판·인코딩 점검·전역)와 KStr만 - 깨진 글자가 문법 오류를 내기 전에 점검이 도는지
         $ks = [regex]::Match($libText, '(?ms)^KStr\(hex\) \{.*?^\}').Value
         $hd = $lt.Substring(0, $lt.IndexOf('; ## [라이브러리 L1]'))

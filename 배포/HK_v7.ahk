@@ -6,16 +6,14 @@ ListLines(false)
 KeyHistory(0)
 ProcessSetPriority("Normal")
 SetTitleMatchMode(2)
-CoordMode("Mouse", "Screen")
 SendMode("Event")
 SetKeyDelay(-1, -1)
 SetStoreCapsLockMode(false)
-SetDefaultMouseSpeed(0)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.0.0"
-global HKLibWant            := "7.0.0"
+global ScriptVersion        := "7.1.4"
+global HKLibWant            := "7.1.0"
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
 . A_ScriptName "`n"
@@ -38,7 +36,7 @@ global HudIniFile           := A_ScriptDir "\hud_config.ini"
 global LogEnabledIni        := true
 global LogKeepDays          := 14
 SplitPath(WorkFilePath, &WorkFileName, , , &WorkFileNameNoExt)
-global ContractNoPattern    := "^[1-9]\d{6,9}$"
+global ContractNoPattern    := "^[1-9]\d{7}$"
 global DummyContractNo      := "12345678"
 global ProductMap           := Map()
 global HistoryTemplates     := Map()
@@ -51,7 +49,6 @@ global PrevHwnd               := 0
 global Step3Context           := {}
 global CurrentCustomerName  := ""
 global CurrentPhoneNumber   := ""
-global CurrentArsType       := ""
 global CurrentContractNo    := ""
 global CurrentProductGroup  := ""
 global LastRecordedPhone    := ""
@@ -114,7 +111,7 @@ static fixed := [
 , "계약자연락처", "실사용자연락처"
 , "구독여부", "구독여부 편집", "구독계약번호", "구독계약번호 편집", "Y"
 , "검색 도구", "검색도구", "제품검색", "증상검색", "Search", "저장", "취소", "초기화", "최소화", "AI 추천"
-, "처리내용", "무상", "유/무상"
+, "처리내용", "무상", "유/무상", "적용"
 , "처리결과", "처리결과 편집", "기타_기타", "응대중"
 , "발송업무", "제목", "내용", "보내기" ]
 out := fixed.Clone()
@@ -326,7 +323,6 @@ try PendingRelease.Call()
 PendingRelease := ""
 Log("STOP 눌린 채 끊긴 키를 뗌")
 }
-try BlockInput("MouseMoveOff")
 StopRecommendWatcher()
 PopupManager.Close()
 StopSoftphoneCallWatcher()
@@ -474,7 +470,7 @@ el := 0
 try ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
 if (!el)
 continue
-if (!selected && UIAHelper.GetControlType(el) == 50019 && RegExMatch(Trim(UIAHelper.GetName(el)), nameRx)) {
+if (!selected && RegExMatch(Trim(UIAHelper.GetName(el)), nameRx)) {
 pat := 0
 try ComCall(16, el, "Int", 10010, "Ptr*", &pat)
 if (pat) {
@@ -593,8 +589,7 @@ return res
 }
 plan := SoftReservePlan(chk ? true : false, txtFound, chk ? UIAHelper.GetToggleState(chk, true) : -1)
 if (plan == "press") {
-rc := chk.Rect, cwhy := ""
-how := UIAHelper.ClickElement(chk, rc.cx, rc.cy, &cwhy)
+how := UIAHelper.ClickElement(chk, 0, 0)
 res.reservePressed := (how != "")
 Log("SOFT 업무예약 체크 누름 (" (how != "" ? how : "누를 동작 없음") ")")
 if (how == "")
@@ -609,8 +604,7 @@ res.why := plan
 return res
 }
 if (btn) {
-rc := btn.Rect, cwhy := ""
-res.r := (UIAHelper.ClickElement(btn, rc.cx, rc.cy, &cwhy) != "") ? 1 : -1
+res.r := (UIAHelper.ClickElement(btn, 0, 0) != "") ? 1 : -1
 } else
 res.r := -1
 return res
@@ -673,15 +667,13 @@ res.name := fallbackName, res.nameSrc := fallbackSrc
 return res
 }
 static ScanCsmsPhoneSearch(chromeHwnd) {
-res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", opener: 0 }
+res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", pairN: 0, contactN: 0, unreadN: 0 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50000, 50019, 50003), "CSMS")
 if !sc.ok
 return res
-inputs := [], buttons := [], combos := [], openers := []
+inputs := [], buttons := [], combos := []
 for el in sc {
 ct := el.CT
-if (ct != 50004 && ct != 50000 && ct != 50019 && ct != 50003)
-continue
 name := Trim(el.Name)
 if ((ct == 50004 && name == "입력하세요.") || (ct == 50000 && name == "조회") || (ct == 50019 && name == "고객 통합 관리")) {
 rc := el.Rect
@@ -693,41 +685,42 @@ buttons.Push(rc)
 else if (!res.tab || rc.cy > res.tab.cy)
 res.tab := rc
 }
-} else if ((ct == 50003 && InStr(el.Cls, "MuiAutocomplete-input"))
-|| (ct == 50000 && (name == "Open" || name == "열기"
-|| (InStr(cls0 := el.Cls, "MuiAutocomplete-popupIndicator") && !InStr(cls0, "popupIndicatorOpen") && name != "Close" && name != "닫기")))) {
+} else if (ct == 50003 && InStr(el.Cls, "MuiAutocomplete-input")) {
 rc := el.Rect
-if (rc.w > 0 && rc.h > 0 && !el.Off) {
-if (ct == 50003)
+if (rc.w > 0 && rc.h > 0 && !el.Off)
 combos.Push(rc)
-else
-openers.Push(rc)
-}
 }
 }
 if (res.tab)
 res.tabSel := UIAHelper.GetSelectedState(res.tab.ref)
-pairN := 0, pIn := 0, pBtn := 0
+pick := 0
+for e in inputs {
+btnN := 0, btn := 0
 for b in buttons
-for e in inputs
 if (Abs(e.cy - b.cy) <= 12 && e.x + e.w <= b.x + 2)
-pairN++, pIn := e, pBtn := b
-if (pairN != 1)
-return res
-res.input := pIn, res.button := pBtn
-for c in combos {
-if (Abs(c.cy - res.input.cy) > 12 || c.x + c.w > res.input.x + 2)
+btnN++, btn := b
+if (btnN != 1)
 continue
-if (!res.combo || c.x + c.w > res.combo.x + res.combo.w)
-res.combo := c
+cb := 0
+for c in combos
+if (Abs(c.cy - e.cy) <= 12 && c.x + c.w <= e.x + 2 && (!cb || c.x + c.w > cb.x + cb.w))
+cb := c
+if (!cb)
+continue
+res.pairN++
+v := Trim(UIAHelper.GetValue(cb.ref))
+if (v == "")
+res.unreadN++
+if !InStr(v, "연락처")
+continue
+res.contactN++
+if (pick)
+continue
+pick := { input: e, button: btn, combo: cb, val: v }
 }
-if (res.combo) {
-res.comboVal := Trim(UIAHelper.GetValue(res.combo.ref))
-for o in openers
-if (Abs(o.cy - res.combo.cy) <= 12 && o.cx >= res.combo.x + res.combo.w - 2 && o.cx < res.input.x
-&& (!res.opener || o.cx < res.opener.cx))
-res.opener := o
-}
+if (!pick || res.contactN != 1)
+return res
+res.input := pick.input, res.button := pick.button, res.combo := pick.combo, res.comboVal := pick.val
 return res
 }
 static ScanCsmsListOption(chromeHwnd, want, combo) {
@@ -777,13 +770,13 @@ name := Trim(el.Name)
 if (ct == 50000 && name == "구독여부 편집") {
 rc := el.Rect
 if (rc.w > 0 && rc.cy >= minY && rc.cy <= maxY)
-return { x: rc.cx, y: rc.cy, h: rc.h, alreadyEditing: false, contractEdit: 0, source: "UIA_구독여부편집", ref: rc.ref }
+return { alreadyEditing: false, contractEdit: 0, ref: rc.ref }
 if (rc.w > 0)
 hidden := true
 } else if (!editingPt && ct == 50004 && name == "구독계약번호") {
 rc := el.Rect
 if (rc.w > 50 && rc.cy >= minY && rc.cy <= maxY)
-editingPt := { x: rc.cx, y: rc.cy, h: rc.h, alreadyEditing: true, contractEdit: rc, source: "UIA_이미편집모드", ref: rc.ref }
+editingPt := { alreadyEditing: true, contractEdit: rc, ref: rc.ref }
 else if (rc.w > 50)
 hidden := true
 }
@@ -791,7 +784,7 @@ hidden := true
 return editingPt
 }
 static ScanInlineSubFields(chromeHwnd, minY, maxY, listY := false) {
-res := { isReady: false, subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
+res := { subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
 if !sc.ok
 return res
@@ -811,10 +804,9 @@ res.yListOpt := el.Rect
 } else if (ct == 50004 && !res.contractEdit) {
 if (Trim(el.Name) == "구독계약번호") {
 rc := el.Rect
-if (rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
+if (rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY)
 res.contractEdit := rc
-res.isReady      := true
-} else if (rc.w > 0 && rc.h > 0)
+else if (rc.w > 0 && rc.h > 0)
 res.hidden := true
 }
 } else if ((ct == 50000 || ct == 50003) && !res.subCombo) {
@@ -825,7 +817,6 @@ res.hidden := true
 if (rc.w > 40 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
 rc.value     := Trim(UIAHelper.GetValue(el))
 res.subCombo := rc
-res.isReady  := true
 }
 }
 } else if (ct == 50032 && !recSeen && this.IsRecommendDialog(el)) {
@@ -834,7 +825,7 @@ recSeen := true
 }
 this.recModalSeen := recSeen
 if (yCands.Length == 1)
-res.yOption := yCands[1], res.isReady := true
+res.yOption := yCands[1]
 if (res.yListOpt) {
 exp := res.subCombo ? UIAHelper.GetExpandState(res.subCombo.ref) : -1
 if (exp != 1)
@@ -931,14 +922,14 @@ return res
 static BottomMinY(geo, topOff) => Max(geo.top + 140
 , Min(geo.top + topOff, geo.bottom - (ScreenRef.WinH - topOff)))
 static DrawerFromArray(sc, geo, stateTab := "", aiRgn := 0) {
-res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, resetBtn: 0, saveBtn: 0, minBtn: 0, aiBtn: 0, aiOutside: 0, sc: 0 }
+res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0, sc: 0 }
 if (!sc)
 return res
 tabMinY  := this.BottomMinY(geo, 350)
 inMinY   := this.BottomMinY(geo, 400)
 btnMinY  := this.BottomMinY(geo, 450)
 utilMinY := this.BottomMinY(geo, 700)
-mins := [], saves := [], resets := [], dlgs := [], searches := [], recSeen := false
+saves := [], dlgs := [], searches := [], recSeen := false
 for el in sc {
 name := Trim(el.Name)
 if (name == "")
@@ -970,10 +961,10 @@ if (name == "검색 도구") {
 rc := el.Rect
 if (rc.w > 0 && rc.h > 0 && rc.y > utilMinY)
 res.utilityBtn := rc
-} else if (name == "최소화" || name == "저장" || name == "초기화") {
+} else if (name == "저장") {
 rc := el.Rect
 if (rc.w > 0 && rc.h > 0 && rc.y > btnMinY)
-(name == "최소화") ? mins.Push(rc) : (name == "저장") ? saves.Push(rc) : resets.Push(rc)
+saves.Push(rc)
 } else if (aiRgn && !res.aiBtn && InStr(name, "AI 추천")) {
 rc := el.Rect
 if (rc.w > 0 && rc.h > 0 && rc.cy >= aiRgn.y1 && rc.cy <= aiRgn.y2 && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2)
@@ -1000,9 +991,7 @@ if InRect(b, dlg)
 n++, hit := b
 return (n == 1) ? hit : 0
 }
-res.minBtn      := OnlyOneIn(mins)
 res.saveBtn     := OnlyOneIn(saves)
-res.resetBtn    := OnlyOneIn(resets)
 res.searchInput := OnlyOneIn(searches)
 this.recModalSeen := recSeen
 res.isSearchOpen := (res.prodTab || res.sympTab) ? true : false
@@ -1255,14 +1244,48 @@ break
 UIAHelper.SortByY(res.rowCells)
 return res
 }
+static ScanRecommendApply(hwnd, wantBtn := true) {
+res := { ok: false, open: false, btn: 0, btnCount: 0 }
+sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50032), "추천적용")
+if !sc.ok
+return res
+dialogs := []
+for el in sc
+if this.IsRecommendDialog(el)
+dialogs.Push(el.Rect)
+res.ok := true, res.open := (dialogs.Length > 0)
+if (!res.open || !wantBtn)
+return res
+sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50000), "추천적용")
+if !sc.ok {
+res.ok := false
+return res
+}
+for el in sc {
+if (Trim(el.Name) != "적용" || el.Off)
+continue
+rc := el.Rect
+if (rc.w <= 0 || rc.h <= 0)
+continue
+for d in dialogs
+if (rc.cx >= d.x && rc.cx <= d.x + d.w && rc.cy >= d.y && rc.cy <= d.y + d.h) {
+rc.enabled := el.Enabled
+res.btnCount++, res.btn := rc
+break
+}
+}
+if (res.btnCount != 1)
+res.btn := 0
+return res
+}
 static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false, wantBtn := -1) {
-res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0, sendBtn: 0, sendBtnCount: 0, drag: 0 }
+res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0, drag: 0 }
 withBtn := (wantBtn == -1) ? wantSend : wantBtn
 cond := withBtn ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
 sc := UIAHelper.Scan(hwnd, cond, wantSend ? "보내기" : "발송")
 if !sc.ok
 return res
-titles := [], bodies := [], panels := [], dlgs := [], dTabs := [], sendBtns := []
+titles := [], bodies := [], panels := [], sendBtns := []
 drag := wantSend ? 0 : this.DragNew()
 for el in sc {
 ct := el.CT
@@ -1303,19 +1326,10 @@ rc := el.Rect
 this.DragAdd(drag, el, ct, name, rc)
 if (rc.w > 0 && rc.cy >= (tabMinY ? tabMinY : minY))
 res.sendTab := rc
-} else if ((name == "제품검색" || name == "증상검색") && !el.Off) {
-rc := el.Rect
-if (rc.w > 0 && rc.h > 0)
-dTabs.Push(rc)
 }
 } else if (ct == 50032) {
-if (!res.recModal && this.IsRecommendDialog(el)) {
+if (!res.recModal && this.IsRecommendDialog(el))
 res.recModal := true
-} else if (Trim(el.Name) == "검색 도구") {
-rc := el.Rect
-if (rc.w > 0 && rc.h > 0)
-dlgs.Push(rc)
-}
 }
 }
 InPanel(rc, p) => (rc.cx >= p.x && rc.cx <= p.x + p.w && rc.cy >= p.y && rc.cy <= p.y + p.h)
@@ -1337,10 +1351,6 @@ break
 }
 res.sendBtnCount := inBtns.Length
 res.sendBtn := (inBtns.Length == 1) ? inBtns[1] : 0
-for d in dlgs
-for t in dTabs
-if (t.cx >= d.x && t.cx <= d.x + d.w && t.cy >= d.y && t.cy <= d.y + d.h)
-res.drawerRc := d
 res.drag := drag
 return res
 }
@@ -1400,12 +1410,11 @@ return what
 }
 }
 SaveSessionState(isEmergencyStopped := false) {
-global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone
-global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, DummyContractNo
-cNo := (CurrentContractNo == DummyContractNo) ? "" : CurrentContractNo
+global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone
+global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
 pairs := ""
 for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
-, ["ArsType", CurrentArsType], ["ContractNo", cNo], ["ProductGroup", CurrentProductGroup]
+, ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
 , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
 , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
 pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
@@ -1422,8 +1431,8 @@ warned := true
 Tip("⚠️ 상태 저장 파일(hud_config.ini)에 쓰지 못했습니다.`n비상 중지·새로고침 뒤 창 등록과 고객 정보가 풀릴 수 있습니다.", 4000)
 }
 LoadSessionState() {
-global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone
-global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, DummyContractNo
+global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone
+global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
 wasStopped := false
 if !FileExist(HudIniFile)
 return false
@@ -1431,10 +1440,7 @@ try {
 CurrentCustomerName := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
 CurrentPhoneNumber  := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
 LastRecordedPhone   := IniRead(HudIniFile, "Session", "LastPhone", CurrentPhoneNumber)
-CurrentArsType      := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
 CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)
-if (CurrentContractNo == DummyContractNo)
-CurrentContractNo := ""
 CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
 TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
 SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
@@ -1454,14 +1460,13 @@ return 0
 }
 ResetSessionVariables() {
 global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
-global CurrentPhoneNumber, CurrentArsType, Step3Context, PrevHwnd
+global CurrentPhoneNumber, Step3Context, PrevHwnd
 global AiClickContract
 AiClickContract     := ""
 CurrentContractNo   := ""
 CurrentProductGroup := ""
 CurrentCustomerName := ""
 CurrentPhoneNumber  := ""
-CurrentArsType      := ""
 Step3Context        := {}
 PrevHwnd            := 0
 SaveSessionState()
@@ -1967,10 +1972,6 @@ static Busy => (this.BusyCount > 0)
 static IsActive(id) => (this.IsOpen && this.ActiveId == id)
 static Show(config) {
 id := config.HasOwnProp("id") ? config.id : "popup"
-if (this.IsActive(id)) {
-this.Cancel()
-return false
-}
 prevCancel := this.IsOpen ? this.OnCancel : ""
 this.Close()
 LoadOptions()
@@ -2032,7 +2033,6 @@ g.Show("w" width " h" (curY + 36) (noActivate ? " NA" : "") " " posOpt)
 try WinSetTransparent(this.Alpha, g)
 if (prevCancel != "")
 prevCancel()
-return true
 }
 static Close() {
 g := this.ActiveGui
@@ -2094,6 +2094,7 @@ global PrevHwnd, HistoryTemplates, IsMacroRunning, IsConfirming
 global CurrentContractNo, CurrentProductGroup, CurrentCustomerName, CurrentPhoneNumber
 if (IsMacroRunning || IsConfirming)
 return
+StopRecommendWatcher()
 Configs.History.Load()
 PrevHwnd := WinActive("A")
 contract := CurrentContractNo   != "" ? CurrentContractNo   : "(계약번호)"
@@ -2228,10 +2229,12 @@ rows: rows
 }
 SymptomMenuCancel(*) {
 global Step3Context
+done := (Step3Context.HasOwnProp("productOnly") && Step3Context.productOnly) ? "제품(중)·(소)는 이미 넣었습니다 (계약번호 없이 제품군만 - 구독여부·계약번호는 넣지 않음)"
+: "구독여부·계약번호·제품(중)·(소)는 이미 넣었습니다"
 RestoreStep3Clipboard()
 Step3Context := {}
 Log("F2   증상 선택 취소")
-Tip("❌ 취소됨 (증상 선택)`n구독여부·계약번호·제품(중)·(소)는 이미 넣었습니다. 증상과 [저장]은 직접 해 주세요.", 3000)
+Tip("❌ 취소됨 (증상 선택)`n" done ". 증상과 [저장]은 직접 해 주세요.", 3000)
 }
 SymptomMenuInfoRows(ctx) {
 rows := []
@@ -2251,10 +2254,8 @@ rows.Push({ gap: 6 })
 return rows
 }
 SelectSymptom(num) {
-global SymptomList, Step3Context, IsMacroRunning, IsConfirming
+global SymptomList, IsMacroRunning, IsConfirming
 if (num < 1 || num > SymptomList.Length)
-return
-if !(Step3Context.HasOwnProp("chromeHwnd") && Step3Context.chromeHwnd)
 return
 if (IsMacroRunning || IsConfirming) {
 Log("F2   증상 고른 순간 다른 작업 중 -> 2부 시작 안 함 (F2 다시)")
@@ -2292,7 +2293,7 @@ StopWorkPaste(what, "작업 창 확인", "작업 창이 앞에 없음(앞 창 " 
 , "⚠️ 작업 창이 앞에 있지 않아 붙여넣지 않았습니다.`n붙여넣을 칸을 클릭한 뒤 F4로 다시 골라 주세요.")
 return
 }
-res := PasteAndConfirm(text, 350, true)
+res := PasteAndConfirm(text, 350)
 if (res == 0) {
 StopWorkPaste(what, "붙여넣기 반영 확인", "붙여넣기 확인 안 됨", "붙여넣기 키(^v)는 보냄"
 , "⚠️ 붙여넣기가 확인되지 않아 멈췄습니다.`n칸에 내용이 들어갔는지 확인해 주세요. (안 들어갔으면 칸을 클릭한 뒤 F4로 다시)")
@@ -2488,10 +2489,8 @@ runResult := (sr.r == 2) ? "넘김 - 이미 통화중이라 고객정보 추출�
 } finally {
 EndMacro(runResult)
 }
-if (!IsObject(sr) || sr.r != 1)
+if (sr.r != 1)
 CallWaitBasePhone := ""
-if (!IsObject(sr) || sr.r == 0)
-return
 if (sr.r == 2) {
 ExtractCustomerInfo(false)
 return
@@ -2707,7 +2706,7 @@ global CurrentContractNo, CurrentProductGroup, AiClickContract
 CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := ""
 }
 ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false) {
-global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone, CallWaitBasePhone
+global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
 global IsMacroRunning, BgStopNote, CsmsLookupOn
 if !CanStartMacro(true)
 return
@@ -2819,7 +2818,6 @@ CurrentCustomerName := custName
 CurrentPhoneNumber  := phoneNum
 LastRecordedPhone   := phoneNum
 CallWaitBasePhone   := ""
-CurrentArsType      := arsType
 ForgetPrevContract()
 SaveSessionState()
 UpdateHud()
@@ -2881,7 +2879,6 @@ t := ""
 try t := WinGetTitle("ahk_id " targetHwnd)
 return InStr(t, "CSMS")
 }
-Tip("🔎 [F1] CSMS 전화번호 조회 중...", 0)
 sc := 0
 Settled(s) => s.tab && (s.tabSel == 0 || (s.tabSel == 1 && s.input))
 Switched(s) => s.tab && s.tabSel == 1 && s.input
@@ -2894,12 +2891,14 @@ if (!IsObject(sc) || !sc.tab)
 return "하단 '고객 통합 관리' 탭을 찾지 못함"
 if (sc.tabSel != 1)
 return "하단 '고객 통합 관리' 탭의 선택 상태를 확인하지 못함"
+if (IsObject(sc) && sc.HasOwnProp("pairN") && sc.pairN > 0)
+return "전화번호 칸을 고르지 못함 (연락처 종류 칸이 붙은 입력칸 " sc.pairN "개 중 값에 '연락처'가 든 것 " sc.contactN "개 · 값을 못 읽음 " sc.unreadN "개 - 1개여야 함)"
 return "전화번호 입력칸·조회 단추를 찾지 못함"
 }
 if (sc.tabSel != 1) {
 Log("F1   CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름")
 if !SafeClick(sc.tab, 50)
-return IsMacroRunning ? "하단 탭 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+return "중지됨"
 if !WaitUntil(() => (IsCsmsTab() && Switched(sc := FlowScan.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, WaitMs(3000), 100)
 return IsMacroRunning ? "하단 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함" : "중지됨"
 }
@@ -2907,49 +2906,15 @@ pair := sc
 want := "계약자연락처", kindWhy := "", touched := false
 KindText(v) => (v == "") ? "(빈 값)" : (v == "실사용자연락처" || v == "계약자연락처") ? "'" v "'" : "(다른 값 " StrLen(v) "자)"
 Loop 1 {
-if (!pair.combo) {
-kindWhy := "전화번호 칸 왼쪽 연락처 종류 칸을 찾지 못함"
-break
-}
 if (pair.comboVal == want)
 break
-Log("F1   CSMS 연락처 종류 " KindText(pair.comboVal)
-. " -> '" want "'로 바꿈 (열기 단추 " (pair.opener ? "있음" : "없음") ")")
-combo := pair.combo, s2 := 0, how := "", pick := ""
+Log("F1   CSMS 연락처 종류 " KindText(pair.comboVal) " -> 키보드로 '" want "' 고름")
+s2 := 0
 Changed() => (IsCsmsTab() && (s2 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input && s2.comboVal == want) ? s2 : 0
-if (pair.opener) {
-touched := true
-if !SafeClick(pair.opener, 50)
-return IsMacroRunning ? "연락처 종류 열기 단추 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
-if (o := WaitUntil(() => (x := FlowScan.ScanCsmsListOption(targetHwnd, want, combo)).opt ? x : 0, WaitMs(1500), 50)) {
-how := "열기 단추"
-if !SafeClick(o.opt, 50)
-return IsMacroRunning ? "연락처 종류 항목 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
-if WaitUntil(Changed, WaitMs(1000), 100)
-pick := "항목 누름"
-else {
-if (!IsMacroRunning)
-return "중지됨"
-if !IsCsmsTab()
-return "2번 탭이 CSMS가 아님"
-lo := FlowScan.ScanCsmsListOption(targetHwnd, want, combo)
-Log("F1   CSMS 항목을 눌렀는데 값이 그대로 (목록 " (lo.any ? "열린 채 - 누름이 목록 선택으로 안 이어짐" : "닫힘") ") -> 키보드(화살표·Enter)로 다시 고름")
-}
-} else {
-if (!IsMacroRunning)
-return "중지됨"
-if !IsCsmsTab()
-return "2번 탭이 CSMS가 아님"
-Log("F1   CSMS 열기 단추를 눌렀는데 목록에 '" want "' 항목이 안 보임 -> 키보드(화살표·Enter)로 고름")
-}
-}
-if (pick == "") {
 if !IsCsmsTab()
 return "2번 탭이 CSMS가 아님"
 touched := true
-curVal := (IsObject(s2) && s2.combo) ? s2.comboVal : pair.comboVal
-kc := (IsObject(s2) && s2.combo) ? s2.combo : combo
-r := CsmsKeyPick(targetHwnd, want, kc, curVal, IsCsmsTab)
+r := CsmsKeyPick(targetHwnd, want, pair.combo, pair.comboVal, IsCsmsTab)
 if (SubStr(r, 1, 1) == "!")
 return SubStr(r, 2)
 if (r != "") {
@@ -2962,10 +2927,8 @@ return "중지됨"
 kindWhy := "키보드로 골랐는데도 연락처 종류가 '" want "'로 바뀐 것을 확인하지 못함"
 break
 }
-pick := "키보드"
-}
 pair := s2, touched := false
-Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (" (how != "" ? "목록 열기: " how " / " : "") "고르기: " pick ")")
+Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (키보드)")
 }
 if (kindWhy != "") {
 if (touched) {
@@ -2984,7 +2947,7 @@ note := "연락처 종류를 '" want "'로 바꾸지 못해 지금 선택된 종
 }
 }
 if !SafeClick(pair.input, 50)
-return IsMacroRunning ? "입력칸 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+return "중지됨"
 fi := ""
 if ((fr := WaitFocus("입력하세요.", 0, &fi)) != 1) {
 if (!IsMacroRunning)
@@ -2999,7 +2962,7 @@ SendText(phoneNum)
 if !WaitUntil(() => (UIAHelper.GetFocused(&fn, &fv, true) && RegExReplace(fv, "\D") == phoneNum), WaitMs(1000), 50, 2)
 return IsMacroRunning ? "입력된 번호를 확인하지 못해 '조회'는 누르지 않음" : "중지됨"
 if !SafeClick(pair.button, 50)
-return IsMacroRunning ? "'조회' 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+return "중지됨"
 return ""
 }
 CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
@@ -3020,7 +2983,7 @@ if (!WinActive("ahk_id " targetHwnd) || !isCsms())
 return "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
 if !FocusOk() {
 if !SafeClick(combo, 50)
-return IsMacroRunning ? "!연락처 종류 칸 클릭 뒤 다른 창이 앞으로 나옴" : "!중지됨"
+return "!중지됨"
 if !WaitUntil(FocusOk, WaitMs(1000), 50, 2)
 return IsMacroRunning ? "연락처 종류 칸에 커서가 들어가지 않아 키보드로 고르지 않음" : "!중지됨"
 }
@@ -3154,13 +3117,14 @@ if (chkHwnd && FlowScan.IsRecommendModalOpen(chkHwnd) == 1) {
 ShowRecommendMenu()
 return
 }
+StopRecommendWatcher()
 Configs.Product.Load()
 if (FileExist(SettingsFile) && ProductMap.Count == 0) {
 Log("F2   제품매핑 0개 (설정 파일은 있음) -> 시작 전 거절")
 Tip("⚠️ 제품매핑을 읽지 못해 F2를 멈췄습니다. HK_설정.txt [제품매핑] 구역을 확인해 주세요.", 4000)
 return
 }
-Tip("🚀 [F2 가동] 계약정보 확인 및 세일즈포스 준비 중...", 0)
+Tip("🚀 [F2] 상담 입력 중...", 0)
 PopupManager.Close()
 if (Step3Context.HasOwnProp("chromeHwnd"))
 RestoreStep3Clipboard()
@@ -3172,22 +3136,26 @@ try {
 Step3ClipBak := A_Clipboard
 Step3ClipBakAll := (Step3ClipBak == "" || DllCall("IsClipboardFormatAvailable", "UInt", 15)) ? ClipboardAll() : ""
 ReleaseModifiers(50)
-extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := ""
-noRx := "(?<!\d)(\d{7,10})(?!\d)"
-Tip("🚀 [F2 가동] 1. 계약번호 복사 중...", 0)
+extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := "", productOnly := false
+noRx := "(?<!\d)(\d{8})(?!\d)"
 v := CopySelection(0.4)
 if (v != "" && RegExMatch(v, noRx, &mCell) && IsValidContractNo(mCell[1]))
 extractedNo := mCell[1]
-if (extractedNo != "") {
+cellProd := Trim(v, " `t`r`n")
+if (extractedNo == "" && cellProd != "" && !RegExMatch(cellProd, "[\r\n]") && !F2ProductUnmapped(cellProd))
+productOnly := true
+if (productOnly) {
+CurrentContractNo := "", CurrentProductGroup := cellProd
+Log("F2   선택 셀이 제품군 -> 계약번호 없이 제품군만 (구독여부·계약번호 건너뜀)")
+Tip("🚀 [F2] 계약번호 없이 제품군만 진행: " SubStr(cellProd, 1, 20) "`n(구독여부·구독계약번호는 넣지 않습니다)", 0)
+} else if (extractedNo != "") {
 newProduct := (extractedNo == CurrentContractNo) ? CurrentProductGroup : ""
-Tip("🚀 [F2 가동] 2. 오른쪽 셀(제품군)로 이동 중...", 0)
 PendingRelease := () => SendEvent("{Right up}")
 SendEvent("{Right down}")
 Sleep(40)
 SendEvent("{Right up}")
 PendingRelease := ""
 Sleep(40)
-Tip("🚀 [F2 가동] 3. 제품군 복사 중...", 0)
 p := "", copyN := 0
 CellCopied() {
 copyN += 1
@@ -3218,8 +3186,8 @@ return
 }
 CurrentContractNo := extractedNo, CurrentProductGroup := newProduct
 } else {
-labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})\s*/\s*([^\r\n/]+)"
-labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})(?!\d)"
+labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})\s*/\s*([^\r\n/]+)"
+labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})(?!\d)"
 if (Step3ClipBak != "") {
 if (RegExMatch(Step3ClipBak, labeledBothRx, &mBoth) && IsValidContractNo(mBoth[1])) {
 extractedNo := mBoth[1], extractedProduct := Trim(mBoth[2], " `t`r`n")
@@ -3274,11 +3242,6 @@ return
 CurrentContractNo   := extractedNo
 CurrentProductGroup := extractedProduct
 }
-if !IsValidContractNo(CurrentContractNo) {
-CurrentContractNo := ""
-F2Stop("계약번호 확인 불가 (형식)", "⚠️ 계약번호를 확인할 수 없습니다.`n(엑셀 셀을 선택하거나 계약번호를 복사한 뒤 F2를 눌러 주세요)", 3500)
-return
-}
 SaveSessionState()
 UpdateHud()
 Configs.Product.Load()
@@ -3293,7 +3256,6 @@ F2Stop("제품매핑에 없는 제품군"
 . "`n[제품매핑]에 이 제품군 줄(제품군<탭>검색단어<탭>위치<탭>위치)을 넣은 뒤 F2를 다시 눌러 주세요.", 6000)
 return
 }
-Tip("🔄 [F2] 세일즈포스 상담 창으로 이동 중...", 0)
 F2Step("상담 창 열기")
 chromeHwnd := GetTargetChromeHwnd()
 if !ActivateWin(chromeHwnd) {
@@ -3306,7 +3268,6 @@ try tabTitle0 := WinGetTitle("ahk_id " chromeHwnd)
 Send("^1")
 WaitUntil(() => WinTitleChanged(chromeHwnd, tabTitle0), 60, 10, 1)
 rect := GetWinRect(chromeHwnd)
-Tip("🔍 [F2] 세일즈포스 화면(구독여부 편집) 확인 중...", 0)
 F2Step("상담 화면 확인")
 sfY1 := rect[2] + 190
 sfY2 := rect[4] - 100
@@ -3336,33 +3297,7 @@ F2Stop("하단 '검색 도구' 단추 못 찾음 (입력 전)"
 return
 }
 }
-if (drawer.isSearchOpen) {
-Tip("🔽 [F2] 열려 있는 검색 도구 서랍 접는 중...", 0)
-F2Step("검색 도구 서랍 접기")
-if RecModalBlocks("검색 도구 서랍 접기", false)
-return
-if (!drawer.utilityBtn) {
-F2Stop("서랍 접기 - 하단 '검색 도구' 단추 못 찾음"
-, "⚠️ 하단 '검색 도구' 단추를 찾지 못해 서랍을 접지 못했습니다.`n(서랍을 직접 접은 뒤 F2를 다시 눌러 주세요)", 3500, [50000])
-return
-}
-if !SafeClick(drawer.utilityBtn, 60)
-return
-closedEntry := 0
-DrawerFolded() {
-scanE := FlowScan.ScanF2Entry(chromeHwnd, sfY1, sfY2)
-return (scanE.pencil && scanE.drawer.utilityBtn && !scanE.drawer.isSearchOpen) ? (closedEntry := scanE) : 0
-}
-if !WaitUntil(DrawerFolded, WaitMs(3000), 50, 2) {
-if RecModalBlocks("검색 도구 서랍 접기", false)
-return
-F2Stop("검색 도구 서랍이 접히지 않음", "⚠️ 검색 도구 서랍이 접히지 않아 F2를 멈췄습니다.`n(서랍을 직접 접은 뒤 F2를 다시 눌러 주세요)", 3500, [50000, 50019])
-return
-}
-uiaPencil := closedEntry.pencil
-drawer := closedEntry.drawer
-}
-Tip("✏️ [F2] 구독여부 'Y' 선택", 0)
+if (!productOnly) {
 F2Step("구독여부 'Y' 선택")
 inline := { subCombo: 0, yOption: 0, contractEdit: uiaPencil.contractEdit }
 if RecModalBlocks("연필 클릭", false)
@@ -3411,16 +3346,29 @@ if (s.contractEdit)
 inline.contractEdit := s.contractEdit
 if (s.subCombo)
 inline.subCombo := s.subCombo
-if !IsSubYOption(s.yOption) {
-if (s.yListOpt) {
-s.yListOpt.listY := true
-return s.yListOpt
-}
-return 0
-}
+if !IsSubYOption(s.yOption)
+return s.yListOpt ? s.yListOpt : 0
 return s.yOption
 }
-yOpt := WaitStableRect(ScanSubYOption, WaitMs(3000), &ySeen)
+ComboExp() => inline.subCombo ? UIAHelper.GetExpandState(inline.subCombo.ref) : -1
+reClicked := false
+if !WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false) {
+exp1 := ComboExp(), exp2 := -1
+if (exp1 == 0 && IsMacroRunning) {
+Sleep(150)
+exp2 := ComboExp()
+}
+if (exp1 == 0 && exp2 == 0 && IsMacroRunning) {
+if RecModalBlocks("구독여부 'Y' 선택", false)
+return
+Log("RETRY 구독여부 콤보 다시 누름 (누른 뒤 " WaitMs(300) "ms 동안 'Y' 안 보임 · 펼침 상태 0 / 0.15초 뒤 0)")
+if !SafeClick(inline.subCombo, 60)
+return
+reClicked := true
+}
+}
+if (IsMacroRunning)
+yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen)
 }
 if RecModalBlocks("구독여부 'Y' 선택", false)
 return
@@ -3446,7 +3394,6 @@ return
 }
 if (yVal == "")
 Log("F2   'Y' 반영 확인 못 함 (구독여부 값 못 읽음) -> 진행")
-Tip("📋 [F2] 계약번호 [" CurrentContractNo "] 입력", 0)
 F2Step("계약번호 입력")
 if (!inline.contractEdit) {
 F2Stop("구독계약번호 칸 못 찾음"
@@ -3479,7 +3426,7 @@ F2Stop("계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·�
 , "⚠️ 계약번호가 칸에 다 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(구독계약번호 칸 값을 확인해 주세요)", 4000, [50004], true)
 return
 }
-Tip("🔍 [F2] 검색 도구 여는 중...", 0)
+}
 F2Step("검색 도구 열기")
 drawerJustOpened := false
 if (!drawer.isSearchOpen) {
@@ -3488,7 +3435,7 @@ F2Stop("하단 '검색 도구' 단추 못 찾음 (서랍 열기)"
 , "⚠️ 하단 '검색 도구' 단추를 찾지 못해 F2를 멈췄습니다.`n(검색 도구 서랍을 직접 연 뒤 F2를 다시 눌러 주세요)", 3500, [50000])
 return
 }
-if RecModalBlocks("검색 도구 열기", false)
+if (productOnly && RecModalBlocks("검색 도구 열기", false))
 return
 if !SafeClick(drawer.utilityBtn, 60)
 return
@@ -3502,7 +3449,6 @@ return
 }
 drawerJustOpened := true
 }
-Tip("📂 [F2] 제품검색 탭 선택", 0)
 F2Step("제품검색 탭 선택")
 if (!drawer.prodTab) {
 F2Stop("'제품검색' 탭 못 찾음", "⚠️ 검색 도구의 '제품검색' 탭을 찾지 못해 F2를 멈췄습니다.`n(서랍이 다 열려 '제품검색' 탭이 보이는지 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50019])
@@ -3541,7 +3487,6 @@ if RecModalBlocks("제품 검색", false)
 return
 midSigBefore := FlowScan.TreeSignature(midBefore)
 midSelCnt := FlowScan.SelectedCount(midBefore)
-Tip("✍️ [F2] 제품 검색: " prodInfo.mid, 0)
 if !SafeClick(drawer.searchInput, 50)
 return
 fi := ""
@@ -3563,7 +3508,6 @@ SendText(prodInfo.mid)
 Sleep(60)
 Send("{Enter}")
 Sleep(100)
-Tip("📦 [F2] 제품(중) 선택", 0)
 F2Step("제품(중) 선택")
 midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
 midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt)
@@ -3603,7 +3547,6 @@ F2Stop("제품(중) 선택 확인 안 됨 (다시 눌러도)"
 , "⚠️ 제품(중) '" midItem.name "' 선택이 확인되지 않아 F2를 멈췄습니다.`n제품(중)·제품(소)를 직접 선택한 뒤 F2를 다시 눌러 주세요.", 3500, [50024])
 return
 }
-Tip("🎯 [F2] 제품(소) 선택", 0)
 F2Step("제품(소) 선택")
 subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt)
 if RecModalBlocks("제품(소) 선택", false)
@@ -3639,9 +3582,10 @@ prodInfo:   prodInfo,
 midName:    midItem.name,
 subName:    subItem.name,
 midSt:      midSt,
-subSt:      subSt
+subSt:      subSt,
+productOnly: productOnly
 }
-Tip("📋 [F2] 증상 선택", 2000)
+Tip("📋 [F2] 증상 선택" (productOnly ? " (계약번호 없이 제품군만)" : ""), 2000)
 ShowSymptomMenu()
 }
 finally {
@@ -3666,8 +3610,10 @@ return
 }
 BeginMacro("F2 상담입력 2부", true)
 F2RecMenuPending := false
+Tip("🚀 [F2] 증상 입력 중...", 0)
 chromeHwnd := Step3Context.chromeHwnd
 prodInfo   := Step3Context.prodInfo
+noContract := Step3Context.HasOwnProp("productOnly") && Step3Context.productOnly
 finished   := false
 aiResumed  := false
 aiSkipped  := false
@@ -3703,7 +3649,6 @@ if (aiResumed) {
 Log("F2   2부: 같은 계약 추천 창이 이미 떴음 -> AI 추천 생략")
 F2Step("AI 추천 생략 (같은 계약)")
 } else if (drawerNow.aiBtn) {
-Tip("💡 [F2] AI 추천 적용 중...", 0)
 F2Step("AI 추천")
 if !SafeClick(drawerNow.aiBtn, 120)
 return
@@ -3733,7 +3678,6 @@ F2Stop("검색 도구 서랍('증상검색' 탭) 못 찾음"
 , "⚠️ 검색 도구 서랍을 찾지 못해 [저장] 전에 멈췄습니다.`n(증상 선택과 [저장]은 직접 해 주세요)", 3500, [50000, 50019])
 return
 }
-Tip("🔍 [F2] 증상검색 탭 선택", 0)
 F2Step("증상검색 탭 선택")
 tabPre := drawerNow
 if RecModalBlocks("증상검색 탭 선택")
@@ -3765,7 +3709,6 @@ return
 if RecModalBlocks("증상 검색")
 return
 sympPrevSig := FlowScan.TreeSignature(sympBefore)
-Tip("✍️ [F2] 증상 검색: " symptomInfo.name, 0)
 if !SafeClick(drawerNow.searchInput, 50)
 return
 fi := ""
@@ -3787,7 +3730,6 @@ SendText(symptomInfo.keyword)
 Sleep(60)
 Send("{Enter}")
 Sleep(100)
-Tip("🎯 [F2] 소분류 선택", 0)
 F2Step("증상 선택")
 sympItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, 1, drawerLeftX, treeMinY, WaitMs(5000), sympPrevSig, symptomInfo.keyword)
 if RecModalBlocks("증상 선택")
@@ -3812,7 +3754,6 @@ if (!aiResumed)
 StartRecommendWatcher()
 return
 }
-Tip("💾 [F2] 상담 내용 저장 중...", 0)
 F2Step("저장 클릭")
 if (!drawerNow.saveBtn) {
 F2Stop("[저장] 단추 못 찾음 - 저장 안 함"
@@ -3853,7 +3794,6 @@ if (!modalUp && !aiResumed)
 StartRecommendWatcher()
 return
 }
-Tip("🔽 [F2] 검색 도구 접기...", 0)
 F2Step("검색 도구 접기")
 if (modalUp) {
 F2RecMenuPending := true
@@ -3868,6 +3808,7 @@ Log("F2   '검색 도구' 단추를 찾지 못해 서랍을 그대로 둠")
 if (!IsMacroRunning)
 return
 Tip("🎉 [F2 완료] " prodInfo.mid " / " symptomInfo.name " 저장했습니다."
+. (noContract ? "`nℹ️ 계약번호 없이 제품군만 진행했습니다. (구독여부·구독계약번호는 넣지 않음)" : "")
 . (aiSkipped ? "`nℹ️ AI 추천 단추를 못 찾아 누르지 않았습니다. (필요하면 직접 눌러 주세요)" : "")
 . ((aiResumed || modalUp) ? "" : "`n⏳ 상담 결과 추천 창이 뜨면 메뉴를 띄웁니다 (안 뜨는 경우도 있음)"), 3000)
 if (!aiResumed && !modalUp)
@@ -3907,9 +3848,7 @@ return
 }
 if ((A_TickCount - RecommendWatchStartTick) > RecommendWatchMaxMs) {
 StopRecommendWatcher()
-if (IsMacroRunning || PopupManager.IsOpen || A_IsSuspended)
-return
-Tip("ℹ️ 상담 결과 추천 창이 " (RecommendWatchMaxMs // 1000) "초 동안 뜨지 않아 기다리기를 멈췄습니다.`n나중에 뜨면 F2를 눌러 추천 메뉴를 열 수 있습니다.", 3000)
+Log("F2   상담 결과 추천 창이 " (RecommendWatchMaxMs // 1000) "초 동안 안 뜸 -> 기다리기 끝 (안내 없음)")
 return
 }
 if (IsMacroRunning || PopupManager.IsOpen || A_IsSuspended)
@@ -3996,7 +3935,7 @@ return
 }
 Tip("📌 [상담결과] " need "번 상담유형 선택 중...", 0)
 rowBefore := UIAHelper.InnerCheckState(row)
-if !SafeClick(row, 60, row.cx, row.cy)
+if !SafeClick(row, 60)
 return
 if !WaitUntil(() => (modal := FlowScan.ScanRecommendModal(chromeHwnd)).bodyEdit, WaitMs(2000), 50, 1) {
 RecStop("유형 체크 뒤 추천 창 다시 못 찾음", "⚠️ 추천 유형 체크 뒤 추천 창을 다시 찾지 못해 멈췄습니다.`n무상·처리내용은 직접 입력하고 이력셋은 F4로 붙여 주세요.", 3500, [50004])
@@ -4075,8 +4014,6 @@ return ok ? items : 0
 }
 ClickTreeItemVerified(chromeHwnd, col, idx, item, drawerLeftX, treeMinY) {
 global IsMacroRunning
-if (FlowScan.recModalSeen)
-return -4
 if !SafeClick(item, 60)
 return -3
 st := "", fresh := 0
@@ -4205,6 +4142,8 @@ case "발송":
 return { types: [50004, 50019, 50033, 50032] }
 case "보내기":
 return { types: [50000, 50004, 50033, 50032] }
+case "추천적용":
+return { types: [50000, 50032] }
 }
 return 0
 }
@@ -4224,13 +4163,19 @@ Step4ClipBakText := A_Clipboard
 Step4ClipBakAll  := ClipboardAll()
 st.clip := true
 ReleaseModifiers(15)
+Tip("🚀 [F3] 발송업무 진행 중...", 0)
+ap := F3ApplyRecommend(hwnd)
+if (ap.act == "stop" || ap.act == "handled")
+return ap
+if (pressSend) {
 r := F3SetResult(hwnd)
 if (r.act == "stop" || r.act == "handled")
 return r
 st.warn .= r.warn
 if r.HasOwnProp("rec")
 st.recs.Push(r.rec)
-Tip("🚀 [F3] 제목·내용 칸 찾는 중...", 0)
+} else
+Log("F3   처리결과 단계 건너뜀 (팝업 [F1]·[F2] - 처리결과는 손대지 않음)")
 f := F3FindSendFields(hwnd)
 if (f.act != "ok")
 return f
@@ -4242,8 +4187,10 @@ if ((fr := WaitFocus("제목", 50004, &fi)) != 1)
 return F3Stop("제목 입력", "'제목' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") " - " fi ")", "", hint)
 Send("^a{Backspace}")
 SendText(SendTitleText)
-if (FlowScan.IsRecommendModalOpen(hwnd) == 1)
-return F3Stop("내용 입력", "추천 창이 뜸 - 추천 창을 먼저 처리", "제목만 입력됨", hint)
+TitleNorm(t) => Trim(RegExReplace(t, "\s+", " "))
+titleName := "", titleVal := ""
+if !WaitUntil(() => (UIAHelper.GetFocused(&titleName, &titleVal, true) && titleName == "제목" && TitleNorm(titleVal) == TitleNorm(SendTitleText)), WaitMs(1000), 30, 2)
+return F3Stop("제목 입력", "제목 입력 확인 안 됨 ('제목' 칸 값이 넣은 제목과 다름·못 읽음)", "제목 칸에 입력함 - 내용은 아직", hint)
 BgStopNote := "제목은 입력됐습니다 (내용은 아직)"
 if !SafeClick(s.bodyEdit, 0)
 return { act: "handled" }
@@ -4261,7 +4208,7 @@ A_Clipboard := body
 if !ClipWait(1)
 return F3Stop("내용 입력", "클립보드에 내용을 넣지 못함", "제목만 입력됨")
 Sleep(80)
-st.paste := PasteAndConfirm(body, 100, false, true)
+st.paste := PasteAndConfirm(body, 100, true)
 if (st.paste == 0)
 return F3Stop("내용 입력", "내용 붙여넣기 확인 안 됨", "제목 입력됨 - 내용 칸을 확인", hint)
 if (!pressSend) {
@@ -4324,6 +4271,28 @@ msg := "🎉 [F3 완료] 제목·내용 입력" (out.sent ? " + 📨 보내기" 
 tail := st.warn clipWarn (errName != "" ? "`n(기록: " errName ")" : "")
 Tip(msg tail, (tail != "") ? Max(ms, 3000) : ms)
 }
+F3ApplyRecommend(hwnd) {
+global BgStopNote
+a := FlowScan.ScanRecommendApply(hwnd, false)
+if (!a.ok || !a.open)
+return { act: "none" }
+hint := F3Hint("추천적용")
+a := FlowScan.ScanRecommendApply(hwnd)
+if (!a.btn || a.btn.enabled == 0)
+return F3Stop("추천 창 적용", !a.ok ? "화면 읽기 실패" : (a.btnCount > 1) ? "'적용' 단추 " a.btnCount "개(여럿 - 누르지 않음)"
+: a.btn ? "'적용' 단추 사용 불가" : "추천 창 안 '적용' 단추 못 찾음", "", hint)
+Log("F3   추천 창이 떠 있음 -> '적용' 누름")
+BgStopNote := "추천 창 '적용'을 누르지 못했습니다 - 화면에서 '적용'을 직접 누른 뒤 F3를 다시 눌러 주세요"
+if !SafeClick(a.btn, 60)
+return { act: "handled" }
+BgStopNote := ""
+t0 := A_TickCount
+if !WaitUntil(() => ((a := FlowScan.ScanRecommendApply(hwnd, false)).ok && !a.open), WaitMs(5000), 100)
+return F3Stop("추천 창 적용", "'적용'을 눌렀지만 추천 창이 닫히지 않음 (다시 누르지 않음)", "추천 창 '적용' 1번 누름 - 추천 창에 빠진 값·오류 문구가 있는지 확인", hint)
+Log("F3   추천 창 '적용' -> 닫힘 확인 (" (A_TickCount - t0) "ms)")
+return { act: "ok" }
+}
+F3ResultKept(v, target) => (v == target || !(v == "" || v == "--없음--" || v == "재통화" || v == "응대중"))
 F3SetResult(hwnd) {
 global F3ResultTarget, BgStopNote
 target := Trim(F3ResultTarget)
@@ -4332,19 +4301,19 @@ Log("F3   처리결과 단계 건너뜀 ([옵션] 처리결과 비어 있음)")
 return { act: "off", warn: "" }
 }
 pressed := false
+want := target
 hint := F3Hint("처리결과")
 editDone := "처리결과 편집 모드가 열려 있음 - 직접 고르고 [저장]하거나 [취소]"
 Block(why) {
 if (!pressed) {
 Log("F3   처리결과 못 바꿈 -> 발송업무 계속: " why)
-return { act: "warn", warn: "`n⚠️ 처리결과를 '" target "'로 저장하지 못했습니다 (" why "). 화면에서 처리결과를 확인해 주세요." }
+return { act: "warn", warn: "`n⚠️ 처리결과를 '" want "'로 저장하지 못했습니다 (" why "). 화면에서 처리결과를 확인해 주세요." }
 }
 return F3Stop("처리결과", why, editDone, hint)
 }
 F3RecStop(stage) {
 return F3Stop("처리결과", "추천 창이 떠 있음(" stage ") - 추천 창을 먼저 처리", pressed ? editDone : "", hint)
 }
-Tip("🗂️ [F3] 처리결과 '" target "'로 바꾸는 중...", 0)
 s := FlowScan.ScanResultField(hwnd)
 if (!s.ok)
 return Block("화면 읽기 실패")
@@ -4352,8 +4321,8 @@ if (s.recModal)
 return F3RecStop("시작")
 if (s.ambiguous != "")
 return Block("처리결과 칸이 여럿(" s.ambiguous ") - 다른 고객 화면이 열려 있는지 확인")
-if (!s.combo && s.row && s.rowValue == target) {
-Log("F3   처리결과 이미 '" target "' -> 건너뜀")
+if (!s.combo && s.row && F3ResultKept(s.rowValue, target)) {
+Log("F3   처리결과 이미 '" s.rowValue "'" ((s.rowValue == target) ? "" : " (그대로 두는 항목)") " -> 건너뜀")
 return { act: "ok", warn: "" }
 }
 fromVal := s.combo ? s.combo.value : s.rowValue
@@ -4370,7 +4339,9 @@ return F3RecStop("연필 뒤")
 if (s.ambiguous != "")
 return Block("처리결과 칸이 여럿(" s.ambiguous ")")
 }
-if (s.combo.value != target) {
+if F3ResultKept(s.combo.value, target)
+want := s.combo.value
+else {
 if !SafeClick(s.combo, 60)
 return { act: "handled" }
 pressed := true
@@ -4388,19 +4359,17 @@ if !SafeClick(opt, 60)
 return { act: "handled" }
 if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)
 return Block("값이 안 바뀜")
-if (s.recModal)
-return F3RecStop("값 확인 뒤")
 }
 if (s.recModal)
 return F3RecStop("저장 전")
 if (s.pairs != 1 || !s.save || s.save.enabled == 0)
 return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
-BgStopNote := "처리결과는 '" target "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"
+BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"
 if !SafeClick(s.save, 60)
 return { act: "handled" }
 BgStopNote := ""
-if WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == target), WaitMs(5000), 100) {
-Log("F3   처리결과 '" fromVal "' -> '" target "' 저장 확인")
+if WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == want), WaitMs(5000), 100) {
+Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인")
 return { act: "ok", warn: "" }
 }
 Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음)")
@@ -4421,17 +4390,14 @@ if (what == "")
 return 0
 Log("F3   발송업무 " what "이 화면 밖 -> 보이도록 스크롤 요청")
 got := 0
-WaitUntil(() => ((got := Scan()).titleEdit && got.bodyEdit) || (what == "탭" && got.sendTab) || got.recModal, WaitMs(3000), 50)
+WaitUntil(() => ((got := Scan()).titleEdit && got.bodyEdit) || (what == "탭" && got.sendTab), WaitMs(3000), 50)
 return got
 }
-F3RecStop() => F3Stop("발송업무", "추천 창이 떠 있음 - 추천 창을 먼저 처리", "", hint)
 s := Scan()
 if (s.recModal)
-return F3RecStop()
+return F3Stop("발송업무", "추천 창이 떠 있음 - 추천 창을 먼저 처리", "", hint)
 if (!(s.titleEdit && s.bodyEdit) && (moved := ScrollToSend(s)))
 s := moved
-if (s.recModal)
-return F3RecStop()
 tabClicked := false
 if (!s.titleEdit && s.sendTab) {
 if (UIAHelper.GetSelectedState(s.sendTab.ref) == 1)
@@ -4439,32 +4405,20 @@ Log("F3   '발송업무' 탭이 이미 선택됨 -> 누르지 않고 '제목' �
 else if !SafeClick(s.sendTab, 60)
 return { act: "handled" }
 tabClicked := true
-WaitUntil(() => (s := Scan()).titleEdit || s.recModal, WaitMs(3000), 100)
+WaitUntil(() => (s := Scan()).titleEdit, WaitMs(3000), 100)
 }
-if (tabClicked && !s.recModal && !(s.titleEdit && s.bodyEdit)) {
+if (tabClicked && !(s.titleEdit && s.bodyEdit)) {
 if (moved := ScrollToSend(s))
 s := moved
 else if (s.titleEdit)
-WaitUntil(() => ((s := Scan()).titleEdit && s.bodyEdit) || s.recModal, WaitMs(3000), 100)
+WaitUntil(() => ((s := Scan()).titleEdit && s.bodyEdit), WaitMs(3000), 100)
 }
-if (s.recModal)
-return F3RecStop()
 sErr := (scrollErr != "") ? " (" scrollErr ")" : ""
 if (!s.titleEdit)
 return F3Stop("발송업무", "'제목' 칸 못 찾음" sErr " - 발송업무 화면인지 확인", "", hint)
 if (!s.bodyEdit)
 return F3Stop("발송업무", "'내용' 칸 못 찾음" sErr " - 발송업무 화면인지 확인", "", hint)
-if F3DrawerCovers(s)
-return F3Stop("발송업무", "검색 도구 서랍이 제목·내용 칸을 가림 - 서랍을 최소화한 뒤 다시", "", hint)
 return { act: "ok", scan: s, startY: startY, tabMinY: tabMinY }
-}
-F3DrawerCovers(s) {
-d := s.drawerRc
-if (!d)
-return false
-InD(x, y) => (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h)
-t := s.titleEdit, b := s.bodyEdit
-return InD(t.x + Min(120, t.w // 2), t.cy) || InD(b.x + Min(120, b.w // 2), b.y + Min(45, b.h // 2))
 }
 F3PressSend(hwnd, startY, tabMinY) {
 global SendTitleText, BgStopNote
@@ -4491,7 +4445,6 @@ if (s.sendBtn.enabled == 0)
 return F3Stop("보내기", "'보내기' 단추 사용 불가", done, hint)
 BgStopNote := "제목·내용 입력은 끝났습니다. '보내기'가 눌렸는지(제목·내용 칸이 비워졌는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요. (변수삭제는 하지 않았습니다)"
 Log("F3   보내기 누름")
-Tip("📨 [F3] '보내기' 누르고 발송 확인 중...", 0)
 if !SafeClick(s.sendBtn, 60)
 return { act: "handled" }
 e := 0
@@ -4681,11 +4634,9 @@ this.E0(rd, m, s)
 }
 static Ready() {
 global LogDir
-rd := { uia: UIAHelper.Init() ? true : false, cond: false, cr: false, to: false, log: false }
+rd := { uia: UIAHelper.Init() ? true : false, cond: false, cr: false, log: false }
 rd.cond := rd.uia && UIAHelper.CondCT(50000) && UIAHelper.CondNameNotEmpty()
 rd.cr := rd.uia && UIAHelper.CacheReq("base") && UIAHelper.CacheReq("state") && UIAHelper.CacheReq("dump")
-if (rd.uia)
-try rd.to := ComObjQuery(UIAHelper.uia, "{34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}") ? true : false
 try {
 if !DirExist(LogDir)
 DirCreate(LogDir)
@@ -4895,19 +4846,19 @@ this.Step("F1-8", "CSMS 하단 탭", c.tab ? this.Ok((tabN > 1) ? "가장 아래
 , !c.tab ? this.NA() : (c.tabSel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(c.tab)
 , !c.tab ? this.NA() : (c.tabSel == -1) ? this.Bad("선택 상태 판정 불가 (-1)") : this.Ok("선택 상태 " c.tabSel " 읽힘"))
 if (!c.combo)
-this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Bad(c.input ? "콤보 못 찾음 (입력칸 왼쪽 같은 줄)" : "입력칸을 못 골라 콤보를 정하지 않음"), this.NA(), this.NA())
+this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Bad("입력칸을 못 골라 콤보를 정하지 않음" (c.HasOwnProp("pairN") ? " (콤보가 붙은 입력칸 " c.pairN "개 · '연락처' 값 " c.contactN "개 · 값 못 읽음 " c.unreadN "개)" : "")), this.NA(), this.NA())
 else if (c.comboVal == "계약자연락처")
 this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.NA("이미 '계약자연락처' - 누르지 않음"), this.Ok("콤보 값 읽힘"))
 else if !this.Over("F1-9", "연락처 종류 콤보·'계약자연락처'") {
 lo := FlowScan.ScanCsmsListOption(m.hwnd, "계약자연락처", c.combo)
-this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", c.opener ? this.Ok("콤보·열기 단추 1개씩") : this.Bad("열기 단추 못 찾음"), this.Press(c.opener)
+this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.Press(c.combo)
 , lo.any ? ((lo.n == 1) ? this.Ok("목록 열림 - '계약자연락처' 1개") : this.Bad("목록 열림 - '계약자연락처' " lo.n "개"))
 : this.Ask("목록을 연 뒤 '계약자연락처' 1개인지 (목록을 연 채 다시)"))
 }
-this.Step("F1-10", "CSMS 입력칸 (커서)", c.input ? this.Ok("입력칸·조회 짝 1개")
-: this.Bad("짝이 정확히 1개가 아님 (c43) - 화면 안 '입력하세요.' " this.Count(m, "입력하세요.", 50004) " · '조회' " this.Count(m, "조회", 50000))
+this.Step("F1-10", "CSMS 입력칸 (커서)", c.input ? this.Ok("연락처 종류 칸이 붙은 입력칸·조회 짝 1개")
+: this.Bad("연락처 종류 칸이 붙은 입력칸·조회 짝이 정확히 1개가 아님 - 화면 안 '입력하세요.' " this.Count(m, "입력하세요.", 50004) " · '조회' " this.Count(m, "조회", 50000))
 , this.Cursor("입력하세요.", 0, c.input), this.CursorValue(c.input))
-this.Step("F1-11", "'조회' 단추", c.button ? this.Ok("1개 (짝)") : this.Bad("짝이 정확히 1개가 아님 (c43)"), this.Press(c.button), this.NA())
+this.Step("F1-11", "'조회' 단추", c.button ? this.Ok("1개 (짝)") : this.Bad("입력칸을 못 골라 정하지 않음"), this.Press(c.button), this.NA())
 }
 }
 static F2a(m) {
@@ -4915,22 +4866,18 @@ this.Flow("F2 1부 (구독여부·계약번호 · 서랍 제품검색)")
 if this.MainBad(m, "F2a", "상담 화면")
 return
 if (!m.hwnd || !m.entry) {
-this.Hide("F2a-1~10", "F2 1부 (상담 창 없음·못 읽음)")
+this.Hide("F2a-1", "F2 1부 (상담 창 없음·못 읽음)"), this.Hide("F2a-3~10", "F2 1부 (상담 창 없음·못 읽음)")
 return
 }
 e := m.entry, d := m.drawer, il := m.inline
 onPage := (e.pencil || e.pencilHidden)
 editing := (e.pencil && e.pencil.alreadyEditing) || (il && (il.subCombo || il.contractEdit))
 if (!onPage)
-this.Hide("F2a-1~2", "연필·서랍 접기 (고객상담 화면 아님)")
+this.Hide("F2a-1", "연필 (고객상담 화면 아님)")
 else {
 this.Step("F2a-1", "'구독여부 편집' 연필", e.pencil ? this.Ok(e.pencil.alreadyEditing ? "이미 편집 모드 (계약번호 칸)" : "1개") : this.Bad("기준 범위 밖 - 맨 위로 스크롤(대체 길)")
 , !e.pencil ? this.NA() : e.pencil.alreadyEditing ? this.NA("이미 편집 - 누르지 않음") : this.Press(e.pencil)
 , editing ? this.Ok("편집 칸 보임") : this.Ask("누른 뒤 편집 칸이 열리는지 (편집 모드를 연 채 다시)"))
-if (d && d.isSearchOpen)
-this.Step("F2a-2", "서랍 접기 (입력 전)", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn), this.Ok("서랍 열림 판정 읽힘"))
-else
-this.Step("F2a-2", "서랍 접기 (입력 전)", this.Ok("서랍 닫힘"), this.NA("접을 것 없음"), this.Ok("서랍 열림 판정 읽힘"))
 }
 if (!editing)
 this.Hide("F2a-3~5", "구독여부 콤보·'Y'·계약번호 칸 (편집 모드 아님)")
@@ -5076,8 +5023,8 @@ this.Step("F3-1", "처리결과 보기 줄·연필", this.NA("[옵션] 처리결
 else {
 if (r.combo)
 this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("편집 모드 (콤보 보임)"), this.NA("연필 누르지 않음"), this.Ok("콤보 보임"))
-else if (r.row && r.rowValue == target)
-this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("줄 1개"), this.NA("이미 '" target "' - 건너뜀"), this.Ok("보기 값 읽힘"))
+else if (r.row && F3ResultKept(r.rowValue, target))
+this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("줄 1개"), this.NA("이미 " UIAHelper.NameShown(r.rowValue) " - 건너뜀"), this.Ok("보기 값 읽힘"))
 else
 this.Step("F3-1", "처리결과 보기 줄·연필", (r.ambiguous != "") ? this.Bad("여럿 (" r.ambiguous ")") : (r.row && r.pencil) ? this.Ok("줄·연필 1개씩")
 : this.Bad(r.row ? "연필 못 찾음" : "줄 못 찾음"), this.Press(r.pencil), this.Ask("누른 뒤 콤보가 열리는지 (편집 모드를 연 채 다시)"))
@@ -5085,9 +5032,10 @@ if (!r.combo)
 this.Hide("F3-2~4", "처리결과 콤보·항목·짝 (편집 모드 아님)")
 else {
 cb := r.combo
-this.Step("F3-2", "처리결과 콤보", this.Ok("1개"), (cb.value == target) ? this.NA("이미 '" target "' - 누르지 않음") : this.Press(cb)
+kept := F3ResultKept(cb.value, target)
+this.Step("F3-2", "처리결과 콤보", this.Ok("1개"), kept ? this.NA("이미 " UIAHelper.NameShown(cb.value) " - 누르지 않음") : this.Press(cb)
 , (cb.expanded != -1) ? this.Ok("펼침 " cb.expanded " · 값 " UIAHelper.NameShown(cb.value) " 읽힘") : this.Bad("펼침 상태 판정 불가 (-1)"))
-if (cb.value == target)
+if (kept)
 this.Step("F3-3", "[옵션] 처리결과 항목", this.Ok("이미 골라져 있음"), this.NA("누르지 않음"), this.Ok("콤보 값"))
 else
 this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
@@ -5132,8 +5080,8 @@ this.Step("F4-1", "붙일 창 커서", this.Ok("앞 창 " proc), this.NA(), c)
 static E0(rd, m, s := 0) {
 global ScriptVersion, HKLibVersion, HKLibWant
 this.Flow("엔진 E0")
-bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청") (rd.to ? "" : " 시간한도")
-this.Step("E0-1", "화면 읽기 준비 (c33)", this.NA(), this.NA(), (bad == "") ? this.Ok("UIA·조건 필터·캐시 요청 3종·시간 한도(3초·5초) 됨") : this.Bad("안 됨:" bad))
+bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청")
+this.Step("E0-1", "화면 읽기 준비 (c33)", this.NA(), this.NA(), (bad == "") ? this.Ok("UIA·조건 필터·캐시 요청 3종 됨 (호출 시간 한도는 쓰지 않음 - 7.1.0 결정)") : this.Bad("안 됨:" bad))
 if (!m.hwnd || m.n <= 0)
 this.Hide("E0-2", "렌더 창 vs 웹 문서 (상담 창을 못 읽음)")
 else

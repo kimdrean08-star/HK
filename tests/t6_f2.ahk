@@ -29,7 +29,7 @@ global Step3Context := {}, Step3ClipBak := "", Step3ClipBakAll := "", PendingRel
 global LastProdSearch := { term: "", sig: "" }, F2RecMenuPending := false
 global AiClickTick := 0, AiClickContract := "", RecShownTick := 0
 global RecommendWatchStartTick := 0, RecommendWatchActive := false, RecommendWatchMaxMs := 20000, RecommendWaitSec := 20
-global ContractNoPattern := "^[1-9]\d{6,9}$", DummyContractNo := "12345678", DefaultSearchTerm := "정수기"
+global ContractNoPattern := "^[1-9]\d{7}$", DummyContractNo := "12345678", DefaultSearchTerm := "정수기"   ; 7.0.3: 실행 파일과 같은 8자리
 global SettingsFile := A_ScriptFullPath
 global ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex: 1 })
 global Configs := { Product: { Load: (*) => 0 } }
@@ -110,7 +110,7 @@ RestoreStep3Clipboard() {
     Restores++
     Step3ClipBak := "", Step3ClipBakAll := ""
 }
-SafeClick(t, post := 50, x := 0, y := 0) {
+SafeClick(t, post := 50) {
     global ClickQ, Clicks, FakeFocus, FocusOverride
     ok := ClickQ.Length ? ClickQ.RemoveAt(1) : true
     Clicks.Push((IsObject(t) && t.HasOwnProp("tag")) ? t.tag : "?")
@@ -180,7 +180,7 @@ class UIAHelper {
         name := FakeFocus.n, ct := FakeFocus.ct, value := FakeFocus.v
         return true
     }
-    static NameShown(n, lab := -1, hit := "") => n
+    static NameShown(n, lab := -1) => n
     static ScrollToTopFor(h, cond, fn, sc := 0) {   ; 최적화 ENG-5 시험: 넘겨받은 스캔(마커)을 기록 / 스크롤은 못 한 것으로 ("")
         global ScrollArgs
         ScrollArgs.Push(sc)
@@ -190,6 +190,11 @@ class UIAHelper {
     static InnerCheckState(t) {
         global InnerQ
         return InnerQ.Length ? InnerQ.RemoveAt(1) : 1
+    }
+    static expQ := [], expN := 0
+    static GetExpandState(el) {   ; 7.0.2 구독여부 다시 누르기 시험: 콤보 펼침 상태 (큐가 비면 -1 = 판정 불가)
+        this.expN++
+        return this.expQ.Length ? this.expQ.RemoveAt(1) : -1
     }
 }
 class FakeScan {
@@ -201,7 +206,7 @@ class FakeScan {
         this.lastScanOk := true, this.treeMixed := false, this.treeScrolled := false, this.recModalSeen := false
         this.drawerFn := 0, this.treeFn := 0, this.treeQ := [], this.modalFn := 0, this.recFn := 0, this.entry := 0, this.inlineFn := 0
         this.waitItemQ := [], this.waitArgs := [], this.treeScans := 0
-        this.drawerScans := 0, this.tabClickScans := Map()
+        this.drawerScans := 0, this.tabClickScans := Map(), this.entryRec := false
     }
     static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
         this.drawerScans++
@@ -257,8 +262,9 @@ class FakeScan {
     }
     static IsRecommendModalOpen(h) => this.modalFn ? this.modalFn.Call() : 0
     static ScanRecommendModal(h) => this.recFn.Call()
+    static entryRec := false   ; 7.0.3 시험: 시작 스캔(연필 찾기)에서 추천 창이 보였는지
     static ScanF2Entry(h, a, b) {
-        this.recModalSeen := false
+        this.recModalSeen := this.entryRec
         return this.entry
     }
     static ScanInlineSubFields(h, a, b, listY := false) {
@@ -288,6 +294,7 @@ ResetAll() {
     Recs := [], TabSelFixed := ""
     SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""
     ScrollArgs := [], CopyN := 0
+    UIAHelper.expQ := [], UIAHelper.expN := 0
     StopRecommendWatcher()
     PopupManager.Close()
     FakeScan.Reset()
@@ -331,8 +338,8 @@ Ck("T4 선택 미반영 -> 1번 다시 누름 -> 1 (c114)", r == 1 && Clicks.Len
 StartUnit(), FakeScan.treeFn := (c) => [Row("A", 0)]
 r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
 Ck("T4b 다시 눌러도 0 -> 0 (누름 2번)", r == 0 && Clicks.Length == 2, r " / 누름 " Clicks.Length)
-StartUnit(), FakeScan.recModalSeen := true
-Ck("T5 추천 창 -4 (누르지 않음)", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == -4 && Clicks.Length == 0)
+StartUnit(), FakeScan.treeFn := (c) => "modal"   ; 7.0.3: 누르기 전 확인은 뺌(부르는 쪽이 봄) -> 누른 뒤 확인 중 추천 창이면 -4, 다시 누르지 않음
+Ck("T5 확인 중 추천 창 -4 (1번 누르고 다시 안 누름)", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == -4 && Clicks.Length == 1)
 StartUnit(), ClickQ := [false]
 Ck("T6 클릭 거부 -3", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == -3)
 Ck("T7 D2·D3 문구", F2SympStopWhy(1) == "" && F2SympStopWhy(0) == "증상 행 선택 안 됨 (다시 눌러도)" && F2SympStopWhy(-1) == "증상 행 선택 상태 못 읽음" && F2SympStopWhy(-2) == "증상 행 이름이 바뀜")
@@ -595,15 +602,22 @@ WatchCase(busy, popup) {
     IsMacroRunning := busy
     PopupManager.IsOpen := popup
     WatchRecommendModal()
-    return { tip: HasTip("20초 동안 뜨지 않아"), active: RecommendWatchActive }
+    return { tip: HasTip("뜨지 않아"), log: HasLog("안 뜸 -> 기다리기 끝 (안내 없음)"), active: RecommendWatchActive }
 }
 w1 := WatchCase(true, false), w2 := WatchCase(false, true), w3 := WatchCase(false, false)
-Ck("(b) 한도 넘김: 작업 중·팝업 중은 조용히 끝 / 평소 '안 뜸' 한 줄 (모두 감시 꺼짐)", !w1.tip && !w2.tip && w3.tip && !w1.active && !w2.active && !w3.active)
+; 7.1.1 (사용자 2026-10-26): 한도에 닿으면 늘 안내 없이 끝 (로그 한 줄만)
+Ck("(b) 한도 넘김: 안내 없이 끝·로그 한 줄 (작업 중·팝업 중·평소 모두, 감시 꺼짐)", !w1.tip && !w2.tip && !w3.tip && w1.log && w2.log && w3.log && !w1.active && !w2.active && !w3.active)
 ResetAll()
 RecommendWatchActive := true, RecommendWatchStartTick := A_TickCount, RecommendWatchMaxMs := 20000
 FakeScan.modalFn := () => 1
 WatchRecommendModal()
 Ck("(b2) 한도 안 추천 창 열림 -> 메뉴 1번·감시 꺼짐", MenuShown == 1 && !RecommendWatchActive)
+; 7.1.1 (사용자 2026-10-26): 새 F2를 시작하면 기다리기를 끔 (추천 창이 안 떠 있을 때 - 1부를 진행)
+Setup1()
+RecommendWatchActive := true, RecommendWatchStartTick := A_TickCount, RecommendWatchMaxMs := 20000
+FakeScan.modalFn := () => 0
+ProcessStep3_Salesforce()
+Ck("(b3) 기다리는 중 새 F2 시작 -> 기다리기 꺼짐·1부 진행", !RecommendWatchActive && MenuShown == 0 && CountTag("pencil") == 1, "감시 " RecommendWatchActive " / 메뉴 " MenuShown)
 
 ; =====================================================================
 ; D. 1부 전체 흐름 ((c) #106·(d) 성공 finally + D4·w133·확인창 취소)
@@ -709,7 +723,37 @@ Ck("D1 계약번호 칸 커서 다른 요소 -> 키 없이 멈춤", LastStop().r
 Setup1()
 FakeScan.inlineFn := () => { isReady: true, subCombo: Rc({ tag: "combo", value: "--없음--", cx: 500 }), yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
 ProcessStep3_Salesforce()
-Ck("#112 'Y' 못 찾음 -> 멈춤 (콤보 1번만)", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 1, LastStop().reason)
+Ck("#112 'Y' 못 찾음 + 펼침 판정 불가 -> 다시 누르지 않고 멈춤 (콤보 1번만)", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 1 && !HasLog("RETRY"), LastStop().reason)
+; 7.0.2 짧게 확인 뒤 다시 누르기 (업무 PC 2026-10-26: 편집칸이 열린 직후 콤보를 눌렀는데 목록이 안 열림)
+Inline702() => { isReady: true, subCombo: Rc({ tag: "combo", value: (CountTag("Y") ? "Y" : "--없음--"), cx: 500 })
+    , yOption: (CountTag("combo") >= 2 && !CountTag("Y")) ? Rc({ tag: "Y", cx: 520 }) : 0, yListOpt: 0
+    , contractEdit: Rc({ tag: "contract", fname: "구독계약번호", fct: 50004 }), hidden: false }
+Setup1()
+FakeScan.inlineFn := Inline702
+UIAHelper.expQ := [0, 0]
+ProcessStep3_Salesforce()
+Ck("7.0.2 'Y' 안 보임 + 접힘 2번 -> 1번 다시 누름 -> 'Y' -> 1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && CountTag("combo") == 2 && CountTag("Y") == 1 && HasLog("RETRY 구독여부 콤보 다시 누름") && UIAHelper.expN == 2
+    , LastRun() " / 콤보 " CountTag("combo") " / 펼침 읽기 " UIAHelper.expN)
+Setup1()
+FakeScan.inlineFn := Inline702
+UIAHelper.expQ := [0, 1]
+ProcessStep3_Salesforce()
+Ck("7.0.2 접힘 뒤 0.15초에 펼침 -> 다시 누르지 않음 (콤보 1번) -> 'Y' 없음 멈춤", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 1 && !HasLog("RETRY"), LastStop().reason " / 콤보 " CountTag("combo"))
+Setup1()
+FakeScan.inlineFn := Inline702
+UIAHelper.expQ := [1]
+ProcessStep3_Salesforce()
+Ck("7.0.2 펼침(1) -> 두 번째 읽기 없이 다시 누르지 않음", CountTag("combo") == 1 && UIAHelper.expN == 1 && !HasLog("RETRY"), "콤보 " CountTag("combo") " / 펼침 읽기 " UIAHelper.expN)
+Setup1()
+FakeScan.inlineFn := () => { isReady: true, subCombo: Rc({ tag: "combo", value: "--없음--", cx: 500 }), yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
+UIAHelper.expQ := [0, 0]
+ProcessStep3_Salesforce()
+Ck("7.0.2 다시 눌러도 'Y' 없음 -> 멈춤 (콤보 2번, 더 누르지 않음)", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 2, LastStop().reason " / 콤보 " CountTag("combo"))
+Setup1()
+FakeScan.inlineFn := () => { isReady: true, subCombo: Rc({ tag: "combo", value: "--없음--", cx: 500 })
+    , yOption: CountTag("combo") ? Rc({ tag: "Y", cx: 520 }) : 0, yListOpt: 0, contractEdit: Rc({ tag: "contract", fname: "구독계약번호", fct: 50004 }), hidden: false }
+ProcessStep3_Salesforce()
+Ck("7.0.2 첫 누름에 'Y' 보임 -> 펼침 읽기 없음·다시 누르지 않음", CountTag("combo") == 1 && UIAHelper.expN == 0 && !HasLog("RETRY"), "콤보 " CountTag("combo") " / 펼침 읽기 " UIAHelper.expN)
 ; 제품(중) 못 찾음 + 목록이 검색 전과 같음
 Setup1()
 FakeScan.waitItemQ := []
@@ -720,12 +764,35 @@ FakeScan.waitItemQ := []
 FakeScan.treeFn := (c) => (CountTag("search") ? "mixed" : [Row("M", 1)])
 ProcessStep3_Salesforce()
 Ck("#116 제품(중) N번째 못 찾음 + 원인(열 섞임)", LastStop().reason == "제품(중) 1번째 항목 못 찾음 (목록 열 섞임)", LastStop().reason)
-; 서랍 열린 채 시작 -> 먼저 접기 (c110)
+; 시작 스캔(ScanF2Entry)이 받은 서랍 = open1과 같되 탭 선택 상태는 늘 -1 (실제 ScanF2Entry는 DrawerFromArray를 탭 상태 없이 부름 - 고친 부분 점검 rB-1)
+;  -> 4·5단계가 탭 상태를 새로 읽지 않고 시작 스캔 값을 쓰면 '이미 선택'을 몰라 제품검색 탭을 누름 (시험이 잡음)
+EntryDrawer() {
+    global open1
+    d := open1.Clone()
+    d.prodTab := Rc({ tag: "prod", selected: -1 }), d.sympTab := Rc({ tag: "symp", selected: -1 })
+    return d
+}
+; 7.0.3 (사용자 선택 - c110 접기 뺌): 서랍 열린 채 시작 -> 접지 않고 연필부터, 4단계는 이미 열린 서랍 길 (탭 선택 상태를 새로 읽음 - 이미 선택이면 안 누름)
 Setup1()
-FakeScan.entry := { pencil: { x: 10, y: 500, ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: open1, pencilHidden: false }
+FakeScan.entry := { pencil: { ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: EntryDrawer(), pencilHidden: false }
 FakeScan.drawerFn := () => open1
 ProcessStep3_Salesforce()
-Ck("c110 서랍 열린 채 -> 접기 눌렀는데 안 접힘 -> 멈춤", LastStop().reason == "검색 도구 서랍이 접히지 않음" && CountTag("pencil") == 0, LastStop().reason)
+order := ""
+for c in Clicks
+    order .= c " "
+Ck("F2-4 서랍 열린 채 -> 접기 없이 pencil·combo·Y·contract·search·mid·sub로 완료", LastRun() == "완료(증상 선택 팝업으로)" && Trim(order) == "pencil combo Y contract search mid sub" && CountTag("util") == 0 && HasLog("'제품검색' 탭이 이미 선택됨")
+    , LastRun() " / " order (Stops.Length ? " / " LastStop().reason : ""))
+PopupManager.Close()
+; 서랍 열린 채 + 연필을 눌러도 편집칸이 안 열림(서랍 아래 누름이 안 먹는 경우 흉내) -> 지금처럼 편집칸 대기 뒤 키 없이 멈춤
+Setup1()
+FakeScan.entry := { pencil: { ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: EntryDrawer(), pencilHidden: false }
+FakeScan.drawerFn := () => open1
+FakeScan.inlineFn := () => { subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
+ProcessStep3_Salesforce()
+sentTxt := ""
+for k in Sent
+    sentTxt .= k " "
+Ck("F2-4b 서랍 열린 채 + 편집칸 안 열림 -> 멈춤 (계약번호 키 없음)", LastStop().reason == "구독여부 편집칸 안 열림" && Trim(sentTxt) == "{Right down} {Right up} ^1" && CountTag("util") == 0, LastStop().reason " / " sentTxt)
 ; 점검 X1: '제품검색' 탭이 이미 선택(1)이면 누르지 않고 전환 확인 -> 1부 끝까지
 Setup1()
 TabSelFixed := 1
@@ -755,6 +822,106 @@ ProcessStep3_Salesforce()
 Ck("C4b 설정 파일 없음 + 빈 제품군 -> 기본 검색어로 진행", LastRun() == "완료(증상 선택 팝업으로)" && FakeScan.waitArgs[1].kw == "정수기", LastRun())
 PopupManager.Close()
 SettingsFile := A_ScriptFullPath, ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex: 1 })
+
+; =====================================================================
+; E. 7.0.3 계약번호 8자리 + '제품군만' (사용자 2026-10-26)
+; =====================================================================
+Out("== E. 7.0.3 계약번호 8자리·제품군만 ==")
+srcTxt := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
+RegExMatch(srcTxt, "m)^global ContractNoPattern\s*:=\s*`"([^`"]+)`"", &mPat)
+Ck("E0 시험의 계약번호 패턴 = 실행 파일 패턴", IsObject(mPat) && mPat[1] == ContractNoPattern, IsObject(mPat) ? mPat[1] : "(못 찾음)")
+Ck("E1 8자리만 계약번호 (7·9자리·0 시작·더미 아님)", IsValidContractNo("23456789") && IsValidContractNo(" 23456789 ") && !IsValidContractNo("2345678") && !IsValidContractNo("234567890")
+    && !IsValidContractNo("03456789") && !IsValidContractNo("12345678") && !IsValidContractNo(""))
+; E2 제품군만: 선택 셀 값이 [제품매핑]에 있는 제품군 -> 오른쪽 셀 복사·확인창·연필·콤보·'Y'·계약번호 칸 없이 검색 도구부터
+Setup1()
+CopyQ := ["정수기`r`n"], MsgRet := "Cancel", CurrentContractNo := "23456789", CurrentProductGroup := "공기청정기"   ; 확인창이 뜨면 취소로 끝나 아래 시험이 실패함
+ProcessStep3_Salesforce()
+order := ""
+for c in Clicks
+    order .= c " "
+sentTxt := ""
+for k in Sent
+    sentTxt .= k " "
+Ck("E2 제품군만 -> 1부 완료 (증상 선택 팝업)", LastRun() == "완료(증상 선택 팝업으로)" && Stops.Length == 0, LastRun() (Stops.Length ? " / " LastStop().reason : ""))
+Ck("E2b 누른 순서 util·prod·search·mid·sub (연필·콤보·'Y'·계약번호 칸 없음)", Trim(order) == "util prod search mid sub", order)
+Ck("E2c 오른쪽 셀 이동·복사 없음 (복사 1번, {Right} 키 없음)", CopyN == 1 && !InStr(sentTxt, "{Right"), "복사 " CopyN " / 키 " sentTxt)
+Ck("E2d 계약번호 빈 값·제품군 = 셀 값 (앞 계약 값 비움) + 저장·HUD", CurrentContractNo == "" && CurrentProductGroup == "정수기" && SaveN == 1 && HudN == 1 && SavedNo == "" && SavedProd == "정수기"
+    , "'" CurrentContractNo "' / '" CurrentProductGroup "' / 저장 " SaveN)
+Ck("E2e 로그 1줄 (제품군 원문 없음)·계약번호 입력 안내 없음·검색어 = 제품군", HasLog("F2   선택 셀이 제품군 -> 계약번호 없이 제품군만 (구독여부·계약번호 건너뜀)") && !HasTip("계약번호 [")
+    && FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].kw == "정수기")
+noProdLog := true
+for l in Logs
+    if InStr(l, "선택 셀이 제품군") && InStr(l, "정수기")
+        noProdLog := false
+Ck("E2f 제품군만 로그 줄에 제품군 원문 없음", noProdLog)
+PopupManager.Close()
+; E3 제품군만 + 서랍이 열린 채 시작 -> 접지 않고 '이미 열린 서랍' 길 (탭 선택 상태를 새로 읽음 - 이미 선택이면 누르지 않음)
+Setup1()
+CopyQ := ["정수기"]
+FakeScan.entry := { pencil: { x: 10, y: 500, ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: EntryDrawer(), pencilHidden: false }
+FakeScan.drawerFn := () => open1
+ProcessStep3_Salesforce()
+order := ""
+for c in Clicks
+    order .= c " "
+Ck("E3 제품군만 + 서랍 열림 -> 접기 없이 search·mid·sub로 완료", LastRun() == "완료(증상 선택 팝업으로)" && Trim(order) == "search mid sub" && HasLog("'제품검색' 탭이 이미 선택됨")
+    , LastRun() " / " order (Stops.Length ? " / " LastStop().reason : ""))
+PopupManager.Close()
+; E4 셀 값이 계약번호도 매핑 제품군도 아님 -> 예전 길 (2차 클립보드·3차 업무.txt·#106)
+Setup1()
+CopyQ := ["공기청정기"], FakeClipboard := ""
+ProcessStep3_Salesforce()
+Ck("E4 매핑에 없는 글자 셀 -> #106 멈춤 (제품군만 아님)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && ActivateN == 0 && CopyN == 1 && !HasLog("선택 셀이 제품군"), LastStop().reason)
+Setup1()
+CopyQ := ["공기청정기"], FakeClipboard := "23456789"
+ProcessStep3_Salesforce()
+Ck("E4b 매핑에 없는 글자 셀 + 클립보드 8자리 -> 2차(확인창 뒤)로 진행", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "23456789" && CountTag("contract") == 1, LastRun())
+PopupManager.Close()
+; E5 7자리·9자리 숫자는 계약번호가 아님 (셀·클립보드·라벨)
+Setup1()
+CopyQ := ["2345678"], FakeClipboard := ""
+ProcessStep3_Salesforce()
+r7 := LastStop().reason
+Setup1()
+CopyQ := ["234567890"], FakeClipboard := ""
+ProcessStep3_Salesforce()
+r9 := LastStop().reason
+Setup1()
+CopyQ := [""], FakeClipboard := "문의내용 : 234567890 / 정수기"
+ProcessStep3_Salesforce()
+rL9 := LastStop().reason
+Setup1()
+CopyQ := [""], FakeClipboard := "", BlockRet := "01011112222 홍길동`n계약번호 : 2345678"
+ProcessStep3_Salesforce()
+rB7 := LastStop().reason
+Ck("E5 셀 7자리·9자리 / 클립보드 라벨 9자리 / 업무.txt 라벨 7자리 -> 모두 #106", r7 == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && r9 == r7 && rL9 == r7 && rB7 == r7, r7 " / " r9 " / " rL9 " / " rB7)
+Setup1()
+CopyQ := [""], FakeClipboard := "문의내용 : 23456789 / 정수기"
+ProcessStep3_Salesforce()
+Ck("E5b 클립보드 라벨 8자리 + 제품군 -> 확인창 뒤 진행", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "23456789" && CurrentProductGroup == "정수기", LastRun())
+PopupManager.Close()
+; E6 #105: 빈 계약번호(제품군만)끼리는 '같은 계약'으로 보지 않음 -> 'AI 추천'을 누름 / 같은 8자리 계약은 지금처럼 생략
+Setup2([[], [], []])
+CurrentContractNo := "", AiClickContract := "", AiClickTick := 5, RecShownTick := 9
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("E6 빈 계약번호 + 앞 F2도 빈 계약번호 -> AI 추천 누름", CountTag("ai") == 1 && !HasLog("AI 추천 생략") && LastRun() == "완료", "ai " CountTag("ai") " / " LastRun())
+Setup2([[], [], []])
+CurrentContractNo := "23456789", AiClickContract := "23456789", AiClickTick := 5, RecShownTick := 9
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("E6b (대조) 같은 8자리 계약 + 추천 창 떴음 -> AI 추천 생략", CountTag("ai") == 0 && HasLog("AI 추천 생략"), "ai " CountTag("ai"))
+; E7 제품군만 + 시작 스캔에 추천 창 -> 2·3단계를 건너뛰므로 4단계 '검색 도구 열기' 전 확인이 처음 보고 멈춤 (7.0.3 F2-1: 보통 길에서는 이 확인을 다시 하지 않음)
+Setup1()
+CopyQ := ["정수기"], FakeScan.entryRec := true
+ProcessStep3_Salesforce()
+Ck("E7 제품군만 + 시작 스캔 추천 창 -> 검색 도구 열기 전에 멈춤 (아무것도 안 누름)", InStr(LastStop().reason, "추천 창") && LastStop().step == "검색 도구 열기" && Clicks.Length == 0
+    , LastStop().reason " / " LastStop().step " / 누름 " Clicks.Length)
+Setup1()
+FakeScan.entryRec := true
+ProcessStep3_Salesforce()
+Ck("E7b (대조) 보통 길 + 시작 스캔 추천 창 -> 연필 누르기 전에 멈춤", InStr(LastStop().reason, "추천 창") && LastStop().step == "구독여부 'Y' 선택" && Clicks.Length == 0
+    , LastStop().reason " / " LastStop().step)
 
 Out("== 합계: 통과 " PassN " / 실패 " FailN " ==")
 ExitApp(FailN ? 1 : 0)

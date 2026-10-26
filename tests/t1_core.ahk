@@ -187,7 +187,7 @@ Check("오래된 오류 파일 지움", !FileExist(old))
 ; 13) 라벨 표시 규칙 (NameShown·LabelOf)
 UIAHelper.SetLabels(["저장", "검색 도구", "구독여부 편집"], ["상담 결과 추천", "처리결과"])
 for nm in ["저장", "구독 여부 편집", "상담 결과 추천 (3건)", "처리결과기타_기타처리결과 편집", "홍길동 고객님", "", "01012345678"]
-    P("13) '" nm "' -> " UIAHelper.NameShown(nm, , InStr(nm, "편집") ? "편집" : ""))
+    P("13) '" nm "' -> " UIAHelper.NameShown(nm))   ; (7.1.0: 단서 조각 hit 인자를 뺌)
 
 ; 14) D5 판정 흉내 (core t14) - WaitUntil·BeginMacro·EndMacro 그대로
 class FakeUIA {
@@ -247,7 +247,7 @@ Check("A4 앞 기록이 LastStopFile에 있음", LastStopFile == sf)
 BeginMacro("F3 발송업무")
 Check("A4 BeginMacro가 LastStopFile 비움", LastStopFile == "")
 EndMacro("완료")
-; X5·C1: 확인 안 된 ^v 직후 0.5초 대기는 정리(cleanup)로 클립보드를 되돌릴 때만
+; X5·C1 -> 7.1.0 (2026-10-26 필요 없는 로직 정리): 멈춤 도우미는 확인 안 된 ^v 직후에도 기다리지 않음 (정리 cleanup이 있어도 - 0.5초 대기는 비상 중지만)
 BeginMacro("F3 발송업무")
 LastPasteTick := A_TickCount
 t0 := A_TickCount
@@ -256,8 +256,9 @@ Check("X5·C1 정리 없는 멈춤은 0.5초 안 기다림", (A_TickCount - t0) 
 BeginMacro("F2 상담입력 1부")
 LastPasteTick := A_TickCount
 t0 := A_TickCount
+cleanN0 := cleanN
 StopMacro("정리 있는 멈춤", { cleanup: CleanUpFn })
-Check("X5·C1 정리(cleanup) 있으면 0.5초 뒤 되돌림", (A_TickCount - t0) >= 480)
+Check("7.1.0 정리(cleanup) 있어도 0.5초 안 기다림·정리는 부름", (A_TickCount - t0) < 400 && cleanN == cleanN0 + 1)
 LastPasteTick := 0
 ; A3: 안내창이 떠 있는 동안(멈춤 처리 중) 다른 스레드가 부른 멈춤도 기록은 남음
 HookA3() {

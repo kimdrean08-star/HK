@@ -6,7 +6,7 @@ $W = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'
 $out = Join-Path $PSScriptRoot 't8d_blocks.ahk'
-$names = 'class:Diag', 'MaskDigits', 'FmtMs', 'SoftReservePlan', 'TargetPoint', 'IsBrowserExe', 'NoteBodyIds',
+$names = 'class:Diag', 'MaskDigits', 'FmtMs', 'SoftReservePlan', 'TargetPoint', 'IsBrowserExe', 'NoteBodyIds', 'F3ResultKept',
          'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown', 'UIAHelper.ClipText', 'UIAHelper.TreeFilled'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }

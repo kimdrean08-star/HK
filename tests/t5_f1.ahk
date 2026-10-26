@@ -13,7 +13,7 @@ ErrOut(e, mode) {
 ; ---------- 가짜 전역·함수 ----------
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", StopRecorded := false, BgStopNote := ""
 global WaitScale := 0.1   ; 시험을 빠르게 (한도 x 0.1 - 최소 횟수는 그대로)
-global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentContractNo := "", CurrentProductGroup := ""
+global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentContractNo := "", CurrentProductGroup := ""
 global LastRecordedPhone := "", CallWaitBasePhone := "", AiClickContract := "", CsmsLookupOn := true, StaleRecheckSec := 10
 global IsWaitingCall := false, CallDeferNoticed := false, CallDeferPending := false
 global CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSawWait := false, CallWaitAfterCnt := 0
@@ -22,13 +22,19 @@ global FakeClipboard := "", FakeIdle := 5000, Sent := [], Tips := [], Logs := []
 global NoteRet := "", NoteSent := false, NoteCalls := 0, CsmsRet := "", CsmsNoteRet := "", CsmsCalls := 0, ReCalls := []
 global SoftHwndRet := 7, SoftResult := 0, WatcherNotice := "", InCallRet := 0, InCallStatus := "", FocusRet := false, FocusName := ""
 global TargetRet := 1, ActivateRet := true, WinExistRet := true
+global FocusCt := 50004, FocusVal := "", EchoText := false, CsmsClicks := [], ClickHook := 0   ; 7.0.3 연락처 종류 키보드 시험 (커서 종류·값 / 입력 글자를 커서 칸 값으로 / 누른 요소 / 누를 때 할 일)
 global CallWaitSoftWarn := { tick: 0, run: 0, seq: 0 }, MacroStartTick := 0, TipSeq := 0   ; (2차 점검 R3·G2·3차 T1 - 못 찾음 경고 뒤 다른 안내가 떴는지)
 
 FakeSend(k) {
     global Sent
     Sent.Push(k)
 }
-FakeSendText(k) => FakeSend("TEXT")
+FakeSendText(k) {
+    global FocusVal, EchoText
+    FakeSend("TEXT")
+    if (EchoText)   ; 7.0.3 시험: 입력한 글자가 커서 칸 값이 됨
+        FocusVal := k
+}
 FakeSendInput(k) => FakeSend(k)
 FakeClipWait(*) => true
 FakeToolTip(*) => 0
@@ -115,29 +121,35 @@ CsmsSearchPhoneStub(h, p, &note := "") {
     note := CsmsNoteRet
     return CsmsRet
 }
-SafeClick(t, post := 50, x := 0, y := 0) => true
+SafeClick(t, post := 50) {   ; 7.0.3 시험: 누른 요소(tag)를 적고, ClickHook이 있으면 그 요소로 부름 (늘 성공)
+    global CsmsClicks, ClickHook
+    CsmsClicks.Push((IsObject(t) && t.HasOwnProp("tag")) ? t.tag : "?")
+    if IsObject(ClickHook)
+        ClickHook.Call(t)
+    return true
+}
 class PopupManager {
     static IsOpen := false, Busy := false
 }
 class UIAHelper {
     static GetFocused(&name, &value, wantValue := true, &ct := 0, &nameOk := false) {
         nameOk := true   ; (점검 A5 2026-10-24 공통: GetFocused에 이름 읽기 성공 표시가 더해짐 - 가짜는 늘 성공)
-        global FocusRet, FocusName
-        name := FocusName, value := "", ct := 50004
+        global FocusRet, FocusName, FocusCt, FocusVal
+        name := FocusName, value := FocusVal, ct := FocusCt   ; (7.0.3: 종류·값을 바꿀 수 있게 - 기본 50004·빈 값은 예전과 같음)
         return FocusRet
     }
-    static NameShown(n, lab := -1, hit := "") => (n == "입력하세요.") ? n : "(이름 " StrLen(n) "자)"
+    static NameShown(n, lab := -1) => (n == "입력하세요.") ? n : "(이름 " StrLen(n) "자)"
 }
 class FakeScan {
-    static seq := [], i := 0, soft := 0, csms := 0, ticks := []
+    static seq := [], i := 0, soft := 0, csms := 0, ticks := [], csmsFn := 0, listFn := 0   ; csmsFn·listFn: 7.0.3 연락처 종류 시험 (있으면 그 함수 결과)
     static ExtractCustomerInfo(h) {
         this.i++
         this.ticks.Push(A_TickCount)   ; 읽은 시각 (최적화 F1-2 - 보완 첫 읽기가 200ms 쉰 뒤인지)
         return this.seq[Min(this.i, this.seq.Length)]
     }
     static SoftphoneReserveAndCallWait(h) => this.soft
-    static ScanCsmsPhoneSearch(h) => this.csms
-    static ScanCsmsListOption(*) => { opt: 0, any: false, hi: 0, hiY: -1, n: 0 }
+    static ScanCsmsPhoneSearch(h) => this.csmsFn ? this.csmsFn.Call() : this.csms
+    static ScanCsmsListOption(*) => this.listFn ? this.listFn.Call() : { opt: 0, any: false, hi: 0, hiY: -1, n: 0 }
 }
 Info(phone := "", name := "", ars := "", arsSeen := false, verified := false, arsNameY := false, src := "인사말")
     => { phone: phone, name: name, nameSrc: (name != "" ? src : ""), ars: ars, arsSeen: arsSeen, verified: verified, arsNameY: arsNameY }
@@ -490,6 +502,103 @@ Check("다른 요소 -> 이유", r, "입력칸에 커서가 들어가지 않아 
 Check("  키 하나도 안 보냄", Sent.Length, 0)
 Check("  로그에 이름 대신 길이", InStr(Logs[Logs.Length], "(이름 3자)") ? 1 : 0, 1)
 IsMacroRunning := false
+
+Out("12) CsmsSearchPhone 연락처 종류 - 키보드 한 길 (7.0.3, 실제 CsmsSearchPhone·CsmsKeyPick 블록)")
+; 가짜 CSMS 화면: 연락처 종류 목록 항목 2개 ('계약자연락처' 위 cy 250 / '실사용자연락처' 아래 cy 282)
+;  - 보낸 키(Sent)를 차례로 따라 목록 열림·강조·고른 값을 정함: 닫힌 목록에 ↓ = 열기(강조 openHi) / 열린 목록 ↓·↑ = 강조 이동 / 강조된 채 Enter = 그 값
+;  - stuck: 화살표로 강조가 안 움직임 / focusIn: 콤보 칸을 누르면 커서가 그 칸으로 들어감
+global KindStart := "", KindOpenHi := -1, KindStuck := false, KindFocusIn := true
+KindState() {
+    global Sent, KindOpenHi, KindStuck
+    names := ["계약자연락처", "실사용자연락처"]
+    open := false, hi := -1, picked := ""
+    for k in Sent {
+        if (k == "{Down}") {
+            if (!open)
+                open := true, hi := KindOpenHi
+            else if (!KindStuck)
+                hi := Min(hi + 1, 1)
+        } else if (k == "{Up}" && open && !KindStuck) {
+            hi := Max(hi - 1, 0)
+        } else if (k == "{Enter}" && open) {
+            if (hi >= 0)
+                picked := names[hi + 1]
+            open := false
+        }
+    }
+    return { open: open, hi: hi, picked: picked }
+}
+KindList() {
+    s := KindState()
+    if (!s.open)
+        return { opt: 0, any: 0, hi: false, hiY: -1, n: 0 }
+    return { opt: { tag: "opt", cx: 1250, cy: 250 }, any: 2, n: 1, hi: (s.hi == 0), hiY: (s.hi == 0) ? 250 : (s.hi == 1) ? 282 : -1 }
+}
+KindCsms() {
+    global KindStart
+    p := KindState().picked
+    return { tab: { tag: "tab", cx: 1 }, tabSel: 1, input: { tag: "in", cx: 2 }, button: { tag: "btn", cx: 3 }, combo: { tag: "combo", cx: 1250, cy: 230 }
+           , comboVal: (p != "") ? p : KindStart }
+}
+KindClick(t) {
+    global FocusName, FocusCt, FocusVal, KindFocusIn
+    if (t.tag == "combo" && KindFocusIn)
+        FocusName := "", FocusCt := 50003, FocusVal := KindCsms().comboVal   ; 커서가 콤보 칸 (값 = 지금 콤보 값)
+    else if (t.tag == "in")
+        FocusName := "입력하세요.", FocusCt := 50004, FocusVal := ""
+}
+KindRun(start, openHi := -1, stuck := false, focusIn := true) {
+    global
+    KindStart := start, KindOpenHi := openHi, KindStuck := stuck, KindFocusIn := focusIn
+    FakeScan.csmsFn := KindCsms, FakeScan.listFn := KindList, ClickHook := KindClick
+    IsMacroRunning := true, Sent := [], Logs := [], CsmsClicks := []
+    FocusRet := true, FocusName := "다른칸", FocusCt := 50004, FocusVal := "", EchoText := true
+    FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
+    kindNote := ""
+    r := CsmsSearchPhone(1, "01011112222", &kindNote)
+    IsMacroRunning := false
+    return { r: r, note: kindNote, keys: JoinArr(Sent), clicks: JoinArr(CsmsClicks), picked: KindState().picked }
+}
+JoinArr(a) {
+    s := ""
+    for x in a
+        s .= (s != "" ? " " : "") x
+    return s
+}
+LogHas(s) {
+    global Logs
+    for l in Logs
+        if InStr(l, s)
+            return 1
+    return 0
+}
+; (가) '실사용자연락처' + 목록을 열면 지금 값이 강조됨 -> ↓(열기) ↑(계약자 강조 확인) Enter -> 바뀜 -> 번호 입력·조회
+k := KindRun("실사용자연락처", 1)
+Check("실사용자 -> 키보드로 바꾼 뒤 조회", k.r, "")
+Check("  누른 요소: 콤보 칸(커서 넣기) -> 입력칸 -> 조회 (열기 단추·목록 항목은 안 누름)", k.clicks, "combo in btn")
+Check("  보낸 키: 열기 ↓ -> 강조 ↑ -> Enter -> ^a·번호", k.keys, "{Down} {Up} {Enter} ^a TEXT")
+Check("  고른 값 = 계약자연락처", k.picked, "계약자연락처")
+Check("  바꿈 로그 (키보드)", LogHas("F1   CSMS 연락처 종류를 '계약자연락처'로 바꿈 (키보드)"), 1)
+Check("  열기 단추·항목 누름 진단 줄 없음", LogHas("열기 단추") + LogHas("항목을 눌렀는데"), 0)
+Check("  안내(note) 없음", k.note, "")
+; (나) 목록을 열면 강조 없음 -> ↓ 두 번째가 위 항목(계약자) 강조 -> Enter
+k := KindRun("실사용자연락처", -1)
+Check("강조 없이 열림 -> ↓ 로 계약자 강조 뒤 Enter", k.keys "|" k.picked "|" k.r, "{Down} {Down} {Enter} ^a TEXT|계약자연락처|")
+; (다) 이미 '계약자연락처' -> 콤보를 건드리지 않음 (↓·Enter가 반대쪽으로 바꾸지 않게)
+k := KindRun("계약자연락처", 1)
+Check("이미 계약자 -> 콤보 안 누름·화살표 없음", k.clicks "|" k.keys "|" k.r, "in btn|^a TEXT|")
+Check("  바꿈 로그 없음", LogHas("연락처 종류"), 0)
+; (라) 화살표로 강조가 안 움직임 -> Enter 안 보냄 -> 지금 종류로 조회 + 안내
+k := KindRun("실사용자연락처", 1, true)
+Check("강조 못 함 -> Enter 없음", InStr(k.keys, "{Enter}") ? 1 : 0, 0)
+Check("  그래도 조회 (사용자 선택)", k.r "|" k.clicks, "|combo in btn")
+Check("  안내에 이유", InStr(k.note, "화살표로 강조하지 못함") && InStr(k.note, "실사용자연락처") ? 1 : 0, 1)
+Check("  못 바꿈 로그", LogHas("'계약자연락처'로 못 바꿈 -> 지금 종류 '실사용자연락처'로 조회"), 1)
+; (마) 콤보 칸에 커서가 안 들어감 -> 키 없이 지금 종류로 조회
+k := KindRun("실사용자연락처", 1, false, false)
+Check("콤보 커서 안 들어감 -> 화살표·Enter 없이 조회", k.keys "|" k.r, "^a TEXT|")
+Check("  안내에 이유", InStr(k.note, "커서가 들어가지 않아 키보드로 고르지 않음") ? 1 : 0, 1)
+FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, FocusCt := 50004, FocusVal := ""
 
 Out(fails ? "실패 " fails "건" : "모두 통과")
 ExitApp(fails ? 1 : 0)

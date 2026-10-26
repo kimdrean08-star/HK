@@ -26,6 +26,15 @@ RefOf(p) => (ObjAddRef(p), ObjRelease(p))       ; 지금 참조 수 (늘렸다 �
 
 ; ---------- 1) 준비 + 패턴 없는 요소 ----------
 Check("Init", UIAHelper.Init())
+; 7.1.0 (2026-10-26 사용자 '추천'): 호출 시간 한도는 쓰지 않음 (예전 CUIAutomation 객체 그대로 - 크롬 응답을 끝까지 기다림)
+t71Log := false
+for t71Line in LogLines
+    t71Log := t71Log || (InStr(t71Line, "UIA  호출 시간 한도 쓰지 않음") > 0)
+Check("7.1.0 호출 시간 한도 쓰지 않음 로그", t71Log)
+t71Q := 0
+try t71Q := ComObjQuery(UIAHelper.uia, "{34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}")
+Check("7.1.0 예전 객체 (IUIAutomation2 없음 = 시간 한도 안 걸림)", !t71Q)
+t71Q := 0
 root := UIAHelper.ElementFromHandle(DllCall("GetDesktopWindow", "Ptr"))
 Check("바탕화면 루트 감싸개", root is UIAEl)
 rootBase := RefOf(root.Ptr)

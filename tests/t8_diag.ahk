@@ -158,9 +158,9 @@ Base() {
     S.modalOpen := 0, S.modal := 0
     S.result := RFx({ row: R("row", 900, 500, 300, 30, { value: "기타_기타", off: false }), rowValue: "기타_기타", pencil: R("rpencil", 1180, 500, 17, 17, { off: false }) })
     S.send := { titleEdit: R("title", 300, 400, 500, 30, { hasText: false }), bodyEdit: R("body", 300, 450, 500, 200, { hasText: false }), sendTab: R("sendTab", 300, 350)
-              , recModal: false, drawerRc: 0, sendBtn: R("send", 700, 680, 60, 30, { enabled: 0 }), sendBtnCount: 1 }
+              , recModal: false, sendBtn: R("send", 700, 680, 60, 30, { enabled: 0 }), sendBtnCount: 1 }
     S.send.sendTab.ref.sel := 0
-    S.csms := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", opener: 0 }
+    S.csms := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "" }
     S.rows := Map(2, { ok: true, items: [Row(1), Row(0)], mixed: false, scrolled: false }, 3, { ok: true, items: [Row(1), Row(0), Row(-1)], mixed: false, scrolled: false })
     S.cacheEls := [CE(11, [1, 2, 3, "selected=true", 1, 1]), CE(12, [0, 2, 3, "", 1, 0])]
     S.r7 := Map("r", [RE(50000, 1, 2), RE(50004, 3, 4)], "d", [RE(50000, 1, 2), RE(50004, 3, 4)])
@@ -252,8 +252,8 @@ Base()
 Diag.Start()
 t := DiagText()
 Check("B-1 파일·실행 표시", t != "" && G.begins == 1 && G.ends.Length == 1 && G.ends[1] == "완료" && !IsMacroRunning)
-Check("B-2 요약 (단계 35개 봄 · 메인 가능 27 · 서브 3 · 돌려 5 · 볼 것 없음 16)", InStr(t, "# 요약: 단계 35개 봄 · 메인 가능 27 · 서브 필요 후보 3 · 돌려 봐야 앎 5 · 볼 것 없음 16")
-    && InStr(LastTip(), "[점검 끝] 단계 35개 봄"), LineOf(t, "# 요약"))
+Check("B-2 요약 (단계 34개 봄 · 메인 가능 27 · 서브 2 · 돌려 5 · 볼 것 없음 16 - 7.0.3: F2a-2 서랍 접기 뺌 · 7.1.0: E0-1 시간 한도 판정 뺌)", InStr(t, "# 요약: 단계 34개 봄 · 메인 가능 27 · 서브 필요 후보 2 · 돌려 봐야 앎 5 · 볼 것 없음 16")
+    && InStr(LastTip(), "[점검 끝] 단계 34개 봄"), LineOf(t, "# 요약"))
 Check("B-3 F1 소프트폰", InStr(t, "[메인 가능] F1-1 소프트폰 읽기 | 찾기 이름 있는 요소 2개 (등록 안 됨 - 제목으로 찾음)")
     && InStr(t, "[메인 가능] F1-2 업무예약 체크 칸 | 찾기 1개 · 누르기 이미 켜짐 - 누르지 않음 · 확인 체크 상태 1 읽힘")
     && InStr(t, "[메인 가능] F1-3 콜대기 단추 | 찾기 1개 · 누르기 Invoke") && InStr(t, "[메인 가능] F1-4 통화 표지·상태 글자 | 찾기 소프트폰 표지 보임 · 누르기 - · 확인 통화중 아님 / 상태 글자 '대기'"))
@@ -261,7 +261,7 @@ Check("B-4 F1 상담 1번 탭·메모장 (값 없이)", InStr(t, "[메인 가능
     && InStr(t, "[메인 가능] F1-6 고객명 | 찾기 1순위 인사말") && InStr(t, "[메인 가능] F1-7 업무.txt 메모장 본문 | 찾기 제목으로 찾음 · 누르기 본문 컨트롤 찾음 · 확인 본문 읽힘 (글은 안 적음)"))
 Check("B-5 F1 CSMS 볼 것 없음 줄", InStr(t, "#   볼 것 없음: F1-8~11 CSMS (2번 탭이 앞이 아님)"))
 Check("B-6 F2a 연필 = 돌려 봐야 앎 (편집 칸 열림)", InStr(t, "[돌려 봐야 앎] F2a-1 '구독여부 편집' 연필 | 찾기 1개 · 누르기 Invoke · 확인 누른 뒤 편집 칸이 열리는지") && InStr(t, "-> 확인"))
-Check("B-7 F2a 서랍 접기·열기·탭·Search·목록", InStr(t, "[메인 가능] F2a-2 서랍 접기 (입력 전) | 찾기 '검색 도구' 단추 1개 · 누르기 Invoke")
+Check("B-7 F2a 서랍 열기·탭·Search·목록 (7.0.3: F2a-2 서랍 접기 줄 없음)", !InStr(t, "F2a-2 ")
     && InStr(t, "[메인 가능] F2a-6 서랍 열기 | 찾기 이미 열림") && InStr(t, "[메인 가능] F2a-7 '제품검색' 탭 | 찾기 1개 · 누르기 이미 선택 - 누르지 않음 · 확인 선택 상태 1 읽힘")
     && InStr(t, "[메인 가능] F2a-8 제품 Search 칸 (커서) | 찾기 서랍 창 안 1개 · 누르기 커서 판정 1") && InStr(t, "[메인 가능] F2a-9 제품(중) 목록 행 (선택 상태) | 찾기 행 2개 · 누르기 Invoke · 확인 선택 1 1 · 0 1 · -1 0")
     && InStr(t, "[메인 가능] F2a-10 제품(소) 목록 행 (선택 상태) | 찾기 행 3개"))
@@ -274,12 +274,12 @@ Check("B-10 추천 창 볼 것 없음", InStr(t, "#   볼 것 없음: R-1~4 추�
 Check("B-11 F3", InStr(t, "[메인 가능] F3-1 처리결과 보기 줄·연필 | 찾기 줄 1개 · 누르기 이미 '기타_기타' - 건너뜀") && InStr(t, "[메인 가능] F3-5 '발송업무' 탭 | 찾기 1개 · 누르기 제목 칸이 보여 누르지 않음")
     && InStr(t, "[돌려 봐야 앎] F3-6 제목 칸 (커서) | 찾기 패널 안 1개 · 누르기 커서 판정 (칸을 눌러 커서를 넣고 다시) · 확인 칸 값 읽힘") && InStr(t, "[돌려 봐야 앎] F3-8 '보내기' 단추 | 찾기 패널 안 1개 · 누르기 Invoke · 확인 보낸 뒤 두 칸 비워짐"))
 Check("B-12 F4 크롬 편집칸", InStr(t, "[메인 가능] F4-1 붙일 창 커서 | 찾기 앞 창 chrome.exe · 누르기 - · 확인 크롬 편집칸 (50004)"))
-Check("B-13 E0", InStr(t, "[서브 필요 후보] E0-1 화면 읽기 준비 (c33) | 찾기 - · 누르기 - · 확인 안 됨: 시간한도") && InStr(t, "[메인 가능] E0-2 렌더 창 vs 웹 문서 (c31) | 찾기 - · 누르기 - · 확인 렌더 창(메인)으로 읽힘 · 문서와 같음")
+Check("B-13 E0", InStr(t, "[메인 가능] E0-1 화면 읽기 준비 (c33) | 찾기 - · 누르기 - · 확인 UIA·조건 필터·캐시 요청 3종 됨 (호출 시간 한도는 쓰지 않음 - 7.1.0 결정)") && InStr(t, "[메인 가능] E0-2 렌더 창 vs 웹 문서 (c31) | 찾기 - · 누르기 - · 확인 렌더 창(메인)으로 읽힘 · 문서와 같음")
     && InStr(t, "#   E0-2 F2시작 렌더 2개") && InStr(t, "[메인 가능] E0-3 상태 캐시 비교 (①) | 찾기 - · 누르기 - · 확인 행 2개 다름 0") && InStr(t, "[메인 가능] E0-4 logs 폴더 쓰기") && InStr(t, "[메인 가능] E0-5 라이브러리 판 | 찾기 - · 누르기 - · 확인 HK 7.0.0 · lib 7.0.0"))
 Check("B-14 개인정보: 고객 이름·번호·값 없음", !InStr(t, "홍길동") && !InStr(t, "01012345678") && !InStr(t, "1234-5678") && !InStr(t, "고객님") && !InStr(t, "렌탈해지") && !InStr(t, "메모장글자XYZ") && !InStr(t, "9999-8888"))
-Check("B-15 누르지 않음: ClickElement는 dry만, 누르기·키·창·스크롤 가짜 0번", G.clickCalls >= 9 && G.realClicks == 0 && G.forbidden == 0, G.clickCalls " / " G.realClicks " / " G.forbidden)
+Check("B-15 누르지 않음: ClickElement는 dry만, 누르기·키·창·스크롤 가짜 0번 (7.0.3: F2a-2 접기 누르기 계획 1번 줄어 8번)", G.clickCalls >= 8 && G.realClicks == 0 && G.forbidden == 0, G.clickCalls " / " G.realClicks " / " G.forbidden)
 Check("B-16 줄 머리 규칙 (판정 4가지 + 단계 번호)", CheckHeads(t))
-Check("B-17 로그 한 줄·스위치 되돌림", HasLog("DIAG 점검 모드 단계 35개 봄") && !UIAHelper.stateCacheOK)
+Check("B-17 로그 한 줄·스위치 되돌림", HasLog("DIAG 점검 모드 단계 34개 봄") && !UIAHelper.stateCacheOK)
 RegExMatch(LastTip(), "기록: (점검_\S+\.log)", &fm)
 Check("B-18 DIAG 줄의 점검 파일 이름이 가려지지 않음 (T6)", IsObject(fm) && HasLog("| 기록 " fm[1]) && InStr(fm[1], FormatTime(, "yyyyMMdd")))
 ; 스캔 비용 비교 (최적화 묶음 11): 줄마다 개수·판정 / 5개 미만이면 단추 확인 포함 표시 / 3번 가운데 (ms 값은 재 보지 않음)
@@ -306,7 +306,7 @@ S.modal := { isOpen: true, rowCells: [R("row1", 300, 400, 30, 30, { off: false, 
 S.plan["free"] := ["", "이미 선택된 항목이라 누르지 않음 (크롬 Select는 이미 선택된 항목에 아무것도 안 함)"]
 S.focusRect := { cx: 550, cy: 550 }, S.focusRes := Map(), S.focusDefault := 0, S.focusInfo := "커서 요소 종류 50004 / 이름 (이름 4자)"
 S.csms := { tab: R("ctab", 0, 1000, 127, 32), tabSel: 1, input: R("cin", 1346, 224, 110, 18), button: R("cbtn", 1822, 217, 56, 32), combo: R("ccombo", 1199, 219, 99, 28)
-          , comboVal: "실사용자연락처", opener: 0 }
+          , comboVal: "실사용자연락처" }
 S.listOpt := { opt: R("opt"), n: 1, any: 2, hi: false, hiY: -1 }
 S.frontProc := "notepad.exe", S.noteFocus := 0
 S.r7 := Map("r", [], "d", [RE(50000, 1, 2)])
@@ -322,12 +322,22 @@ Check("C-4 F2a-10 선택 -1뿐 = 서브", InStr(t, "[서브 필요 후보] F2a-1
 Check("C-5 추천 창 (체크 -1뿐 / 무상 -1·이미 선택 / 처리내용 커서 판정 0)", InStr(t, "[메인 가능] R-1 추천 창 열림 판정") && InStr(t, "[서브 필요 후보] R-2 유형 체크 칸 | 찾기 보이는 행 2개 · 누르기 Invoke · 확인 체크 상태 -1뿐")
     && InStr(t, "[서브 필요 후보] R-3 '무상' 라디오 (#121) | 찾기 유/무상 그룹 안 1개 · 누르기 누를 동작 없음") && InStr(t, "-> 누르기·확인")
     && InStr(t, "[서브 필요 후보] R-4 '처리내용' 칸 (커서) | 찾기 1개 · 누르기 커서 판정 0 (커서 요소 종류 50004 / 이름 (이름 4자) / 역할 searchbox / 기대 이름 '처리내용')"))
-Check("C-6 CSMS (탭 이미 선택 = 메인 / 콤보 열기 단추 없음 = 서브 / 입력칸 커서 밖 = 돌려 / 조회 = 메인)", InStr(t, "[메인 가능] F1-8 CSMS 하단 탭 | 찾기 1개 · 누르기 이미 선택 - 누르지 않음 · 확인 선택 상태 1 읽힘")
-    && InStr(t, "[서브 필요 후보] F1-9 연락처 종류 콤보·'계약자연락처' | 찾기 열기 단추 못 찾음 · 누르기 - · 확인 목록 열림 - '계약자연락처' 1개")
-    && InStr(t, "[돌려 봐야 앎] F1-10 CSMS 입력칸 (커서) | 찾기 입력칸·조회 짝 1개 · 누르기 커서 판정") && InStr(t, "[메인 가능] F1-11 '조회' 단추 | 찾기 1개 (짝) · 누르기 Invoke"))
+Check("C-6 CSMS (탭 이미 선택 = 메인 / 7.0.3 연락처 종류 = 콤보 누름·목록 1개 메인 / 입력칸 커서 밖 = 돌려 / 조회 = 메인)", InStr(t, "[메인 가능] F1-8 CSMS 하단 탭 | 찾기 1개 · 누르기 이미 선택 - 누르지 않음 · 확인 선택 상태 1 읽힘")
+    && InStr(t, "[메인 가능] F1-9 연락처 종류 콤보·'계약자연락처' | 찾기 콤보 1개 · 누르기 Invoke · 확인 목록 열림 - '계약자연락처' 1개")
+    && InStr(t, "[돌려 봐야 앎] F1-10 CSMS 입력칸 (커서) | 찾기 연락처 종류 칸이 붙은 입력칸·조회 짝 1개 · 누르기 커서 판정") && InStr(t, "[메인 가능] F1-11 '조회' 단추 | 찾기 1개 (짝) · 누르기 Invoke"))
 Check("C-7 F4 메모장 커서가 본문 아님 = 서브 / E0-2 렌더 창 빔 = 서브 / E0-3 행 -1 캐시 같음", InStr(t, "[서브 필요 후보] F4-1 붙일 창 커서 | 찾기 앞 창 notepad.exe · 누르기 - · 확인 메모장 커서가 본문이 아님")
     && InStr(t, "[서브 필요 후보] E0-2 렌더 창 vs 웹 문서 (c31) | 찾기 - · 누르기 - · 확인 렌더 창이 비어 웹 문서(서브)로만 읽힘"))
 Check("C-8 줄 머리 규칙·누르지 않음", CheckHeads(t) && G.realClicks == 0 && G.forbidden == 0)
+; 7.0.3 F1-9 키보드 한 길: 목록이 닫혀 있으면 '돌려 봐야 앎' (누르기 = 콤보 칸 - 열기 단추 아님) / 값이 이미 '계약자연락처'면 누르지 않음
+S.listOpt := { opt: 0, n: 0, any: 0, hi: false, hiY: -1 }
+Diag.Start()
+t := DiagText()
+Check("C-9 F1-9 목록 닫힘 -> 돌려 봐야 앎 (콤보 누름 계획)", InStr(t, "[돌려 봐야 앎] F1-9 연락처 종류 콤보·'계약자연락처' | 찾기 콤보 1개 · 누르기 Invoke · 확인 목록을 연 뒤 '계약자연락처' 1개인지"), LineOf(t, "F1-9"))
+S.csms.comboVal := "계약자연락처"
+Diag.Start()
+t := DiagText()
+Check("C-10 F1-9 이미 '계약자연락처' -> 누르지 않음 (메인 가능)", InStr(t, "[메인 가능] F1-9 연락처 종류 콤보·'계약자연락처' | 찾기 콤보 1개 · 누르기 이미 '계약자연락처' - 누르지 않음"), LineOf(t, "F1-9"))
+Check("C-11 누르지 않음 (가짜 클릭·키 0번)", G.realClicks == 0 && G.forbidden == 0)
 
 ; ---------- C2) 상담 창 못 읽음 (100% 가려짐) / 창 없음 ----------
 Base()
@@ -366,6 +376,13 @@ Check("D-5 보기 줄·연필 = 돌려 봐야 앎 / 연필 없음·여럿 = 서�
     && (F3ResultTarget := "", InStr(R3({ row: R("row") }, "F3-1"), "[메인 가능] F3-1 처리결과 보기 줄·연필 | 찾기 [옵션] 처리결과 비어 있음")))
 F3ResultTarget := "기타_기타"
 Check("D-6 콤보 값 이름 가림", InStr(R3({ combo: cb("홍길동님메모", 0), pairs: 1, save: sv(1) }, "F3-2"), "값 (이름 6자)") && !InStr(R3({ combo: cb("홍길동님메모", 0), pairs: 1, save: sv(1) }, "F3-2"), "홍길동"))
+; 7.1.2: '기타_'로 시작하는 값은 바꾸지 않음 (F3SetResult와 같은 판정 F3ResultKept) - 목록에 없는 값은 글자 수만
+Check("D-7 보기 값 '기타_…' = 건너뜀 / 편집 모드 '기타_…' = 콤보·항목 누르지 않음", InStr(R3({ row: R("row"), rowValue: "기타_부재", pencil: R("p") }, "F3-1"), "[메인 가능] F3-1 처리결과 보기 줄·연필 | 찾기 줄 1개 · 누르기 이미 (이름 5자) - 건너뜀")
+    && InStr(R3({ combo: cb("기타_부재", 0), pairs: 1, save: sv(1) }, "F3-2"), "누르기 이미 (이름 5자) - 누르지 않음")
+    && InStr(R3({ combo: cb("기타_부재", 0), pairs: 1, save: sv(1) }, "F3-3"), "[메인 가능] F3-3 [옵션] 처리결과 항목 | 찾기 이미 골라져 있음")
+    && InStr(R3({ row: R("row"), rowValue: "기타", pencil: R("p") }, "F3-1"), "누르기 이미 (이름 2자) - 건너뜀")
+    && InStr(R3({ row: R("row"), rowValue: "수리접수", pencil: R("p") }, "F3-1"), "누르기 이미 (이름 4자) - 건너뜀")
+    && InStr(R3({ row: R("row"), rowValue: "재통화", pencil: R("p") }, "F3-1"), "[돌려 봐야 앎] F3-1"))
 
 ; ---------- E) 상태 캐시 다름 ----------
 Base()

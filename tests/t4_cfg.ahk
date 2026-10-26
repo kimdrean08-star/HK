@@ -12,7 +12,7 @@ ErrOut(e, mode) {
 ; ---------- 가짜 함수·전역 ----------
 global LogLines := [], TipLines := [], StopCalls := [], Warned := []
 global HudIniFile := A_ScriptDir "\t4_hud.ini", SettingsFile := A_ScriptDir "\t4_settings.txt"
-global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentContractNo := "", CurrentProductGroup := ""
+global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentContractNo := "", CurrentProductGroup := ""
 global LastRecordedPhone := "", DummyContractNo := "12345678", TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0
 global AiClickContract := "", Step3Context := {}, PrevHwnd := 0
 global SymptomList := [{ name: "계약 관련", keyword: "계약 관련" }]
@@ -225,12 +225,13 @@ IniWrite("123", HudIniFile, "HUD", "X")
 IniWrite("x.log", HudIniFile, "Stop", "File")
 IniWrite("old", HudIniFile, "Session", "OldKey")
 CurrentCustomerName := "홍길동", CurrentPhoneNumber := "01012345678", LastRecordedPhone := "01099998888"
-CurrentContractNo := "12345678", CurrentProductGroup := "정수기`n870L", TargetChromeHwnd := 999999, SoftphoneChromeHwnd := 0
+CurrentContractNo := "23456789", CurrentProductGroup := "정수기`n870L", TargetChromeHwnd := 999999, SoftphoneChromeHwnd := 0
 IsMacroRunning := true   ; 작업 중에도 바로 씀 (c60 - 미루지 않음)
 SaveSessionState()
 IsMacroRunning := false
 Check("작업 중에도 바로 씀", IniRead(HudIniFile, "Session", "CustomerName", "?"), "홍길동")
-Check("더미 계약번호는 저장 안 함", IniRead(HudIniFile, "Session", "ContractNo", "?"), "")
+Check("계약번호 그대로 저장 (7.0.3: 더미 거르기 뺌 - 확인된 번호만 옴)", IniRead(HudIniFile, "Session", "ContractNo", "?"), "23456789")
+Check("ARS 구분 줄 안 씀 (7.0.3)", IniRead(HudIniFile, "Session", "ArsType", "(없음)"), "(없음)")
 Check("줄바꿈 -> 빈칸", IniRead(HudIniFile, "Session", "ProductGroup", "?"), "정수기 870L")
 Check("비상 중지 0", IniRead(HudIniFile, "Session", "EmergencyStopped", "?"), "0")
 Check("옛 키 지워짐 (구역 통째)", IniRead(HudIniFile, "Session", "OldKey", "(없음)"), "(없음)")

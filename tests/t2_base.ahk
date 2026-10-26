@@ -47,10 +47,8 @@ FakeRead(&v) {
                 return false
             v := pre
             return true
-        case "D":   ; F3: 칸을 비운 뒤 50ms 뒤 반영 (읽기 생략)
-            v := (sent && el >= 50) ? "안녕하세요 고객님" : ""
-            return true
-        case "K", "D0":   ; 칸을 비운 뒤 ^v 즉시 반영 (K = knownEmpty / D0 = 읽기 생략 - 견줌)
+        ; (7.1.0: '붙이기 전 값 읽기 생략' preRead 인자를 빼며 그 경우 D·D0를 뺌)
+        case "K":   ; 칸을 비운 뒤 ^v 즉시 반영 (K = knownEmpty)
             v := sent ? "안녕하세요 고객님" : ""
             return true
         case "F":   ; 끝까지 안 바뀜
@@ -59,12 +57,12 @@ FakeRead(&v) {
     }
     return false
 }
-RunPaste(mode, minWait, preRead, knownEmpty := false) {
+RunPaste(mode, minWait, knownEmpty := false) {
     global FakeMode, FakeSendTick, LastPasteTick, IsMacroRunning
     FakeMode := mode, FakeSendTick := 0, IsMacroRunning := true
-    r := PasteAndConfirm("안녕하세요 고객님`n둘째 줄", minWait, preRead, knownEmpty)
+    r := PasteAndConfirm("안녕하세요 고객님`n둘째 줄", minWait, knownEmpty)
     ms := A_TickCount - FakeSendTick
-    P("PASTE " mode " (min " minWait " pre " preRead " known " knownEmpty ") -> " r " (^v 뒤 " ms "ms) LastPasteTick=" (LastPasteTick ? "그대로" : "0"))
+    P("PASTE " mode " (min " minWait " known " knownEmpty ") -> " r " (^v 뒤 " ms "ms) LastPasteTick=" (LastPasteTick ? "그대로" : "0"))
     return { r: r, ms: ms }
 }
 ; ---- 커서 가짜 ----
@@ -122,11 +120,11 @@ FakeClick(el, x, y, &why) {
 }
 StopForBgClickFail(target, why) => Calls.Push("BgFail:" why)
 StopForFocusLost(h, before := false) => Calls.Push("FocusLost:" (before ? "전" : "뒤"))
-RunClick(name, target, postWait := 50, x := 0, y := 0) {
+RunClick(name, target, postWait := 50) {
     global Calls, IsMacroRunning
     Calls := [], IsMacroRunning := true
     t0 := A_TickCount
-    r := SafeClick(target, postWait, x, y)
+    r := SafeClick(target, postWait)
     s := ""
     for c in Calls
         s .= " " c
@@ -141,34 +139,31 @@ RegGuideTick() => 0
 UIAHelper.SetLabels(["Search", "처리내용", "구독계약번호"])
 
 ; 1) 붙여넣기 (design_base 7.1 + knownEmpty)
-a := RunPaste("A", 350, true)
+a := RunPaste("A", 350)
 Check("A 붙이기 전 읽음 -> 고정 대기 없이 1·LastPasteTick 0", a.r == 1 && a.ms < 330 && LastPasteTick == 0)
-b := RunPaste("B", 350, true)
+b := RunPaste("B", 350)
 Check("B ^v 직후 못 읽음 -> 다시 읽어 1", b.r == 1)
-c := RunPaste("C", 350, true)
+c := RunPaste("C", 350)
 Check("C 계속 못 읽음 -> 350 이상에서 -1", c.r == -1 && c.ms >= 340)
-d := RunPaste("D", 100, false)
-Check("D F3 읽기 생략 -> 최소 100 뒤 1", d.r == 1 && d.ms >= 95)
-k := RunPaste("K", 100, false, true)
-d0 := RunPaste("D0", 100, false)
-Check("K knownEmpty -> 최소 대기 없이 바로 1 (읽기 생략 D0는 100ms 뒤)", k.r == 1 && k.ms < 50 && d0.r == 1 && d0.ms >= 95)
-n := RunPaste("none", 350, true)
+k := RunPaste("K", 100, true)
+Check("K knownEmpty -> 최소 대기 없이 바로 1", k.r == 1 && k.ms < 50)
+n := RunPaste("none", 350)
 Check("none 읽을 방법 없음 -> 350 뒤 -1", n.r == -1 && n.ms >= 340)
 LastPasteTick := 0
-f := RunPaste("F", 350, true)
+f := RunPaste("F", 350)
 Check("F 끝까지 안 바뀜 -> 0 (2초 + 0.7초)·LastPasteTick 그대로", f.r == 0 && f.ms >= 2600 && LastPasteTick != 0)
 WaitScale := 0.5
 LastPasteTick := 0
-f2 := RunPaste("F", 350, true)
+f2 := RunPaste("F", 350)
 Check("F 대기배율 0.5 -> 약 1초 + 0.7초", f2.r == 0 && f2.ms < 2300)
 WaitScale := 1.0
 ; 최적화 GAP-5 (2026-10-24, WaitUntil 위로): 단계 통과 기록(WAIT 줄)은 결과대로 한 줄 - 1 '통과' / -1 '확인할 수 없는 칸' / 0 '시간 초과' ([옵션] 단계기록 켜기일 때만)
 Check("GAP-5 단계기록 꺼짐(없음) -> WAIT 줄 없음", WaitLog.Length == 0)
 global StepLogOn := true
 MacroName := "F4 시험", MacroStep := "붙여넣기"
-a2 := RunPaste("A", 350, true)
-c2 := RunPaste("C", 350, true)
-f3 := RunPaste("F", 350, true)
+a2 := RunPaste("A", 350)
+c2 := RunPaste("C", 350)
+f3 := RunPaste("F", 350)
 Check("GAP-5 WAIT 줄 3개: 통과 / 확인할 수 없는 칸 / 시간 초과 2000ms (결과 1·-1·0 그대로)", WaitLog.Length == 3 && InStr(WaitLog[1], "WAIT [F4 시험] 붙여넣기 @lib") && InStr(WaitLog[1], "| 통과 ")
     && InStr(WaitLog[2], "| 확인할 수 없는 칸 ") && InStr(WaitLog[3], "| 시간 초과 2000ms") && a2.r == 1 && c2.r == -1 && f3.r == 0)
 StepLogOn := false, MacroName := "", MacroStep := ""
@@ -210,10 +205,9 @@ FakeClickHow := ""
 r := RunClick("못 누름", el, 50)
 Check("못 누름 -> 멈춤(이유)", r.r == false && InStr(r.calls, "BgFail:찾아 둔 요소(종류 50020)에 누를 동작이 없음"))
 FakeClickHow := "Invoke"
-r := RunClick("cx 없는 대상(연필)", { x: 300, y: 400, ref: { p: 5 } }, 60)
-Check("cx 없는 대상 -> x,y 점", r.r == true && InStr(r.calls, "Click:5@300,400"))
-r := RunClick("x,y 넘김(추천 행)", el, 60, 11, 22)
-Check("x,y 넘김 -> 그 점", InStr(r.calls, "Click:777@11,22"))
+; 7.1.0 (필요 없는 로직 정리): SafeClick의 x·y 인자와 TargetPoint의 x·y 갈래를 뺌 -> 가운데(cx·cy)가 없는 대상(연필 판정 결과 - ref만)은 점 0,0
+r := RunClick("cx 없는 대상(연필 - ref만)", { alreadyEditing: false, contractEdit: 0, ref: { p: 5 } }, 60)
+Check("cx 없는 대상 -> 점 0,0으로 그 요소에 누름", r.r == true && InStr(r.calls, "Click:5@0,0"))
 r := RunClick("postWait 0", el, 0)
 Check("postWait 0 -> 쉬지 않음", r.r == true && r.ms < 30)
 FakeExe := "EXCEL.EXE"

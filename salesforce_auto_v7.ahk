@@ -44,8 +44,9 @@
 ;     재확인초 = 10
 ;     # F1 끝에 CSMS 조회를 할지 (켜기 / 끄기, 기본 켜기)
 ;     CSMS조회 = 켜기
-;     # F3가 발송업무 전에 고르는 상담 '처리결과' 항목 이름 (기본 기타_기타 / 따옴표 없이, 세일즈포스 목록 이름과 글자까지 같게)
+;     # F3 팝업 [F3]·[F4]가 발송업무 전에 고르는 상담 '처리결과' 항목 이름 (기본 기타_기타 / 따옴표 없이, 세일즈포스 목록 이름과 글자까지 같게 / [F1]·[F2]는 처리결과를 손대지 않음 - 7.1.4)
 ;     #  ('처리결과 =' 처럼 비워 두면 처리결과를 바꾸지 않음 / 목록에 없는 이름이면 F3가 처리결과 단계에서 멈춤)
+;     #  (지금 처리결과가 '--없음--'·'재통화'·'응대중'일 때만 이 이름으로 바꿈 - 나머지는 그대로 두고 넘어감, 7.1.3)
 ;     처리결과 = 기타_기타
 ;     # 작업 중 화면 대기마다 실행 로그에 'WAIT [작업] 단계 | 통과 n ms / 한도 n ms' 한 줄 (켜기 / 끄기, 기본 켜기 - 서브 로직이 필요한 곳 가리기용)
 ;     단계기록 = 켜기
@@ -61,13 +62,12 @@ ListLines(false)             ; 실행 로그 기록 중단 (인터프리터 오�
 KeyHistory(0)                ; 키 히스토리 버퍼 해제
 ProcessSetPriority("Normal") ; 크롬 렌더러와 CPU 경쟁 방지 (크롬 프리징/먹통 해결)
 SetTitleMatchMode(2)
-CoordMode("Mouse", "Screen")
+; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 마우스 좌표 기준·마우스 속도 설정을 뺌 - v7은 마우스를 쓰지 않고 찾아 둔 요소에 바로 누름)
 SendMode("Event")            ; SendInput 실행 중 키보드 훅이 일시 해제되어 F1(도움말)/F5(새로고침)가 새어나가는 현상 원천 차단
 SetKeyDelay(-1, -1)          ; Event 모드에서도 0ms 딜레이로 초고속 키 전송 유지
 SetStoreCapsLockMode(false)  ; 키 전송 때 CapsLock을 껐다 켜지 않음 (기본값은 전송마다 토글 -> 표시등 깜빡임/복원 누락)
                              ;  - 글자 입력(SendText)은 유니코드 문자로 직접 보내 CapsLock 영향 없음
                              ;  - Ctrl+C/V/A, Enter, Tab 같은 단축키는 CapsLock과 무관
-SetDefaultMouseSpeed(0)      ; 마우스 순간이동 (딜레이 0ms)
 SetControlDelay(10)          ; 크롬 프로세스 메시지 펌프 데드락 방지 (10ms 안정 딜레이)
 SetWinDelay(10)              ; WinActivate 창 전환 메시지 안정화 대기
 
@@ -86,8 +86,8 @@ OnError(HandleGlobalError)
 ;    -> 이 파일을 고친 뒤 개발 PC에서 배포본_만들기.ps1로 다시 만듦 (배포본은 직접 고치지 않음)
 ;  - v7 (2026-10-24, design_split 3장): 이 실행 파일의 판 ScriptVersion + 이 파일이 원하는 라이브러리 판 HKLibWant
 ;    (라이브러리를 고치면 라이브러리 HKLibVersion과 이 HKLibWant를 함께 올림 - 다르면 아래 [판 확인]이 시작하지 않고 안내)
-global ScriptVersion        := "7.0.0"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
-global HKLibWant            := "7.0.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
+global ScriptVersion        := "7.1.4"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
+global HKLibWant            := "7.1.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
 ;  (Win10 1809 이하 메모장 기본값 ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패) -> 원인을 알리고 종료
@@ -152,9 +152,9 @@ global LogKeepDays          := 14     ; 로그 보관 일수 (기본 14 - [옵�
 ; [업무.txt 전용 메모장 창 식별] 파일명 기준 (GetWorkNotepadHwnd에서 "업무.txt - 메모장" / "업무 - 메모장" 제목만 정확히 매칭)
 SplitPath(WorkFilePath, &WorkFileName, , , &WorkFileNameNoExt)
 
-; [계약번호 유효성 패턴] 7~10자리 숫자 + 0으로 시작 불가 (국내 전화번호는 항상 0으로 시작하므로 원천 배제)
-;  -> 계약번호가 항상 8자리라면 "^[1-9]\d{7}$" 로 더 엄격하게 조정 가능
-global ContractNoPattern    := "^[1-9]\d{6,9}$"
+; [계약번호 유효성 패턴] 정확히 8자리 숫자 + 0으로 시작 불가 (국내 전화번호는 항상 0으로 시작하므로 원천 배제)
+;  - 7.0.3 (사용자 2026-10-26 '계약번호는 꼭 8자리'): 예전 7~10자리("^[1-9]\d{6,9}$")에서 8자리로 좁힘 (F2 셀·클립보드·업무.txt 찾기도 8자리)
+global ContractNoPattern    := "^[1-9]\d{7}$"
 global DummyContractNo      := "12345678"
 
 ; 외부 설정 파일 파싱 결과 (ConfigFile이 파일 변경 시에만 다시 읽어 갱신)
@@ -175,7 +175,7 @@ global Step3Context           := {}
 ; [상담 세션 전역 변수]
 global CurrentCustomerName  := ""  ; 고객명
 global CurrentPhoneNumber   := ""  ; 인입번호
-global CurrentArsType       := ""  ; ARS 구분
+; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: ARS 구분 전역(CurrentArsType)을 뺌 - 저장만 하고 읽는 곳이 없었음)
 global CurrentContractNo    := ""  ; 계약번호
 global CurrentProductGroup  := ""  ; 제품군
 ; [통화 연결 때 '이전 고객 화면' 판단 기준] (빠른 모드 F1에서 화면 번호가 이 값들과 같으면 아직 이전 고객으로 보고 기록하지 않음)
@@ -305,7 +305,7 @@ ScreenLabels() {
       , "계약자연락처", "실사용자연락처"                                                             ; CSMS 연락처 종류
       , "구독여부", "구독여부 편집", "구독계약번호", "구독계약번호 편집", "Y"                           ; F2 편집칸·연필·'Y'
       , "검색 도구", "검색도구", "제품검색", "증상검색", "Search", "저장", "취소", "초기화", "최소화", "AI 추천"   ; 서랍·편집 아래 단추
-      , "처리내용", "무상", "유/무상"                                                                ; 추천 창
+      , "처리내용", "무상", "유/무상", "적용"                                                        ; 추천 창 (적용 = 7.1.4 F3 시작)
       , "처리결과", "처리결과 편집", "기타_기타", "응대중"                                            ; F3 처리결과
       , "발송업무", "제목", "내용", "보내기" ]                                                        ; F3 발송업무
     out := fixed.Clone()
@@ -616,8 +616,7 @@ EmergencyStopMacro(cause := "") {
         PendingRelease := ""
         Log("STOP 눌린 채 끊긴 키를 뗌")
     }
-    try BlockInput("MouseMoveOff")
-    StopRecommendWatcher()
+    StopRecommendWatcher()   ; (7.0.3 정리: 마우스 잠금 풀기를 뺌 - 잠그는 곳이 없음)
     PopupManager.Close()
     StopSoftphoneCallWatcher()
     StopStalePhoneRecheck()
@@ -835,7 +834,7 @@ SelectWorkNotepadTab() {
             try ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
             if (!el)
                 continue
-            if (!selected && UIAHelper.GetControlType(el) == 50019 && RegExMatch(Trim(UIAHelper.GetName(el)), nameRx)) {
+            if (!selected && RegExMatch(Trim(UIAHelper.GetName(el)), nameRx)) {   ; (7.0.3 정리: 종류 다시 읽기를 뺌 - 위 FindAll 조건이 이미 탭(50019)만)
                 pat := 0
                 try ComCall(16, el, "Int", 10010, "Ptr*", &pat)   ; SelectionItem 패턴
                 if (pat) {
@@ -1025,8 +1024,7 @@ class FlowScan {
         ; (1) 업무예약: 켜져 있으면 그대로 / 꺼져 있으면 1번 누르고 1.5초 안에 켜졌는지 확인 / 그 밖은 멈춤 (SoftReservePlan)
         plan := SoftReservePlan(chk ? true : false, txtFound, chk ? UIAHelper.GetToggleState(chk, true) : -1)
         if (plan == "press") {
-            rc := chk.Rect, cwhy := ""
-            how := UIAHelper.ClickElement(chk, rc.cx, rc.cy, &cwhy)
+            how := UIAHelper.ClickElement(chk, 0, 0)   ; (7.0.3 정리: 체크 칸·단추는 그 요소에 바로 누르는 종류라 점·이유 값을 쓰지 않음 - 영역 읽기 뺌)
             res.reservePressed := (how != "")
             Log("SOFT 업무예약 체크 누름 (" (how != "" ? how : "누를 동작 없음") ")")   ; 업무 PC 확인용: 어느 동작으로 눌렀는지 (이름·값 없음 - design_uia 7장 M3)
             if (how == "")
@@ -1042,8 +1040,7 @@ class FlowScan {
         }
         ; (2) 콜대기 단추 (누른 뒤 대기 없음 - 이후는 0.2초 주기 감시뿐)
         if (btn) {
-            rc := btn.Rect, cwhy := ""
-            res.r := (UIAHelper.ClickElement(btn, rc.cx, rc.cy, &cwhy) != "") ? 1 : -1
+            res.r := (UIAHelper.ClickElement(btn, 0, 0) != "") ? 1 : -1
         } else
             res.r := -1
         return res                                               ; chk·btn·sc는 함수가 끝나며 저절로 놓임
@@ -1137,30 +1134,26 @@ class FlowScan {
     ;      - 입력칸: 이름 '입력하세요.' 편집칸(50004, MUI 입력칸) / 단추: 이름 '조회'(50000)
     ;      - 입력칸·단추 짝: 같은 줄(세로 중심 차 12px 이내) + 입력칸이 단추 왼쪽
     ;        (업무 PC 실측 2026-10-21: 입력칸 1346,224 110x18 / 조회 1822,217 56x32 -> 중심 거리 449px)
-    ;        v7 (결정 c43 빼기): 짝이 정확히 1개일 때만 고름 (예전: 여럿이면 실측 거리 449px에 가장 가까운 짝)
-    ;        -> 2개 이상이면 못 찾음 (F1이 CSMS 조회 단계에서 멈춤, 오류 파일에 후보가 남음)
+    ;        v7.0.0 (결정 c43 빼기): 짝이 정확히 1개일 때만 고름 (예전 v6: 여럿이면 실측 거리 449px에 가장 가까운 짝)
+    ;        -> 업무 PC CSMS 줄은 '입력하세요.' 칸이 2개라 늘 못 찾고 멈춤 (업무 PC 오류 파일·점검 모드 2026-10-26: 창 기준 925,232 / 1354,232, '조회' 1830,225)
+    ;        7.0.1 (사용자 선택 2026-10-26): 짝 가운데 왼쪽에 붙은 연락처 종류 콤보 값에 '연락처'가 든 입력칸이 정확히 1개일 때만 고름
+    ;        -> 없거나 2개 이상이면 못 찾음 (F1이 CSMS 조회 단계에서 멈춤, 오류 파일에 후보가 남음)
     ;      - [연락처 종류 콤보] 2026-10-22 사용자 요청 - 전화번호 입력칸 왼쪽 드롭다운 (값 '계약자연락처' / '실사용자연락처')
     ;        (업무 PC uia_test F10 실측 2026-10-22: 콤보 상자 50003, 이름 없음, 클래스 'MuiAutocomplete-input …', 값 '계약자연락처',
     ;         화면 1199,219 99x28 = 입력칸(1346,224) 바로 왼쪽 같은 줄 / 펼침·값 패턴, 기본 동작 '확장' / 부모 MuiAutocomplete-root 140x32)
-    ;        · 콤보: 클래스에 'MuiAutocomplete-input'이 든 콤보 상자 중 고른 입력칸과 같은 줄 + 입력칸 왼쪽, 입력칸에 가장 가까운 것 (c43 대상 아님 - 그대로)
-    ;        · 열기 단추: 이름이 'Open'·'열기'이거나 클래스에 'MuiAutocomplete-popupIndicator'가 든 단추 중
-    ;          콤보와 같은 줄 + 콤보 칸 오른쪽 ~ 입력칸 왼쪽 사이 (MUI 콤보의 ▼, 못 찾으면 0)
-    ;          (업무 PC uia_test F10 실측 2026-10-22: 단추 50000 이름 'Open', Invoke 있음, 20x21, 중심 약 1311,233
-    ;           / 그 안의 ▼ 그림(50006 MuiSvgIcon-root)은 누를 동작 없음 -> 그림이 아니라 단추 자체를 찾아 누름
-    ;           / 목록이 열리면 이름이 'Close'로 바뀌므로 'Close'는 넣지 않음(누르면 닫힘))
-    ;      - 반환: { tab, tabSel, input, button, combo, comboVal(콤보 값), opener(열기 단추) } - 못 찾은 항목은 0 (comboVal은 "")
-    ;        - 콤보 값(캐시 안 되는 왕복 호출)은 고른 콤보 1개만 읽음 (값은 고정 낱말 - 고객 정보 아님)
+    ;        · 콤보: 클래스에 'MuiAutocomplete-input'이 든 콤보 상자 중 입력칸과 같은 줄 + 입력칸 왼쪽, 입력칸에 가장 가까운 것 (7.0.1: 이 콤보 값으로 전화번호 칸을 가림)
+    ;        · (7.0.3 업무 PC 로그 2026-10-26, 사용자 요청: 콤보 오른쪽 ▼ 열기 단추(opener)는 찾지 않음 - F1이 키보드로만 고름, 쓰는 곳 없음)
+    ;      - 반환: { tab, tabSel, input, button, combo, comboVal(콤보 값) } - 못 찾은 항목은 0 (comboVal은 "")
+    ;        - 콤보 값(캐시 안 되는 왕복 호출)은 짝이 된 입력칸마다 그 왼쪽 콤보 1개씩만 읽음 (값은 고정 낱말 - 고객 정보 아님)
     ;      - v7 (결정 c35 빼기): 로그에만 쓰던 짝 개수(count)·중심 거리(dx)·콤보 후보 수(comboN)를 뺌
     static ScanCsmsPhoneSearch(chromeHwnd) {
-        res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", opener: 0 }
+        res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", pairN: 0, contactN: 0, unreadN: 0 }   ; pairN·contactN·unreadN: 못 고른 이유용 개수 (7.0.3 점검 rA-2)
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50000, 50019, 50003), "CSMS")
         if !sc.ok
             return res
-        inputs := [], buttons := [], combos := [], openers := []
+        inputs := [], buttons := [], combos := []
         for el in sc {
-            ct := el.CT
-            if (ct != 50004 && ct != 50000 && ct != 50019 && ct != 50003)
-                continue
+            ct := el.CT   ; (7.0.3 정리: 종류로 다시 거르는 줄을 뺌 - 스캔 조건이 이미 네 종류뿐이고 아래 갈래도 종류를 봄)
             name := Trim(el.Name)
             if ((ct == 50004 && name == "입력하세요.") || (ct == 50000 && name == "조회") || (ct == 50019 && name == "고객 통합 관리")) {
                 rc := el.Rect
@@ -1172,43 +1165,49 @@ class FlowScan {
                     else if (!res.tab || rc.cy > res.tab.cy)     ; 하단 탭 = 가장 아래 것 (선택 상태는 고른 탭만 아래에서 읽음)
                         res.tab := rc
                 }
-            } else if ((ct == 50003 && InStr(el.Cls, "MuiAutocomplete-input"))
-                    || (ct == 50000 && (name == "Open" || name == "열기"
-                        || (InStr(cls0 := el.Cls, "MuiAutocomplete-popupIndicator") && !InStr(cls0, "popupIndicatorOpen") && name != "Close" && name != "닫기")))) {   ; 연락처 종류 콤보·열기 단추 후보 (목록이 열린 상태의 ▼('Close' / popupIndicatorOpen)는 누르면 닫히므로 뺌 - 검토 지적)
+            } else if (ct == 50003 && InStr(el.Cls, "MuiAutocomplete-input")) {   ; 연락처 종류 콤보 후보
                 rc := el.Rect
-                if (rc.w > 0 && rc.h > 0 && !el.Off) {
-                    if (ct == 50003)
-                        combos.Push(rc)                          ; 값은 아래에서 고른 콤보만 읽음
-                    else
-                        openers.Push(rc)
-                }
+                if (rc.w > 0 && rc.h > 0 && !el.Off)
+                    combos.Push(rc)                              ; 값은 아래에서 고른 콤보만 읽음
             }
         }
         if (res.tab)
             res.tabSel := UIAHelper.GetSelectedState(res.tab.ref)
-        ; [c43] 같은 줄 + 입력칸이 단추 왼쪽인 짝이 정확히 1개일 때만 (v7: 배율 곱셈 없음 - 업무 PC 배율 1.0 상수, 결정 c18)
-        pairN := 0, pIn := 0, pBtn := 0
-        for b in buttons
-            for e in inputs
+        ; [전화번호 칸 고르기] 7.0.1 (업무 PC 오류 파일·점검 모드 2026-10-26, 사용자 선택 '연락처 종류 칸 기준')
+        ;  - 업무 PC CSMS 검색 줄에는 '입력하세요.' 칸이 2개(창 기준 x 925·1354)라 7.0.0의 '짝이 정확히 1개일 때만'(결정 c43)은 늘 못 찾고 멈췄음
+        ;  - 같은 줄 + '조회' 왼쪽인 '입력하세요.' 칸 중, 왼쪽에 붙은 콤보(연락처 종류) 값에 '연락처'가 든 칸이 정확히 1개일 때만 고름
+        ;    (계약자연락처·실사용자연락처 - 이름(값)으로 가리므로 화면 배치가 바뀌어도 맞음 / 그런 칸이 없거나 2개 이상이면 못 찾음 -> 기록하고 멈춤)
+        ;  - 콤보 값은 후보 칸마다 고른 콤보 1개씩만 읽음 (캐시 안 되는 왕복 - 평소 2번 / 값은 고정 낱말이라 고객 정보 아님)
+        ;  (v7: 배율 곱셈 없음 - 업무 PC 배율 1.0 상수, 결정 c18)
+        pick := 0
+        for e in inputs {
+            btnN := 0, btn := 0
+            for b in buttons
                 if (Abs(e.cy - b.cy) <= 12 && e.x + e.w <= b.x + 2)
-                    pairN++, pIn := e, pBtn := b
-        if (pairN != 1)
-            return res
-        res.input := pIn, res.button := pBtn
-        ; 연락처 종류 콤보: 고른 입력칸과 같은 줄 + 입력칸 왼쪽(콤보 오른쪽 끝 <= 입력칸 왼쪽 + 2) 중 오른쪽 끝이 입력칸에 가장 가까운 것
-        for c in combos {
-            if (Abs(c.cy - res.input.cy) > 12 || c.x + c.w > res.input.x + 2)
+                    btnN++, btn := b
+            if (btnN != 1)
                 continue
-            if (!res.combo || c.x + c.w > res.combo.x + res.combo.w)
-                res.combo := c
+            ; 연락처 종류 콤보: 이 입력칸과 같은 줄 + 입력칸 왼쪽(콤보 오른쪽 끝 <= 입력칸 왼쪽 + 2) 중 오른쪽 끝이 입력칸에 가장 가까운 것
+            cb := 0
+            for c in combos
+                if (Abs(c.cy - e.cy) <= 12 && c.x + c.w <= e.x + 2 && (!cb || c.x + c.w > cb.x + cb.w))
+                    cb := c
+            if (!cb)
+                continue
+            res.pairN++                              ; '조회'와 짝이 되고 왼쪽에 콤보가 붙은 입력칸 (멈출 때 이유에 개수만 - 고친 부분 점검 rA-2)
+            v := Trim(UIAHelper.GetValue(cb.ref))   ; 요소 감싸개(ref)가 쥐고 있어 스캔 목록을 놓은 뒤에도 읽힘
+            if (v == "")
+                res.unreadN++                        ; 값을 못 읽은 연락처 종류 칸
+            if !InStr(v, "연락처")
+                continue
+            res.contactN++
+            if (pick)                                ; 연락처 종류 칸이 붙은 입력칸이 2개 이상 - 고르지 않음 (개수는 끝까지 셈)
+                continue
+            pick := { input: e, button: btn, combo: cb, val: v }
         }
-        if (res.combo) {
-            res.comboVal := Trim(UIAHelper.GetValue(res.combo.ref))   ; 요소 감싸개(ref)가 쥐고 있어 스캔 목록을 놓은 뒤에도 읽힘
-            for o in openers   ; 콤보 칸 오른쪽 ~ 입력칸 왼쪽 사이, 같은 줄 - 여럿이면 콤보에 가장 가까운 것
-                if (Abs(o.cy - res.combo.cy) <= 12 && o.cx >= res.combo.x + res.combo.w - 2 && o.cx < res.input.x
-                    && (!res.opener || o.cx < res.opener.cx))
-                    res.opener := o
-        }
+        if (!pick || res.contactN != 1)            ; 연락처 종류 칸이 붙은 입력칸이 없거나 2개 이상 - 고르지 않음
+            return res
+        res.input := pick.input, res.button := pick.button, res.combo := pick.combo, res.comboVal := pick.val
         return res
     }
 
@@ -1283,7 +1282,8 @@ class FlowScan {
     ;  - v5의 마지막 보조 경로('구독여부' 라벨 +326 추정 좌표)는 v6에서 뺌 -> 실제 단추를 못 찾으면 0 (호출부가 안내 후 중단)
     ;  - v7 (결정 c38 빼기): '구독여부…편집' 줄 안의 편집 단추·'구독계약번호 편집' 단추로 대신하던 2·3순위를 뺌
     ;    -> 단추 이름이 바뀌면 3초 뒤 멈추고 오류 파일로 고침
-    ;  - 이미 편집 중이면 x·y는 계약번호 칸 중심 (연필은 누르지 않음 - 호출부가 alreadyEditing으로 건너뜀)
+    ;  - 반환: { alreadyEditing, contractEdit(이미 편집 중이면 계약번호 칸 영역), ref(누를 요소) } - 이미 편집 중이면 연필은 누르지 않음 (호출부가 alreadyEditing으로 건너뜀)
+    ;    (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 읽는 곳이 없던 x·y·h·source를 뺌 - 누름은 ref 요소에 바로, 연필은 점을 쓰지 않는 종류)
     ;  - hidden: '구독여부 편집' 단추나 '구독계약번호' 칸이 있지만 기준 범위(minY~maxY) 밖 (화면 밖 요소도 실제 위치로 읽힘)
     static PencilFromArray(sc, minY, maxY, &hidden := false) {
         hidden := false, editingPt := 0
@@ -1296,14 +1296,14 @@ class FlowScan {
             if (ct == 50000 && name == "구독여부 편집") {
                 rc := el.Rect
                 if (rc.w > 0 && rc.cy >= minY && rc.cy <= maxY)
-                    return { x: rc.cx, y: rc.cy, h: rc.h, alreadyEditing: false, contractEdit: 0, source: "UIA_구독여부편집", ref: rc.ref }
+                    return { alreadyEditing: false, contractEdit: 0, ref: rc.ref }
                 if (rc.w > 0)
                     hidden := true
             ; 1-2순위: 이미 연필이 눌려 인라인 편집 모드가 열려 있는 상태 ([편집(50004)] "구독계약번호")
             } else if (!editingPt && ct == 50004 && name == "구독계약번호") {
                 rc := el.Rect
                 if (rc.w > 50 && rc.cy >= minY && rc.cy <= maxY)
-                    editingPt := { x: rc.cx, y: rc.cy, h: rc.h, alreadyEditing: true, contractEdit: rc, source: "UIA_이미편집모드", ref: rc.ref }
+                    editingPt := { alreadyEditing: true, contractEdit: rc, ref: rc.ref }
                 else if (rc.w > 50)
                     hidden := true
             }
@@ -1326,8 +1326,9 @@ class FlowScan {
     ;      subCombo.value: 구독여부 콤보의 지금 값 (예: "Y" / "--없음--" - 콤보 1개만 실시간)
     ;      - v7 (결정 c35·#112·#104 - design_f2 9장): 콤보 펼침 상태(wantExpand·expP·expA)·계약번호 칸 값(wantValue) 읽기를 뺌 -> 매개변수 listY 하나
     ;      sc: 이 스캔 결과 (못 읽었으면 0) - 최적화 ENG-5 (2026-10-24): 맨 위로 스크롤 때 넘김 (이 조건이 편집칸 스크롤 조건 50000·50003·50004를 포함)
+    ;      (7.0.3 정리: 읽는 곳이 없던 isReady 칸을 뺌 - 호출부는 subCombo·contractEdit·yOption을 바로 봄)
     static ScanInlineSubFields(chromeHwnd, minY, maxY, listY := false) {
-        res := { isReady: false, subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
+        res := { subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
         ; 50032: 같은 스캔에서 '상담 결과 추천' 창이 떠 있는지도 확인 (recModalSeen - 1부 콤보·Y·계약번호 클릭 전 가림 확인용, 추가 스캔 없음)
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
         if !sc.ok
@@ -1348,10 +1349,9 @@ class FlowScan {
             } else if (ct == 50004 && !res.contractEdit) { ; Edit ("구독계약번호" 입력칸) - 이름 정확히 일치하는 첫 번째 항목만
                 if (Trim(el.Name) == "구독계약번호") {
                     rc := el.Rect
-                    if (rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
+                    if (rc.w > 0 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY)
                         res.contractEdit := rc
-                        res.isReady      := true
-                    } else if (rc.w > 0 && rc.h > 0)
+                    else if (rc.w > 0 && rc.h > 0)
                         res.hidden := true                        ; 칸은 있는데 범위 밖 (편집 모드가 열리며 페이지가 스크롤됨)
                 }
             } else if ((ct == 50000 || ct == 50003) && !res.subCombo) { ; Button / ComboBox ("구독여부" 드롭다운 단추)
@@ -1362,7 +1362,6 @@ class FlowScan {
                     if (rc.w > 40 && rc.h > 0 && rc.cy >= minY && rc.cy <= maxY) {
                         rc.value     := Trim(UIAHelper.GetValue(el))   ; 현재 선택값 (예: "Y" / "--없음--")
                         res.subCombo := rc
-                        res.isReady  := true
                     }
                 }
             } else if (ct == 50032 && !recSeen && this.IsRecommendDialog(el)) {
@@ -1372,7 +1371,7 @@ class FlowScan {
         this.recModalSeen := recSeen
         ; [c43] 화면 안 'Y'가 2개 이상이면 고르지 않음 (예전: 콤보에 가장 가까운 것을 고름)
         if (yCands.Length == 1)
-            res.yOption := yCands[1], res.isReady := true
+            res.yOption := yCands[1]
         ; [6.2.0] 목록 안 'Y'는 구독여부 콤보가 펼쳐져 있을 때만 (닫힌 목록에 남은 항목을 누르지 않도록 - 콤보를 못 찾았거나 판정 불가면 버림)
         ;  - 펼침 상태는 콤보 1개만 따로 읽음 (캐시되지 않는 왕복 - 목록 안 'Y'가 있을 때만)
         if (res.yListOpt) {
@@ -1488,7 +1487,7 @@ class FlowScan {
     ; F2: 검색 도구 서랍·목록
     ; ==========================================================
     ; [검색 도구 서랍] 유틸리티 바 단추 및 서랍 내부 핵심 요소 일괄 스캔
-    ;    (검색 도구 단추 / 제품검색 탭 / 증상검색 탭 / Search 입력창 / 초기화 / 저장 / 최소화)
+    ;    (검색 도구 단추 / 제품검색 탭 / 증상검색 탭 / Search 입력창 / 저장 - 7.0.3 정리: 읽는 곳이 없던 최소화·초기화 단추는 뺌)
     ;    - stateTab("prodTab"/"sympTab"): 탭 전환 확인용 -> 그 탭의 선택 상태만 추가로 읽음 (캐시되지 않는 왕복 - 실제로 쓰는 호출에서만, 그 외에는 -1)
     ;    - aiRgn({x1,x2,y1,y2}): 같은 스캔에서 이 영역 안의 'AI 추천' 단추도 함께 찾음 (res.aiBtn)
     ;    - res.sc: 이 스캔 결과 (못 읽었으면 0) - 최적화 ENG-5 (2026-10-24): 'AI 추천' 맨 위로 스크롤 때 넘김 (이 조건이 스크롤 조건 50000을 포함)
@@ -1518,15 +1517,15 @@ class FlowScan {
     ;  - v7 (결정 c35 빼기 + design_review B14): 'AI 추천' 단추 사용가능(aiBtn.enabled)·영역 밖 단추 위치 목록 읽기를 뺌
     ;    (영역 밖 같은 이름 단추 수 aiOutside는 남김 - 2부 스크롤 판정·안내에 씀) / Search 칸 값(searchInput.value)·isOpen도 뺌 (쓰는 곳 없음 - #113·#115)
     static DrawerFromArray(sc, geo, stateTab := "", aiRgn := 0) {
-        res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, resetBtn: 0, saveBtn: 0, minBtn: 0, aiBtn: 0, aiOutside: 0, sc: 0 }   ; sc: ScanSearchToolDrawer가 채움 (ENG-5)
+        res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0, sc: 0 }   ; sc: ScanSearchToolDrawer가 채움 (ENG-5)
         if (!sc)
             return res
         ; Y 하한은 창 하단 기준으로 환산 (창이 위쪽 보조 모니터 등에 있어도, 창 높이가 달라도 동일하게 판정)
         tabMinY  := this.BottomMinY(geo, 350)   ; 제품검색/증상검색 탭  (업무 PC: 창 상단 + 350)
         inMinY   := this.BottomMinY(geo, 400)   ; 'Search' 입력칸       (업무 PC: 창 상단 + 400)
-        btnMinY  := this.BottomMinY(geo, 450)   ; 최소화/저장/초기화    (업무 PC: 창 상단 + 450)
+        btnMinY  := this.BottomMinY(geo, 450)   ; 서랍 [저장]           (업무 PC: 창 상단 + 450)
         utilMinY := this.BottomMinY(geo, 700)   ; 하단 '검색 도구' 단추 (업무 PC: 창 상단 + 700)
-        mins := [], saves := [], resets := [], dlgs := [], searches := [], recSeen := false
+        saves := [], dlgs := [], searches := [], recSeen := false
         for el in sc {
             name := Trim(el.Name)
             if (name == "")
@@ -1559,10 +1558,10 @@ class FlowScan {
                     rc := el.Rect
                     if (rc.w > 0 && rc.h > 0 && rc.y > utilMinY)
                         res.utilityBtn := rc
-                } else if (name == "최소화" || name == "저장" || name == "초기화") {
+                } else if (name == "저장") {
                     rc := el.Rect
                     if (rc.w > 0 && rc.h > 0 && rc.y > btnMinY)
-                        (name == "최소화") ? mins.Push(rc) : (name == "저장") ? saves.Push(rc) : resets.Push(rc)
+                        saves.Push(rc)
                 } else if (aiRgn && !res.aiBtn && InStr(name, "AI 추천")) {
                     rc := el.Rect   ; 상담 창 지정 영역 안의 첫 번째 'AI 추천' 단추만 (다른 패널의 같은 이름 단추 오클릭 방지)
                     if (rc.w > 0 && rc.h > 0 && rc.cy >= aiRgn.y1 && rc.cy <= aiRgn.y2 && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2)
@@ -1591,9 +1590,7 @@ class FlowScan {
                         n++, hit := b
             return (n == 1) ? hit : 0
         }
-        res.minBtn      := OnlyOneIn(mins)
         res.saveBtn     := OnlyOneIn(saves)
-        res.resetBtn    := OnlyOneIn(resets)
         res.searchInput := OnlyOneIn(searches)
         this.recModalSeen := recSeen
         res.isSearchOpen := (res.prodTab || res.sympTab) ? true : false   ; 검색 도구 서랍 자체가 열려 있음
@@ -1944,16 +1941,58 @@ class FlowScan {
         return res
     }
 
+    ; [F3 시작 - 추천 창 '적용' 단추] 7.1.4 (사용자 요청 2026-10-26: F3를 시작했을 때 추천 창이 떠 있으면 '적용'을 누르고 이어서 - F3Run)
+    ;  - 업무 PC 실측 (uia_test F10 2026-10-26): '상담 결과 추천' 대화상자(50032, 웹 화면 전체 1905x911) > slds-modal__container(641x911)
+    ;    > slds-modal__footer(641x59) 안의 [단추] '적용' (class slds-button slds-button_brand, 54x33, Invoke·사용 가능)
+    ;  - 1번째 읽기는 대화상자만 (가벼움 - 추천 창이 없는 평소 F3는 여기서 끝) / 떠 있고 wantBtn이면 단추를 한 번 더 읽음
+    ;  - 단추: 이름이 정확히 '적용' + 화면 안 + 대화상자 영역 안 / 정확히 1개일 때만 btn (여럿이면 고르지 않음 - btnCount로 이유)
+    ;  - 반환 { ok(읽기 성공), open(대화상자 보임), btn(enabled 포함), btnCount }
+    static ScanRecommendApply(hwnd, wantBtn := true) {
+        res := { ok: false, open: false, btn: 0, btnCount: 0 }
+        sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50032), "추천적용")
+        if !sc.ok
+            return res
+        dialogs := []
+        for el in sc
+            if this.IsRecommendDialog(el)
+                dialogs.Push(el.Rect)
+        res.ok := true, res.open := (dialogs.Length > 0)
+        if (!res.open || !wantBtn)
+            return res
+        sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50000), "추천적용")
+        if !sc.ok {
+            res.ok := false
+            return res
+        }
+        for el in sc {
+            if (Trim(el.Name) != "적용" || el.Off)
+                continue
+            rc := el.Rect
+            if (rc.w <= 0 || rc.h <= 0)
+                continue
+            for d in dialogs
+                if (rc.cx >= d.x && rc.cx <= d.x + d.w && rc.cy >= d.y && rc.cy <= d.y + d.h) {
+                    rc.enabled := el.Enabled                 ; 1 사용 가능 / 0 사용 불가 / -1 판정 불가
+                    res.btnCount++, res.btn := rc
+                    break
+                }
+        }
+        if (res.btnCount != 1)
+            res.btn := 0
+        return res
+    }
+
     ; ==========================================================
     ; F3: 발송업무 (design_f3 4-5·5-2 - '보내기' 1개·사용 가능·제목 값·패널 한정은 안전장치 #46, 결정 변경 없음)
     ; ==========================================================
-    ; [발송업무 칸 읽기] '제목'(50004)·'내용'(50004)·'발송업무' 탭(50019)·탭 패널(50033)·추천 창·열린 '검색 도구' 서랍
+    ; [발송업무 칸 읽기] '제목'(50004)·'내용'(50004)·'발송업무' 탭(50019)·탭 패널(50033)·추천 창
     ;  - [탭 패널 한정] 제목·내용은 '발송업무' 탭 패널 안, 화면 안, 너비 100 초과, cy >= minY인 것만 (상담 화면 편집 모드의 다른 '제목' 칸 제외 - 업무 PC 실측 패널 777x433)
     ;    패널을 못 찾으면 0 (호출부가 '발송업무' 탭을 눌러 다시 확인, 그래도 없으면 멈춤 - 상담 화면의 같은 이름 칸을 덮어쓰지 않음)
     ;  - tabMinY: '발송업무' 탭만 쓰는 위쪽 한계 (0 = minY) - 편집 모드로 페이지가 올라가 탭 cy가 창 기준 191인 업무 PC 실측
     ;  - wantSend: '보내기' 단계 - 패널 안 [단추] '보내기'(정확히 1개면 sendBtn, enabled)와 제목 값(text), 두 칸 글 있음(hasText)도 읽음
     ;    (값 읽기는 크롬 왕복이 늘어 이 단계에서만 - v7: 내용 칸 처음 상태 읽기는 뺌, 결정 c159 / 값은 판정에만 쓰고 로그에 남기지 않음)
-    ;  - recModal: '상담 결과 추천' 창이 보임 / drawerRc: 탭이 든 '검색 도구' 서랍 창 영역 (F3 클릭 지점 가림 확인용 - c162 실측 뒤)
+    ;  - recModal: '상담 결과 추천' 창이 보임 (50032)
+    ;    (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 열린 '검색 도구' 서랍 영역(drawerRc) 읽기를 뺌 - F3가 서랍 가림으로 멈추지 않음, 결정 c162 바뀜)
     ;  - v7 (결정 c152): 탭 선택 상태 읽기 인자를 뺌 (탭 다시 누르기를 뺌) -> 매개변수 (hwnd, minY, tabMinY, wantSend, wantBtn)
     ;  - wantBtn: '보내기' 단추(50000)도 받을지 (-1 = wantSend와 같게 - 기본, 점검 모드도 이 기본으로 지금과 같음)
     ;    최적화 F3-4 (2026-10-24): 보낸 뒤 발송 확인은 칸 값만 보므로 false로 불러 페이지 단추 전체를 받지 않음 (보내기 전 확인은 그대로 받음)
@@ -1962,13 +2001,13 @@ class FlowScan {
     ;      (위 결과 칸은 화면 밖을 거르고 탭은 마지막 것이라 거르기가 다름 -> 섞지 않고 따로 담음)
     ;    · '보내기' 단계(wantSend)에서는 담지 않음 / 읽기 실패·0개면 0 (ScrollSendIntoView가 지금처럼 직접 읽음)
     static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false, wantBtn := -1) {
-        res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, drawerRc: 0, sendBtn: 0, sendBtnCount: 0, drag: 0 }
+        res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0, drag: 0 }
         withBtn := (wantBtn == -1) ? wantSend : wantBtn
         cond := withBtn ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
         sc := UIAHelper.Scan(hwnd, cond, wantSend ? "보내기" : "발송")
         if !sc.ok
             return res
-        titles := [], bodies := [], panels := [], dlgs := [], dTabs := [], sendBtns := []
+        titles := [], bodies := [], panels := [], sendBtns := []
         drag := wantSend ? 0 : this.DragNew()
         for el in sc {
             ct := el.CT
@@ -2009,19 +2048,10 @@ class FlowScan {
                     this.DragAdd(drag, el, ct, name, rc)
                     if (rc.w > 0 && rc.cy >= (tabMinY ? tabMinY : minY))
                         res.sendTab := rc
-                } else if ((name == "제품검색" || name == "증상검색") && !el.Off) {
-                    rc := el.Rect
-                    if (rc.w > 0 && rc.h > 0)
-                        dTabs.Push(rc)          ; 열린 '검색 도구' 서랍의 탭
                 }
             } else if (ct == 50032) {
-                if (!res.recModal && this.IsRecommendDialog(el)) {
+                if (!res.recModal && this.IsRecommendDialog(el))
                     res.recModal := true      ; '상담 결과 추천' 창(웹 화면 전체 대화상자)이 발송업무 칸을 덮음
-                } else if (Trim(el.Name) == "검색 도구") {
-                    rc := el.Rect
-                    if (rc.w > 0 && rc.h > 0)
-                        dlgs.Push(rc)           ; 검색 도구 서랍 창 영역
-                }
             }
         }
         InPanel(rc, p) => (rc.cx >= p.x && rc.cx <= p.x + p.w && rc.cy >= p.y && rc.cy <= p.y + p.h)
@@ -2043,10 +2073,6 @@ class FlowScan {
                 }
         res.sendBtnCount := inBtns.Length
         res.sendBtn := (inBtns.Length == 1) ? inBtns[1] : 0
-        for d in dlgs                 ; 탭이 들어 있는 서랍 창 = 열린 '검색 도구' 서랍
-            for t in dTabs
-                if (t.cx >= d.x && t.cx <= d.x + d.w && t.cy >= d.y && t.cy <= d.y + d.h)
-                    res.drawerRc := d
         res.drag := drag
         return res
     }
@@ -2138,14 +2164,14 @@ class FlowScan {
 ;    · 구역 통째 쓰기는 [Session]의 다른 키를 지우므로 EmergencyStopped도 늘 함께 씀 (평소 0 / 비상 중지 1 - 원자료 #60 의견)
 ;    · 개발 PC 시험(2026-10-23 cfgtest t_basics): 구역 통째 쓰기는 [Session]만 바꾸고 [HUD]·[Debug]·[Stop]은 그대로, 한글·'='가 든 값·빈 값 그대로 읽힘
 ;  - 값에 줄바꿈이 있으면 빈칸으로 (엑셀 셀 안 줄바꿈 등 - 한 줄 'key=value' 형식이 깨지지 않도록)
-;  - 더미 계약번호(DummyContractNo)는 저장하지 않음
+;  - 7.0.3 (사용자 선택 2026-10-26 - 필요 없는 로직 정리): 더미 계약번호 거르기를 뺌 (계약번호에는 IsValidContractNo(더미 제외)를 지난 값만 들어옴)
+;    / ARS 구분(ArsType)은 쓰지 않음 (저장만 하고 읽는 곳이 없었음 - 업무.txt 줄은 F1의 지역 값으로 만듦)
 SaveSessionState(isEmergencyStopped := false) {
-    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone
-    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, DummyContractNo
-    cNo := (CurrentContractNo == DummyContractNo) ? "" : CurrentContractNo
+    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone
+    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
     pairs := ""
     for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
-             , ["ArsType", CurrentArsType], ["ContractNo", cNo], ["ProductGroup", CurrentProductGroup]
+             , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
              , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
              , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
         pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
@@ -2171,8 +2197,8 @@ NoteWriteFail(what) {
 ;    (상태 파일의 옛 [Search] 구역은 읽지 않고 그대로 둠)
 ;  - 결정 c62 두기: 저장된 창 번호는 그 창이 있고 크롬일 때만 되살림 (SavedBrowserHwnd - v6와 같은 확인을 한 함수로)
 LoadSessionState() {
-    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone
-    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, DummyContractNo
+    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone
+    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
     wasStopped := false
     if !FileExist(HudIniFile)
         return false
@@ -2180,10 +2206,7 @@ LoadSessionState() {
         CurrentCustomerName := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
         CurrentPhoneNumber  := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
         LastRecordedPhone   := IniRead(HudIniFile, "Session", "LastPhone", CurrentPhoneNumber)   ; 예전 상태 파일(항목 없음)은 현재 인입번호로 시작
-        CurrentArsType      := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
-        CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)
-        if (CurrentContractNo == DummyContractNo)
-            CurrentContractNo := ""
+        CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)   ; (7.0.3 정리: 더미 거르기 뺌 - 저장할 때부터 확인된 번호만 씀)
         CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
         TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
         SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
@@ -2212,14 +2235,13 @@ SavedBrowserHwnd(saved) {
 ; ==========================================================
 ResetSessionVariables() {
     global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
-    global CurrentPhoneNumber, CurrentArsType, Step3Context, PrevHwnd
+    global CurrentPhoneNumber, Step3Context, PrevHwnd
     global AiClickContract   ; 같은 계약 AI 추천 생략 기억 (개선사항 12번 ② - 변수삭제 때 함께 지움, 메모리만이라 저장할 것 없음 / F2 6단계가 이 전역을 빼면 이 줄도 뺌)
     AiClickContract     := ""
     CurrentContractNo   := ""
     CurrentProductGroup := ""
     CurrentCustomerName := ""
     CurrentPhoneNumber  := ""
-    CurrentArsType      := ""
     Step3Context        := {}
     PrevHwnd            := 0
     SaveSessionState()
@@ -2878,7 +2900,7 @@ ProductCellLooksWrong(val) {
 ; ==========================================================
 ; [PopupManager] 단일 객체지향 다크 팝업 엔진 (개선사항 #2 적용)
 ;  - 모든 팝업(창등록, 증상선택, 상담결과추천, 발송문구, 이력셋/변수)의
-;    렌더링, 단일 팝업 보장, 단축키 바인딩(F1~F12), 같은 팝업 다시 열기 = 닫기, Esc 취소를 한 곳에서 일괄 처리
+;    렌더링, 단일 팝업 보장, 단축키 바인딩(F1~F12), Esc 취소를 한 곳에서 일괄 처리
 ;  - v7 (2026-10-23, design_cfg 6장): 결정 c65 - 팝업이 뜬 시각 기억과 '팝업 키 몇 ms' 측정 로그를 뺌
 ;    / 결정 c67 - 쓰지 않던 '토글 닫기 키' 설정을 뺌
 ;    / 결정 c66 두기 - 누르던 F키 무시(HeldKeys)·Alt+F4 정리(OnGuiClose)·고른 작업 중 표시(Busy·ActionKey)·키 뗄 때까지(WaitSelectKeysUp)
@@ -2903,12 +2925,8 @@ class PopupManager {
 
     static Show(config) {
         id := config.HasOwnProp("id") ? config.id : "popup"
-
-        ; 같은 팝업이 이미 열려 있으면 토글 닫기 (Esc 취소와 같게 onCancel 실행)
-        if (this.IsActive(id)) {
-            this.Cancel()
-            return false
-        }
+        ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: '같은 팝업이 열려 있으면 닫기' 갈래를 뺌 - F1~F4는 팝업이 열려 있으면 HandleKey로 가고,
+        ;  다른 곳도 열기 전에 닫거나 IsActive로 먼저 봄 / 반환값을 받는 곳도 없어 반환하지 않음)
 
         ; 다른 팝업이 열려 있으면 자동 닫기 (단일 활성 팝업 보장)
         ;  - Esc 취소와 같게 그 팝업의 onCancel을 실행 (예: 증상 선택 팝업 대기 중 Alt+Q -> F2 클립보드 백업 복원·1부 결과 정리
@@ -2995,7 +3013,6 @@ class PopupManager {
         try WinSetTransparent(this.Alpha, g)   ; 반투명 (Alpha - 255면 기존과 같은 불투명 / 실패해도 팝업은 그대로 동작)
         if (prevCancel != "")      ; 바꾼(닫은) 팝업의 onCancel (위 설명)
             prevCancel()
-        return true
     }
 
     static Close() {
@@ -3082,6 +3099,9 @@ ShowHistoryMenu() {
     ;  (확인창·안내창이 떠 있는 동안도 차단)
     if (IsMacroRunning || IsConfirming)
         return
+    ; 7.1.1 (사용자 2026-10-26): 다른 작업을 시작하면 '상담 결과 추천 창' 기다리기를 끔 (F1·F3은 원래 끔 - F2·F4도 같게)
+    ;  (추천 선택 뒤 저절로 여는 이력셋 팝업에서는 이미 꺼져 있어 아무 일 없음 / 나중에 뜬 추천 창은 F2로 메뉴를 열 수 있음)
+    StopRecommendWatcher()
 
     Configs.History.Load()   ; 파일 변경 시에만 재파싱 (미변경 시 0ms)
 
@@ -3276,10 +3296,12 @@ ShowSymptomMenu() {
 ;    · 사용자가 고른 취소라 기록·오류 파일 없음 (1부는 이미 '완료(증상 선택 팝업으로)'로 끝남)
 SymptomMenuCancel(*) {
     global Step3Context
+    done := (Step3Context.HasOwnProp("productOnly") && Step3Context.productOnly) ? "제품(중)·(소)는 이미 넣었습니다 (계약번호 없이 제품군만 - 구독여부·계약번호는 넣지 않음)"
+        : "구독여부·계약번호·제품(중)·(소)는 이미 넣었습니다"   ; 7.0.3 제품군만이면 안내를 나눔 (고친 부분 점검 rB-3)
     RestoreStep3Clipboard()
     Step3Context := {}
     Log("F2   증상 선택 취소")
-    Tip("❌ 취소됨 (증상 선택)`n구독여부·계약번호·제품(중)·(소)는 이미 넣었습니다. 증상과 [저장]은 직접 해 주세요.", 3000)
+    Tip("❌ 취소됨 (증상 선택)`n" done ". 증상과 [저장]은 직접 해 주세요.", 3000)
 }
 
 ; ==========================================================
@@ -3331,11 +3353,10 @@ SymptomMenuInfoRows(ctx) {
 ;    · 멈춤 도우미(StopMacro)는 부르지 않음: 지금 도는 작업은 '다른 작업'이라 EndMacro를 부르면 그 작업의 실행 표시가 풀림
 ;  - [겹침 방지] 2부가 진행 중인 F1을 끊고 창 활성화·클릭·저장을 하면 F1 기록이 빠지거나 엉뚱한 클립보드가 기록될 수 있음 (v6 그대로)
 SelectSymptom(num) {
-    global SymptomList, Step3Context, IsMacroRunning, IsConfirming
+    global SymptomList, IsMacroRunning, IsConfirming
     if (num < 1 || num > SymptomList.Length)
         return
-    if !(Step3Context.HasOwnProp("chromeHwnd") && Step3Context.chromeHwnd)   ; 1부 결과가 없으면 아무것도 안 함
-        return
+    ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: '1부 결과 있음' 확인을 뺌 - 2부(ProcessStep3_Part2_Symptom) 맨 앞이 같은 확인을 함)
     if (IsMacroRunning || IsConfirming) {
         Log("F2   증상 고른 순간 다른 작업 중 -> 2부 시작 안 함 (F2 다시)")
         Tip("⚠️ 다른 작업이 진행 중이라 증상 입력을 하지 않았습니다.`n끝난 뒤 F2를 다시 눌러 주세요.", 3000)
@@ -3392,8 +3413,9 @@ PasteToWorkWindow(text, what) {
                 , "⚠️ 작업 창이 앞에 있지 않아 붙여넣지 않았습니다.`n붙여넣을 칸을 클릭한 뒤 F4로 다시 골라 주세요.")
             return
         }
-        ; 7) 붙여넣기 + 반영 확인 (신호가 없는 창만 350ms 최소 대기 / 붙이기 전 칸 값 읽기 켬 - PasteAndConfirm 머리 주석)
-        res := PasteAndConfirm(text, 350, true)
+        ; 7) 붙여넣기 + 반영 확인 (신호가 없는 창만 350ms 최소 대기 / 붙이기 전 칸 값을 읽어 둠 - PasteAndConfirm 머리 주석)
+        ;    (7.1.0: 라이브러리가 '붙이기 전 값 읽기' 인자를 빼서 셋째 인자 true를 뺌 - 늘 읽음)
+        res := PasteAndConfirm(text, 350)
         ; 8) [w27] 확인 안 됨(0) -> 멈춤 (PasteAndConfirm이 0.7초 보호 대기를 마친 뒤 0을 돌려줌 - 그 대기는 신호가 없어 유지)
         ;    늦게 처리된 ^v가 이미 붙었을 수 있어 '다시 고르라'고만 하지 않고 먼저 칸을 확인하게 함
         if (res == 0) {
@@ -3685,10 +3707,9 @@ ProcessFirstChromeData() {
         EndMacro(runResult)   ; 멈춤 도우미가 이미 끝냈으면 아무것도 안 함
     }
     ; 콜대기를 직접 누르지 못했으면(이미 통화중 / 이미 콜대기 중이었을 수 있음) 위 기준 번호는 새 고객 화면일 수 있어 쓰지 않음
-    if (!IsObject(sr) || sr.r != 1)
+    ;  (7.0.3 정리: 'sr이 객체가 아님 / r = 0' 확인을 뺌 - try 안의 return이 함수를 끝내므로 여기 오는 sr은 늘 r 1·-1·2)
+    if (sr.r != 1)
         CallWaitBasePhone := ""
-    if (!IsObject(sr) || sr.r == 0)
-        return
     if (sr.r == 2) {
         ExtractCustomerInfo(false)
         return
@@ -4045,7 +4066,7 @@ ForgetPrevContract() {
 ;  - callEnded: 선택 팝업 때문에 미뤘던 통화가 이미 끝난 뒤의 1회 기록 (WatchSoftphoneCall - c86)
 ;               -> 기록하지 못했을 때 'F1을 다시 누르라'고 안내하지 않음 (통화가 끝나 F1은 기록 대신 콜대기를 누르므로 - 업무.txt 직접 기록 안내)
 ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false) {
-    global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, LastRecordedPhone, CallWaitBasePhone
+    global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
     global IsMacroRunning, BgStopNote, CsmsLookupOn
 
     if !CanStartMacro(true)   ; 다른 매크로 진행 중이면 조용히 무시 (통화 감지/재확인 타이머에서도 호출됨)
@@ -4054,7 +4075,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
     runResult := ""   ; 완료·넘김 결과 (멈춤은 StopMacro가 '중단 - 이유'로 먼저 끝냄 - 이유에 고객 정보(번호·이름)를 넣지 않음)
     try {
         ReleaseModifiers(fast ? 10 : 30)   ; 물리적 보조키 간섭 해제 대기
-        Tip("🚀 [F1] 고객정보 읽는 중...", 0)
+        Tip("🚀 [F1] 고객정보 읽는 중...", 0)   ; 7.1.3 툴팁 간소화: 완료 안내까지 이 툴팁 하나 ('CSMS 전화번호 조회 중' 툴팁은 뺌)
 
         SetStep("상담 창 찾기")
         targetHwnd := GetTargetChromeHwnd()
@@ -4188,7 +4209,6 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         CurrentPhoneNumber  := phoneNum
         LastRecordedPhone   := phoneNum   ; 다음 통화 연결 때 '이전 고객 화면' 비교 기준 (변수삭제로 지우지 않음)
         CallWaitBasePhone   := ""         ; 이번 콜대기의 기준 화면 번호는 기록이 끝났으므로 더 쓰지 않음
-        CurrentArsType      := arsType
         ForgetPrevContract()              ; 새 상담: 이전 계약번호·제품군·AI 기억 지움 (c97)
         SaveSessionState()
         UpdateHud()
@@ -4276,8 +4296,8 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;  - 반환: "" = '조회' 누름 / 그 외 = 건너뛴 이유 (안내·로그용, 번호 없음)
 ;  - note: '조회'는 눌렀지만 연락처 종류를 '계약자연락처'로 못 바꿨을 때 그 안내 문구 (아니면 "" - 호출부가 완료 안내에 덧붙임)
 ;  - v7 (2026-10-23, design_f1 3-9): 화면 준비·탭 전환·목록·값 확인 한도에 대기배율(WaitMs)을 곱함 / 짝 거리 기록 줄을 뺌(c82)
-;    / 연락처 종류 두 길(목록 항목 누름 → 키보드)과 그 진단 줄은 그대로 (결정 c89 '두기 - 실측 뒤 다시 정함', 실측 요청 M1)
 ;    / D1: 입력칸 커서가 '입력하세요.'로 확인될 때만 입력 (판정 불가도 입력하지 않음)
+;  - 7.0.3 (업무 PC 로그 2026-10-26, 사용자 요청): 연락처 종류는 키보드 한 길 (결정 c89 '두 길 두기 - 실측 뒤 한 길'의 실측 - 아래 [연락처 종류])
 ; ==========================================================
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
     global IsMacroRunning
@@ -4288,7 +4308,6 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
         return InStr(t, "CSMS")
     }
     ; (v7: 배율 점검 뺌 - 결정 c18) 클릭 전 화면 배율 점검을 뺌 - 업무 PC(100%)는 그대로, 배율이 다른 PC에서는 요소를 못 찾아 멈춤
-    Tip("🔎 [F1] CSMS 전화번호 조회 중...", 0)
     ; 2번 탭 화면 읽기가 준비되어 '고객 통합 관리' 탭(선택됨) + 입력칸·조회 단추가 보이는 즉시 진행
     ;  - 그 탭이 '선택 안 됨'이 확실(0)하면 바로 다음 단계(탭 누르기)로 / 선택 상태를 아직 못 읽으면(-1) 계속 확인
     ;  (최대 3초 x 대기배율 - 탭 전환 직후 크롬 화면 읽기가 늦게 열리는 경우 대비 / Ctrl+2 뒤 'CSMS 탭' 확인도 이 대기가 함 - c82)
@@ -4304,6 +4323,8 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
             return "하단 '고객 통합 관리' 탭을 찾지 못함"
         if (sc.tabSel != 1)
             return "하단 '고객 통합 관리' 탭의 선택 상태를 확인하지 못함"
+        if (IsObject(sc) && sc.HasOwnProp("pairN") && sc.pairN > 0)   ; 입력칸·조회는 있는데 전화번호 칸을 못 고름 - 개수로 이유를 가림 (7.0.3 점검 rA-2)
+            return "전화번호 칸을 고르지 못함 (연락처 종류 칸이 붙은 입력칸 " sc.pairN "개 중 값에 '연락처'가 든 것 " sc.contactN "개 · 값을 못 읽음 " sc.unreadN "개 - 1개여야 함)"
         return "전화번호 입력칸·조회 단추를 찾지 못함"
     }
     ; [하단 탭 이동] 다른 하단 탭이 선택돼 있으면 '고객 통합 관리' 탭을 눌러 옮김 (2026-10-22 사용자 요청)
@@ -4313,89 +4334,53 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
     if (sc.tabSel != 1) {
         Log("F1   CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름")
         if !SafeClick(sc.tab, 50)
-            return IsMacroRunning ? "하단 탭 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+            return "중지됨"   ; (7.0.3 정리: 실행 중 SafeClick 실패는 멈춤 도우미가 기록·안내·새로고침까지 해 돌아오지 않음 -> 여기 오면 중지뿐 - 아래 클릭 3곳도 같음)
         if !WaitUntil(() => (IsCsmsTab() && Switched(sc := FlowScan.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, WaitMs(3000), 100)
             return IsMacroRunning ? "하단 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함" : "중지됨"
     }
-    pair := sc   ; (v7 3단계 - 결정 c35·c82: 짝 개수·중심 거리 로그 줄을 뺌, 짝은 정확히 1개일 때만 - c43)
+    pair := sc   ; (v7 3단계 - 결정 c35·c82: 짝 개수·중심 거리 로그 줄을 뺌 / 7.0.1: 연락처 종류 콤보가 붙은 입력칸이 정확히 1개일 때만 - ScanCsmsPhoneSearch)
     ; [연락처 종류] 2026-10-22 사용자 요청 - 전화번호 칸 왼쪽 드롭다운(계약자연락처 / 실사용자연락처)을 '계약자연락처'로 맞춘 뒤 입력·조회
     ;  - 이미 '계약자연락처'면 건드리지 않음 (평소 1번 스캔에 콤보 값까지 읽으므로 추가 시간 거의 없음)
-    ;  - 아니면 (1) 콤보 오른쪽 ▼ 열기 단추로 목록을 열고 '계약자연락처' 항목을 누름(Invoke) -> 1초 안에 값이 바뀌면 끝
-    ;    (2) 안 되면(열기 단추 없음 / 목록에 항목이 안 보임 / 값 그대로) 키보드로 고름 (CsmsKeyPick - 화살표로 강조 확인 뒤 Enter) -> 1.5초 안에 값 확인
-    ;    (6.1.1 - 업무 PC 6.1.0 로그: 열기 단추·항목 Invoke는 성공으로 돌아왔는데 값이 그대로
-    ;     / 6.1.0의 '콤보 칸 누름 + 아래 화살표 + 항목 누름' 대체 경로는 항목 누름이 안 먹으므로 키보드 고르기로 합침)
-    ;  - [못 바꾸면 그래도 조회] 2026-10-22 사용자 선택 - 콤보를 못 찾거나 바꾸지 못하면 지금 선택된 종류 그대로 번호 입력·조회하고,
+    ;    (항목이 2개라 목록을 열고 ↓·Enter만 누르면 늘 지금 값의 반대쪽이 고정됨 - 그래서 값이 이미 맞으면 손대지 않음, 사용자 수동 시험 2026-10-26)
+    ;  - 아니면 키보드로 고름 (CsmsKeyPick - 콤보 칸에 커서 -> 목록 열기 -> 화살표로 '계약자연락처'가 강조된 것을 확인한 뒤 Enter) -> 1.5초 안에 값 확인
+    ;    7.0.3 (업무 PC 로그 2026-10-26, 사용자 요청): 예전 첫 길(▼ 열기 단추 + '계약자연락처' 항목 누름)을 뺌
+    ;    - 7.0.2 로그: 항목을 누르면 목록은 닫히는데 값이 그대로 (약 1.3초 헛걸음) -> 이어서 키보드로는 약 0.2초에 바뀜 / v6 6.1.0 로그도 항목 누름은 안 됨
+    ;    - 결정 c89 '두 길 두기 - 실측 뒤 한 길'의 실측이 이것
+    ;  - [못 바꾸면 그래도 조회] 2026-10-22 사용자 선택 - 바꾸지 못하면 지금 선택된 종류 그대로 번호 입력·조회하고,
     ;    note(호출부 완료 안내에 덧붙일 문구)에 이유를 남김 (예전 검토 때는 '조회하지 않음'이었음)
     ;    · 다만 클릭이 안 되거나(다른 창이 앞) 중지됐거나 창·탭이 바뀐 경우는 예전처럼 조회하지 않고 이유를 돌려줌 (입력할 곳이 확실하지 않음)
-    ;    · 목록을 건드렸으면(열기 단추·콤보 칸·화살표·항목 클릭) 화면을 다시 읽어 입력칸·조회 단추를 새로 받은 뒤 조회 (목록이 열린 채면 입력칸을 누를 때 닫힘)
+    ;    · 목록을 건드렸으면(콤보 칸·화살표·Enter) 화면을 다시 읽어 입력칸·조회 단추를 새로 받은 뒤 조회 (목록이 열린 채면 입력칸을 누를 때 닫힘)
     ;    · 다시 읽은 값이 이미 '계약자연락처'면(값이 늦게 반영됨) 바뀐 것으로 봄 (검토 지적 2026-10-22 - '못 바꿈'으로 잘못 안내하지 않도록)
     ;  - 로그에는 콤보 값을 고정 낱말('실사용자연락처'·'계약자연락처')일 때만 남김 (그 밖의 값은 글자 수만)
     want := "계약자연락처", kindWhy := "", touched := false
     KindText(v) => (v == "") ? "(빈 값)" : (v == "실사용자연락처" || v == "계약자연락처") ? "'" v "'" : "(다른 값 " StrLen(v) "자)"
     Loop 1 {   ; 바꾸지 못하는 경우(kindWhy)는 break로 빠져나와 그대로 조회
-        if (!pair.combo) {
-            kindWhy := "전화번호 칸 왼쪽 연락처 종류 칸을 찾지 못함"
-            break
-        }
+        ; (7.0.1부터 전화번호 칸은 연락처 종류 칸이 붙은 것만 고르므로 pair.combo는 늘 있음 - '콤보 못 찾음' 갈래는 뺌, 7.0.3 점검 rA-2)
         if (pair.comboVal == want)
             break
-        Log("F1   CSMS 연락처 종류 " KindText(pair.comboVal)
-            . " -> '" want "'로 바꿈 (열기 단추 " (pair.opener ? "있음" : "없음") ")")   ; v7: 콤보 후보 수(comboN)는 뺌 (결정 c35)
-        combo := pair.combo, s2 := 0, how := "", pick := ""
+        Log("F1   CSMS 연락처 종류 " KindText(pair.comboVal) " -> 키보드로 '" want "' 고름")   ; v7: 콤보 후보 수(comboN)는 뺌 (결정 c35)
+        s2 := 0
         ; 값이 바뀌었는지 (입력칸·조회 단추도 새로 읽음 - 목록이 닫히며 다시 그려졌을 수 있음)
         Changed() => (IsCsmsTab() && (s2 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input && s2.comboVal == want) ? s2 : 0
-        ; (1) 열기 단추 -> '계약자연락처' 항목 누름
-        if (pair.opener) {
-            touched := true
-            if !SafeClick(pair.opener, 50)
-                return IsMacroRunning ? "연락처 종류 열기 단추 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
-            if (o := WaitUntil(() => (x := FlowScan.ScanCsmsListOption(targetHwnd, want, combo)).opt ? x : 0, WaitMs(1500), 50)) {
-                how := "열기 단추"
-                if !SafeClick(o.opt, 50)
-                    return IsMacroRunning ? "연락처 종류 항목 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
-                if WaitUntil(Changed, WaitMs(1000), 100)
-                    pick := "항목 누름"
-                else {
-                    if (!IsMacroRunning)
-                        return "중지됨"
-                    if !IsCsmsTab()                                    ; 탭이 바뀌어 못 읽은 것 -> 진단 로그 없이 멈춤 (검토 지적: 'Invoke 효과 없음'으로 잘못 읽히지 않도록)
-                        return "2번 탭이 CSMS가 아님"
-                    ; 원인 확인용: 항목을 누른 뒤에도 목록이 열려 있으면 '누름이 목록에 닿지 않음', 닫혔으면 '닫혔는데 값이 안 바뀜' (다음 업무 PC 로그로 판단)
-                    lo := FlowScan.ScanCsmsListOption(targetHwnd, want, combo)
-                    Log("F1   CSMS 항목을 눌렀는데 값이 그대로 (목록 " (lo.any ? "열린 채 - 누름이 목록 선택으로 안 이어짐" : "닫힘") ") -> 키보드(화살표·Enter)로 다시 고름")
-                }
-            } else {
-                if (!IsMacroRunning)
-                    return "중지됨"
-                if !IsCsmsTab()                                        ; 탭이 바뀌어 못 본 것 -> 진단 로그 없이 멈춤
-                    return "2번 탭이 CSMS가 아님"
-                Log("F1   CSMS 열기 단추를 눌렀는데 목록에 '" want "' 항목이 안 보임 -> 키보드(화살표·Enter)로 고름")
-            }
+        ; 키보드로 고르기 (7.0.3: 유일한 길)
+        if !IsCsmsTab()                                                ; 그 사이 탭이 바뀜 -> 다른 탭 콤보를 누르지 않고 멈춤 (검토 지적 2026-10-22 - 6.1.0과 같게)
+            return "2번 탭이 CSMS가 아님"
+        touched := true
+        r := CsmsKeyPick(targetHwnd, want, pair.combo, pair.comboVal, IsCsmsTab)   ; 넷째 = 처음 읽은 콤보 값 (커서 확인용)
+        if (SubStr(r, 1, 1) == "!")                                    ; 클릭 실패·중지·창 바뀜 -> 조회하지 않음
+            return SubStr(r, 2)
+        if (r != "") {
+            kindWhy := r
+            break
         }
-        ; (2) 키보드로 고르기 (열기 단추가 없거나 위에서 못 바꿈)
-        if (pick == "") {
-            if !IsCsmsTab()                                            ; 그 사이 탭이 바뀜 -> 다른 탭 콤보를 누르지 않고 멈춤 (검토 지적 2026-10-22 - 6.1.0과 같게)
-                return "2번 탭이 CSMS가 아님"
-            touched := true
-            curVal := (IsObject(s2) && s2.combo) ? s2.comboVal : pair.comboVal   ; 마지막으로 읽은 콤보 값 (커서 확인용)
-            kc := (IsObject(s2) && s2.combo) ? s2.combo : combo
-            r := CsmsKeyPick(targetHwnd, want, kc, curVal, IsCsmsTab)
-            if (SubStr(r, 1, 1) == "!")                                ; 클릭 실패·중지·창 바뀜 -> 조회하지 않음
-                return SubStr(r, 2)
-            if (r != "") {
-                kindWhy := r
-                break
-            }
-            if !WaitUntil(Changed, WaitMs(1500), 100) {
-                if (!IsMacroRunning)
-                    return "중지됨"
-                kindWhy := "키보드로 골랐는데도 연락처 종류가 '" want "'로 바뀐 것을 확인하지 못함"
-                break
-            }
-            pick := "키보드"
+        if !WaitUntil(Changed, WaitMs(1500), 100) {
+            if (!IsMacroRunning)
+                return "중지됨"
+            kindWhy := "키보드로 골랐는데도 연락처 종류가 '" want "'로 바뀐 것을 확인하지 못함"
+            break
         }
         pair := s2, touched := false   ; 방금 새로 읽은 화면이라 아래에서 다시 읽지 않음
-        Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (" (how != "" ? "목록 열기: " how " / " : "") "고르기: " pick ")")
+        Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (키보드)")
     }
     if (kindWhy != "") {
         ; [그래도 조회] 목록을 건드렸으면 화면을 다시 읽어 입력칸·조회 단추를 새로 받음 (2번 탭(CSMS)이 아니면 입력하지 않음)
@@ -4415,7 +4400,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
         }
     }
     if !SafeClick(pair.input, 50)
-        return IsMacroRunning ? "입력칸 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+        return "중지됨"
     ; [커서 확인] D1 (v7 2026-10-23 - design_base 4.4 (1) + design_review B4): 커서가 '입력하세요.' 칸으로 확인될 때만 ^a·번호 입력
     ;  - 예전: 커서를 읽지 못하면 그대로 입력 -> 이제 판정 불가(-1)·다른 요소(0) 모두 키를 보내지 않고 돌려줌 (최대 1초 x 대기배율)
     ;  - 기대값은 이름만 (v6가 이름만 보던 칸 - wantCt 0) / 멈춤이 아니라 csmsErr 문구 -> F1이 '완료(CSMS 조회 못 함)' + 오류 파일 (design_f1 3-9·5장)
@@ -4435,13 +4420,13 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
     if !WaitUntil(() => (UIAHelper.GetFocused(&fn, &fv, true) && RegExReplace(fv, "\D") == phoneNum), WaitMs(1000), 50, 2)
         return IsMacroRunning ? "입력된 번호를 확인하지 못해 '조회'는 누르지 않음" : "중지됨"
     if !SafeClick(pair.button, 50)
-        return IsMacroRunning ? "'조회' 클릭 뒤 다른 창이 앞으로 나옴" : "중지됨"
+        return "중지됨"
     return ""
 }
 
 ; ==========================================================
-; [CSMS 연락처 종류를 키보드로 고르기] 6.1.1 (2026-10-22) - CsmsSearchPhone [연락처 종류]에서
-;  열기 단추가 없거나, 목록에 항목이 안 보이거나, 항목 누름(Invoke)으로 값이 안 바뀔 때 (6.1.1부터 이 셋의 유일한 경로)
+; [CSMS 연락처 종류를 키보드로 고르기] 6.1.1 (2026-10-22) - CsmsSearchPhone [연락처 종류]에서 값이 '계약자연락처'가 아닐 때
+;  - 7.0.3 (업무 PC 로그 2026-10-26, 사용자 요청): 유일한 길 (▼ 열기 단추 + 항목 누름 길을 뺌 - 목록은 닫히는데 값이 그대로였음)
 ;  - 배경: 업무 PC 6.1.0 로그 - 열기 단추·'계약자연락처' 항목 Invoke는 성공으로 돌아왔는데 2초 동안 값이 '실사용자연락처' 그대로
 ;  - 사람이 키보드로 고르는 것과 같은 길 (MUI 콤보가 정식으로 받는 키):
 ;    콤보 칸에 커서 -> (목록이 닫혀 있으면 아래 화살표로 열기) -> 위·아래 화살표로 want 항목을 강조 -> 강조된 것을 확인한 뒤 Enter
@@ -4475,7 +4460,7 @@ CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
     ; 커서가 이미 그 콤보·목록 항목이면 다시 누르지 않음 (열린 목록이 다시 누름에 닫힐 수 있음 - 검토 지적 2026-10-22)
     if !FocusOk() {
         if !SafeClick(combo, 50)
-            return IsMacroRunning ? "!연락처 종류 칸 클릭 뒤 다른 창이 앞으로 나옴" : "!중지됨"
+            return "!중지됨"
         if !WaitUntil(FocusOk, WaitMs(1000), 50, 2)
             return IsMacroRunning ? "연락처 종류 칸에 커서가 들어가지 않아 키보드로 고르지 않음" : "!중지됨"
     }
@@ -4655,6 +4640,7 @@ F2ProductUnmapped(rawName) {
 ;  - 이번 F2에서 확정한 계약번호(contractNo) == 마지막으로 'AI 추천'을 누른 계약번호(aiContract)
 ;    + 그 클릭 뒤 추천 창이 실제로 떠 추천 메뉴까지 띄웠음(recTick = RecShownTick > aiTick = AiClickTick) 이면 true
 ;  - 하나라도 애매하면(번호 없음·다른 계약·누른 기록 없음·추천 창이 아직 안 뜸) false -> 지금처럼 'AI 추천'을 누름
+;    (7.0.3 제품군만 F2는 계약번호가 빈 값 -> 빈 계약번호끼리는 '같은 계약'으로 보지 않음, 늘 'AI 추천'을 누름)
 ;  - 화면·전역 상태를 바꾸지 않음 -> 화면 없는 시험으로 참/거짓 확인
 AiReclickSkipOk(contractNo, aiContract, aiTick, recTick) {
     return (contractNo != "" && aiContract != "" && contractNo == aiContract && aiTick > 0 && recTick > aiTick) ? true : false
@@ -4664,6 +4650,8 @@ AiReclickSkipOk(contractNo, aiContract, aiTick, recTick) {
 ; [F2 1부] 계약번호·제품군 -> 상담 화면 구독여부 'Y'·구독계약번호 -> 검색 도구 제품(중)·(소) -> 증상 선택 팝업
 ;  - 읽는 곳: 엑셀 선택 셀(계약번호)·오른쪽 셀(제품군) / 셀에 없으면 F2 전 클립보드·업무.txt 현재 고객 블록(확인창)
 ;  - 넣는 곳: 상담 화면 구독여부(콤보 'Y')·구독계약번호 칸, 검색 도구 서랍 제품검색 Search 칸·제품(중)·(소) 행
+;  - [제품군만] 7.0.3 (사용자 2026-10-26): 선택 셀 값이 계약번호(8자리)가 아니고 [제품매핑]에 있는 제품군이면 계약번호 없이 진행
+;    -> 오른쪽 셀 복사·확인창·구독여부 'Y'·계약번호 입력을 건너뛰고 '검색 도구 열기'부터 (상담 창 열기·상담 화면 확인은 그대로)
 ;  - 대기: 화면 준비는 조건 대기 (한도 x 대기배율 - WaitMs) / 멈추면 F2Stop 한 길 (기록·오류 파일·클립보드 복원·안내)
 ;  - v7 (2026-10-23, design_f2 4장): v6의 두 try(사전 단계 try/catch + 화면 단계 try/finally)를 try/finally 하나로 합침
 ;    (사전 단계 catch가 하던 EndMacro·확인창 표시 풀기·클립보드 복원은 전역 오류 처리(HandleGlobalError - finally보다 먼저 불림) + finally가 대신함)
@@ -4684,6 +4672,8 @@ ProcessStep3_Salesforce() {
         ShowRecommendMenu()
         return
     }
+    ; 7.1.1 (사용자 2026-10-26): 새 F2를 시작하면 앞 상담의 '상담 결과 추천 창' 기다리기를 끔 (F1·F3은 원래 끔 - 이 F2의 2부가 끝나면 새로 켬)
+    StopRecommendWatcher()
     ; (v7 결정 c107·c18: 시작 직후 배율 점검·Scroll Lock 사전 점검 2곳·1부 중간 제품매핑 0개 재판정을 뺌 - 뒤 단계가 같은 경우를 멈춰 줌)
 
     ; [제품매핑 0개 - 시작 전 거절] 개선사항 9번 ② - 매핑이 비었는지는 이번 계약번호·제품군과 상관없으므로 셀 복사보다 먼저
@@ -4697,7 +4687,9 @@ ProcessStep3_Salesforce() {
         return
     }
 
-    Tip("🚀 [F2 가동] 계약정보 확인 및 세일즈포스 준비 중...", 0)
+    ; 7.1.3 (사용자 요청 2026-10-26 - 툴팁 간소화): 진행 툴팁은 1부·2부 시작에 1개씩만 (단계마다 바꾸던 14개를 뺌)
+    ;  -> 바꾸는 툴팁: 제품군만 진행 알림·증상 선택·경고·멈춤·완료 (사용자가 알아야 하거나 할 일이 있을 때만)
+    Tip("🚀 [F2] 상담 입력 중...", 0)
     PopupManager.Close()
     if (Step3Context.HasOwnProp("chromeHwnd"))   ; 증상 선택 대기 중이던 이전 1부의 클립보드 원본부터 되돌림
         RestoreStep3Clipboard()
@@ -4719,20 +4711,30 @@ ProcessStep3_Salesforce() {
         ; 방어: 모든 단계 IsValidContractNo() 공통 검증 (더미/전화번호/형식 불일치 차단) / 2차·3차(간접 추출)는 사용자 확인 후 진행
         ; [#106] 어디서도 못 찾으면 기억해 둔 계약번호('이전 값')를 쓰지 않고 멈춤 (v7 결정 c106 - 직전 고객 번호가 새 화면에 이어지지 않도록)
         ; =============================================================
-        extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := ""
-        noRx := "(?<!\d)(\d{7,10})(?!\d)"   ; 앞뒤가 숫자가 아닌 7~10자리 숫자열
+        extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := "", productOnly := false
+        noRx := "(?<!\d)(\d{8})(?!\d)"   ; 앞뒤가 숫자가 아닌 8자리 숫자열 (7.0.3: 계약번호는 꼭 8자리 - 예전 7~10자리)
 
         ; [1차 시도: 현재 선택 셀 복사]
-        Tip("🚀 [F2 가동] 1. 계약번호 복사 중...", 0)
         v := CopySelection(0.4)
         if (v != "" && RegExMatch(v, noRx, &mCell) && IsValidContractNo(mCell[1]))
             extractedNo := mCell[1]
+        ; [제품군만] 7.0.3 (사용자 2026-10-26): 셀 값이 계약번호가 아니고, 앞뒤 빈칸·줄바꿈을 뺀 한 줄 값이 [제품매핑]에 있는 제품군이면
+        ;  계약번호 없이 그 제품군만으로 진행 (D4와 같은 판정 F2ProductUnmapped / 매핑에 없는 글자면 아래 2차·3차·#106 그대로)
+        cellProd := Trim(v, " `t`r`n")
+        if (extractedNo == "" && cellProd != "" && !RegExMatch(cellProd, "[\r\n]") && !F2ProductUnmapped(cellProd))
+            productOnly := true
 
-        if (extractedNo != "") {
+        if (productOnly) {
+            ; 오른쪽 셀 이동·복사·계약번호 확인창 없음 / 이전 계약번호는 비움 (빈 계약번호는 2부 #105에서 '같은 계약'으로 보지 않음)
+            ;  - 로그·오류 파일에 제품군 원문을 넣지 않음 (D4와 같은 규칙)
+            CurrentContractNo := "", CurrentProductGroup := cellProd
+            Log("F2   선택 셀이 제품군 -> 계약번호 없이 제품군만 (구독여부·계약번호 건너뜀)")
+            ; 화면에도 알림 (계약번호 셀 대신 제품군 셀을 잘못 고른 경우 알아챌 수 있게 - 고친 부분 점검 X2 / 제품군 원문은 화면에만)
+            Tip("🚀 [F2] 계약번호 없이 제품군만 진행: " SubStr(cellProd, 1, 20) "`n(구독여부·구독계약번호는 넣지 않습니다)", 0)
+        } else if (extractedNo != "") {
             ; 계약번호·제품군 기억값은 제품군까지 읽은 뒤에 한 번에 바꿈 (그 사이 비상 중지되면 '새 계약번호 + 빈 제품군'이 저장되던 문제 방지)
             ;  - 같은 계약번호면 이전에 읽은 제품군을 이어 씀 / 다른 계약번호면 이전 계약의 제품군은 쓰지 않음 (오른쪽 셀 복사 실패 시 이전 제품 오검색 방지)
             newProduct := (extractedNo == CurrentContractNo) ? CurrentProductGroup : ""
-            Tip("🚀 [F2 가동] 2. 오른쪽 셀(제품군)로 이동 중...", 0)
             PendingRelease := () => SendEvent("{Right up}")   ; 누른 채 비상 중지되면 EmergencyStopMacro가 대신 뗌
             SendEvent("{Right down}")
             Sleep(40)
@@ -4742,7 +4744,6 @@ ProcessStep3_Salesforce() {
             ; [c108 두기 - 실측 뒤 정함 M2] 셀 이동은 복사 값으로 확인: 값이 나올 때까지 '시간+횟수'(최대 1.5초, 3회 이상)로 다시 복사
             ;  - 아직 계약번호 셀이 복사되면(이동 미반영) 또는 복사 응답이 없으면 120ms 쉬고 다시 복사 (오른쪽 이동은 다시 보내지 않음 -> 두 칸 이동 없음)
             ;  - 첫 복사는 0.4초, 다시 복사할 때는 1초까지 (보안(DLP)·클립보드 관리 프로그램·큰 통합문서로 복사가 늦는 PC)
-            Tip("🚀 [F2 가동] 3. 제품군 복사 중...", 0)
             ; 최적화 GAP-5 (2026-10-24): 손수 만든 반복을 조건 대기(WaitUntil) 위로 -> 단계 통과 기록(WAIT 줄)이 남아 c108 판정 자료가 날마다 쌓임
             ;  - 한도 1.5초(대기배율 안 곱함)·최소 3회·첫 복사 0.4초·다시 복사 1초·첫 회만 '다시 복사' 줄은 예전과 같음
             ;  - 쉼은 WaitUntil 규칙(120ms 이상, 복사가 길면 그 1/3·최대 200ms)이라 복사가 0.36초보다 오래 걸린 회차 뒤에만 120ms보다 조금 길어짐
@@ -4781,8 +4782,8 @@ ProcessStep3_Salesforce() {
             }
             CurrentContractNo := extractedNo, CurrentProductGroup := newProduct   ; 계약번호·제품군을 함께 확정
         } else {
-            labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})\s*/\s*([^\r\n/]+)"
-            labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{7,10})(?!\d)"
+            labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})\s*/\s*([^\r\n/]+)"   ; 7.0.3: 8자리만 (예전 7~10자리)
+            labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})(?!\d)"
 
             ; [2차 시도: 직전 클립보드(Step3ClipBak) 자동 분석]
             if (Step3ClipBak != "") {
@@ -4856,11 +4857,8 @@ ProcessStep3_Salesforce() {
             CurrentProductGroup := extractedProduct
         }
 
-        if !IsValidContractNo(CurrentContractNo) {   ; [최종 방어] 이제는 위에서 확인된 값만 옴 - 그래도 둠
-            CurrentContractNo := ""
-            F2Stop("계약번호 확인 불가 (형식)", "⚠️ 계약번호를 확인할 수 없습니다.`n(엑셀 셀을 선택하거나 계약번호를 복사한 뒤 F2를 눌러 주세요)", 3500)
-            return
-        }
+        ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: '최종 방어'(계약번호 형식 다시 확인·멈춤)를 뺌
+        ;  - 여기 오는 계약번호는 모두 위에서 IsValidContractNo를 지난 값(셀·확인창·같은 번호)이거나 제품군만의 빈 값)
         ; [이번 계약번호·제품군 저장 + HUD] v6처럼 확정한 바로 뒤, D4 판정보다 앞 (2차 점검 G3 2026-10-24)
         ;  - D4로 멈춰도 HUD·상태 파일(hud_config.ini)에 이번 값이 남음 (메모리 값과 어긋나 F12·비상 중지 뒤 앞 고객 값이 되살아나지 않게)
         SaveSessionState()
@@ -4886,7 +4884,6 @@ ProcessStep3_Salesforce() {
         ;  - [^1 뒤 탭 전환 대기] 검토 지적 #10 (2026-10-22): ^1 전에 창 제목을 받아 두고 바뀌는 즉시 진행 (최대 60ms - 예전 고정 대기와 같음)
         ;    (크롬이 ^1을 처리하기 전에 첫 스캔이 이전 탭(CSMS 등) 화면을 읽지 않도록 / 제목은 비교만 하고 로그에 남기지 않음 - 고객 이름)
         ;  - v7 결정 c118: 걸린 시간 로그 줄은 뺌
-        Tip("🔄 [F2] 세일즈포스 상담 창으로 이동 중...", 0)
         F2Step("상담 창 열기")
         chromeHwnd := GetTargetChromeHwnd()
         if !ActivateWin(chromeHwnd) {
@@ -4906,8 +4903,8 @@ ProcessStep3_Salesforce() {
         ;  - 위쪽 한계: 상단 고정 머리글(업무 PC 실측 창 기준 y 129~179) 아래만 - 2부 aiRgn과 같은 기준
         ;    (머리글 밑으로 스크롤된 칸을 누르면 머리글(전역 검색 등)이 눌림 / 업무 PC 기본 위치 cy 545~757)
         ;  - v7 결정 c38: 전체 읽기 보조 경로·^1 다시 보내기를 뺌 (3초 안에 못 찾으면 멈춤 - 단추 이름이 바뀌었으면 오류 파일로 고침)
+        ;  - 7.0.3 제품군만: 연필은 누르지 않지만 '맞은 화면(1번 탭 상담 화면)인지' 확인으로 그대로 찾음 (같은 화면이라 이 조건으로 따로 멈추지 않음)
         ; ---------------------------------------------------------
-        Tip("🔍 [F2] 세일즈포스 화면(구독여부 편집) 확인 중...", 0)
         F2Step("상담 화면 확인")
         sfY1 := rect[2] + 190   ; v7: 배율 곱셈 뺌 - 업무 PC 배율 1.0 상수 (결정 c18, design_review B13)
         sfY2 := rect[4] - 100
@@ -4947,197 +4944,188 @@ ProcessStep3_Salesforce() {
                 return
             }
         }
-        ; [1-1 서랍 먼저 접기] c110 두기(실측 뒤 정함 - M1): 서랍이 열려 있으면 구독여부 연필/드롭다운 영역을 가려 클릭이 서랍으로 들어가므로 먼저 접음
-        ;  - 하단 '검색 도구' 단추(서랍 여닫기 토글)만 씀 (v7 결정 c111: '최소화' 대체 길 뺌 - 개발 PC 실제 세일즈포스 시험 2026-10-22:
-        ;    백그라운드 클릭으로 '최소화'는 Invoke가 성공으로 답해도 서랍이 접히지 않았고, '검색 도구' 단추는 열기·접기 모두 됨)
-        ;  - 서랍이 실제로 접힌 것을 확인한 뒤에만 연필 클릭 (접히는 중인 서랍 안으로 클릭이 들어가지 않게)
-        ;    · 스캔 실패도 '닫힘'처럼 보이므로 하단 '검색 도구' 단추와 연필이 다시 보일 때만 '접힘' / 연필 좌표도 접힌 뒤 화면에서 새로 받음
-        ;    · 토글 단추라 다시 누르지 않음 (접히지 않으면 멈춤)
-        if (drawer.isSearchOpen) {
-            Tip("🔽 [F2] 열려 있는 검색 도구 서랍 접는 중...", 0)
-            F2Step("검색 도구 서랍 접기")
-            if RecModalBlocks("검색 도구 서랍 접기", false)   ; 시작 스캔에서 추천 창이 보임 -> 그 아래를 누르지 않음
+        ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: '1-1 서랍 먼저 접기'(c110 - 접기·접힘 대기·그 안의 추천 창 확인·멈춤 2곳)를 뺌)
+        ;  - 연필·콤보·'Y'·계약번호 칸은 찾아 둔 요소에 바로 누르므로 열린 서랍이 덮어도 클릭이 서랍으로 가지 않음 (좌표 클릭 때의 걱정)
+        ;  - 서랍이 열린 채면 그대로 연필부터 -> 4단계는 '이미 열린 서랍' 길(열지 않음, drawerJustOpened 거짓 - 탭 선택 상태를 새로 읽음)
+        ;  - 서랍 아래 칸에 누름이 안 먹으면(업무 PC 실측 전) 편집칸 대기·'Y' 값 확인·계약번호 칸 커서 확인(D1)에서 키 없이 멈춤 (지금 길 그대로)
+
+        ; [2·3단계] 7.0.3 제품군만이면 통째로 건너뜀 (연필·구독여부 콤보·'Y'·구독계약번호 칸을 누르지 않고 키도 보내지 않음 -> 4단계 검색 도구 열기로)
+        if (!productOnly) {
+            ; ---------------------------------------------------------
+            ; [2단계] 연필 -> 인라인 편집칸 -> 구독여부 콤보 -> 'Y' 옵션(50007) 직접 선택
+            ;  - 'Y' 옵션은 필드 아래로 펼쳐지므로 탐색 하한을 창 하단(rect[4])까지 확장
+            ;  - 'Y'를 못 찾으면 상대 이동({Down}{Enter})으로 엉뚱한 값을 고르지 않도록 멈춤
+            ;  - v7 결정 c104: 이어서 하기(값이 이미 'Y'면 건너뛰기)를 뺌 - 다시 누른 F2도 처음부터 같은 순서 / 이미 편집 중이면 연필은 누르지 않음(남김)
+            ; ---------------------------------------------------------
+            F2Step("구독여부 'Y' 선택")
+            inline := { subCombo: 0, yOption: 0, contractEdit: uiaPencil.contractEdit }
+            if RecModalBlocks("연필 클릭", false)   ; F2 전에 직접 누른 'AI 추천'의 결과 창이 떠 있음 (시작 스캔 기준)
                 return
-            if (!drawer.utilityBtn) {
-                F2Stop("서랍 접기 - 하단 '검색 도구' 단추 못 찾음"
-                    , "⚠️ 하단 '검색 도구' 단추를 찾지 못해 서랍을 접지 못했습니다.`n(서랍을 직접 접은 뒤 F2를 다시 눌러 주세요)", 3500, [50000])
-                return
-            }
-            if !SafeClick(drawer.utilityBtn, 60)
-                return
-            closedEntry := 0
-            DrawerFolded() {   ; 연필과 '검색 도구' 단추가 다시 보이고 서랍이 닫힘 (처음 연필을 찾은 것과 같은 읽기)
-                scanE := FlowScan.ScanF2Entry(chromeHwnd, sfY1, sfY2)
-                return (scanE.pencil && scanE.drawer.utilityBtn && !scanE.drawer.isSearchOpen) ? (closedEntry := scanE) : 0
-            }
-            if !WaitUntil(DrawerFolded, WaitMs(3000), 50, 2) {
-                if RecModalBlocks("검색 도구 서랍 접기", false)   ; 접힘 대기 중 추천 창이 뜬 경우
+            pencilClicked := false
+            if (!uiaPencil.alreadyEditing) {
+                if !SafeClick(uiaPencil, 60)   ; w130 (신호 대기로): 200 -> 60 (바로 뒤 편집칸 대기가 신호) / 클릭 거부 시 이후 입력도 보내지 않음
                     return
-                F2Stop("검색 도구 서랍이 접히지 않음", "⚠️ 검색 도구 서랍이 접히지 않아 F2를 멈췄습니다.`n(서랍을 직접 접은 뒤 F2를 다시 눌러 주세요)", 3500, [50000, 50019])
-                return
+                pencilClicked := true
             }
-            uiaPencil := closedEntry.pencil
-            drawer := closedEntry.drawer
-        }
-
-        ; ---------------------------------------------------------
-        ; [2단계] 연필 -> 인라인 편집칸 -> 구독여부 콤보 -> 'Y' 옵션(50007) 직접 선택
-        ;  - 'Y' 옵션은 필드 아래로 펼쳐지므로 탐색 하한을 창 하단(rect[4])까지 확장
-        ;  - 'Y'를 못 찾으면 상대 이동({Down}{Enter})으로 엉뚱한 값을 고르지 않도록 멈춤
-        ;  - v7 결정 c104: 이어서 하기(값이 이미 'Y'면 건너뛰기)를 뺌 - 다시 누른 F2도 처음부터 같은 순서 / 이미 편집 중이면 연필은 누르지 않음(남김)
-        ; ---------------------------------------------------------
-        Tip("✏️ [F2] 구독여부 'Y' 선택", 0)
-        F2Step("구독여부 'Y' 선택")
-        inline := { subCombo: 0, yOption: 0, contractEdit: uiaPencil.contractEdit }
-        if RecModalBlocks("연필 클릭", false)   ; F2 전에 직접 누른 'AI 추천'의 결과 창이 떠 있음 (시작 스캔 기준)
-            return
-        pencilClicked := false
-        if (!uiaPencil.alreadyEditing) {
-            if !SafeClick(uiaPencil, 60)   ; w130 (신호 대기로): 200 -> 60 (바로 뒤 편집칸 대기가 신호) / 클릭 거부 시 이후 입력도 보내지 않음
-                return
-            pencilClicked := true
-        }
-        ; [#129 두기 - 편집칸이 화면 밖으로 밀린 경우] 연필을 누르자 편집 모드가 열리며 페이지가 크게 스크롤돼 편집칸이 범위 밖에 있으면(hidden)
-        ;  그 칸을 담은 스크롤 영역을 맨 위로 되돌린 뒤 다시 찾음 (1회 - 클릭·키 입력 없음)
-        ;  (개발 PC 실제 세일즈포스 시험 2026-10-22: 백그라운드로 연필을 누르자 편집칸이 화면 위 밖(y -13)으로 밀려 '편집칸 미발견'이 될 뻔함)
-        inlineScrolled := false
-        InlineMatch(ct, name, rc) => ((ct == 50000 || ct == 50003) && name == "구독여부" && rc.w > 40) ? 1 : (ct == 50004 && name == "구독계약번호") ? 2 : 0
-        InlineReady() {
-            inline := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])   ; 펼침·칸 값은 읽지 않음 (#112·#104로 쓰는 곳 없음)
-            if (!(inline.subCombo || inline.contractEdit) && inline.hidden && !inlineScrolled && IsMacroRunning) {
-                inlineScrolled := true
-                inlineScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50003, 50004), InlineMatch, inline.sc)   ; 최적화 ENG-5: 방금 한 스캔을 넘김
-                Log("F2   구독여부 편집칸이 범위 밖(편집 모드가 열리며 스크롤됨) -> " (inlineScroll != "" ? "스크롤 영역 " inlineScroll : "움직일 스크롤 영역 없음"))
-            }
-            ; w130 (impact 검증 의견): 연필을 새로 눌렀으면 구독여부 콤보가 보일 때까지 (계약번호 칸만 먼저 잡혀 '콤보 못 찾음'으로 멈추지 않게)
-            return pencilClicked ? inline.subCombo : (inline.subCombo || inline.contractEdit)
-        }
-        WaitUntil(InlineReady, WaitMs(3000))
-        if (!inline.contractEdit && uiaPencil.contractEdit)
-            inline.contractEdit := uiaPencil.contractEdit
-        ; 편집칸 대기 스캔에서 추천 창이 보임 -> 콤보를 누르지 않음 (편집칸을 못 찾은 경우도 추천 창 안내 우선)
-        ;  (이하 1부 클릭 전 확인은 모두 바로 앞 ScanInlineSubFields·서랍 스캔 결과를 씀 - 추가 스캔 없음)
-        if RecModalBlocks("구독여부 'Y' 선택", false)
-            return
-        ; 구독여부 콤보 위치: 화면에서 찾은 구독여부 콤보단추만 (v5의 '계약번호 칸 x-263' 추정 좌표·'연필 자리 다시 누르기'는 v6에서 뺌)
-        if (!inline.subCombo) {
-            if (inline.contractEdit)
-                F2Stop("구독여부 콤보 못 찾음 (계약번호 칸만 보임)"
-                    , "⚠️ 구독여부 드롭다운을 찾지 못해 F2를 멈췄습니다.`n(편집 모드가 열린 상태입니다. 구독여부 'Y'와 계약번호를 직접 넣거나 편집을 취소해 주세요)", 4000, [50000, 50003, 50004])
-            else
-                F2Stop("구독여부 편집칸 안 열림"
-                    , "⚠️ 구독여부 편집칸이 열리지 않아 F2를 멈췄습니다.`n(구독여부 편집 상태를 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50000, 50003, 50004])
-            return
-        }
-        ; 'Y' 옵션은 구독여부 콤보 바로 아래에 펼쳐진 것만 인정 (가로 200px 이내 - 다른 Y/N 드롭다운의 'Y' 오선택 방지)
-        comboX := inline.subCombo.cx
-        IsSubYOption(o) => (o && Abs(o.cx - comboX) <= 200)
-        yOpt := IsSubYOption(inline.yOption) ? inline.yOption : 0   ; 목록이 이미 열려 있으면 콤보를 다시 누르지 않음 (다시 누르면 닫힘)
-        ySeen := false
-        if (!yOpt) {
-            if !SafeClick(inline.subCombo, 60)   ; 펼침 안착 고정 대기 대신 아래에서 'Y' 옵션 위치가 멈출 때까지 확인
-                return
-            ; [6.2.0 목록 안 'Y'] (2026-10-23 사용자 선택) 편집 모드를 연 직후 목록을 처음 열면 크롬이 약 5초 동안 'Y' 위치를 화면 밖으로 알려 줌
-            ;  (업무 PC 6.1.3 진단 로그 10:30 - FlowScan.ScanInlineSubFields의 listY 설명)
-            ;  -> 화면 안 'Y'가 콤보 가까이에 없을 때만: 부모가 '구독여부' 목록이고 콤보가 펼쳐진 'Y'를 그대로 씀 (SafeClick은 찾아 둔 그 요소에 바로 동작 - 좌표가 틀려도 됨)
-            ;  - 업무 PC 6.2.0 로그 2026-10-23 11:44: 콤보 클릭 뒤 171ms에 화면 밖 'Y'를 골라 눌렀고 값 'Y' 확인
-            ;  - v7 결정 c118: 'Y' 처음 보인 시점·화면 밖 위치 진단 로그는 뺌
-            ScanSubYOption() {
-                s := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], true)   ; 넷째 인자 listY
-                if (s.contractEdit)
-                    inline.contractEdit := s.contractEdit
-                if (s.subCombo)
-                    inline.subCombo := s.subCombo
-                if !IsSubYOption(s.yOption) {
-                    if (s.yListOpt) {
-                        s.yListOpt.listY := true
-                        return s.yListOpt
-                    }
-                    return 0
+            ; [#129 두기 - 편집칸이 화면 밖으로 밀린 경우] 연필을 누르자 편집 모드가 열리며 페이지가 크게 스크롤돼 편집칸이 범위 밖에 있으면(hidden)
+            ;  그 칸을 담은 스크롤 영역을 맨 위로 되돌린 뒤 다시 찾음 (1회 - 클릭·키 입력 없음)
+            ;  (개발 PC 실제 세일즈포스 시험 2026-10-22: 백그라운드로 연필을 누르자 편집칸이 화면 위 밖(y -13)으로 밀려 '편집칸 미발견'이 될 뻔함)
+            inlineScrolled := false
+            InlineMatch(ct, name, rc) => ((ct == 50000 || ct == 50003) && name == "구독여부" && rc.w > 40) ? 1 : (ct == 50004 && name == "구독계약번호") ? 2 : 0
+            InlineReady() {
+                inline := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])   ; 펼침·칸 값은 읽지 않음 (#112·#104로 쓰는 곳 없음)
+                if (!(inline.subCombo || inline.contractEdit) && inline.hidden && !inlineScrolled && IsMacroRunning) {
+                    inlineScrolled := true
+                    inlineScroll := UIAHelper.ScrollToTopFor(chromeHwnd, UIAHelper.CondCT(50000, 50003, 50004), InlineMatch, inline.sc)   ; 최적화 ENG-5: 방금 한 스캔을 넘김
+                    Log("F2   구독여부 편집칸이 범위 밖(편집 모드가 열리며 스크롤됨) -> " (inlineScroll != "" ? "스크롤 영역 " inlineScroll : "움직일 스크롤 영역 없음"))
                 }
-                return s.yOption
+                ; w130 (impact 검증 의견): 연필을 새로 눌렀으면 구독여부 콤보가 보일 때까지 (계약번호 칸만 먼저 잡혀 '콤보 못 찾음'으로 멈추지 않게)
+                return pencilClicked ? inline.subCombo : (inline.subCombo || inline.contractEdit)
             }
-            ; [#112] 콤보 1번 -> 'Y'를 3초(x 대기배율) 기다림 -> 없으면 멈춤 (v7: 펼침 확인·다시 누르기 뺌 - 원인은 6.2.0에서 고쳐짐)
-            ;  / c12 두기: 펼침 애니메이션이 끝나 위치가 멈출 때까지 (연속 두 번 스캔한 위치가 2px 이내)
-            yOpt := WaitStableRect(ScanSubYOption, WaitMs(3000), &ySeen)
-        }
-        if RecModalBlocks("구독여부 'Y' 선택", false)   ; 'Y' 옵션 대기 스캔에서 추천 창이 보임 ('Y'를 못 찾은 경우도 추천 창 안내 우선)
-            return
-        if (!yOpt) {   ; #104: 값이 이미 'Y'여도 'Y'를 못 고르면 멈춤 (예전: 진행) / 위치가 계속 바뀌면 다른 값을 고를 수 있어 멈춤
-            F2Stop(ySeen ? "구독여부 'Y' 항목 위치가 멈추지 않음" : "구독여부 'Y' 항목 못 찾음"
-                , (ySeen ? "⚠️ 구독여부 'Y' 항목 위치가 멈추지 않아" : "⚠️ 구독여부 'Y' 항목을 찾지 못해")
-                . " F2를 멈췄습니다.`n(구독여부를 직접 'Y'로 고른 뒤 F2를 다시 눌러 주세요)", 3500, [50007, 50003, 50000])
-            return
-        }
-        if !SafeClick(yOpt, 60)   ; w132 (신호 대기로): 200 -> 60 (바로 뒤 'Y' 값 확인이 신호)
-            return
-        ; [#123 두기 - 'Y' 반영 확인] (검토 확정 지적 2026-10-22 - 업무 PC 1차 시험에서 'Y'를 눌렀는데 값이 '--없음--'으로 남은 채 진행된 실측)
-        ;  - 최대 1초(x 대기배율) 동안 구독여부 값이 'Y'가 되는지 확인 -> 읽은 값이 'Y'가 아니면 계약번호 입력 전에 멈춤 / 못 읽으면 지금처럼 진행
-        ;  - 'Y' 뒤 종속 필드가 나타나 화면이 밀릴 수 있어 계약번호 칸도 이 스캔의 새 요소로
-        yAfter := 0
-        WaitUntil(() => ((yAfter := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])).subCombo && yAfter.subCombo.value == "Y"), WaitMs(1000), 100, 2)
-        if !IsObject(yAfter)   ; 대기 전에 중지됨 (Esc 등)
-            return
-        if (yAfter.contractEdit)
-            inline.contractEdit := yAfter.contractEdit
-        yVal := yAfter.subCombo ? yAfter.subCombo.value : ""
-        if (yVal != "" && yVal != "Y") {   ; 목록 값('--없음--' 등)이라 이유에 넣어도 됨 (design_review B23-2)
-            F2Stop("구독여부 'Y' 반영 안 됨 (값 '" yVal "')"
-                , "⚠️ 구독여부 'Y'를 눌렀지만 값이 '" yVal "'로 남아 F2를 멈췄습니다.`n(구독여부를 직접 'Y'로 고른 뒤 F2를 다시 눌러 주세요)", 4000, [50003, 50000])
-            return
-        }
-        if (yVal == "")
-            Log("F2   'Y' 반영 확인 못 함 (구독여부 값 못 읽음) -> 진행")
-
-        ; ---------------------------------------------------------
-        ; [3단계] 구독계약번호 칸 -> 커서 확인(D1) -> ^a·입력 -> 값 확인(w133)
-        ;  - 입력칸은 UIA 요소 필수 (Tab 대체는 어느 칸으로 옮겨 갔는지 모른 채 ^a + 계약번호를 보내 다른 칸을 덮어쓸 수 있어 v6에서 제거)
-        ;  - v7 결정 c104: '이미 같은 계약번호면 입력 생략'을 뺌 (늘 ^a + 입력으로 덮어씀)
-        ; ---------------------------------------------------------
-        Tip("📋 [F2] 계약번호 [" CurrentContractNo "] 입력", 0)   ; 화면에만 번호 (TIP 로그 없음 - c11)
-        F2Step("계약번호 입력")
-        if (!inline.contractEdit) {
-            F2Stop("구독계약번호 칸 못 찾음"
-                , "⚠️ '구독계약번호' 입력칸을 찾지 못해 F2를 멈췄습니다.`n(구독여부 'Y' 뒤에 멈췄습니다. 계약번호는 직접 넣어 주세요)", 3500, [50004])
-            return
-        }
-        if RecModalBlocks("계약번호 입력", false)   ; 'Y' 선택 뒤 스캔에서 추천 창이 보임
-            return
-        if !SafeClick(inline.contractEdit, 50)   ; 클릭 거부 시 ^a + 계약번호 입력도 보내지 않음
-            return
-        ; [D1] 커서가 '구독계약번호' 칸으로 확인될 때만 ^a + 계약번호 (결정 d1 - 예전: 포커스를 못 읽으면 그대로 입력)
-        ;  - 기대값은 이름만 (v6가 이름만 보던 칸 - wantCt 0, design_review B4) / 최대 1초 x 대기배율
-        ;  - 멈출 때만 추천 창을 1회 확인: 클릭 사이에 추천 창이 떠 커서를 가져갔으면 그 원인으로 안내 (검토 지적 #12)
-        fi := ""
-        if ((fr := WaitFocus("구독계약번호", 0, &fi)) != 1) {
-            if (!IsMacroRunning)
+            WaitUntil(InlineReady, WaitMs(3000))
+            if (!inline.contractEdit && uiaPencil.contractEdit)
+                inline.contractEdit := uiaPencil.contractEdit
+            ; 편집칸 대기 스캔에서 추천 창이 보임 -> 콤보를 누르지 않음 (편집칸을 못 찾은 경우도 추천 창 안내 우선)
+            ;  (이하 1부 클릭 전 확인은 모두 바로 앞 ScanInlineSubFields·서랍 스캔 결과를 씀 - 추가 스캔 없음)
+            if RecModalBlocks("구독여부 'Y' 선택", false)
                 return
-            if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
-                FlowScan.recModalSeen := true
-                RecModalBlocks("계약번호 입력", false)
+            ; 구독여부 콤보 위치: 화면에서 찾은 구독여부 콤보단추만 (v5의 '계약번호 칸 x-263' 추정 좌표·'연필 자리 다시 누르기'는 v6에서 뺌)
+            if (!inline.subCombo) {
+                if (inline.contractEdit)
+                    F2Stop("구독여부 콤보 못 찾음 (계약번호 칸만 보임)"
+                        , "⚠️ 구독여부 드롭다운을 찾지 못해 F2를 멈췄습니다.`n(편집 모드가 열린 상태입니다. 구독여부 'Y'와 계약번호를 직접 넣거나 편집을 취소해 주세요)", 4000, [50000, 50003, 50004])
+                else
+                    F2Stop("구독여부 편집칸 안 열림"
+                        , "⚠️ 구독여부 편집칸이 열리지 않아 F2를 멈췄습니다.`n(구독여부 편집 상태를 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50000, 50003, 50004])
                 return
             }
-            F2Stop("계약번호 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")"
-                , "⚠️ 구독계약번호 칸에 커서가 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(계약번호를 넣기 전에 멈췄습니다. 구독계약번호 칸이 보이게 한 뒤 F2를 다시 눌러 주세요)", 3500, [50004], true)
-            return
-        }
-        Send("^a")
-        Sleep(80)
-        SendText(CurrentContractNo)
-        ; [w133 신호 대기로] 고정 250ms 대신: 커서 칸(구독계약번호) 값의 숫자 = 계약번호, 최대 1초(x 대기배율) - 안 맞으면 서랍 열기 전에 멈춤
-        ;  (값은 비교만 하고 어디에도 남기지 않음 / 업무 PC에서 입력 직후 값 읽기가 약 375ms 걸린 실측 - 예전보다 약 0.1초 길 수 있음)
-        focName := "", focVal := ""
-        if !WaitUntil(() => (UIAHelper.GetFocused(&focName, &focVal, true) && focName == "구독계약번호" && RegExReplace(focVal, "\D") == CurrentContractNo), WaitMs(1000), 50, 2) {
-            F2Stop("계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)"
-                , "⚠️ 계약번호가 칸에 다 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(구독계약번호 칸 값을 확인해 주세요)", 4000, [50004], true)
-            return
+            ; 'Y' 옵션은 구독여부 콤보 바로 아래에 펼쳐진 것만 인정 (가로 200px 이내 - 다른 Y/N 드롭다운의 'Y' 오선택 방지)
+            comboX := inline.subCombo.cx
+            IsSubYOption(o) => (o && Abs(o.cx - comboX) <= 200)
+            yOpt := IsSubYOption(inline.yOption) ? inline.yOption : 0   ; 목록이 이미 열려 있으면 콤보를 다시 누르지 않음 (다시 누르면 닫힘)
+            ySeen := false
+            if (!yOpt) {
+                if !SafeClick(inline.subCombo, 60)   ; 펼침 안착 고정 대기 대신 아래에서 'Y' 옵션 위치가 멈출 때까지 확인
+                    return
+                ; [6.2.0 목록 안 'Y'] (2026-10-23 사용자 선택) 편집 모드를 연 직후 목록을 처음 열면 크롬이 약 5초 동안 'Y' 위치를 화면 밖으로 알려 줌
+                ;  (업무 PC 6.1.3 진단 로그 10:30 - FlowScan.ScanInlineSubFields의 listY 설명)
+                ;  -> 화면 안 'Y'가 콤보 가까이에 없을 때만: 부모가 '구독여부' 목록이고 콤보가 펼쳐진 'Y'를 그대로 씀 (SafeClick은 찾아 둔 그 요소에 바로 동작 - 좌표가 틀려도 됨)
+                ;  - 업무 PC 6.2.0 로그 2026-10-23 11:44: 콤보 클릭 뒤 171ms에 화면 밖 'Y'를 골라 눌렀고 값 'Y' 확인
+                ;  - v7 결정 c118: 'Y' 처음 보인 시점·화면 밖 위치 진단 로그는 뺌
+                ScanSubYOption() {
+                    s := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], true)   ; 넷째 인자 listY
+                    if (s.contractEdit)
+                        inline.contractEdit := s.contractEdit
+                    if (s.subCombo)
+                        inline.subCombo := s.subCombo
+                    if !IsSubYOption(s.yOption)
+                        return s.yListOpt ? s.yListOpt : 0   ; (7.0.3 정리: 읽는 곳이 없던 listY 표시를 뺌)
+                    return s.yOption
+                }
+                ; [#112] 콤보 -> 'Y'를 3초(x 대기배율) 기다림 -> 없으면 멈춤
+                ;  / c12 두기: 펼침 애니메이션이 끝나 위치가 멈출 때까지 (연속 두 번 스캔한 위치가 2px 이내)
+                ; [7.0.2 짧게 확인 뒤 다시 누르기] (사용자 2026-10-26 - 7.0.0이 뺀 v6의 '1초 뒤 다시 누르기'를 더 짧게)
+                ;  - 업무 PC 2026-10-26 (7.0.0·7.0.1 두 번): 편집칸이 열린 직후 콤보를 한 번 눌렀는데 목록이 안 열린 채(스크린샷 '--없음--' 닫힘) 3초 뒤 멈춤
+                ;  - 누른 뒤 0.3초(x 대기배율) 안에 'Y'가 한 번도 안 보이면 콤보 펼침 상태를 0.15초 간격으로 2번 읽어, 둘 다 '접힘(0)'일 때만 1번 다시 누름
+                ;    (펼침(1)·판정 불가(-1)·'Y' 보임이면 다시 누르지 않음 - 열린 목록을 다시 눌러 닫지 않게 / 첫 누름이 늦게 처리되는 중이면 두 번 확인으로 거름)
+                ;  - 짧은 확인은 단계 기록(WAIT 줄)을 남기지 않음 - 'Y' 대기 결과는 아래 3초 대기가 한 줄로 남김 / 다시 누르면 RETRY 줄 1줄 (얼마나 자주인지 자료)
+                ;  - 다시 눌렀으면 그때부터 'Y' 3초 / 아니면 남은 대기 2.7초 (처음 누른 뒤 약 3초 - 지금 한도와 같음)
+                ComboExp() => inline.subCombo ? UIAHelper.GetExpandState(inline.subCombo.ref) : -1   ; 콤보 1개 실시간 읽기 (1 펼침 / 0 접힘 / -1 판정 불가)
+                reClicked := false
+                if !WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false) {
+                    exp1 := ComboExp(), exp2 := -1
+                    if (exp1 == 0 && IsMacroRunning) {
+                        Sleep(150)
+                        exp2 := ComboExp()
+                    }
+                    if (exp1 == 0 && exp2 == 0 && IsMacroRunning) {
+                        if RecModalBlocks("구독여부 'Y' 선택", false)   ; 다시 누르기 전 (바로 앞 'Y' 확인 스캔 결과 - 'Y'가 안 보인 원인이 추천 창일 수 있음)
+                            return
+                        Log("RETRY 구독여부 콤보 다시 누름 (누른 뒤 " WaitMs(300) "ms 동안 'Y' 안 보임 · 펼침 상태 0 / 0.15초 뒤 0)")
+                        if !SafeClick(inline.subCombo, 60)
+                            return
+                        reClicked := true
+                    }
+                }
+                if (IsMacroRunning)
+                    yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen)
+            }
+            if RecModalBlocks("구독여부 'Y' 선택", false)   ; 'Y' 옵션 대기 스캔에서 추천 창이 보임 ('Y'를 못 찾은 경우도 추천 창 안내 우선)
+                return
+            if (!yOpt) {   ; #104: 값이 이미 'Y'여도 'Y'를 못 고르면 멈춤 (예전: 진행) / 위치가 계속 바뀌면 다른 값을 고를 수 있어 멈춤
+                F2Stop(ySeen ? "구독여부 'Y' 항목 위치가 멈추지 않음" : "구독여부 'Y' 항목 못 찾음"
+                    , (ySeen ? "⚠️ 구독여부 'Y' 항목 위치가 멈추지 않아" : "⚠️ 구독여부 'Y' 항목을 찾지 못해")
+                    . " F2를 멈췄습니다.`n(구독여부를 직접 'Y'로 고른 뒤 F2를 다시 눌러 주세요)", 3500, [50007, 50003, 50000])
+                return
+            }
+            if !SafeClick(yOpt, 60)   ; w132 (신호 대기로): 200 -> 60 (바로 뒤 'Y' 값 확인이 신호)
+                return
+            ; [#123 두기 - 'Y' 반영 확인] (검토 확정 지적 2026-10-22 - 업무 PC 1차 시험에서 'Y'를 눌렀는데 값이 '--없음--'으로 남은 채 진행된 실측)
+            ;  - 최대 1초(x 대기배율) 동안 구독여부 값이 'Y'가 되는지 확인 -> 읽은 값이 'Y'가 아니면 계약번호 입력 전에 멈춤 / 못 읽으면 지금처럼 진행
+            ;  - 'Y' 뒤 종속 필드가 나타나 화면이 밀릴 수 있어 계약번호 칸도 이 스캔의 새 요소로
+            yAfter := 0
+            WaitUntil(() => ((yAfter := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])).subCombo && yAfter.subCombo.value == "Y"), WaitMs(1000), 100, 2)
+            if !IsObject(yAfter)   ; 대기 전에 중지됨 (Esc 등)
+                return
+            if (yAfter.contractEdit)
+                inline.contractEdit := yAfter.contractEdit
+            yVal := yAfter.subCombo ? yAfter.subCombo.value : ""
+            if (yVal != "" && yVal != "Y") {   ; 목록 값('--없음--' 등)이라 이유에 넣어도 됨 (design_review B23-2)
+                F2Stop("구독여부 'Y' 반영 안 됨 (값 '" yVal "')"
+                    , "⚠️ 구독여부 'Y'를 눌렀지만 값이 '" yVal "'로 남아 F2를 멈췄습니다.`n(구독여부를 직접 'Y'로 고른 뒤 F2를 다시 눌러 주세요)", 4000, [50003, 50000])
+                return
+            }
+            if (yVal == "")
+                Log("F2   'Y' 반영 확인 못 함 (구독여부 값 못 읽음) -> 진행")
+
+            ; ---------------------------------------------------------
+            ; [3단계] 구독계약번호 칸 -> 커서 확인(D1) -> ^a·입력 -> 값 확인(w133)
+            ;  - 입력칸은 UIA 요소 필수 (Tab 대체는 어느 칸으로 옮겨 갔는지 모른 채 ^a + 계약번호를 보내 다른 칸을 덮어쓸 수 있어 v6에서 제거)
+            ;  - v7 결정 c104: '이미 같은 계약번호면 입력 생략'을 뺌 (늘 ^a + 입력으로 덮어씀)
+            ; ---------------------------------------------------------
+            F2Step("계약번호 입력")
+            if (!inline.contractEdit) {
+                F2Stop("구독계약번호 칸 못 찾음"
+                    , "⚠️ '구독계약번호' 입력칸을 찾지 못해 F2를 멈췄습니다.`n(구독여부 'Y' 뒤에 멈췄습니다. 계약번호는 직접 넣어 주세요)", 3500, [50004])
+                return
+            }
+            if RecModalBlocks("계약번호 입력", false)   ; 'Y' 선택 뒤 스캔에서 추천 창이 보임
+                return
+            if !SafeClick(inline.contractEdit, 50)   ; 클릭 거부 시 ^a + 계약번호 입력도 보내지 않음
+                return
+            ; [D1] 커서가 '구독계약번호' 칸으로 확인될 때만 ^a + 계약번호 (결정 d1 - 예전: 포커스를 못 읽으면 그대로 입력)
+            ;  - 기대값은 이름만 (v6가 이름만 보던 칸 - wantCt 0, design_review B4) / 최대 1초 x 대기배율
+            ;  - 멈출 때만 추천 창을 1회 확인: 클릭 사이에 추천 창이 떠 커서를 가져갔으면 그 원인으로 안내 (검토 지적 #12)
+            fi := ""
+            if ((fr := WaitFocus("구독계약번호", 0, &fi)) != 1) {
+                if (!IsMacroRunning)
+                    return
+                if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
+                    FlowScan.recModalSeen := true
+                    RecModalBlocks("계약번호 입력", false)
+                    return
+                }
+                F2Stop("계약번호 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")"
+                    , "⚠️ 구독계약번호 칸에 커서가 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(계약번호를 넣기 전에 멈췄습니다. 구독계약번호 칸이 보이게 한 뒤 F2를 다시 눌러 주세요)", 3500, [50004], true)
+                return
+            }
+            Send("^a")
+            Sleep(80)
+            SendText(CurrentContractNo)
+            ; [w133 신호 대기로] 고정 250ms 대신: 커서 칸(구독계약번호) 값의 숫자 = 계약번호, 최대 1초(x 대기배율) - 안 맞으면 서랍 열기 전에 멈춤
+            ;  (값은 비교만 하고 어디에도 남기지 않음 / 업무 PC에서 입력 직후 값 읽기가 약 375ms 걸린 실측 - 예전보다 약 0.1초 길 수 있음)
+            focName := "", focVal := ""
+            if !WaitUntil(() => (UIAHelper.GetFocused(&focName, &focVal, true) && focName == "구독계약번호" && RegExReplace(focVal, "\D") == CurrentContractNo), WaitMs(1000), 50, 2) {
+                F2Stop("계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)"
+                    , "⚠️ 계약번호가 칸에 다 들어간 것을 확인하지 못해 F2를 멈췄습니다.`n(구독계약번호 칸 값을 확인해 주세요)", 4000, [50004], true)
+                return
+            }
         }
 
         ; ---------------------------------------------------------
-        ; [4단계] 검색 도구 서랍 열기 (1-1 스캔 결과의 '검색 도구' 단추 - 접었으면 접힘 확인 스캔 결과, 재스캔 없음)
+        ; [4단계] 검색 도구 서랍 열기 (1-1 스캔 결과의 '검색 도구' 단추, 재스캔 없음 / 서랍이 이미 열려 있으면 열지 않음 - 7.0.3부터 접지 않고 오므로 다시 쓰이는 길)
         ;  - 서랍을 연 뒤 '제품검색' 탭이 나타나고 서랍이 올라오는 움직임이 멈출 때까지 조건 대기 (최대 3초 x 대기배율)
         ; ---------------------------------------------------------
-        Tip("🔍 [F2] 검색 도구 여는 중...", 0)
         F2Step("검색 도구 열기")
         drawerJustOpened := false   ; 최적화 F2-1 (2026-10-24): 이번에 서랍을 열었는지 (5단계가 아래 대기의 마지막 스캔을 그대로 쓸지)
         if (!drawer.isSearchOpen) {
@@ -5146,7 +5134,8 @@ ProcessStep3_Salesforce() {
                     , "⚠️ 하단 '검색 도구' 단추를 찾지 못해 F2를 멈췄습니다.`n(검색 도구 서랍을 직접 연 뒤 F2를 다시 눌러 주세요)", 3500, [50000])
                 return
             }
-            if RecModalBlocks("검색 도구 열기", false)
+            ; (7.0.3 정리: 보통 길은 바로 앞 3단계 '계약번호 입력'이 같은 스캔 결과로 이미 봄 -> 2·3단계를 건너뛴 제품군만일 때만 여기서 처음 봄)
+            if (productOnly && RecModalBlocks("검색 도구 열기", false))
                 return
             if !SafeClick(drawer.utilityBtn, 60)   ; 애니메이션 안착은 아래 위치 안정 확인으로
                 return
@@ -5167,7 +5156,6 @@ ProcessStep3_Salesforce() {
         ;  - 탭이 실제로 '제품검색'으로 전환된 뒤의 패널(Search 칸·저장 단추) 사용 (전환 전 증상검색 패널을 착각해 이전 고객 목록을 고르는 사고 방지)
         ;  - c114 두기: '선택 안 됨'이 확실하면 1번 더 누름 / w140 두기: 선택 상태 -1이면 0.35초 뒤 인정 (WaitDrawerTabSwitch)
         ; ---------------------------------------------------------
-        Tip("📂 [F2] 제품검색 탭 선택", 0)
         F2Step("제품검색 탭 선택")
         if (!drawer.prodTab) {
             F2Stop("'제품검색' 탭 못 찾음", "⚠️ 검색 도구의 '제품검색' 탭을 찾지 못해 F2를 멈췄습니다.`n(서랍이 다 열려 '제품검색' 탭이 보이는지 확인한 뒤 F2를 다시 눌러 주세요)", 3500, [50019])
@@ -5222,7 +5210,6 @@ ProcessStep3_Salesforce() {
         ; 새 목록 신호 = 그 목록의 선택이 풀림 (사용자 확인 2026-10-23: 검색하면 제품(중)만 새로 그려지며 선택이 풀리고, 제품(중)을 고르면 제품(소)가 새로 그려지며 선택이 풀림)
         ;  -> midSelCnt: 검색 전 제품(중) 목록에서 선택된 행 수 (1 이상이면 아래 대기가 '선택이 모두 풀린 목록'만 새 결과로 인정 - WaitDrawerTreeItem selBefore)
         midSelCnt := FlowScan.SelectedCount(midBefore)
-        Tip("✍️ [F2] 제품 검색: " prodInfo.mid, 0)   ; (매핑 없음 꼬리표는 뺌 - D4로 그런 경우가 없음)
         if !SafeClick(drawer.searchInput, 50)
             return
         ; [D1] 커서가 'Search' 편집칸(50004)으로 확인될 때만 ^a{Backspace}·검색어 입력 (결정 d1 - 예전: '확실히 다른 편집칸'일 때만 멈춤)
@@ -5255,7 +5242,6 @@ ProcessStep3_Salesforce() {
         ;  - 직전 F2가 '다른 검색어'였으면 그때의 결과 목록은 이번 결과로 채택하지 않음 (midStale - 메모리만, 결정 c61)
         ;  - v7 결정 c113: 갱신이 안 보이면 검색 1회 다시 하던 길을 뺌 -> 바로 멈춤 / c116: 못 고른 이유 진단 로그 뺌 (그 순간 목록은 오류 파일에)
         ; ---------------------------------------------------------
-        Tip("📦 [F2] 제품(중) 선택", 0)
         F2Step("제품(중) 선택")
         midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
         midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt)
@@ -5309,7 +5295,6 @@ ProcessStep3_Salesforce() {
         ; [7단계] 3번 영역 '제품명(소)' - 제품(중)을 누른 뒤 목록이 바뀌거나, 그대로여도 선택이 모두 풀리면(새로 그려짐) 그 목록에서 고름
         ;  - 둘 다 아니면 4초(x 대기배율) 뒤 멈춤 (이전 제품의 목록일 수 있어 고르지 않음)
         ; ---------------------------------------------------------
-        Tip("🎯 [F2] 제품(소) 선택", 0)
         F2Step("제품(소) 선택")
         subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt)
         if RecModalBlocks("제품(소) 선택", false)
@@ -5350,9 +5335,11 @@ ProcessStep3_Salesforce() {
             subName:    subItem.name,
             ; [행 선택 확인 결과] 검토 지적 #3 - 위 이름 행 끝에 '(선택 확인 못 함)'을 붙일지 (1 확인 / -1 판정 불가 / -2 이름 바뀜)
             midSt:      midSt,
-            subSt:      subSt
+            subSt:      subSt,
+            ; [제품군만] 7.0.3 - 증상 팝업 취소 안내가 '구독여부·계약번호는 이미 넣었습니다'라고 하지 않게 (고친 부분 점검 rB-3)
+            productOnly: productOnly
         }
-        Tip("📋 [F2] 증상 선택", 2000)
+        Tip("📋 [F2] 증상 선택" (productOnly ? " (계약번호 없이 제품군만)" : ""), 2000)
         ShowSymptomMenu()
     }
     finally {
@@ -5390,8 +5377,10 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
     }
     BeginMacro("F2 상담입력 2부", true)   ; design_review B22-3: 1부 로그 모음을 이어 씀 -> 2부에서 멈추면 1부에서 한 일도 오류 파일에 남음
     F2RecMenuPending := false
+    Tip("🚀 [F2] 증상 입력 중...", 0)   ; 7.1.3 툴팁 간소화: 2부 진행 툴팁은 이것 하나 (AI 추천·탭·검색·[저장]·접기 단계마다 바꾸던 6개를 뺌)
     chromeHwnd := Step3Context.chromeHwnd
     prodInfo   := Step3Context.prodInfo
+    noContract := Step3Context.HasOwnProp("productOnly") && Step3Context.productOnly   ; 7.0.3 제품군만 - 완료 안내에 한 줄 (고친 부분 점검 X2)
     finished   := false   ; [저장]까지 누르고 저장 확인·완료 안내까지 끝났는지
     aiResumed  := false   ; 같은 계약의 추천 창이 이미 떠서 이번 2부는 'AI 추천'을 누르지 않음 (#105 두기)
     aiSkipped  := false   ; 'AI 추천' 단추를 못 찾아 누르지 않음 -> 완료 안내에 한 줄 (design_review C Q11 답 (나) 남김 - 사용자가 직접 할 일)
@@ -5445,7 +5434,6 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             Log("F2   2부: 같은 계약 추천 창이 이미 떴음 -> AI 추천 생략")
             F2Step("AI 추천 생략 (같은 계약)")
         } else if (drawerNow.aiBtn) {
-            Tip("💡 [F2] AI 추천 적용 중...", 0)
             F2Step("AI 추천")
             ; [w136 두기 - 실측 뒤 정함 M4: 클릭 뒤 120ms] AI 추천 결과(상담 결과 추천 창)는 약 6.7초 뒤에 뜨고 그 사이 화면 변화가 없음(업무 PC 실측 ⑩)
             ;  -> 결과를 기다리지 않고 증상 입력을 먼저 진행하는 흐름이라 클릭 반영 여유만 둠
@@ -5483,7 +5471,6 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ; ---------------------------------------------------------
         ; [9단계] '증상검색' 탭 -> 전환 확인 (전환 전 제품검색 패널을 착각해 이전 고객 증상을 고르는 사고 방지)
         ; ---------------------------------------------------------
-        Tip("🔍 [F2] 증상검색 탭 선택", 0)
         F2Step("증상검색 탭 선택")
         ; [점검 X1 2026-10-24] 이미 선택(1)된 탭은 누르지 않고 바로 전환 확인으로 (1부 5단계와 같은 이유 - 서랍이 '증상검색' 탭을 연 채 남은 경우)
         ;  - 최적화 F2-1 (2026-10-24): 바로 앞 서랍 스캔(8단계 대기·AI 추천 뒤 다시 읽기·서랍 열기 대기 중 마지막 - 탭 선택 상태·추천 창 함께 읽음, 사이 클릭 없음)을 그대로 씀
@@ -5525,7 +5512,6 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         if RecModalBlocks("증상 검색")
             return
         sympPrevSig := FlowScan.TreeSignature(sympBefore)   ; 이번 검색 결과로 갱신된 뒤에만 선택 (이전 고객 증상 결과 오선택 방지)
-        Tip("✍️ [F2] 증상 검색: " symptomInfo.name, 0)
         if !SafeClick(drawerNow.searchInput, 50)
             return
         ; [D1] 커서가 'Search' 편집칸(50004)으로 확인될 때만 ^a{Backspace}·검색어 입력 (1부 제품 검색과 같은 규칙)
@@ -5555,7 +5541,6 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 서버 검색 결과 대기 최대 5초 x 대기배율 (갱신되는 즉시 진행 / 목록 그대로 + 검색어 포함이면 2.5초에 인정 - w139 두기)
         ;  - v7 결정 c113: 검색 1회 다시 하던 길 뺌 / c61: 증상 '직전 다른 검색어 목록 거부'(메모리 기억)는 뺌 (제품 쪽만 남김 - 결정 note)
         ; ---------------------------------------------------------
-        Tip("🎯 [F2] 소분류 선택", 0)
         F2Step("증상 선택")
         sympItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, 1, drawerLeftX, treeMinY, WaitMs(5000), sympPrevSig, symptomInfo.keyword)
         if RecModalBlocks("증상 선택")   ; 목록 대기 스캔에서 추천 창이 보임 (목록을 못 찾은 경우도 추천 창 안내 우선)
@@ -5588,7 +5573,6 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 못 찾으면 저장하지 않고 멈춤 (추정 클릭 후 거짓 완료 위험 - v6에서 제거) / 서랍 창 안에 [저장]이 둘이면 고르지 않음 (c43·Q12)
         ;  - 누르기 직전 추천 창을 새로 확인: 마지막 목록 스캔 뒤 추천 창이 떴으면 서랍 [저장] 자리가 추천 창에 가려짐 (스캔 1회 0.1~0.3초)
         ; ---------------------------------------------------------
-        Tip("💾 [F2] 상담 내용 저장 중...", 0)
         F2Step("저장 클릭")
         if (!drawerNow.saveBtn) {
             F2Stop("[저장] 단추 못 찾음 - 저장 안 함"
@@ -5645,7 +5629,6 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 저장 확인 뒤 추천 창이 이미 떠 있으면 그 아래를 누르지 않음 (추천 창이 클릭을 받음) -> 작업 정리 뒤 추천 메뉴 바로
         ;  - 누른 뒤 실제로 접혔는지 확인 (최대 1.5초 x 대기배율) -> 안 접혔으면 로그만
         ; ---------------------------------------------------------
-        Tip("🔽 [F2] 검색 도구 접기...", 0)
         F2Step("검색 도구 접기")
         if (modalUp) {
             F2RecMenuPending := true
@@ -5664,6 +5647,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 추천 창은 'AI 추천' 결과라 저장 뒤 몇 초 늦게 뜨거나(실측 6.7초) 안 뜰 때도 있음 -> 경고 없이 감시만 이어 감
         ;  - #105: 같은 계약 생략이면 새 추천 창이 뜨지 않으므로 감시를 켜지 않음 / 추천 창이 이미 떠 있으면(modalUp) 감시 대신 정리 뒤 메뉴 바로
         Tip("🎉 [F2 완료] " prodInfo.mid " / " symptomInfo.name " 저장했습니다."
+            . (noContract ? "`nℹ️ 계약번호 없이 제품군만 진행했습니다. (구독여부·구독계약번호는 넣지 않음)" : "")
             . (aiSkipped ? "`nℹ️ AI 추천 단추를 못 찾아 누르지 않았습니다. (필요하면 직접 눌러 주세요)" : "")
             . ((aiResumed || modalUp) ? "" : "`n⏳ 상담 결과 추천 창이 뜨면 메뉴를 띄웁니다 (안 뜨는 경우도 있음)"), 3000)
         if (!aiResumed && !modalUp)
@@ -5720,10 +5704,10 @@ WatchRecommendModal() {
         return
     }
     if ((A_TickCount - RecommendWatchStartTick) > RecommendWatchMaxMs) {
+        ; 7.1.1 (사용자 2026-10-26): 한도에 닿으면 안내 없이 조용히 끝냄 - 'AI 추천'을 제대로 눌러도 창이 안 뜨는 날이 있어 끝 안내가 불편했음
+        ;  (로그 한 줄만 / 나중에 뜨면 F2로 메뉴를 열 수 있는 것은 그대로)
         StopRecommendWatcher()
-        if (IsMacroRunning || PopupManager.IsOpen || A_IsSuspended)   ; 다른 일 중이면 조용히 끝 (F2로 언제든 메뉴를 열 수 있음)
-            return
-        Tip("ℹ️ 상담 결과 추천 창이 " (RecommendWatchMaxMs // 1000) "초 동안 뜨지 않아 기다리기를 멈췄습니다.`n나중에 뜨면 F2를 눌러 추천 메뉴를 열 수 있습니다.", 3000)
+        Log("F2   상담 결과 추천 창이 " (RecommendWatchMaxMs // 1000) "초 동안 안 뜸 -> 기다리기 끝 (안내 없음)")
         return
     }
     if (IsMacroRunning || PopupManager.IsOpen || A_IsSuspended)
@@ -5747,7 +5731,7 @@ ShowRecommendMenu() {
     ; F2 수동 호출로 메뉴를 띄운 경우에도 감시 중지 (감시가 계속 돌면 추천 선택 후 열린 이력셋 팝업을
     ;  추천 메뉴로 다시 덮어써, F1 입력 시 체크박스를 다시 클릭하는 오입력이 생길 수 있음)
     StopRecommendWatcher()
-    ; 감시와 작업 정리 뒤 타이머가 겹쳐 두 번 불려도 이미 떠 있는 메뉴가 Show의 '같은 팝업이면 닫기'로 사라지지 않게
+    ; 감시와 작업 정리 뒤 타이머가 겹쳐 두 번 불려도 이미 떠 있는 메뉴를 다시 그리지 않게 (추천 창 처리 시각도 다시 적지 않음)
     if PopupManager.IsActive("recommend")
         return
     RecShownTick := A_TickCount   ; 추천 창이 처리 단계로 넘어감 (F3가 '곧 뜰 추천 창' 확인을 생략하는 근거 / #105 같은 계약 생략 판정)
@@ -5836,7 +5820,7 @@ ProcessRecommendSelect(choice) {
             }
             Tip("📌 [상담결과] " need "번 상담유형 선택 중...", 0)
             rowBefore := UIAHelper.InnerCheckState(row)   ; 누르기 전 그 행 체크 상태 (1 체크 / 0 아님 / -1 판정 불가)
-            if !SafeClick(row, 60, row.cx, row.cy)       ; 체크 칸 -> 안의 체크박스에 동작 (UIAHelper.ClickElement - InnerTarget)
+            if !SafeClick(row, 60)                       ; 체크 칸 -> 안의 체크박스에 동작 (UIAHelper.ClickElement - InnerTarget, 점은 행 가운데 - 7.0.3 정리: 기본값과 같은 점 인자를 뺌)
                 return
             ; 체크 뒤 추천 창이 다시 그려질 수 있으므로 무상·처리내용은 새 스캔 요소로 누름 (보이는 즉시 진행, 최대 2초 x 대기배율)
             if !WaitUntil(() => (modal := FlowScan.ScanRecommendModal(chromeHwnd)).bodyEdit, WaitMs(2000), 50, 1) {
@@ -5950,8 +5934,7 @@ ScanTreeBaseline(chromeHwnd, col, drawerLeftX, treeMinY, allSel := false) {
 ; ==========================================================
 ClickTreeItemVerified(chromeHwnd, col, idx, item, drawerLeftX, treeMinY) {
     global IsMacroRunning
-    if (FlowScan.recModalSeen)        ; 바로 앞 목록 스캔에서 '상담 결과 추천' 창이 서랍을 덮음 -> 누르지 않음
-        return -4
+    ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 누르기 전 추천 창 확인을 뺌 - 부르는 3곳이 바로 앞에서 같은 스캔 결과로 RecModalBlocks를 봄)
     if !SafeClick(item, 60)           ; 클릭 뒤 고정 대기는 짧게 (아래에서 선택 상태가 바뀐 것을 확인하며 기다림)
         return -3
     st := "", fresh := 0
@@ -6073,7 +6056,9 @@ WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 3000) {
 ; ==========================================================
 ; [3번 기능 (F3)] 발송 문구 팝업 -> 처리결과 -> 발송업무 제목·내용 -> (보내기) (순수 UIA)
 ;  - 팝업: [F1] 기본 / [F2] 납부방법 변경 줄 포함 / [F3]·[F4] 같은 순서 + '보내기' + 발송 확인 뒤 변수삭제
-;  - [F1]~[F4] 모두: 발송업무 전에 상담 화면 '처리결과'를 [옵션] 처리결과 항목(기본 '기타_기타')으로 바꾸고 [저장] (6.3.0 - F3SetResult)
+;  - [F1]~[F4] 모두: 시작 때 상담 결과 추천 창이 떠 있으면 '적용'을 누르고 닫힘 확인 뒤 이어서 (7.1.4 - F3ApplyRecommend)
+;  - [F3]·[F4]만: 발송업무 전에 상담 화면 '처리결과'를 [옵션] 처리결과 항목(기본 '기타_기타')으로 바꾸고 [저장] (6.3.0 - F3SetResult)
+;    (7.1.3: '--없음--'·'재통화'·'응대중'일 때만 바꾸고 나머지는 그대로 두고 넘어감 / 7.1.4: [F1]·[F2]는 처리결과를 손대지 않음 - 사용자 2026-10-26)
 ;  - v7 (2026-10-23, design_f3 + design_review B1·B5·B13·B21): 멈춤은 모두 F3Stop(결과 객체) -> 끝 정리(F3Finish) -> 공통 멈춤 도우미(StopMacro)
 ;    / 실행 결과 3가지('완료' / '완료(확인 안 됨)' / '중단 - 이유', 결정 c157) / 측정 로그·좌표 잔재·탭 다시 누르기·시간 겹치기 뺌 (c152·c155·c159·c161)
 ; ==========================================================
@@ -6138,6 +6123,8 @@ F3Hint(kind) {
             return { types: [50004, 50019, 50033, 50032] }
         case "보내기":
             return { types: [50000, 50004, 50033, 50032] }
+        case "추천적용":   ; 7.1.4 추천 창 '적용' 단추·대화상자
+            return { types: [50000, 50032] }
     }
     return 0
 }
@@ -6169,16 +6156,28 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
     st.clip := true
     ReleaseModifiers(15)   ; 물리적 보조키 간섭 해제 대기
 
+    ; 7.1.3 툴팁 간소화 (사용자 요청 2026-10-26): F3 진행 툴팁은 이것 하나 (처리결과·칸 찾기·보내기 단계마다 바꾸던 3개를 뺌)
+    Tip("🚀 [F3] 발송업무 진행 중...", 0)
+
+    ; 0-2) 상담 결과 추천 창이 떠 있으면 '적용'을 누르고 닫힘 확인 ([F1]~[F4] 모두 - 7.1.4 사용자 요청 2026-10-26, F3ApplyRecommend)
+    ap := F3ApplyRecommend(hwnd)
+    if (ap.act == "stop" || ap.act == "handled")
+        return ap
+
     ; 1) 처리결과 ([옵션] 처리결과 항목으로 바꾸고 [저장] - 비우면 건너뜀)
-    r := F3SetResult(hwnd)
-    if (r.act == "stop" || r.act == "handled")
-        return r
-    st.warn .= r.warn
-    if r.HasOwnProp("rec")
-        st.recs.Push(r.rec)
+    ;  - 7.1.4 (사용자 요청 2026-10-26): 팝업 [F3]·[F4](보내기 하는 쪽)만 - [F1]·[F2]는 처리결과를 손대지 않고 바로 발송업무로
+    ;    (6.3.0의 '[F1]~[F4] 모두'를 바꿈)
+    if (pressSend) {
+        r := F3SetResult(hwnd)
+        if (r.act == "stop" || r.act == "handled")
+            return r
+        st.warn .= r.warn
+        if r.HasOwnProp("rec")
+            st.recs.Push(r.rec)
+    } else
+        Log("F3   처리결과 단계 건너뜀 (팝업 [F1]·[F2] - 처리결과는 손대지 않음)")
 
     ; 2) 발송업무 '제목'·'내용' 칸 찾기 (화면 밖이면 끌어오기, 탭이 안 열렸으면 탭 누름)
-    Tip("🚀 [F3] 제목·내용 칸 찾는 중...", 0)
     f := F3FindSendFields(hwnd)
     if (f.act != "ok")
         return f
@@ -6192,16 +6191,24 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
     fi := ""
     if ((fr := WaitFocus("제목", 50004, &fi)) != 1)
         return F3Stop("제목 입력", "'제목' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") " - " fi ")", "", hint)
-    ; 최적화 F3-1 (2026-10-24): 지움 뒤·제목 입력 뒤 쉼 50ms 2개를 뺌
-    ;  (지움과 입력은 같은 키 입력 줄에 차례로 들어감(SendMode Event·SetKeyDelay -1) / 입력 뒤에는 늘 추천 창 확인 읽기(약 0.1~0.3초)가 끼어 있음)
+    ; 최적화 F3-1 (2026-10-24): 지움 뒤·제목 입력 뒤 쉼 50ms 2개를 뺌 (지움과 입력은 같은 키 입력 줄에 차례로 들어감 - SendMode Event·SetKeyDelay -1)
     Send("^a{Backspace}")
     SendText(SendTitleText)   ; 클립보드를 쓰지 않는 유니코드 직접 입력
+    ; [7.0.3 제목 반영 확인] 내용 칸 앞 추천 창 읽기를 빼면서(아래 4) 제목 입력 직후 바로 내용 칸으로 커서를 옮기게 됨
+    ;  -> 크롬이 제목 글자를 다 받기 전에 커서가 옮겨지면 남은 글자가 내용 칸으로 가 ^a로 지워짐(제목 잘림, [F1]·[F2]는 보내기 전 제목 확인이 없음)
+    ;  -> 커서 칸('제목') 값이 넣은 제목과 같아질 때까지 확인 (최대 1초 x 대기배율 - F2 계약번호 칸 값 확인과 같은 방식 / 값은 비교만, 남기지 않음)
+    ;  (고친 부분 점검 rC-1 2026-10-26 - 빼기 전에는 사이의 추천 창 읽기(0.1~0.3초)가 순서를 지켜 줬음)
+    TitleNorm(t) => Trim(RegExReplace(t, "\s+", " "))
+    titleName := "", titleVal := ""
+    if !WaitUntil(() => (UIAHelper.GetFocused(&titleName, &titleVal, true) && titleName == "제목" && TitleNorm(titleVal) == TitleNorm(SendTitleText)), WaitMs(1000), 30, 2)
+        return F3Stop("제목 입력", "제목 입력 확인 안 됨 ('제목' 칸 값이 넣은 제목과 다름·못 읽음)", "제목 칸에 입력함 - 내용은 아직", hint)
 
-    ; 4) 내용: 추천 창 확인(늘 1번 - c160) -> 칸 누름 -> 커서 확인(D1) -> 지움 -> 빈 칸 확인(w165 신호) -> 클립보드 -> 붙여넣기 + 반영 확인
-    ;  - [#148 두기] 'AI 추천' 결과(상담 결과 추천 창, 약 6.7초 뒤)가 F3 도중 뜨면 내용 칸 클릭이 그 창에 들어감 -> 누르지 않고 멈춤
-    ;    (v7 결정 c160: 'AI 추천 뒤 15초 안'에만 보던 조건을 빼고 늘 1번 읽음 - 약 0.1~0.3초)
-    if (FlowScan.IsRecommendModalOpen(hwnd) == 1)
-        return F3Stop("내용 입력", "추천 창이 뜸 - 추천 창을 먼저 처리", "제목만 입력됨", hint)
+    ; 4) 내용: 칸 누름 -> 커서 확인(D1) -> 지움 -> 빈 칸 확인(w165 신호) -> 클립보드 -> 붙여넣기 + 반영 확인
+    ;  - [7.0.3 내용 칸 앞 추천 창 확인 뺌 - 사용자 결정 2026-10-26] (예전 #148·c160: 'AI 추천' 결과 창(약 6.7초 뒤)이 F3 도중 뜨면
+    ;    내용 칸 클릭이 그 창에 들어감 -> 누르기 전에 확인하고 멈춤 / 7.0.2는 대화상자 이름만 보는 가벼운 확인)
+    ;    -> 마우스·좌표로 누르던 때의 안전장치: 지금은 찾아 둔 '내용' 칸에 바로 누름이 가고(창이 덮어도 그 창으로 안 감),
+    ;       키 전 커서 확인(WaitFocus '내용' - 이름 글자 그대로)이 추천 창 칸('처리내용')을 거르고, 지운 뒤 빈 칸 확인도 '내용' 칸만 봄
+    ;    -> 추천 창이 커서를 가져가면 '내용 칸 커서 확인 안 됨'으로 키 없이 멈춤 (안내 문구만 다름) / F3 시작·'보내기' 전 추천 창 확인은 그대로
     BgStopNote := "제목은 입력됐습니다 (내용은 아직)"   ; 내용 칸 누르기를 못 하면 안내창의 '이미 끝난 일' (design_base 4.4 (9))
     ; 최적화 F3-1 (2026-10-24): 누른 뒤 쉼 50 -> 0 (바로 뒤 커서 확인(WaitFocus '내용')이 이름이 맞을 때까지 50ms마다 다시 읽음)
     ;  (누른 직후 다른 창이 앞에 나오면 SafeClick의 '포커스 잃음' 대신 아래 '내용 칸 커서 확인 안 됨'으로 멈출 수 있음 - 둘 다 키를 보내기 전에 멈춤)
@@ -6225,7 +6232,7 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
         return F3Stop("내용 입력", "클립보드에 내용을 넣지 못함", "제목만 입력됨")
     Sleep(80)   ; 클립보드 안착 (짧은 쉼 - 대기배율 안 곱함)
     ; 붙이기 전 칸이 빈 것을 위에서 확인함 -> '빈 칸 확인함'(knownEmpty)으로 부름: 최소 대기 없이 반영 확인 (design_review B5)
-    st.paste := PasteAndConfirm(body, 100, false, true)
+    st.paste := PasteAndConfirm(body, 100, true)   ; (7.1.0: 셋째 인자가 knownEmpty - 라이브러리가 '붙이기 전 값 읽기' 인자를 뺌)
     if (st.paste == 0)   ; 반영 확인 안 됨 -> 멈춤 (w27과 같은 규칙, Q8 답 - [F1]·[F2]도 / 0.7초 보호 대기는 PasteAndConfirm 안에서 이미 함)
         return F3Stop("내용 입력", "내용 붙여넣기 확인 안 됨", "제목 입력됨 - 내용 칸을 확인", hint)
 
@@ -6306,7 +6313,39 @@ F3Finish(st, out) {
 }
 
 ; ==========================================================
-; [F3 처리결과] 상담 화면 '처리결과'를 [옵션] 처리결과 항목(기본 '기타_기타')으로 바꾸고 편집 아래 [저장] (발송업무 전, 팝업 [F1]~[F4] 공통)
+; [F3 시작 - 추천 창 '적용'] 7.1.4 (사용자 요청 2026-10-26: F3를 시작했을 때 상담 결과 추천 창이 떠 있으면 '적용'을 누르고 나머지 작업을 이어서)
+;  - 읽는 곳: '상담 결과 추천' 대화상자와 그 안의 '적용' 단추 (FlowScan.ScanRecommendApply - 업무 PC F10 실측 2026-10-26)
+;  - 하는 일: 추천 창이 떠 있으면 '적용'을 1번 누르고, 추천 창이 닫힐 때까지 최대 5초 x 대기배율 -> 이어서 처리결과([F3]·[F4])·발송업무
+;    (추천 창이 없으면 아무것도 안 함 - 대화상자만 읽는 가벼운 읽기 1번)
+;  - 누르기 전: '적용' 단추가 대화상자 안에 정확히 1개 + 사용 가능(판정 불가는 그대로) / 누른 뒤: 대화상자 사라짐 - 안 닫히면 다시 누르지 않고 멈춤
+;  - 짐작 (업무 PC 스크린샷 2026-10-26 한 장): '적용' 뒤 'TA 추천 적용이 완료 되었습니다' 알림이 뜨고 상담 화면이 편집 모드([취소]·[저장])로 남는 듯함
+;    -> [F3]·[F4]는 이어지는 처리결과 단계(F3SetResult)가 편집 모드에서 처리결과를 고르고 [저장]까지 누름 / [F1]·[F2]는 [저장]하지 않음(사용자 선택)
+;  - 반환 act: "none" 추천 창 없음(읽기 실패 포함 - 뒤 단계의 추천 창 확인이 그대로 막음) / "ok" 적용하고 닫힘 확인 / F3Stop / "handled"
+; ==========================================================
+F3ApplyRecommend(hwnd) {
+    global BgStopNote
+    a := FlowScan.ScanRecommendApply(hwnd, false)
+    if (!a.ok || !a.open)
+        return { act: "none" }
+    hint := F3Hint("추천적용")
+    a := FlowScan.ScanRecommendApply(hwnd)
+    if (!a.btn || a.btn.enabled == 0)
+        return F3Stop("추천 창 적용", !a.ok ? "화면 읽기 실패" : (a.btnCount > 1) ? "'적용' 단추 " a.btnCount "개(여럿 - 누르지 않음)"
+                    : a.btn ? "'적용' 단추 사용 불가" : "추천 창 안 '적용' 단추 못 찾음", "", hint)
+    Log("F3   추천 창이 떠 있음 -> '적용' 누름")
+    BgStopNote := "추천 창 '적용'을 누르지 못했습니다 - 화면에서 '적용'을 직접 누른 뒤 F3를 다시 눌러 주세요"
+    if !SafeClick(a.btn, 60)
+        return { act: "handled" }
+    BgStopNote := ""
+    t0 := A_TickCount
+    if !WaitUntil(() => ((a := FlowScan.ScanRecommendApply(hwnd, false)).ok && !a.open), WaitMs(5000), 100)
+        return F3Stop("추천 창 적용", "'적용'을 눌렀지만 추천 창이 닫히지 않음 (다시 누르지 않음)", "추천 창 '적용' 1번 누름 - 추천 창에 빠진 값·오류 문구가 있는지 확인", hint)
+    Log("F3   추천 창 '적용' -> 닫힘 확인 (" (A_TickCount - t0) "ms)")
+    return { act: "ok" }
+}
+
+; ==========================================================
+; [F3 처리결과] 상담 화면 '처리결과'를 [옵션] 처리결과 항목(기본 '기타_기타')으로 바꾸고 편집 아래 [저장] (발송업무 전, 팝업 [F3]·[F4]만 - 7.1.4)
 ;  - 순서: 처리결과 줄·연필 -> 연필(편집 모드) -> 콤보 -> 목록 안 그 항목 -> 값 확인 -> 화면 안 나란한 [취소]·[저장] 짝의 [저장] -> 저장 확인
 ;    (개발 PC 실제 세일즈포스 2026-10-23: 연필 Invoke 0.3초 뒤 콤보 / 콤보는 감싼 단추로 열림 / 항목 Invoke 0.26초 뒤 값 반영
 ;     / 편집 아래 [취소]·[저장] 짝 창 기준 912,960·974,960 / [저장]은 시험에서 누르지 않고 [취소] - 업무 PC에서 처음 누름
@@ -6314,6 +6353,8 @@ F3Finish(st, out) {
 ;  - [옵션] 처리결과 (F3ResultTarget): 비우면 이 단계를 건너뜀 / 이름을 바꾸면 목록에서 그 이름의 항목을 고름 (2026-10-23 사용자)
 ;  - 사용자 선택 (2026-10-23): 저장된 값(보기 줄)이 이미 그 항목이면 건너뜀 / 이미 편집 모드여도 처리결과만 바꾸고 저장
 ;    / 편집 모드에서 그 항목이 골라져만 있으면 [저장]만 / [저장]을 누른 뒤 확인이 안 되면 다시 누르지 않고 안내만, 발송업무는 계속
+;  - 7.1.3 (사용자 요청 2026-10-26): '--없음--'·'재통화'·'응대중'이 아니면 모두 그 항목과 같게 봄 (F3ResultKept)
+;    -> 저장된 값이면 건너뜀 / 편집 모드에서 골라져만 있으면 바꾸지 않고 [저장]만
 ;  - 막혔을 때 (결정 c151 '나눠서' - Q8 답 (가): '이번 F3가 무엇이든 눌렀는가' 기준):
 ;    · 아직 아무것도 안 눌렀음(칸·연필 못 찾음, 읽기 실패, 칸 여럿 등) -> 경고만 남기고 발송업무 계속
 ;      (발송업무 탭이 앞이라 처리결과 칸이 안 읽히는 평소 화면에서도 발송이 막히지 않게)
@@ -6326,6 +6367,11 @@ F3Finish(st, out) {
 ;              / "stop" 멈춤 / "handled" 누르기를 못 해 멈춤 길이 이미 정리함
 ;  - 로그에는 처리결과 값(목록 값)·단계만 (고객 정보 없음)
 ; ==========================================================
+; 처리결과 값 v를 바꾸지 않고 둘지: '--없음--'(빈 값)·'재통화'·'응대중'만 [옵션] 항목으로 바꾸고 나머지는 모두 그대로 (점검 모드 F3도 같은 판정)
+;  (7.1.3 사용자 요청 2026-10-26: 그대로 둘 값을 늘리던 7.1.2 방식 대신 바꿀 값만 정함 - 업무 PC 스크린샷 2026-10-26 처리결과 목록:
+;   --없음-- · 완료 · 재통화 · 수리접수 · 응대중 · 기타_기타 · 기타_부재 · 기타_기접수 · 기타_고객직접해결/타사)
+F3ResultKept(v, target) => (v == target || !(v == "" || v == "--없음--" || v == "재통화" || v == "응대중"))
+
 F3SetResult(hwnd) {
     global F3ResultTarget, BgStopNote
     target := Trim(F3ResultTarget)
@@ -6334,12 +6380,13 @@ F3SetResult(hwnd) {
         return { act: "off", warn: "" }
     }
     pressed := false   ; 이번 F3가 연필·콤보·항목 중 하나라도 눌렀는지 (#151 '나눠서' 기준)
+    want := target     ; 저장할 값 (7.1.3: 편집 모드에서 그대로 두는 항목이 골라져 있으면 아래 2)에서 그 값으로 바꿈)
     hint := F3Hint("처리결과")
     editDone := "처리결과 편집 모드가 열려 있음 - 직접 고르고 [저장]하거나 [취소]"
     Block(why) {   ; 막힘: 누르기 전이면 경고만 / 누른 뒤면 멈춤
         if (!pressed) {
             Log("F3   처리결과 못 바꿈 -> 발송업무 계속: " why)
-            return { act: "warn", warn: "`n⚠️ 처리결과를 '" target "'로 저장하지 못했습니다 (" why "). 화면에서 처리결과를 확인해 주세요." }
+            return { act: "warn", warn: "`n⚠️ 처리결과를 '" want "'로 저장하지 못했습니다 (" why "). 화면에서 처리결과를 확인해 주세요." }
         }
         return F3Stop("처리결과", why, editDone, hint)
     }
@@ -6347,7 +6394,6 @@ F3SetResult(hwnd) {
         return F3Stop("처리결과", "추천 창이 떠 있음(" stage ") - 추천 창을 먼저 처리", pressed ? editDone : "", hint)
     }
 
-    Tip("🗂️ [F3] 처리결과 '" target "'로 바꾸는 중...", 0)
     s := FlowScan.ScanResultField(hwnd)
     if (!s.ok)
         return Block("화면 읽기 실패")
@@ -6355,8 +6401,8 @@ F3SetResult(hwnd) {
         return F3RecStop("시작")
     if (s.ambiguous != "")
         return Block("처리결과 칸이 여럿(" s.ambiguous ") - 다른 고객 화면이 열려 있는지 확인")
-    if (!s.combo && s.row && s.rowValue == target) {   ; 저장된 값(보기 줄)만 봄 - 편집 모드 콤보 값은 저장 전일 수 있어 아래에서 [저장]까지 함
-        Log("F3   처리결과 이미 '" target "' -> 건너뜀")
+    if (!s.combo && s.row && F3ResultKept(s.rowValue, target)) {   ; 저장된 값(보기 줄)만 봄 - 편집 모드 콤보 값은 저장 전일 수 있어 아래에서 [저장]까지 함
+        Log("F3   처리결과 이미 '" s.rowValue "'" ((s.rowValue == target) ? "" : " (그대로 두는 항목)") " -> 건너뜀")
         return { act: "ok", warn: "" }
     }
     fromVal := s.combo ? s.combo.value : s.rowValue
@@ -6377,9 +6423,11 @@ F3SetResult(hwnd) {
             return Block("처리결과 칸이 여럿(" s.ambiguous ")")
     }
 
-    ; 2) 콤보 -> 목록 안 그 항목 -> 값 확인 (이미 그 항목이 골라져 있으면 [저장]만 - 사용자 선택)
+    ; 2) 콤보 -> 목록 안 그 항목 -> 값 확인 (이미 그 항목이 골라져 있으면 [저장]만 - 사용자 선택 / 7.1.3: 그대로 두는 항목(F3ResultKept)도 그 값 그대로 [저장]만)
     ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
-    if (s.combo.value != target) {
+    if F3ResultKept(s.combo.value, target)
+        want := s.combo.value
+    else {
         if !SafeClick(s.combo, 60)
             return { act: "handled" }
         pressed := true
@@ -6397,8 +6445,7 @@ F3SetResult(hwnd) {
             return { act: "handled" }
         if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)   ; 개발 PC 실측 0.26초
             return Block("값이 안 바뀜")
-        if (s.recModal)
-            return F3RecStop("값 확인 뒤")
+        ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
     }
 
     ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
@@ -6406,14 +6453,14 @@ F3SetResult(hwnd) {
         return F3RecStop("저장 전")
     if (s.pairs != 1 || !s.save || s.save.enabled == 0)
         return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
-    BgStopNote := "처리결과는 '" target "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"   ; c156: [저장] 앞 메모는 남김
+    BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"   ; c156: [저장] 앞 메모는 남김
     if !SafeClick(s.save, 60)
         return { act: "handled" }
     BgStopNote := ""
 
     ; 4) 저장 확인: 편집 칸이 닫히고 보기 줄 값이 그 항목 (최대 5초 x 대기배율) - 안 되면 다시 누르지 않음 (사용자 선택: 안내만 하고 계속)
-    if WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == target), WaitMs(5000), 100) {
-        Log("F3   처리결과 '" fromVal "' -> '" target "' 저장 확인")
+    if WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == want), WaitMs(5000), 100) {
+        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인")
         return { act: "ok", warn: "" }
     }
     Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음)")
@@ -6429,7 +6476,9 @@ F3SetResult(hwnd) {
 ;  - '제목' 칸이 없고 탭이 있으면 탭을 한 번 누르고 '제목' 칸이 보일 때까지 최대 3초 x 대기배율 (다시 누르지 않음 - 결정 c152)
 ;  - 탭을 누른 뒤에도 두 칸이 다 안 보이면 한 번 더 끌어오기 / 스크롤 요청을 못 했으면 '제목' 칸이 보일 때 두 칸이 보일 때까지 최대 3초
 ;    (Q9 답 (나) 남김 - 조건 대기이고 스크롤 요청을 못 하는 화면에서 F3가 멈추지 않게, 실측 ⑨ 뒤 다시 봄 / c153의 '탭만 보이면 끌어오기 건너뛰기'는 뺌)
-;  - [#162 두기 - 실측 뒤 다시 정함] 열린 '검색 도구' 서랍이 칸을 덮으면 멈춤
+;  - 7.0.3 (사용자 선택 2026-10-26 - 필요 없는 로직 정리):
+;    · 열린 '검색 도구' 서랍이 칸을 덮어도 멈추지 않음 (결정 c162 바뀜 - 칸은 찾아 둔 요소에 바로 커서를 넣고, 키 전 커서·붙여넣기·보내기 전 값 확인이 그대로 막음)
+;    · 추천 창 확인은 첫 읽기 한 번만 (스크롤·탭 뒤 다시 보던 것과 대기 조건의 추천 창을 뺌 - 결정 #148 바뀜 / '보내기' 직전 확인은 그대로)
 ;  - 반환: { act: "ok", scan, startY, tabMinY } / F3Stop(...) / { act: "handled" }
 ; ==========================================================
 F3FindSendFields(hwnd) {
@@ -6446,18 +6495,15 @@ F3FindSendFields(hwnd) {
             return 0
         Log("F3   발송업무 " what "이 화면 밖 -> 보이도록 스크롤 요청")
         got := 0
-        WaitUntil(() => ((got := Scan()).titleEdit && got.bodyEdit) || (what == "탭" && got.sendTab) || got.recModal, WaitMs(3000), 50)
+        WaitUntil(() => ((got := Scan()).titleEdit && got.bodyEdit) || (what == "탭" && got.sendTab), WaitMs(3000), 50)
         return got
     }
-    F3RecStop() => F3Stop("발송업무", "추천 창이 떠 있음 - 추천 창을 먼저 처리", "", hint)   ; [#148] 탭·제목·내용 클릭이 모두 추천 창에 들어감
 
     s := Scan()
-    if (s.recModal)
-        return F3RecStop()
+    if (s.recModal)   ; [#148] 첫 읽기에 추천 창이 보이면 누르지 않고 멈춤 (7.0.3: 이 뒤 칸 찾기 중에는 다시 보지 않음)
+        return F3Stop("발송업무", "추천 창이 떠 있음 - 추천 창을 먼저 처리", "", hint)
     if (!(s.titleEdit && s.bodyEdit) && (moved := ScrollToSend(s)))
         s := moved
-    if (s.recModal)
-        return F3RecStop()
     tabClicked := false   ; 탭 단계를 거쳤는지 (눌렀거나, 이미 선택돼 누르지 않음 - 아래 한 번 더 끌어오기·Q9 대기는 같게)
     if (!s.titleEdit && s.sendTab) {
         ; [점검 X1 2026-10-24] 이미 선택(1)된 '발송업무' 탭은 누르지 않고 '제목' 칸 대기로
@@ -6469,38 +6515,21 @@ F3FindSendFields(hwnd) {
             return { act: "handled" }
         tabClicked := true
         ; '제목' 칸만 보여도 끝 (탭을 화면 가운데로 끌어온 뒤 누르면 '내용' 칸이 화면 아래로 잘릴 수 있음 - 내용 칸은 아래 끌어오기가)
-        WaitUntil(() => (s := Scan()).titleEdit || s.recModal, WaitMs(3000), 100)
+        WaitUntil(() => (s := Scan()).titleEdit, WaitMs(3000), 100)
     }
-    if (tabClicked && !s.recModal && !(s.titleEdit && s.bodyEdit)) {
+    if (tabClicked && !(s.titleEdit && s.bodyEdit)) {
         if (moved := ScrollToSend(s))
             s := moved
         else if (s.titleEdit)   ; Q9 (나): 스크롤 요청을 못 했으면 두 칸이 보일 때까지 (v6 그대로)
-            WaitUntil(() => ((s := Scan()).titleEdit && s.bodyEdit) || s.recModal, WaitMs(3000), 100)
+            WaitUntil(() => ((s := Scan()).titleEdit && s.bodyEdit), WaitMs(3000), 100)
     }
-    if (s.recModal)
-        return F3RecStop()
     sErr := (scrollErr != "") ? " (" scrollErr ")" : ""
     ; 제목·내용 칸은 UIA 요소 필수 (추정 좌표로 클릭 후 ^a{Backspace}로 다른 칸을 지우는 사고 방지) / 내용 칸도 제목을 넣기 전에 확인 ('반쯤 된' 화면을 남기지 않음)
     if (!s.titleEdit)
         return F3Stop("발송업무", "'제목' 칸 못 찾음" sErr " - 발송업무 화면인지 확인", "", hint)
     if (!s.bodyEdit)
         return F3Stop("발송업무", "'내용' 칸 못 찾음" sErr " - 발송업무 화면인지 확인", "", hint)
-    if F3DrawerCovers(s)
-        return F3Stop("발송업무", "검색 도구 서랍이 제목·내용 칸을 가림 - 서랍을 최소화한 뒤 다시", "", hint)
     return { act: "ok", scan: s, startY: startY, tabMinY: tabMinY }
-}
-
-; [서랍 가림] 열린 '검색 도구' 서랍(업무 PC 실측 840x480, 화면 아래 고정)이 v6 클릭 지점을 덮으면 true
-;  - F2가 멈추거나 접기를 생략해 서랍을 열어 둔 채 F3를 누른 경우 (서랍 위를 눌러 '완료'로 끝나는 것 방지 / 마지막 탭 읽기 기준, 추가 읽기 없음)
-;  - 판정 지점은 v6와 같음: 제목 = 칸 왼쪽 + min(120, 너비/2), 가운데 높이 / 내용 = 칸 왼쪽 + min(120, 너비/2), 위 + min(45, 높이/2)
-;    (c162 '두기 - 실측 뒤 다시 정함'이라 판정은 그대로 둠. 클릭은 요소에 바로 하므로 이 지점은 판정에만 씀 - 흉내 실행 3000번 v6 식과 같음)
-F3DrawerCovers(s) {
-    d := s.drawerRc
-    if (!d)
-        return false
-    InD(x, y) => (x >= d.x && x <= d.x + d.w && y >= d.y && y <= d.y + d.h)
-    t := s.titleEdit, b := s.bodyEdit
-    return InD(t.x + Min(120, t.w // 2), t.cy) || InD(b.x + Min(120, b.w // 2), b.y + Min(45, b.h // 2))
 }
 
 ; ==========================================================
@@ -6540,7 +6569,6 @@ F3PressSend(hwnd, startY, tabMinY) {
     ; 한 번만 누름 - 누르기를 못 하면 SafeClick 쪽 멈춤 안내창에 아래 메모가 붙음 (c156: 보내기 앞 메모는 남김)
     BgStopNote := "제목·내용 입력은 끝났습니다. '보내기'가 눌렸는지(제목·내용 칸이 비워졌는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요. (변수삭제는 하지 않았습니다)"
     Log("F3   보내기 누름")
-    Tip("📨 [F3] '보내기' 누르고 발송 확인 중...", 0)
     if !SafeClick(s.sendBtn, 60)
         return { act: "handled" }
 
@@ -6569,7 +6597,7 @@ F3PressSend(hwnd, startY, tabMinY) {
 ;      확인 = 누른 뒤 v7이 볼 신호(선택·값·체크·펼침·커서·목록 행)가 지금 읽히는가 (-1 판정 불가인지)
 ;    · 결과: [메인 가능] / [서브 필요 후보] (-> 막힌 전제) / [돌려 봐야 앎] (-> 반영 여부·시간처럼 화면만으로 모르는 전제) / [읽기 실패]
 ;      안 보이는 단계는 '볼 것 없음' - 흐름 끝 '#   볼 것 없음: …' 한 줄과 요약의 개수만
-;    · 단계(51): F1 11 · F2 1부 10 · F2 2부 7 · 추천 선택 4 · F3 8 · F4 1 · 엔진 E0 10 (번호 F1-1 … - 각 함수 주석에 v7 코드 자리)
+;    · 단계(50): F1 11 · F2 1부 9(F2a-2 서랍 접기는 7.0.3에서 뺌) · F2 2부 7 · 추천 선택 4 · F3 8 · F4 1 · 엔진 E0 10 (번호 F1-1 … - 각 함수 주석에 v7 코드 자리)
 ;      (E0-6~10 = 스캔 비용 비교 - 최적화 묶음 11, 2026-10-24: 같은 루트를 조건·캐시만 바꿔 번갈아 재어 개수·ms만 적음)
 ;    · 사용: 점검할 흐름의 화면을 띄우고 (키 입력 단계는 그 칸을 직접 눌러 커서를 넣고) Ctrl+Alt+F9
 ;  - 출력: logs\점검_날짜_시각_v판.log + 툴팁 요약('단계 n개 봄 · 메인 가능 n · 서브 필요 후보 n · 돌려 봐야 앎 n') + 실행 로그 'DIAG' 한 줄
@@ -6791,11 +6819,9 @@ class Diag {
     ; [준비 읽기] UIA·조건 필터·캐시 요청 3종·호출 시간 한도(IUIAutomation2)·logs 쓰기 (E0)
     static Ready() {
         global LogDir
-        rd := { uia: UIAHelper.Init() ? true : false, cond: false, cr: false, to: false, log: false }
+        rd := { uia: UIAHelper.Init() ? true : false, cond: false, cr: false, log: false }
         rd.cond := rd.uia && UIAHelper.CondCT(50000) && UIAHelper.CondNameNotEmpty()
         rd.cr := rd.uia && UIAHelper.CacheReq("base") && UIAHelper.CacheReq("state") && UIAHelper.CacheReq("dump")
-        if (rd.uia)
-            try rd.to := ComObjQuery(UIAHelper.uia, "{34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}") ? true : false
         try {
             if !DirExist(LogDir)
                 DirCreate(LogDir)
@@ -7026,24 +7052,25 @@ class Diag {
                 , !c.tab ? this.NA() : (c.tabSel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(c.tab)
                 , !c.tab ? this.NA() : (c.tabSel == -1) ? this.Bad("선택 상태 판정 불가 (-1)") : this.Ok("선택 상태 " c.tabSel " 읽힘"))
             if (!c.combo)
-                this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Bad(c.input ? "콤보 못 찾음 (입력칸 왼쪽 같은 줄)" : "입력칸을 못 골라 콤보를 정하지 않음"), this.NA(), this.NA())
+                this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Bad("입력칸을 못 골라 콤보를 정하지 않음" (c.HasOwnProp("pairN") ? " (콤보가 붙은 입력칸 " c.pairN "개 · '연락처' 값 " c.contactN "개 · 값 못 읽음 " c.unreadN "개)" : "")), this.NA(), this.NA())
             else if (c.comboVal == "계약자연락처")
                 this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.NA("이미 '계약자연락처' - 누르지 않음"), this.Ok("콤보 값 읽힘"))
             else if !this.Over("F1-9", "연락처 종류 콤보·'계약자연락처'") {
+                ; 7.0.3 키보드 한 길: 누르기 = 콤보 칸 누름(커서 넣기) / 확인 = 목록을 열면 '계약자연락처' 1개 (CsmsKeyPick이 강조를 확인한 뒤 Enter)
                 lo := FlowScan.ScanCsmsListOption(m.hwnd, "계약자연락처", c.combo)
-                this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", c.opener ? this.Ok("콤보·열기 단추 1개씩") : this.Bad("열기 단추 못 찾음"), this.Press(c.opener)
+                this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.Press(c.combo)
                     , lo.any ? ((lo.n == 1) ? this.Ok("목록 열림 - '계약자연락처' 1개") : this.Bad("목록 열림 - '계약자연락처' " lo.n "개"))
                     : this.Ask("목록을 연 뒤 '계약자연락처' 1개인지 (목록을 연 채 다시)"))
             }
-            this.Step("F1-10", "CSMS 입력칸 (커서)", c.input ? this.Ok("입력칸·조회 짝 1개")
-                : this.Bad("짝이 정확히 1개가 아님 (c43) - 화면 안 '입력하세요.' " this.Count(m, "입력하세요.", 50004) " · '조회' " this.Count(m, "조회", 50000))
+            this.Step("F1-10", "CSMS 입력칸 (커서)", c.input ? this.Ok("연락처 종류 칸이 붙은 입력칸·조회 짝 1개")
+                : this.Bad("연락처 종류 칸이 붙은 입력칸·조회 짝이 정확히 1개가 아님 - 화면 안 '입력하세요.' " this.Count(m, "입력하세요.", 50004) " · '조회' " this.Count(m, "조회", 50000))
                 , this.Cursor("입력하세요.", 0, c.input), this.CursorValue(c.input))
-            this.Step("F1-11", "'조회' 단추", c.button ? this.Ok("1개 (짝)") : this.Bad("짝이 정확히 1개가 아님 (c43)"), this.Press(c.button), this.NA())
+            this.Step("F1-11", "'조회' 단추", c.button ? this.Ok("1개 (짝)") : this.Bad("입력칸을 못 골라 정하지 않음"), this.Press(c.button), this.NA())
         }
     }
 
     ; ----------------------------------------------------------
-    ; [F2 1부] 연필(ScanF2Entry) · 서랍 접기 · 구독여부 콤보·'Y'(ScanInlineSubFields) · 계약번호 칸(WaitFocus '구독계약번호') · 서랍 열기 · 제품검색 탭
+    ; [F2 1부] 연필(ScanF2Entry) · 구독여부 콤보·'Y'(ScanInlineSubFields) · 계약번호 칸(WaitFocus '구독계약번호') · 서랍 열기 · 제품검색 탭
     ;  · Search 칸(WaitFocus 'Search') · 제품(중)·(소) 목록 행(ScanDrawerTreeColumn·ClickTreeItemVerified)  [파트 7]
     ; ----------------------------------------------------------
     static F2a(m) {
@@ -7051,22 +7078,19 @@ class Diag {
         if this.MainBad(m, "F2a", "상담 화면")
             return
         if (!m.hwnd || !m.entry) {
-            this.Hide("F2a-1~10", "F2 1부 (상담 창 없음·못 읽음)")
+            this.Hide("F2a-1", "F2 1부 (상담 창 없음·못 읽음)"), this.Hide("F2a-3~10", "F2 1부 (상담 창 없음·못 읽음)")   ; F2a-2는 7.0.3에서 뺌 - 9단계로 셈 (점검 rC-2)
             return
         }
         e := m.entry, d := m.drawer, il := m.inline
         onPage := (e.pencil || e.pencilHidden)
         editing := (e.pencil && e.pencil.alreadyEditing) || (il && (il.subCombo || il.contractEdit))
         if (!onPage)
-            this.Hide("F2a-1~2", "연필·서랍 접기 (고객상담 화면 아님)")
+            this.Hide("F2a-1", "연필 (고객상담 화면 아님)")
         else {
             this.Step("F2a-1", "'구독여부 편집' 연필", e.pencil ? this.Ok(e.pencil.alreadyEditing ? "이미 편집 모드 (계약번호 칸)" : "1개") : this.Bad("기준 범위 밖 - 맨 위로 스크롤(대체 길)")
                 , !e.pencil ? this.NA() : e.pencil.alreadyEditing ? this.NA("이미 편집 - 누르지 않음") : this.Press(e.pencil)
                 , editing ? this.Ok("편집 칸 보임") : this.Ask("누른 뒤 편집 칸이 열리는지 (편집 모드를 연 채 다시)"))
-            if (d && d.isSearchOpen)
-                this.Step("F2a-2", "서랍 접기 (입력 전)", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn), this.Ok("서랍 열림 판정 읽힘"))
-            else
-                this.Step("F2a-2", "서랍 접기 (입력 전)", this.Ok("서랍 닫힘"), this.NA("접을 것 없음"), this.Ok("서랍 열림 판정 읽힘"))
+            ; (7.0.3 정리: F2a-2 '서랍 접기 (입력 전)'는 F2가 서랍을 접지 않게 되어 뺌 - 단계 번호는 그대로 둠)
         }
         if (!editing)
             this.Hide("F2a-3~5", "구독여부 콤보·'Y'·계약번호 칸 (편집 모드 아님)")
@@ -7227,8 +7251,8 @@ class Diag {
         else {
             if (r.combo)
                 this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("편집 모드 (콤보 보임)"), this.NA("연필 누르지 않음"), this.Ok("콤보 보임"))
-            else if (r.row && r.rowValue == target)
-                this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("줄 1개"), this.NA("이미 '" target "' - 건너뜀"), this.Ok("보기 값 읽힘"))
+            else if (r.row && F3ResultKept(r.rowValue, target))
+                this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("줄 1개"), this.NA("이미 " UIAHelper.NameShown(r.rowValue) " - 건너뜀"), this.Ok("보기 값 읽힘"))
             else
                 this.Step("F3-1", "처리결과 보기 줄·연필", (r.ambiguous != "") ? this.Bad("여럿 (" r.ambiguous ")") : (r.row && r.pencil) ? this.Ok("줄·연필 1개씩")
                     : this.Bad(r.row ? "연필 못 찾음" : "줄 못 찾음"), this.Press(r.pencil), this.Ask("누른 뒤 콤보가 열리는지 (편집 모드를 연 채 다시)"))
@@ -7236,9 +7260,10 @@ class Diag {
                 this.Hide("F3-2~4", "처리결과 콤보·항목·짝 (편집 모드 아님)")
             else {
                 cb := r.combo
-                this.Step("F3-2", "처리결과 콤보", this.Ok("1개"), (cb.value == target) ? this.NA("이미 '" target "' - 누르지 않음") : this.Press(cb)
+                kept := F3ResultKept(cb.value, target)   ; 7.1.3: '--없음--'·'재통화'·'응대중'만 바꿈 (F3SetResult와 같은 판정)
+                this.Step("F3-2", "처리결과 콤보", this.Ok("1개"), kept ? this.NA("이미 " UIAHelper.NameShown(cb.value) " - 누르지 않음") : this.Press(cb)
                     , (cb.expanded != -1) ? this.Ok("펼침 " cb.expanded " · 값 " UIAHelper.NameShown(cb.value) " 읽힘") : this.Bad("펼침 상태 판정 불가 (-1)"))
-                if (cb.value == target)
+                if (kept)
                     this.Step("F3-3", "[옵션] 처리결과 항목", this.Ok("이미 골라져 있음"), this.NA("누르지 않음"), this.Ok("콤보 값"))
                 else
                     this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
@@ -7293,8 +7318,8 @@ class Diag {
     static E0(rd, m, s := 0) {
         global ScriptVersion, HKLibVersion, HKLibWant
         this.Flow("엔진 E0")
-        bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청") (rd.to ? "" : " 시간한도")
-        this.Step("E0-1", "화면 읽기 준비 (c33)", this.NA(), this.NA(), (bad == "") ? this.Ok("UIA·조건 필터·캐시 요청 3종·시간 한도(3초·5초) 됨") : this.Bad("안 됨:" bad))
+        bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청")   ; 7.1.0: 호출 시간 한도는 일부러 쓰지 않음 - 판정에서 뺌 (라이브러리 Init 설명)
+        this.Step("E0-1", "화면 읽기 준비 (c33)", this.NA(), this.NA(), (bad == "") ? this.Ok("UIA·조건 필터·캐시 요청 3종 됨 (호출 시간 한도는 쓰지 않음 - 7.1.0 결정)") : this.Bad("안 됨:" bad))
         if (!m.hwnd || m.n <= 0)
             this.Hide("E0-2", "렌더 창 vs 웹 문서 (상담 창을 못 읽음)")
         else

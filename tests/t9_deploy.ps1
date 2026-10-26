@@ -5,6 +5,12 @@
 $ImplDir = Split-Path $PSScriptRoot -Parent
 $script = Join-Path $ImplDir '배포본_만들기.ps1'
 $enc = [Text.UTF8Encoding]::new($false)
+# 판 번호는 원본에서 읽음 (7.0.1부터 실행 파일과 라이브러리 판이 다를 수 있음 - 2026-10-26)
+$srcExe = [IO.File]::ReadAllText((Join-Path $ImplDir 'salesforce_auto_v7.ahk'), $enc)
+$srcLib = [IO.File]::ReadAllText((Join-Path $ImplDir 'hk_lib_v7.ahk'), $enc)
+$sv = [regex]::Match($srcExe, '(?m)^global ScriptVersion\s*:=\s*"([^"]+)"').Groups[1].Value
+$lw = [regex]::Match($srcExe, '(?m)^global HKLibWant\s*:=\s*"([^"]+)"').Groups[1].Value
+$lv = [regex]::Match($srcLib, '(?m)^global HKLibVersion\s*:=\s*"([^"]+)"').Groups[1].Value
 $base = Join-Path $PSScriptRoot 't9'
 if (Test-Path $base) { Remove-Item $base -Recurse -Force }
 $script:pass = 0; $script:fail = 0
@@ -31,7 +37,7 @@ Check '① v7 만들기 exit 0' ($a.code -eq 0) $a.out
 Check '① 두 배포본 생김' ((Test-Path (Join-Path $dep 'HK_v7.ahk')) -and (Test-Path (Join-Path $dep 'HK_lib.ahk')))
 $hk = [IO.File]::ReadAllText((Join-Path $dep 'HK_v7.ahk'), $enc)
 Check '① #Include HK_lib.ahk 1줄 / hk_lib_v7 0줄' (([regex]::Matches($hk, '(?m)^#Include %A_ScriptDir%\\HK_lib\.ahk$')).Count -eq 1 -and -not $hk.Contains('hk_lib_v7'))
-Check '① 판·겹침·문법 줄' ($a.out.Contains('판: ScriptVersion 7.0.0 / HKLibWant 7.0.0 / HKLibVersion 7.0.0') -and $a.out.Contains('겹침 검사: 통과') -and $a.out.Contains('문법 검사: 통과'))
+Check '① 판·겹침·문법 줄' ($a.out.Contains("판: ScriptVersion $sv / HKLibWant $lw / HKLibVersion $lv") -and $a.out.Contains('겹침 검사: 통과') -and $a.out.Contains('문법 검사: 통과'))
 Check '① 처음엔 백업 없음' (-not (Test-Path (Join-Path $dep '백업')))
 $a.out
 # ② 다시 만들기 -> 백업 2개 (판·시각 이름)
@@ -39,7 +45,7 @@ Start-Sleep -Seconds 1
 $a2 = Run @('-Root', $r1)
 $bk = @(Get-ChildItem (Join-Path $dep '백업') -File | ForEach-Object { $_.Name })
 Check '② 다시 만들기 exit 0' ($a2.code -eq 0) $a2.out
-Check '② 백업 2개 (HK_v7_v7.0.0_시각 / HK_lib_v7.0.0_시각)' ($bk.Count -eq 2 -and ($bk -match '^HK_v7_v7\.0\.0_\d{8}_\d{6}\.ahk$').Count -eq 1 -and ($bk -match '^HK_lib_v7\.0\.0_\d{8}_\d{6}\.ahk$').Count -eq 1) ($bk -join ', ')
+Check "② 백업 2개 (HK_v7_v$($sv)_시각 / HK_lib_v$($lv)_시각)" ($bk.Count -eq 2 -and ($bk -match ('^HK_v7_v' + [regex]::Escape($sv) + '_\d{8}_\d{6}\.ahk$')).Count -eq 1 -and ($bk -match ('^HK_lib_v' + [regex]::Escape($lv) + '_\d{8}_\d{6}\.ahk$')).Count -eq 1) ($bk -join ', ')
 "  백업: " + ($bk -join ', ')
 # ③ #Include 줄 2개 -> 멈춤 (배포본 그대로)
 $r3 = NewRoot 'r3'
@@ -58,15 +64,15 @@ Check '④ 전역 겹침 -> exit 1·LogDir 이름' ($a4.code -eq 1 -and $a4.out.
 # 판 다름 -> 멈춤
 $r5 = NewRoot 'r5'
 $l5 = Join-Path $r5 'hk_lib_v7.ahk'
-[IO.File]::WriteAllText($l5, [IO.File]::ReadAllText($l5, $enc).Replace('global HKLibVersion := "7.0.0"', 'global HKLibVersion := "7.0.1"'), $enc)
+[IO.File]::WriteAllText($l5, [regex]::Replace([IO.File]::ReadAllText($l5, $enc), '(?m)^(global HKLibVersion := )"[^"]+"', '${1}"9.9.8"'), $enc)
 $a5 = Run @('-Root', $r5)
-Check '판 다름 -> exit 1' ($a5.code -eq 1 -and $a5.out.Contains('HKLibVersion(7.0.1) != HKLibWant(7.0.0)')) $a5.out
+Check '판 다름 -> exit 1' ($a5.code -eq 1 -and $a5.out.Contains("HKLibVersion(9.9.8) != HKLibWant($lw)")) $a5.out
 # 백업 실패 -> 바꾸지 않음 (백업 폴더 자리에 같은 이름 '파일'을 두어 폴더를 못 만들게)
 $r6 = NewRoot 'r6'
 $null = Run @('-Root', $r6)
 $before = [IO.File]::ReadAllText((Join-Path $r6 '배포\HK_v7.ahk'), $enc)
 $e6 = Join-Path $r6 'salesforce_auto_v7.ahk'
-[IO.File]::WriteAllText($e6, [IO.File]::ReadAllText($e6, $enc).Replace('global ScriptVersion        := "7.0.0"', 'global ScriptVersion        := "7.0.9"'), $enc)
+[IO.File]::WriteAllText($e6, [regex]::Replace([IO.File]::ReadAllText($e6, $enc), '(?m)^(global ScriptVersion\s*:=\s*)"[^"]+"', '${1}"7.0.9"'), $enc)
 [IO.File]::WriteAllText((Join-Path $r6 '배포\백업'), 'x', $enc)
 $chkN0 = ChkCount
 $a6 = Run @('-Root', $r6)
@@ -91,7 +97,7 @@ $null = Run @('-Root', $r9)
 $d9 = Join-Path $r9 '배포'
 foreach ($f in @('salesforce_auto_v7.ahk', 'hk_lib_v7.ahk')) {
     $p9 = Join-Path $r9 $f
-    [IO.File]::WriteAllText($p9, [regex]::Replace([IO.File]::ReadAllText($p9, $enc), '(?m)^(global (?:ScriptVersion|HKLibWant|HKLibVersion)\s*:=\s*)"7\.0\.0"', '${1}"7.0.9"'), $enc)
+    [IO.File]::WriteAllText($p9, [regex]::Replace([IO.File]::ReadAllText($p9, $enc), '(?m)^(global (?:ScriptVersion|HKLibWant|HKLibVersion)\s*:=\s*)"[^"]+"', '${1}"7.0.9"'), $enc)
 }
 $libB = [IO.File]::ReadAllText((Join-Path $d9 'HK_lib.ahk'), $enc); $exeB = [IO.File]::ReadAllText((Join-Path $d9 'HK_v7.ahk'), $enc)
 foreach ($lk in @('HK_lib.ahk', 'HK_v7.ahk')) {

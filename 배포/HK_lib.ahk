@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-global HKLibVersion := "7.0.0"
+global HKLibVersion := "7.1.0"
 if (Ord("한") != 0xD55C) {
 SplitPath(A_LineFile, &hkLibFile)
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -165,7 +165,6 @@ return out
 }
 HandleGlobalError(thrown, mode) {
 global IsMacroRunning, IsConfirming, MacroName, StopRecorded, LastStopFile
-try BlockInput("MouseMoveOff")
 ToolTip()
 msgPart := "", where := "", stk := ""
 if IsObject(thrown) {
@@ -341,7 +340,7 @@ file := ""
 return file
 }
 StopMacro(reason, opt := 0) {
-global IsMacroRunning, IsConfirming, LastPasteTick, MacroStartTick, StopRecorded, StopRecordedFor, MacroName
+global IsMacroRunning, IsConfirming, MacroStartTick
 static busy := false, busyTick := -1
 if (!IsMacroRunning && OptGet(opt, "run", "") == "")
 return ""
@@ -364,16 +363,9 @@ EmergencyStopMacro(reason)
 return file
 }
 cleanup := OptGet(opt, "cleanup", 0)
-if IsObject(cleanup) {
-if (LastPasteTick && A_TickCount - LastPasteTick < 1500)
-Sleep(500)
+if IsObject(cleanup)
 try cleanup.Call()
-}
 if (runTick != -1 && MacroStartTick != runTick) {
-if (IsMacroRunning && StopRecorded && StopRecordedFor == MacroName) {
-Log("STOP 멈춤 기록 뒤 끝나지 않은 작업 [" MacroName "]을 끝냄 (안전망)")
-EndMacro("중단 - 멈춤 기록 뒤 끝나지 않음")
-}
 Log("STOP 안내 생략 (기록하는 사이 다른 작업이 돎 - 그 작업 안내를 덮지 않음): " reason)
 return file
 }
@@ -443,17 +435,14 @@ Sleep(50)
 }
 return false
 }
-RestoreClipOrWarn(clipAll, clipText, notice := "", noticeMs := 3000) {
-if SafeRestoreClipboard(clipAll, clipText) {
-if (notice != "")
-Tip(notice, noticeMs)
+RestoreClipOrWarn(clipAll, clipText) {
+if SafeRestoreClipboard(clipAll, clipText)
 return true
-}
 Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
-Tip((notice != "" ? notice "`n" : "") "⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요.", Max(noticeMs, 3000))
+Tip("⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요.", 3000)
 return false
 }
-PasteAndConfirm(text, minWaitMs := 350, preRead := true, knownEmpty := false) {
+PasteAndConfirm(text, minWaitMs := 350, knownEmpty := false, _old := 0) {
 global LastPasteTick, IsMacroRunning, StepLogOn
 probe := ""
 for ln in StrSplit(text, "`n", "`r") {
@@ -474,7 +463,7 @@ reader := (probe != "") ? PasteReader() : 0
 before := 0, preOk := false, preV := ""
 if (reader && knownEmpty)
 preOk := true
-else if (reader && preRead) {
+else if (reader) {
 v := ""
 if reader(&v)
 before := ProbeCount(v), preOk := true, preV := v
@@ -677,7 +666,7 @@ s := Trim(RegExReplace(String(s), "[\r\n\t]+", " "))
 return (StrLen(s) > maxLen) ? RTrim(SubStr(s, 1, maxLen - 1)) "…" : s
 }
 BindAction(fn, args*) => (*) => fn(args*)
-SafeClick(target, postWait := 50, x := 0, y := 0) {
+SafeClick(target, postWait := 50) {
 global IsMacroRunning
 if (!IsMacroRunning)
 return false
@@ -692,7 +681,7 @@ if !(IsObject(target) && target.HasOwnProp("ref") && IsObject(target.ref)) {
 StopForBgClickFail(target, "찾아 둔 요소가 없음")
 return false
 }
-if (!x && !y)
+x := 0, y := 0
 TargetPoint(target, &x, &y)
 why := ""
 how := UIAHelper.ClickElement(target.ref, x, y, &why)
@@ -710,8 +699,8 @@ return false
 return true
 }
 TargetPoint(t, &x, &y) {
-x := t.HasOwnProp("cx") ? t.cx : t.HasOwnProp("x") ? t.x : 0
-y := t.HasOwnProp("cy") ? t.cy : t.HasOwnProp("y") ? t.y : 0
+x := t.HasOwnProp("cx") ? t.cx : 0
+y := t.HasOwnProp("cy") ? t.cy : 0
 }
 StopForBgClickFail(target, why) {
 global MacroStep, BgStopNote
@@ -810,14 +799,7 @@ if (!failLogged)
 Log("UIA  화면 읽기 준비 실패 (UIA·캐시 요청)"), failLogged := true
 return false
 }
-try {
-u2 := ComObjQuery(uia, "{34723AFF-0C9D-49D0-9896-7AB52DF8CD8A}")
-ComCall(61, u2, "UInt", 3000)
-ComCall(63, u2, "UInt", 5000)
-Log("UIA  호출 시간 한도 설정 (연결 3초 / 요청 5초)")
-} catch {
-Log("UIA  호출 시간 한도 미지원 (기본값 유지)")
-}
+Log("UIA  호출 시간 한도 쓰지 않음 (크롬 응답을 끝까지 기다림 - 7.1.0 결정)")
 this.creqs["base"] := cr
 this.uia := uia
 return true
@@ -1535,9 +1517,8 @@ out := [], t0 := A_TickCount
 prevUntil := this.dumpUntil, seq0 := this.slowSeq
 this.dumpUntil := t0 + budgetMs
 try {
-hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), hints := OptGet(els, "hints", 0)
-near := OptGet(els, "near", 0), targets := OptGet(els, "targets", 0), wantFocus := OptGet(els, "focus", false)
-cts := IsObject(cts) ? cts : [], hints := IsObject(hints) ? hints : [], targets := IsObject(targets) ? targets : []
+hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), targets := OptGet(els, "targets", 0), wantFocus := OptGet(els, "focus", false)
+cts := IsObject(cts) ? cts : [], targets := IsObject(targets) ? targets : []
 wx := 0, wy := 0
 if (hwnd) {
 try {
@@ -1590,7 +1571,7 @@ this.dumpUntil := A_TickCount + budgetMs
 out.Push("요소: 넘겨받은 것 없음")
 return out
 }
-rows := [], skipped := 0, onN := 0, hitN := 0, notRead := 0
+rows := [], skipped := 0, onN := 0, notRead := 0
 for el in src {
 cachedEl := this.CachedCT(el, &ct)
 if (!cachedEl && !this.DumpLive()) {
@@ -1607,24 +1588,16 @@ if (InStr(name, "콜센터") || InStr(name, "고객님")) {
 skipped++
 continue
 }
-hit := ""
-for h in hints
-if InStr(name, h) {
-hit := h
-break
-}
-hitN += (hit != "")
 lab := this.LabelOf(name)
-rc := el.Rect, off := el.Off
+off := el.Off
 if (!cachedEl)
 this.DumpTook(tr)
 onN += !off
-rank := ((hit != "") ? 0 : (lab != "") ? 1 : 2) * 2 + (off ? 1 : 0)
-dist := IsObject(near) ? Abs(rc.cx - near.cx) + Abs(rc.cy - near.cy) : 0
-rows.Push({ el: el, hit: hit, rank: rank, dist: dist })
+rank := ((lab != "") ? 0 : 2) + (off ? 1 : 0)
+rows.Push({ el: el, rank: rank })
 }
-out.Push("요약: 화면 안 " onN "개 / 단서 맞음 " hitN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : "")
-. " / 아래 최대 " maxShow "개 (단서·라벨·화면 안·가까운 순)")
+out.Push("요약: 화면 안 " onN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : "")
+. " / 아래 최대 " maxShow "개 (라벨·화면 안·문서 순)")
 picked := 0
 while (picked < maxShow && rows.Length) {
 if (picked && !this.DumpLive()) {
@@ -1633,11 +1606,11 @@ break
 }
 bi := 1
 for i, r in rows
-if (r.rank < rows[bi].rank || (r.rank == rows[bi].rank && r.dist < rows[bi].dist))
+if (r.rank < rows[bi].rank)
 bi := i
 r := rows.RemoveAt(bi)
 picked++
-out.Push(MaskDigits("#" picked " " this.ElLine(r.el, wx, wy, r.hit)))
+out.Push(MaskDigits("#" picked " " this.ElLine(r.el, wx, wy)))
 }
 if (rows.Length)
 out.Push("… 외 " rows.Length "개")
@@ -1650,7 +1623,7 @@ if (A_TickCount - t0 > budgetMs)
 out.Push("(요소 정보에 " (A_TickCount - t0) "ms - 시간 한도 " budgetMs "ms)")
 return out
 }
-static ElLine(el, wx, wy, hit := "") {
+static ElLine(el, wx, wy) {
 cached := this.CachedCT(el, &ct)
 if (!cached) {
 if !this.DumpLive()
@@ -1665,7 +1638,7 @@ th := A_TickCount
 name := Trim(el.Name), rc := el.Rect, off := el.Off
 if (!cached)
 this.DumpTook(th)
-s := ct "(" this.CtName(ct) ") | 이름 " this.NameShown(name, this.LabelOf(name), hit)
+s := ct "(" this.CtName(ct) ") | 이름 " this.NameShown(name, this.LabelOf(name))
 . " | 창 기준 " (rc.x - wx) "," (rc.y - wy) " " rc.w "x" rc.h " | " (off ? "화면 밖" : "화면 안")
 s .= " | 역할 " this.DumpText(el, 30101, 30) " | 클래스 " this.DumpText(el, 30012, 60)
 Loop 7 {
@@ -1724,7 +1697,7 @@ if (p != "" && SubStr(name, 1, StrLen(p)) == p)
 return p "…"
 return ""
 }
-static NameShown(name, lab := -1, hit := "") {
+static NameShown(name, lab := -1) {
 if (name == "")
 return "(이름 없음)"
 if (InStr(name, "콜센터") || InStr(name, "고객님"))
@@ -1733,7 +1706,7 @@ if (lab == -1)
 lab := this.LabelOf(name)
 if (lab != "")
 return "'" lab "'" ((SubStr(lab, -1) == "…") ? "(" StrLen(name) "자)" : "")
-return "(이름 " StrLen(name) "자" ((hit != "") ? ", '" hit "' 포함" : "") ")"
+return "(이름 " StrLen(name) "자)"
 }
 static CtName(ct) {
 static m := Map(50000, "단추", 50002, "체크", 50003, "콤보", 50004, "편집칸", 50005, "링크", 50007, "목록항목", 50008, "목록"
