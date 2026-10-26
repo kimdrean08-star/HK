@@ -5,7 +5,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 ;  T2 소프트폰 B9 / T3 Scan 가지 7개 / T4 c43 고르기 / 기타 (SoftReservePlan, TreeFromArray, WaitDrawerTreeItem 인정 시점)
 #Include t3_blocks.ahk
 
-global IsMacroRunning := true, WaitScale := 1.0, LogLines := []
+global IsMacroRunning := true, WaitScale := 1.0, LogLines := [], MacroName := "", MacroStartTick := 0   ; MacroName·MacroStartTick: 결정 읽기 해석 머리 (점검 D1)
 Log(msg, rawTail := "") {
     global LogLines
     LogLines.Push(msg rawTail)
@@ -147,6 +147,11 @@ r := Soft([chk(), btn()], -1)
 Check("T2-5a 상태 -1 r0, 누름 0", r.r == 0 && InStr(r.why, "읽지 못함") && Clicks.Length == 0, r.why)
 r := Soft([chk(), btn()], 2)
 Check("T2-5b 상태 2 r0", r.r == 0 && InStr(r.why, "애매") && Clicks.Length == 0, r.why)
+; 점검 G2 (2026-10-26): F1 업무예약·콜대기 판단 읽기도 결정 읽기에 기억 (why는 고정 낱말 - 허용 키)
+r := Soft([lab(), btn()], 0)
+Check("T2-G2 업무예약 판단 결과 Keep (r·why·reservePressed)", FlowScan.kept.name == "SoftphoneReserveAndCallWait" && FlowScan.kept.res.r == 0 && FlowScan.kept.res.why == r.why && FlowScan.kept.res.reservePressed == 0)
+r := Soft([chk(), FE("통화중", 50020), btn()], 0)
+Check("T2-G2b 통화중 길도 Keep", FlowScan.kept.name == "SoftphoneReserveAndCallWait" && FlowScan.kept.res.r == 2)
 r := Soft([chk(), btn()], 0, 1)
 Check("T2-6 0 -> 누름 1번 -> 켜짐 r1", r.r == 1 && r.reservePressed && Clicks.Length == 2 && Clicks[1] == "업무예약" && Clicks[2] == "콜대기", r.r " / " Clicks.Length)
 LogLines := []
@@ -243,6 +248,14 @@ sc := ScanCase("7", { root: 0, arr: 1, len: 10, filled: true, doc: 0 })
 Check("T3-7 렌더 루트 못 받음 -> -1, 목록 요청 없음", !sc.ok && sc.n == -1 && FindCalls == 0 && sc.ms < 20, sc.n " / " FindCalls)
 sc := ScanCase("8", { root: 1, arr: 0, len: 10, filled: true, doc: 0 })
 Check("T3-8 목록 못 받음 -> -1", !sc.ok && sc.n == -1, sc.n)
+; 점검 G1·L3 (2026-10-26): 진단이 아닌 읽기는 결정 읽기 값(decTag·decLen·decHwnd·decTick)도 한 문장으로 / 이름표 '진단'은 lastLen·lastHwnd만
+UIAHelper.decTag := "", UIAHelper.decTick := 0
+sc := ScanCase("9", { root: 1, arr: 1, len: 10, filled: true, doc: 0 })
+Check("T3-9 진단 아닌 읽기 = 결정 읽기 값도", UIAHelper.decTag == "시험" && UIAHelper.decLen == 10 && UIAHelper.decHwnd == 55 && UIAHelper.decTick > 0 && UIAHelper.lastLen == 10)
+t9 := UIAHelper.decTick
+Cs := { root: 1, arr: 1, len: 4, filled: true, doc: 0 }
+sc := UIAHelper.Scan(66, 1, "진단")
+Check("T3-9b 이름표 '진단' = lastLen·lastHwnd만 (결정 읽기 값 그대로)", sc.n == 4 && UIAHelper.lastLen == 4 && UIAHelper.lastHwnd == 66 && UIAHelper.decTag == "시험" && UIAHelper.decLen == 10 && UIAHelper.decHwnd == 55 && UIAHelper.decTick == t9)
 
 ; ==========================================================
 ; T4 c43 고르기 (가짜 요소 영역 목록)
@@ -328,6 +341,7 @@ pencilB := FE("구독여부 편집", 50000, 500, 100, 17, 17)
 NextScan := FS([sub, pencilB])
 e := FlowScan.ScanF2Entry(1, 190, 948)
 Check("T4-8c F2 시작 스캔 결과에 sc (연필이 범위 밖 -> pencilHidden)", e.sc == NextScan && !e.pencil && e.pencilHidden)
+Check("T4-8d0 점검 D3: F2 시작 Keep에 recModalSeen (결과 밖 판정 값)", FlowScan.kept.name == "ScanF2Entry" && FlowScan.kept.res.HasOwnProp("recModalSeen") && !FlowScan.kept.res.HasOwnProp("sc"))
 global AncN := 0, AncEl := 0
 FakeAnc(cls, el) {
     global AncN, AncEl
@@ -355,6 +369,92 @@ pen2 := FE("처리결과 편집", 50000, 480, 505, 16, 16, false)
 NextScan := FS([row, pen2])
 f := FlowScan.ScanResultField(1)
 Check("T4-10 처리결과 연필 화면 안 1개 -> 그것", f.pencil && f.pencil.ref == pen2)
+; 2026-10-26 (A1): 로딩 표시(50017)·[저장]·[취소]를 화면 안·밖·크기 0으로 셈 / 판정(짝)은 화면 안만 / 콤보 사용가능(로그용)
+cbx := FE("처리결과", 50003, 100, 500, 300, 30), cbx.val := "기타_부재"
+svOn := FE("저장", 50000, 974, 960, 52, 32), cnOn := FE("취소", 50000, 912, 960, 52, 32)
+svOff := FE("저장", 50000, 974, 1900, 52, 32, true), cnOff := FE("취소", 50000, 912, 1900, 52, 32, true), svZero := FE("저장", 50000, 8, 8, 0, 0, true)
+ldOn := FE("", 50017, 958, 532, 29, 17), ldOff := FE("", 50017, 958, 532, 29, 17, true), ldZero := FE("", 50017, 8, 8, 0, 0, true)
+ldBig := FE("", 50017, 1103, 600, 230, 41), ldNamed := FE("알림", 50017, 958, 532, 29, 17)
+NextScan := FS([cbx, svOn, cnOn, svOff, cnOff, svZero, ldOn, ldOff, ldZero, ldBig, ldNamed])
+f := FlowScan.ScanResultField(1)
+Check("T4-10b 로딩 1 (화면 안·이름 없음·80x60 이하만)", f.loading == 1, f.loading)
+Check("T4-10c [저장] 안 1·밖 1·크기0 1 / [취소] 안 1·밖 1·크기0 0 / 짝 1 (화면 안만)", f.saveOn == 1 && f.saveOff == 1 && f.saveZero == 1 && f.cancelOn == 1 && f.cancelOff == 1 && f.cancelZero == 0
+    && f.pairs == 1 && f.save.ref == svOn && f.save.enabled == 1, f.saveOn f.saveOff f.saveZero f.cancelOn f.cancelOff f.cancelZero " 짝 " f.pairs)
+Check("T4-10d 콤보 사용가능(로그용)·값", f.combo && f.combo.enabled == 1 && f.combo.value == "기타_부재")
+Check("T4-10e 결정 읽기: 마지막 결과 기억 (Keep)", FlowScan.kept.name == "ScanResultField" && FlowScan.kept.res.loading == 1 && FlowScan.kept.res.pairs == 1 && FlowScan.kept.res.combo.value == "기타_부재")
+Check("T4-10e2 기억은 베낀 값만 (감싸개·스캔 목록을 쥐지 않음)", FlowScan.kept.res != f && !FlowScan.kept.res.combo.HasOwnProp("ref") && !FlowScan.kept.res.save.HasOwnProp("ref") && FlowScan.kept.res.save._rect && FlowScan.kept.res.save.enabled == 1)
+NextScan := FS([], -1)
+f2 := FlowScan.ScanResultField(1)
+Check("T4-10f 읽기 실패 길도 Keep (새 필드 기본 0)", !f2.ok && FlowScan.kept.res.ok == 0 && f2.loading == 0 && f2.saveOn == 0)
+
+; ==========================================================
+; 2026-10-26 (B3) 결정 읽기 요약 FlowScan.Facts / StopFacts - 허용 안 된 글자는 '(n자)'만, 원래 글자는 어디에도 없음
+; ==========================================================
+KF(name, res) {   ; Keep으로 베낀 뒤 요약 (창 기준 = 0,0)
+    FlowScan.Keep(name, res), FlowScan.kept.hwnd := 0
+    return JoinL(FlowScan.Facts(FlowScan.kept))
+}
+JoinL(a) {
+    s := ""
+    for x in a
+        s .= x "`n"
+    return s
+}
+k := { name: "ScanSendMessageTab", tick: A_TickCount, hwnd: 0
+     , res: { titleEdit: { x: 100, y: 500, w: 400, h: 30, cx: 300, cy: 515, text: "홍길동 고객님 01012345678", hasText: true, ref: FE("제목", 50004) }
+            , sendBtnCount: 1, recModal: false, drag: { panel: 0, tab: 0, titles: [], bodies: [] }, note: "비밀값", sc: UIAScan(), ref: FE("x", 50000) } }
+s := KF(k.name, k.res)
+Out("   Facts 발송: " StrReplace(s, "`n", " // "))
+Check("F-1 허용 안 된 글자 키는 '(n자)'만", InStr(s, "note (3자)") && !InStr(s, "비밀값"))
+Check("F-2 위치 객체의 text(발송 제목)는 적지 않음", InStr(s, "titleEdit 있음(100,500 400x30, 글 있음 1)") && !InStr(s, "홍길동") && !InStr(s, "01012345678") && !InStr(s, "고객님"))
+Check("F-3 숫자·참거짓·묶음 / ref·sc 건너뜀", InStr(s, "sendBtnCount 1") && InStr(s, "recModal 0") && InStr(s, "drag (묶음)") && !InStr(s, "sc ") && !InStr(s, "ref"))
+Check("F-3b 기억에 감싸개·스캔 목록·발송 제목·허용 안 된 글자가 없음 (길이만)", !FlowScan.kept.res.HasOwnProp("sc") && !FlowScan.kept.res.HasOwnProp("ref") && !FlowScan.kept.res.titleEdit.HasOwnProp("text")
+    && !FlowScan.kept.res.titleEdit.HasOwnProp("ref") && FlowScan.kept.res.note._len == 3 && FlowScan.kept.res.drag._bundle)
+k := { name: "ScanResultField", tick: A_TickCount, hwnd: 0
+     , res: { ok: true, rowValue: "응대중", ambiguous: "줄 2개", combo: { x: 10, y: 20, w: 300, h: 30, value: "기타_기타", enabled: 1, off: false, expanded: -1 }
+            , row: { x: 1, y: 2, w: 3, h: 4, value: "가나다라마바사아자차카타파하가나다라마바사아자", off: true }, pairs: 0, loading: 1 } }
+s := KF(k.name, k.res)
+Out("   Facts 처리결과: " StrReplace(s, "`n", " // "))
+Check("F-4 허용 키(처리결과 값·애매함)는 그 값", InStr(s, "rowValue '응대중'") && InStr(s, "ambiguous '줄 2개'"))
+Check("F-5 위치 객체: 화면 안·위치·사용·값(허용) / 펼침 -1은 안 적음", InStr(s, "combo 있음(화면 안 10,20 300x30, 사용 1, 값 '기타_기타')") && !InStr(s, "펼침"))
+Check("F-6 허용 값도 20자에서 자름 / 화면 밖", InStr(s, "row 있음(화면 밖 1,2 3x4, 값 '가나다라마바사아자차카타파하가나다라마바…')"))
+Check("F-7 숫자 키", InStr(s, "pairs 0") && InStr(s, "loading 1") && InStr(s, "ok 1"))
+k := { name: "ScanInlineSubFields", tick: A_TickCount, hwnd: 0, res: { subCombo: { x: 0, y: 0, w: 50, h: 20, value: "Y" }, contractEdit: { x: 0, y: 0, w: 50, h: 20, value: "12345678" } } }
+s := KF(k.name, k.res)
+Check("F-8 허용 위치 키만 값 (구독여부 'Y') / 다른 칸 값은 길이만", InStr(s, "subCombo 있음(0,0 50x20, 값 'Y')") && InStr(s, "contractEdit 있음(0,0 50x20, 값 (8자))") && !InStr(s, "12345678"), s)
+k := { name: "ScanRecommendModal", tick: A_TickCount, hwnd: 0, res: { rowCells: [1, 2, 3], isOpen: true, freeRadio: { x: 5, y: 6, w: 7, h: 8, selected: 1 } } }
+s := KF(k.name, k.res)
+Check("F-9 배열 'n개' / 선택", InStr(s, "rowCells 3개") && InStr(s, "freeRadio 있음(5,6 7x8, 선택 1)") && InStr(s, "isOpen 1"), s)
+items := FlowScan.KeepTree([{ name: "제품A" }, { name: "제품B" }])
+s := JoinL(FlowScan.StopFacts())
+Check("F-10 서랍 목록: 결과 배열은 그대로 돌려주고 개수만 (행 이름 없음)", items.Length == 2 && InStr(s, "해석: ScanDrawerTreeColumn (") && InStr(s, "ms 전) | ") && InStr(s, "rows 2개") && !InStr(s, "제품A"), s)
+big := {}
+Loop 120
+    nm := "키" A_Index, big.%nm% := A_Index * 1000
+FlowScan.Keep("ScanCsmsListOption", big)
+lines := FlowScan.StopFacts()
+Check("F-11 긴 결과는 최대 4줄 (버리지 않고 마지막 줄에 붙임)", lines.Length == 4 && InStr(JoinL(lines), "키99 99000") && InStr(JoinL(lines), "키120 120000") && InStr(lines[2], "  ") == 1, lines.Length)
+FlowScan.kept := 0
+Check("F-12 기억한 결과 없음", InStr(JoinL(FlowScan.StopFacts()), "흐름 화면 읽기 결과 없음"))
+; 점검 D3: Keep extra (결과 밖 판정 값 - 숫자만) / 점검 D1: 해석 머리의 경과 시간 FmtMs + '(이번 작업 전 읽기)' (작업 밖이면 안 붙임)
+FlowScan.Keep("ScanInlineSubFields", { subCombo: 0, hidden: false }, { recModalSeen: true, note: "글자는 안 받음" })
+Check("F-13 extra 숫자만 더함 (recModalSeen 1 / 글자 안 받음)", FlowScan.kept.res.recModalSeen == 1 && !FlowScan.kept.res.HasOwnProp("note") && InStr(JoinL(FlowScan.StopFacts()), "recModalSeen 1"))
+FlowScan.kept.tick := A_TickCount - 1234567, MacroName := "F4 이력셋", MacroStartTick := A_TickCount - 100
+s := JoinL(FlowScan.StopFacts())
+Check("F-14 오래된 해석 = '초' + 이번 작업 전 읽기", RegExMatch(s, "^해석: ScanInlineSubFields \(123[45]초 전\) \(이번 작업 전 읽기\) \| "), s)
+FlowScan.kept.tick := A_TickCount - 30
+s := JoinL(FlowScan.StopFacts())
+Check("F-14b 이번 작업 읽기 = 표시 없음 (ms)", RegExMatch(s, "^해석: ScanInlineSubFields \(\d+ms 전\) \| ") && !InStr(s, "이번 작업 전"), s)
+MacroName := "", FlowScan.kept.tick := A_TickCount - 1234567
+s := JoinL(FlowScan.StopFacts())
+Check("F-14c 작업 밖 = 표시 없음", !InStr(s, "이번 작업 전") && InStr(s, "초 전)"), s)
+; 점검 N1: 흐름이 IsRecommendModalOpen()==1을 직접 보고 켜는 자리 = MarkRecModal (켬 + 그 판단을 기억 - 앞 Keep의 recModalSeen 0이 남지 않게)
+FlowScan.Keep("ScanSearchToolDrawer", { isSearchOpen: 1 }, { recModalSeen: 0 }), FlowScan.recModalSeen := false
+FlowScan.MarkRecModal()
+Check("F-15 MarkRecModal = recModalSeen 켬 + 해석 줄에 그 판단", FlowScan.recModalSeen == true && FlowScan.kept.name == "IsRecommendModalOpen" && FlowScan.kept.res.open == 1 && FlowScan.kept.res.recModalSeen == 1
+    && InStr(JoinL(FlowScan.StopFacts()), "해석: IsRecommendModalOpen (") && InStr(JoinL(FlowScan.StopFacts()), "recModalSeen 1"))
+FlowScan.recModalSeen := false
+FlowScan.kept := 0
 ; 발송업무 (wantSend 아니면 값 읽기 없음 / 패널 안만)
 panel := FE("발송업무", 50033, 100, 300, 777, 433)
 ti := FE("제목", 50004, 120, 320, 600, 30), ti.val := "제목값"

@@ -49,7 +49,7 @@ ResetMock() {
     G := { RQ: [], SQ: [], BQ: [], XQ: [], FQ: [], GQ: [{ n: "내용", v: "", ct: 50004 }], PR: 1, clicks: [], clickFail: Map(), logs: [], tips: []
          , halt: [], recs: [], recKinds: [], ends: [], resets: 0, restores: 0, restoreOk: true, sends: [], sendTexts: 0, optNames: []
          , rCount: 0, sCount: 0, bCount: 0, xCount: 0, pastes: 0, pasteArgs: "", throwAt: "", emergClear: false, recOpen: 0, recLight: 0, recHeavy: 0, clipOk: true, tabSel: 0
-         , btnArgs: [], lastScan: 0, xFromOk: true, AQ: [], aCount: 0 }
+         , btnArgs: [], lastScan: 0, xFromOk: true, AQ: [], aCount: 0, recFacts: [] }
     IsMacroRunning := true, BgStopNote := "", Step4ClipBakText := "", Step4ClipBakAll := ""
     FakeClipboard := "원래", F3ResultTarget := "기타_기타", SendMsgProblem := "", SendTitleText := "[LG전자] 고객님, 안녕하세요."
 }
@@ -62,7 +62,7 @@ Pop(q) {   ; 앞에서 꺼냄 - 마지막 1개는 계속 돌려줌
 ; ---- 가짜 화면 값 ----
 E(name, x := 100, y := 300, w := 300, h := 30) => { name: name, x: x, y: y, w: w, h: h, cx: x + w // 2, cy: y + h // 2, ref: {} }
 C(value, expanded := -1) {
-    c := E("combo"), c.value := value, c.expanded := expanded
+    c := E("combo"), c.value := value, c.expanded := expanded, c.enabled := 1   ; (2026-10-26 enabled: 진단 줄용)
     return c
 }
 Sv(enabled := 1) {
@@ -75,7 +75,8 @@ Merge(base, p) {
             base.%k% := v
     return base
 }
-RF(p := 0) => Merge({ ok: true, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: "" }, p)
+RF(p := 0) => Merge({ ok: true, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
+    , loading: 0, saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }, p)   ; (2026-10-26: 로딩·[저장]·[취소] 개수 - ScanResultField)
 SM(p := 0) => Merge({ titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0 }, p)   ; (7.0.3: 서랍 영역 drawerRc는 읽지 않음)
 TT(text) {
     x := E("title", 100, 500, 400, 30), x.text := text, x.hasText := (Trim(text) != "")
@@ -236,6 +237,7 @@ StopRecord(reason, opt := 0) {
     global G
     G.recs.Push(OptGet(opt, "step", "") "|" reason)
     G.recKinds.Push(OptGet(opt, "kind", "STOP"))
+    G.recFacts.Push(OptGet(opt, "facts", 0))   ; 점검 D2: 판단한 순간에 받아 둔 결정 읽기 줄
     return "오류_test.log"
 }
 ResetSessionVariables() {
@@ -243,6 +245,11 @@ ResetSessionVariables() {
     G.resets++
 }
 GetWinRect(h) => [0, 0, 1200, 900]
+; 점검 D2 (2026-10-26): F3Facts가 부르는 라이브러리 결정 읽기 줄 - 가짜 (받아 둔 때를 읽기 횟수로 가림)
+ErrDecisionLines(h) {
+    global G
+    return ["가짜 결정 줄 r" G.rCount " b" G.bCount]
+}
 FakeSend(k) {
     global G
     G.sends.Push(k)
@@ -303,6 +310,8 @@ TestSetResult() {
         ResetMock(), G.RQ := [View(), EditM(), Pick(), RF({ combo: C("기타_기타"), pairs: p, save: p ? Sv() : 0 })]
         r := F3SetResult(1)
         Check("T14 짝 " p "개 = 멈춤", r.act == "stop" && !InStr(Joined(G.clicks), "save"))
+        ; 2026-10-26: 짝 0은 3초 x 대기배율 기다린 뒤 멈춤 (이유에 '(n ms 기다림)') / 짝 2개는 기다리지 않음 (읽기 4번 그대로)
+        Check("T14b 짝 " p "개 = " (p ? "기다리지 않음" : "기다린 뒤 멈춤"), p ? (G.rCount == 4 && !InStr(r.why, "기다림")) : (G.rCount >= 6 && InStr(r.why, "ms 기다림)") && HasLog("[저장] 기다림")))
     }
     ResetMock(), G.RQ := [View(), EditM(), Pick(), RF({ combo: C("기타_기타"), pairs: 1, save: Sv(0) })]
     r := F3SetResult(1)
@@ -365,6 +374,107 @@ TestSetResult() {
     ResetMock(), F3ResultTarget := "재통화", G.RQ := [Saved("기타_기타")]
     r := F3SetResult(1)
     Check("T24 [옵션] 항목이 다른 이름이어도 '기타_…'면 건너뜀", r.act == "ok" && G.clicks.Length == 0)
+
+    ; ===== 2026-10-26 (업무 PC 7.1.5 F3 멈춤 '편집 아래 [저장] 못 찾음' - 콤보가 처음 보인 읽기에 [취소]·[저장]이 아직 없었음) =====
+    EdNoPair(v) => RF({ combo: C(v), pairs: 0 })
+    EdPair(v, loading := 0) => RF({ combo: C(v), pairs: 1, save: Sv(), loading: loading })
+    ; N1 업무 PC 경우 그대로: 보기('응대중') -> 연필 -> 그대로 두는 값('기타_부재') + 짝 0 -> 짝 1 -> [저장] -> 보기 값 확인
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdPair("기타_부재"), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("N1 보기 -> 그대로 값 + 짝 0 -> 짝 1 -> 저장 확인 = 'pencil,save'", r.act == "ok" && Joined(G.clicks) == "pencil,save" && HasLog("[저장] 기다림") && HasLog("저장 확인 (보기 값"))
+    Check("N1b 진단 줄 (A4) - 보기·콤보·사용가능·짝·로딩·판단", HasLog("처리결과 편집 칸 - 보기 '응대중' / 콤보 '기타_부재' 사용가능 1 / 짝 0 / 로딩 0 -> 그대로 [저장]만"))
+    ; N2 기다리는 중 처리결과 값이 바뀜 -> 누르지 않고 멈춤 (연필을 눌렀으므로)
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdPair("재통화")]
+    r := F3SetResult(1)
+    Check("N2 기다리는 중 값 바뀜 = 멈춤", r.act == "stop" && InStr(r.why, "기다리는 사이 처리결과 값이 바뀜") && Joined(G.clicks) == "pencil")
+    ; N3 기다리는 중 편집 칸이 닫힘 -> 멈춤
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ row: E("row"), rowValue: "응대중" })]
+    r := F3SetResult(1)
+    Check("N3 기다리는 중 칸 닫힘 = 멈춤", r.act == "stop" && InStr(r.why, "편집 칸이 닫힘") && Joined(G.clicks) == "pencil")
+    ; N3b 기다리는 중 추천 창 / 칸 여럿 -> 멈춤
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ recModal: true })]
+    r := F3SetResult(1)
+    Check("N3b 기다리는 중 추천 창 = 멈춤 (저장 전)", r.act == "stop" && InStr(r.why, "추천 창이 떠 있음(저장 전)") && Joined(G.clicks) == "pencil")
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ combo: C("기타_부재"), ambiguous: "콤보 2개" })]
+    r := F3SetResult(1)
+    Check("N3c 기다리는 중 칸 여럿 = 멈춤", r.act == "stop" && InStr(r.why, "여럿(콤보 2개)") && Joined(G.clicks) == "pencil")
+    ; N4 [저장] 앞 로딩이 보이면 끝날 때까지 기다렸다 누름
+    ResetMock(), G.RQ := [View(), EdPair("기타_부재", 1), EdPair("기타_부재", 1), EdPair("기타_부재", 0), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("N4 [저장] 앞 로딩 -> 로딩 끝나고 누름", r.act == "ok" && Joined(G.clicks) == "pencil,save" && G.rCount == 5)
+    ; N4b 로딩이 끝나지 않음 -> 누르지 않고 멈춤
+    ResetMock(), G.RQ := [View(), EdPair("기타_부재", 1)]
+    r := F3SetResult(1)
+    Check("N4b 로딩이 끝나지 않음 = 누르지 않고 멈춤", r.act == "stop" && InStr(r.why, "로딩이 끝나지 않음") && Joined(G.clicks) == "pencil")
+    ; N4c [저장] 사용 불가였다가 사용 가능 -> 누름
+    ResetMock(), G.RQ := [View(), RF({ combo: C("기타_부재"), pairs: 1, save: Sv(0) }), EdPair("기타_부재"), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("N4c [저장] 사용 불가 -> 사용 가능 뒤 누름", r.act == "ok" && Joined(G.clicks) == "pencil,save")
+    ; N5 누른 뒤 로딩이 나타났다 사라짐 = 확인 (편집 아래 짝이 남아 있어도 - 사용자 2026-10-26)
+    ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), EdPair("기타_부재", 0)]
+    r := F3SetResult(1)
+    Check("N5 누른 뒤 로딩 나타났다 사라짐 = 확인 (로딩 끝)", r.act == "ok" && Joined(G.clicks) == "save" && HasLog("저장 확인 (로딩 끝"))
+    ; N5b 누른 뒤 로딩이 사라지고 보기 줄이 그 값 = 확인 (로딩 끝 - 먼저 본 신호)
+    ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("N5b 로딩 뒤 보기 값 같음 = 확인 (로딩 끝)", r.act == "ok" && HasLog("저장 확인 (로딩 끝"))
+    ; N6 로딩 없이 보기 값 = 확인 (보기 값)
+    ResetMock(), G.RQ := [EdPair("기타_부재"), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("N6 로딩 없이 보기 값 = 확인 (보기 값)", r.act == "ok" && Joined(G.clicks) == "save" && HasLog("저장 확인 (보기 값"))
+    ; N7 로딩 끝인데 보기 값이 다름 = 확인 안 됨 (다시 누르지 않음)
+    ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), Saved("기타_기타")]
+    r := F3SetResult(1)
+    Check("N7 로딩 끝인데 보기 값 다름 = unconf (다시 안 누름)", r.act == "unconf" && Joined(G.clicks) == "save" && HasLog("로딩 봤음"))
+    ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), EdPair("재통화")]
+    r := F3SetResult(1)
+    Check("N7b 로딩 끝인데 콤보 값 다름 = unconf", r.act == "unconf" && Joined(G.clicks) == "save")
+    ; N7c 로딩도 보기 값도 없음 = unconf (로딩 못 봄)
+    ResetMock(), G.RQ := [EdPair("기타_부재")]
+    r := F3SetResult(1)
+    Check("N7c 신호 없음 = unconf (로딩 못 봄)", r.act == "unconf" && HasLog("로딩 못 봄"))
+    ; N8 바꾸는 경우의 진단 줄
+    ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk(), Saved()]
+    r := F3SetResult(1)
+    Check("N8 진단 줄 -> 바꿈 / 짝이 이미 있으면 읽기를 늘리지 않음 (5번)", r.act == "ok" && HasLog("콤보 '응대중' 사용가능 1 / 짝 1 / 로딩 0 -> 바꿈") && G.rCount == 5 && !HasLog("[저장] 기다림"))
+    ; N9 처음부터 편집 모드(아무것도 안 누름) + 짝이 늦게 그려짐 -> 기다렸다 [저장] (예전: 경고만 하고 저장 없이 발송으로 - 같은 경주)
+    ResetMock(), G.RQ := [EdNoPair("기타_기타"), ValOk(), Saved()]
+    r := F3SetResult(1)
+    Check("N9 처음부터 편집 + 짝 늦게 = 기다렸다 [저장]만", r.act == "ok" && Joined(G.clicks) == "save")
+    ; ===== 점검 F1·F3 (2026-10-26): 기다림은 누를 수 있음·추천 창·짝 2개 이상·시간 초과로만 끝남 (콤보가 한 번 안 잡혀도 계속 기다림) =====
+    ResetMock(), G.RQ := [View(), RF({ combo: C("기타_부재"), pairs: 0, loading: 1 }), EdPair("기타_부재", 1), EdPair("기타_부재", 0), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("F3a 연필 뒤 '짝 0·로딩 1 -> 짝 1·로딩 1 -> 짝 1·로딩 0' = 기다렸다 누름", r.act == "ok" && Joined(G.clicks) == "pencil,save" && G.rCount == 5)
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ row: E("row"), rowValue: "응대중", pairs: 1, save: Sv() }), EdPair("기타_부재"), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("F3b 기다리는 중 콤보 한 번 빠졌다 다시 잡힘 = 계속 기다려 누름 (F1)", r.act == "ok" && Joined(G.clicks) == "pencil,save")
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ combo: C("기타_부재"), pairs: 2, save: Sv() })]
+    r := F3SetResult(1)
+    Check("F3c 기다림이 짝 2개로 끝남 = 바로 멈춤 (더 안 읽음)", r.act == "stop" && InStr(r.why, "짝이 2개") && Joined(G.clicks) == "pencil" && G.rCount == 3)
+    ResetMock(), G.RQ := [EdNoPair("기타_부재"), EdPair("재통화")]
+    r := F3SetResult(1)
+    Check("F3d 처음부터 편집(아무것도 안 누름) + 기다린 뒤 값 바뀜 = 경고로 계속", r.act == "warn" && InStr(r.warn, "기다리는 사이 처리결과 값이 바뀜") && G.clicks.Length == 0)
+    ResetMock(), G.RQ := [EdNoPair("기타_부재"), RF({ row: E("row"), rowValue: "응대중" })]
+    r := F3SetResult(1)
+    Check("F3e 처음부터 편집 + 기다린 뒤 칸 닫힘 = 경고로 계속 (시간 초과 뒤)", r.act == "warn" && InStr(r.warn, "편집 칸이 닫힘") && G.clicks.Length == 0 && G.rCount >= 4)
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ ok: false })]
+    r := F3SetResult(1)
+    Check("F3f 기다림 마지막 읽기 실패 = '화면 읽기 실패'로 멈춤", r.act == "stop" && InStr(r.why, "화면 읽기 실패") && Joined(G.clicks) == "pencil")
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ combo: C("기타_부재"), ambiguous: "콤보 2개", pairs: 1, save: Sv() }), EdPair("기타_부재"), Saved("기타_부재")]
+    r := F3SetResult(1)
+    Check("F3g 기다리는 중 칸이 한 번 둘로 잡힘 = 계속 기다려 누름 (F1)", r.act == "ok" && Joined(G.clicks) == "pencil,save")
+    ; 점검 D2: [저장] 확인 안 됨 기록에 판단한 순간의 결정 읽기 줄
+    ResetMock(), G.RQ := [EdPair("기타_부재")]
+    r := F3SetResult(1)
+    Check("F3h unconf 기록에 그 순간의 결정 읽기 줄 (facts)", r.act == "unconf" && IsObject(r.rec.facts) && r.rec.facts.lines[1] == "가짜 결정 줄 r" G.rCount " b0" && r.rec.facts.HasOwnProp("tick"))
+    ; N10 진단 줄 값 20자 자름
+    ResetMock(), F3ResultTarget := "기타_기타", G.RQ := [RF({ combo: C("가나다라마바사아자차카타파하가나다라마바사아자"), pairs: 1, save: Sv() }), Saved("가나다라마바사아자차카타파하가나다라마바사아자")]
+    r := F3SetResult(1)
+    diag := ""
+    for l in G.logs
+        if InStr(l, "처리결과 편집 칸 - ")
+            diag := l
+    Check("N10 진단 줄 값 20자에서 자름", InStr(diag, "콤보 '가나다라마바사아자차카타파하가나다라마바' 사용가능") && !InStr(diag, "가나다라마바사아자차카타파하가나다라마바사"))
 }
 
 TestFind() {
@@ -500,6 +610,7 @@ TestE2E() {
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.PR := -1
     ExecuteStep4_SendMessage(false, false, false)
     Check("E6 [F1] 붙여넣기 -1 = 완료(확인 안 됨)", Joined(G.ends) == "완료(확인 안 됨)" && G.recs.Length == 1 && Joined(G.recKinds) == "WARN" && InStr(LastTip(), "확인하지 못했습니다"))
+    Check("E6b 점검 D2: 붙여넣기 -1 WARN 기록에 받아 둔 결정 읽기 줄", G.recFacts.Length == 1 && IsObject(G.recFacts[1]) && InStr(G.recFacts[1].lines[1], "가짜 결정 줄"))
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.PR := -1
     ExecuteStep4_SendMessage(false, true, true)
@@ -513,6 +624,8 @@ TestE2E() {
     ExecuteStep4_SendMessage(true, true, true)
     Check("E9 처리결과·보내기 둘 다 확인 안 됨", Joined(G.ends) == "완료(확인 안 됨)" && G.recs.Length == 2 && G.resets == 0 && Joined(G.recKinds) == "WARN,WARN"
         && InStr(LastTip(), "'보내기'를 눌렀지만") && InStr(LastTip(), "처리결과 [저장]") && InStr(LastTip(), "오류_test.log"))
+    Check("E9b 점검 D2: 처리결과 기록은 발송 단계 전에 받아 둔 줄(b0) / 보내기 기록은 보낸 뒤 줄", G.recFacts.Length == 2 && IsObject(G.recFacts[1]) && IsObject(G.recFacts[2])
+        && InStr(G.recFacts[1].lines[1], " b0") && !InStr(G.recFacts[2].lines[1], " b0"))
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.restoreOk := false
     ExecuteStep4_SendMessage(false, false, false)
@@ -562,6 +675,9 @@ TestE2E() {
     ResetMock(), G.RQ := [View()], G.SQ := [Both()]
     ExecuteStep4_SendMessage(false, true, true)
     Check("E15 처리결과 연필 뒤 막힘 = F3 멈춤(입력 안 함)", G.halt.Length == 1 && G.halt[1].stage == "처리결과" && G.sendTexts == 0 && InStr(G.halt[1].done, "편집 모드"))
+    ; 2026-10-26 (A5): 요소 정보 범위에 로딩 표시(50017)·찾던 이름(want)을 넘김
+    Check("E15b 요소 정보에 want('저장'·'취소'·'처리결과'·'처리결과 편집')와 50017", G.halt.Length == 1 && G.halt[1].hasHint && Joined(G.halt[1].els.want) == "저장,취소,처리결과,처리결과 편집"
+        && InStr("," Joined(G.halt[1].els.cts) ",", ",50017,"))
 
     ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: "응대중" })], G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)

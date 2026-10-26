@@ -12,8 +12,8 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.1.5"
-global HKLibWant            := "7.1.0"
+global ScriptVersion        := "7.2.0"
+global HKLibWant            := "7.2.0"
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
 . A_ScriptName "`n"
@@ -30,6 +30,7 @@ MsgBox("라이브러리 판이 맞지 않아 시작하지 않습니다.`n`n"
 ExitApp()
 }
 UIAHelper.stateCacheOK := false
+StopFactsFn := ObjBindMethod(FlowScan, "StopFacts")
 global WorkFilePath         := A_Desktop "\업무.txt"
 global SettingsFile         := A_ScriptDir "\HK_설정.txt"
 global HudIniFile           := A_ScriptDir "\hud_config.ini"
@@ -537,6 +538,135 @@ static lastScanOk   := false
 static treeMixed    := false
 static treeScrolled := false
 static recModalSeen := false
+static kept := 0
+static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo"])
+static Keep(name, res, extra := 0) {
+snap := this.Snap(name, res)
+if (IsObject(extra) && IsObject(snap) && !(snap is Array))
+for k, v in extra.OwnProps()
+if (v is Number)
+snap.%k% := v
+this.kept := { name: name, res: snap, tick: A_TickCount, hwnd: UIAHelper.decHwnd }
+return res
+}
+static Snap(name, res) {
+if !IsObject(res)
+return (res is Number) ? res : { _len: StrLen(res) }
+if (res is Array) {
+a := [], a.Length := res.Length
+return a
+}
+allow := this.FactsAllow.Has(name) ? this.FactsAllow[name] : []
+out := {}
+for key, v in res.OwnProps() {
+if (key = "ref" || key = "el" || key = "sc")
+continue
+ok := false
+for x in allow
+if (x = key)
+ok := true
+if (v is Number)
+out.%key% := v
+else if (v is String)
+out.%key% := ok ? v : { _len: StrLen(v) }
+else if (v is Array) {
+a := [], a.Length := v.Length
+out.%key% := a
+} else if (v is ComValue || v is UIAEl || v is UIAScan || v is Func)
+continue
+else if (v.HasOwnProp("x") && v.HasOwnProp("y") && v.HasOwnProp("w") && v.HasOwnProp("h")) {
+r := { x: v.x, y: v.y, w: v.w, h: v.h, _rect: true }
+for pk in ["off", "enabled", "selected", "expanded", "hasText"]
+if (v.HasOwnProp(pk) && (v.%pk% is Number))
+r.%pk% := v.%pk%
+if v.HasOwnProp("value")
+r.value := ok ? (v.value "") : { _len: StrLen(v.value "") }
+out.%key% := r
+} else
+out.%key% := { _bundle: true }
+}
+return out
+}
+static Facts(k) {
+if !IsObject(k)
+return []
+wx := 0, wy := 0
+if (k.hwnd)
+try WinGetPos(&wx, &wy, , , "ahk_id " k.hwnd)
+parts := [], res := k.res
+if (res is Array)
+parts.Push("결과 " res.Length "개")
+else if !IsObject(res)
+parts.Push("결과 " res)
+else if res.HasOwnProp("_len")
+parts.Push("결과 (" res._len "자)")
+else {
+for key, v in res.OwnProps() {
+if (v is Number)
+parts.Push(key " " v)
+else if (v is String)
+parts.Push(key " '" this.FactClip(v) "'")
+else if (v is Array)
+parts.Push(key " " v.Length "개")
+else if v.HasOwnProp("_len")
+parts.Push(key " (" v._len "자)")
+else if v.HasOwnProp("_rect")
+parts.Push(this.FactRect(key, v, wx, wy))
+else
+parts.Push(key " (묶음)")
+}
+}
+lines := [], cur := ""
+for p in parts {
+if (cur != "" && StrLen(cur) + StrLen(p) + 3 > 300)
+lines.Push(cur), cur := ""
+cur .= ((cur != "") ? " · " : "") p
+}
+if (cur != "")
+lines.Push(cur)
+while (lines.Length > 4) {
+last := lines.Pop()
+lines[lines.Length] .= " · " last
+}
+return lines
+}
+static FactClip(v) => (StrLen(v) > 20) ? SubStr(v, 1, 20) "…" : v
+static FactRect(key, v, wx, wy) {
+s := key " 있음(" (v.HasOwnProp("off") ? (v.off ? "화면 밖 " : "화면 안 ") : "") (v.x - wx) "," (v.y - wy) " " v.w "x" v.h
+for pr in [["enabled", "사용"], ["selected", "선택"], ["expanded", "펼침"], ["hasText", "글 있음"]] {
+pk := pr[1]
+if (!v.HasOwnProp(pk))
+continue
+pv := v.%pk%
+if !(pk == "expanded" && pv == -1)
+s .= ", " pr[2] " " pv
+}
+if v.HasOwnProp("value")
+s .= IsObject(v.value) ? ", 값 (" v.value._len "자)" : ", 값 '" this.FactClip(v.value) "'"
+return s ")"
+}
+static StopFacts() {
+global MacroName, MacroStartTick
+k := this.kept
+if !IsObject(k)
+return ["해석: (이 실행에서 흐름 화면 읽기 결과 없음)"]
+lines := this.Facts(k)
+head := "해석: " k.name " (" FmtMs(A_TickCount - k.tick) " 전)" ((MacroName != "" && k.tick < MacroStartTick) ? " (이번 작업 전 읽기)" : "")
+if (!lines.Length)
+return [head]
+lines[1] := head " | " lines[1]
+Loop lines.Length - 1
+lines[A_Index + 1] := "  " lines[A_Index + 1]
+return lines
+}
+static MarkRecModal() {
+this.recModalSeen := true
+this.Keep("IsRecommendModalOpen", { open: 1 }, { recModalSeen: 1 })
+}
+static KeepTree(items) {
+this.Keep("ScanDrawerTreeColumn", { rows: items, scanOk: this.lastScanOk, treeMixed: this.treeMixed, treeScrolled: this.treeScrolled, recModalSeen: this.recModalSeen })
+return items
+}
 static IsSoftphoneInCall(softHwnd, &status := "") {
 status := ""
 sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "통화확인")
@@ -565,14 +695,14 @@ res := { r: 0, why: "", reservePressed: false }
 sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "소프트폰")
 if !sc.ok {
 res.why := (sc.n == 0) ? "소프트폰에서 이름 있는 요소를 찾지 못함" : "소프트폰 화면을 읽지 못함"
-return res
+return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 chk := 0, btn := 0, txtFound := false
 for el in sc {
 name := el.Name
 if (InStr(name, "통화중") || InStr(name, "전화끊기")) {
 res.r := 2
-return res
+return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 if InStr(name, "업무예약") {
 ct := el.CT
@@ -585,7 +715,7 @@ btn := el
 }
 if (!chk && !txtFound && !btn) {
 res.why := "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
-return res
+return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 plan := SoftReservePlan(chk ? true : false, txtFound, chk ? UIAHelper.GetToggleState(chk, true) : -1)
 if (plan == "press") {
@@ -601,13 +731,13 @@ plan := IsMacroRunning ? "'업무예약' 체크 확인 안 됨 (누른 뒤 1.5�
 }
 if (plan != "pass") {
 res.why := plan
-return res
+return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 if (btn) {
 res.r := (UIAHelper.ClickElement(btn, 0, 0) != "") ? 1 : -1
 } else
 res.r := -1
-return res
+return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 static IsArsVerifiedText(txt) {
 if !(InStr(txt, "ARS") && InStr(txt, "확인된"))
@@ -670,7 +800,7 @@ static ScanCsmsPhoneSearch(chromeHwnd) {
 res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", pairN: 0, contactN: 0, unreadN: 0 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50000, 50019, 50003), "CSMS")
 if !sc.ok
-return res
+return this.Keep("ScanCsmsPhoneSearch", res)
 inputs := [], buttons := [], combos := []
 for el in sc {
 ct := el.CT
@@ -719,15 +849,15 @@ continue
 pick := { input: e, button: btn, combo: cb, val: v }
 }
 if (!pick || res.contactN != 1)
-return res
+return this.Keep("ScanCsmsPhoneSearch", res)
 res.input := pick.input, res.button := pick.button, res.combo := pick.combo, res.comboVal := pick.val
-return res
+return this.Keep("ScanCsmsPhoneSearch", res)
 }
 static ScanCsmsListOption(chromeHwnd, want, combo) {
 res := { opt: 0, n: 0, any: 0, hi: false, hiY: -1 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007), "CSMS목록")
 if !sc.ok
-return res
+return this.Keep("ScanCsmsListOption", res)
 found := 0, foundHi := false
 for el in sc {
 rc := el.Rect
@@ -745,20 +875,20 @@ res.n++, found := rc, foundHi := hi
 }
 if (res.n == 1)
 res.opt := found, res.hi := foundHi
-return res
+return this.Keep("ScanCsmsListOption", res)
 }
 static ScanF2Entry(chromeHwnd, minY, maxY) {
 res := { pencil: 0, drawer: 0, pencilHidden: false, sc: 0 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50000, 50004, 50019, 50032), "F2시작")
 if !sc.ok
-return res
+return this.Keep("ScanF2Entry", res, { recModalSeen: this.recModalSeen })
 res.sc := sc
 hidden := false
 res.pencil := this.PencilFromArray(sc, minY, maxY, &hidden)
 res.pencilHidden := (!res.pencil && hidden)
 if (res.pencil)
 res.drawer := this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd))
-return res
+return this.Keep("ScanF2Entry", res, { recModalSeen: this.recModalSeen })
 }
 static PencilFromArray(sc, minY, maxY, &hidden := false) {
 hidden := false, editingPt := 0
@@ -787,7 +917,7 @@ static ScanInlineSubFields(chromeHwnd, minY, maxY, listY := false) {
 res := { subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
 if !sc.ok
-return res
+return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })
 res.sc := sc
 recSeen := false
 yCands := []
@@ -831,13 +961,14 @@ exp := res.subCombo ? UIAHelper.GetExpandState(res.subCombo.ref) : -1
 if (exp != 1)
 res.yListOpt := 0
 }
-return res
+return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })
 }
 static ScanResultField(hwnd, optName := "", wantExpand := false) {
-res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: "" }
-sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032), "처리결과")
+res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
+, loading: 0, saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
+sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032, 50017), "처리결과")
 if !sc.ok
-return res
+return this.Keep("ScanResultField", res)
 res.ok := true
 saves := [], cancels := [], rows := [], pencils := [], combos := [], opts := []
 for el in sc {
@@ -845,6 +976,11 @@ ct := el.CT
 if (ct == 50032) {
 if (!res.recModal && this.IsRecommendDialog(el))
 res.recModal := true
+continue
+}
+if (ct == 50017) {
+if this.IsLoadingEl(el)
+res.loading++
 continue
 }
 name := Trim(el.Name)
@@ -863,15 +999,21 @@ if (rc.w > 40 && rc.h > 0) {
 rc.off      := el.Off
 rc.value    := Trim(UIAHelper.GetValue(el))
 rc.expanded := wantExpand ? UIAHelper.GetExpandState(el) : -1
+rc.enabled  := el.Enabled
 combos.Push(rc)
 }
-} else if (ct == 50000 && (name == "저장" || name == "취소") && !el.Off) {
-rc := el.Rect
-if (rc.w > 0 && rc.h > 0) {
-if (name == "저장") {
+} else if (ct == 50000 && (name == "저장" || name == "취소")) {
+rc := el.Rect, isSave := (name == "저장")
+if (rc.w <= 0 || rc.h <= 0)
+isSave ? res.saveZero++ : res.cancelZero++
+else if (el.Off)
+isSave ? res.saveOff++ : res.cancelOff++
+else if (isSave) {
+res.saveOn++
 rc.enabled := el.Enabled
 saves.Push(rc)
-} else
+} else {
+res.cancelOn++
 cancels.Push(rc)
 }
 }
@@ -896,7 +1038,13 @@ res.pencil := this.OnePick(pencils, "연필", &amb, !anyOn)
 res.combo  := this.OnePick(combos, "콤보", &amb, !anyOn)
 res.rowValue  := res.row ? res.row.value : ""
 res.ambiguous := amb
-return res
+return this.Keep("ScanResultField", res)
+}
+static IsLoadingEl(el) {
+if (el.CT != 50017 || Trim(el.Name) != "" || el.Off)
+return false
+rc := el.Rect
+return (rc.w > 0 && rc.h > 0 && rc.w <= 80 && rc.h <= 60)
 }
 static OnePick(list, what, &amb, allowOff := true) {
 on := []
@@ -914,10 +1062,10 @@ return (allowOff && list.Length == 1) ? list[1] : 0
 static ScanSearchToolDrawer(chromeHwnd, stateTab := "", aiRgn := 0) {
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50032), (stateTab != "") ? "서랍탭" : "서랍")
 if !sc.ok
-return this.DrawerFromArray(0, 0)
+return this.Keep("ScanSearchToolDrawer", this.DrawerFromArray(0, 0), { recModalSeen: this.recModalSeen })
 res := this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd), stateTab, aiRgn)
 res.sc := sc
-return res
+return this.Keep("ScanSearchToolDrawer", res, { recModalSeen: this.recModalSeen })
 }
 static BottomMinY(geo, topOff) => Max(geo.top + 140
 , Min(geo.top + topOff, geo.bottom - (ScreenRef.WinH - topOff)))
@@ -1007,10 +1155,10 @@ if !sc.ok {
 this.lastScanOk := (sc.n >= 0)
 if (this.lastScanOk)
 this.recModalSeen := false
-return []
+return this.KeepTree([])
 }
 this.lastScanOk := true
-return this.TreeFromArray(sc, col, drawerLeftX, minY, selIdx, wasMixed, wasScrolled)
+return this.KeepTree(this.TreeFromArray(sc, col, drawerLeftX, minY, selIdx, wasMixed, wasScrolled))
 }
 static TreeFromArray(sc, col, drawerLeftX, minY, selIdx, wasMixed := false, wasScrolled := false) {
 xMin := drawerLeftX + ((col == 2) ? 200 : 480)
@@ -1188,7 +1336,7 @@ static ScanRecommendModal(chromeHwnd) {
 res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, bodyEdit: 0 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50013, 50029, 50032), "추천창")
 if !sc.ok
-return res
+return this.Keep("ScanRecommendModal", res)
 yMin := GetWinRect(chromeHwnd)[2] + 250
 bodies := [], groups := [], radios := [], dialogs := []
 for el in sc {
@@ -1242,24 +1390,24 @@ break
 }
 }
 UIAHelper.SortByY(res.rowCells)
-return res
+return this.Keep("ScanRecommendModal", res)
 }
 static ScanRecommendApply(hwnd, wantBtn := true) {
 res := { ok: false, open: false, btn: 0, btnCount: 0 }
 sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50032), "추천적용")
 if (sc.n < 0)
-return res
+return this.Keep("ScanRecommendApply", res)
 dialogs := []
 for el in sc
 if this.IsRecommendDialog(el)
 dialogs.Push(el.Rect)
 res.ok := true, res.open := (dialogs.Length > 0)
 if (!res.open || !wantBtn)
-return res
+return this.Keep("ScanRecommendApply", res)
 sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50000), "추천적용")
 if (sc.n < 0) {
 res.ok := false
-return res
+return this.Keep("ScanRecommendApply", res)
 }
 for el in sc {
 if (Trim(el.Name) != "적용" || el.Off)
@@ -1276,7 +1424,7 @@ break
 }
 if (res.btnCount != 1)
 res.btn := 0
-return res
+return this.Keep("ScanRecommendApply", res)
 }
 static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false, wantBtn := -1) {
 res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0, drag: 0 }
@@ -1284,7 +1432,7 @@ withBtn := (wantBtn == -1) ? wantSend : wantBtn
 cond := withBtn ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
 sc := UIAHelper.Scan(hwnd, cond, wantSend ? "보내기" : "발송")
 if !sc.ok
-return res
+return this.Keep("ScanSendMessageTab", res)
 titles := [], bodies := [], panels := [], sendBtns := []
 drag := wantSend ? 0 : this.DragNew()
 for el in sc {
@@ -1352,7 +1500,7 @@ break
 res.sendBtnCount := inBtns.Length
 res.sendBtn := (inBtns.Length == 1) ? inBtns[1] : 0
 res.drag := drag
-return res
+return this.Keep("ScanSendMessageTab", res)
 }
 static DragNew() => { panel: 0, tab: 0, titles: [], bodies: [] }
 static DragAdd(d, el, ct, name, rc) {
@@ -3409,7 +3557,7 @@ if ((fr := WaitFocus("구독계약번호", 0, &fi)) != 1) {
 if (!IsMacroRunning)
 return
 if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
-FlowScan.recModalSeen := true
+FlowScan.MarkRecModal()
 RecModalBlocks("계약번호 입력", false)
 return
 }
@@ -3494,7 +3642,7 @@ if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {
 if (!IsMacroRunning)
 return
 if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
-FlowScan.recModalSeen := true
+FlowScan.MarkRecModal()
 RecModalBlocks("제품 검색", false)
 return
 }
@@ -3716,7 +3864,7 @@ if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {
 if (!IsMacroRunning)
 return
 if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
-FlowScan.recModalSeen := true
+FlowScan.MarkRecModal()
 RecModalBlocks("증상 검색")
 return
 }
@@ -3764,7 +3912,7 @@ StartRecommendWatcher()
 return
 }
 if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
-FlowScan.recModalSeen := true
+FlowScan.MarkRecModal()
 if RecModalBlocks("[저장] 클릭")
 return
 if !SafeClick(drawerNow.saveBtn, 80)
@@ -4134,16 +4282,17 @@ F3Finish(st, out)
 F3Stop(stage, why, done := "", hint := 0) {
 return { act: "stop", stage: stage, why: why, done: done, hint: hint }
 }
+F3Facts(hwnd) => { lines: ErrDecisionLines(hwnd), tick: A_TickCount }
 F3Hint(kind) {
 switch kind {
 case "처리결과":
-return { types: [50007, 50000, 50003, 50008, 50032] }
+return { types: [50007, 50000, 50003, 50008, 50032, 50017], want: ["저장", "취소", "처리결과", "처리결과 편집"] }
 case "발송":
-return { types: [50004, 50019, 50033, 50032] }
+return { types: [50004, 50019, 50033, 50032], want: ["발송업무", "제목", "내용"] }
 case "보내기":
-return { types: [50000, 50004, 50033, 50032] }
+return { types: [50000, 50004, 50033, 50032], want: ["보내기", "제목", "내용"] }
 case "추천적용":
-return { types: [50000, 50032] }
+return { types: [50000, 50032], want: ["적용", "상담 결과 추천", "닫기"] }
 }
 return 0
 }
@@ -4213,7 +4362,7 @@ if (st.paste == 0)
 return F3Stop("내용 입력", "내용 붙여넣기 확인 안 됨", "제목 입력됨 - 내용 칸을 확인", hint)
 if (!pressSend) {
 if (st.paste == -1)
-st.recs.Push({ stage: "내용 입력", why: "붙여넣기 반영을 확인할 수 없는 칸", done: "제목·내용 입력(내용은 확인 안 됨)", hint: hint })
+st.recs.Push({ stage: "내용 입력", why: "붙여넣기 반영을 확인할 수 없는 칸", done: "제목·내용 입력(내용은 확인 안 됨)", hint: hint, facts: F3Facts(hwnd) })
 return { act: "done", sent: false, reset: false, unconfSend: false }
 }
 if (st.paste != 1)
@@ -4251,13 +4400,13 @@ for rec in st.recs
 done .= ((done != "") ? " / " : "") rec.stage " - " rec.why " (" rec.done ")"
 StopMacro(out.why, { step: out.stage, done: done
 , tip: "⚠️ [F3 멈춤] " out.why ((done != "") ? "`nℹ️ " done : "") clipWarn
-, els: IsObject(out.hint) ? { hwnd: GetTargetChromeHwnd(), cts: out.hint.types } : 0 })
+, els: IsObject(out.hint) ? { hwnd: GetTargetChromeHwnd(), cts: out.hint.types, want: OptGet(out.hint, "want", 0) } : 0 })
 return
 }
 errName := ""
 for rec in st.recs
 if ((fn := StopRecord(rec.why, { kind: "WARN", step: rec.stage, done: rec.done
-, els: IsObject(rec.hint) ? { hwnd: GetTargetChromeHwnd(), cts: rec.hint.types } : 0 })) != "")
+, facts: OptGet(rec, "facts", 0), els: IsObject(rec.hint) ? { hwnd: GetTargetChromeHwnd(), cts: rec.hint.types, want: OptGet(rec.hint, "want", 0) } : 0 })) != "")
 errName := fn
 EndMacro(st.recs.Length ? "완료(확인 안 됨)" : "완료")
 if (out.reset)
@@ -4339,6 +4488,8 @@ return F3RecStop("연필 뒤")
 if (s.ambiguous != "")
 return Block("처리결과 칸이 여럿(" s.ambiguous ")")
 }
+Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
+. " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
 if F3ResultKept(s.combo.value, target)
 want := s.combo.value
 else {
@@ -4360,22 +4511,64 @@ return { act: "handled" }
 if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)
 return Block("값이 안 바뀜")
 }
+if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0) || s.loading)) {
+t0 := A_TickCount
+WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
+|| (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0 && !s.loading))), WaitMs(3000), 100)
+waitedMs := A_TickCount - t0
+Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
+. " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
+if (!s.ok)
+return Block("화면 읽기 실패")
 if (s.recModal)
 return F3RecStop("저장 전")
-if (s.pairs != 1 || !s.save || s.save.enabled == 0)
-return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
+if (s.ambiguous != "")
+return Block("처리결과 칸이 여럿(" s.ambiguous ")")
+if (!s.combo)
+return Block("[저장]을 기다리는 사이 편집 칸이 닫힘")
+if (s.combo.value != want)
+return Block("기다리는 사이 처리결과 값이 바뀜")
+} else
+waitedMs := -1
+if (s.recModal)
+return F3RecStop("저장 전")
+if (s.pairs != 1 || !s.save || s.save.enabled == 0 || s.loading)
+return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" ((waitedMs >= 0) ? " (" waitedMs " ms 기다림)" : "")
+: (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : (s.save.enabled == 0) ? "[저장] 사용 불가" : "로딩이 끝나지 않음")
 BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"
 if !SafeClick(s.save, 60)
 return { act: "handled" }
 BgStopNote := ""
-if WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == want), WaitMs(5000), 100) {
-Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인")
+sawLoading := false, how := ""
+SaveConfirmed() {
+s := FlowScan.ScanResultField(hwnd)
+if (!s.ok)
+return 0
+if (s.loading) {
+sawLoading := true
+return 0
+}
+if (sawLoading) {
+if ((s.row && s.rowValue != want) || (s.combo && s.combo.value != want))
+return 0
+how := "로딩 끝"
+return 1
+}
+if (!s.combo && s.row && s.rowValue == want) {
+how := "보기 값"
+return 1
+}
+return 0
+}
+t0 := A_TickCount
+if WaitUntil(SaveConfirmed, WaitMs(10000), 100) {
+Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms)")
 return { act: "ok", warn: "" }
 }
-Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음)")
+Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "봤음" : "못 봄") ")")
 return { act: "unconf"
 , warn: "`n⚠️ 처리결과 [저장]을 눌렀지만 저장이 확인되지 않았습니다. 화면에서 처리결과를 확인해 주세요."
-, rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint } }
+, rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint, facts: F3Facts(hwnd) } }
 }
 F3FindSendFields(hwnd) {
 rect := GetWinRect(hwnd)
@@ -4454,7 +4647,7 @@ Log("F3   발송 확인 (제목·내용 칸 비워짐)")
 return { act: "sent" }
 }
 Log("F3   보내기 뒤 발송 확인 안 됨 (다시 누르지 않음)")
-return { act: "unconf", rec: { stage: "보내기", why: "보내기 누름 -> 제목·내용 칸 비워짐 확인 안 됨", done: "보내기 1번 누름(다시 누르지 않음), 변수삭제 안 함", hint: hint } }
+return { act: "unconf", rec: { stage: "보내기", why: "보내기 누름 -> 제목·내용 칸 비워짐 확인 안 됨", done: "보내기 1번 누름(다시 누르지 않음), 변수삭제 안 함", hint: hint, facts: F3Facts(hwnd) } }
 }
 ^!F9:: Diag.Start()
 class Diag {
@@ -5040,8 +5233,11 @@ this.Step("F3-3", "[옵션] 처리결과 항목", this.Ok("이미 골라져 있�
 else
 this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
 : this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
-this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs == 1) ? this.Ok("화면 안 짝 1개") : this.Bad("화면 안 짝 " r.pairs "개"), this.Press(r.save)
-, !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 편집 칸 닫힘·보기 값 (5초)"))
+ld := r.HasOwnProp("loading") ? r.loading : 0
+this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs > 1) ? this.Bad("화면 안 짝 " r.pairs "개")
+: (r.pairs == 1 && !ld && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개")
+: this.Ask("화면 안 짝 " r.pairs "개 · 로딩 " ld "개 - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
+, !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)"))
 }
 }
 sd := m.send
@@ -5105,7 +5301,7 @@ rRoot := UIAHelper.ElementFromHandle(render), doc := UIAHelper.TopDocOf(top)
 if (!rRoot)
 return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창 루트를 못 받음"))
 parts := "", same := true, renderEmpty := true
-for x in [["F2시작", [50000, 50004, 50019, 50032]], ["목록", [50024, 50032]], ["처리결과", [50007, 50000, 50003, 50032]]] {
+for x in [["F2시작", [50000, 50004, 50019, 50032]], ["목록", [50024, 50032]], ["처리결과", [50007, 50000, 50003, 50032, 50017]]] {
 if this.Over(id, nm " " x[1])
 return
 cond := UIAHelper.CondCT(x[2]*)

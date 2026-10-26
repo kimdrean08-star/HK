@@ -16,11 +16,12 @@
 ;     LogEnabled(시작·ApplyOptions) · WaitScale·StepLogOn(ApplyOptions) · IsConfirming(F2 확인창·설정 확인창 등) · BgStopNote(F1·F2·F3)
 ;     · TargetChromeHwnd·SoftphoneChromeHwnd(창 등록·LoadSessionState) · LastPasteTick(EmergencyStopMacro가 읽고 비움)
 ;     · IsMacroRunning·MacroName(EmergencyStopMacro·흐름이 읽음 - 켜고 끄기는 BeginMacro·EndMacro·전역 오류·비상 중지만)
+;     · StopFactsFn(시작 코드 - 오류 파일 '결정 읽기' 장의 흐름 해석 줄 함수, 2026-10-26 / 없으면 0 그대로 = 라이브러리 줄만)
 ;  - 이 파일의 함수·클래스와 같은 이름을 실행 파일에 다시 만들지 않음 (불러오기 오류)
 ;    / 아래 전역에 실행 파일에서 'global 이름 := 값'을 다시 쓰지 않음 (오류 없이 나중 값이 조용히 이김 - 개발 PC 시험 2026-10-23 t12)
 ;  - 단축키·#HotIf·타이머 시작 코드를 두지 않음 (맨 위 실행 코드는 판·인코딩 점검·전역 초기값·GroupAdd뿐)
 ; ==========================================================
-global HKLibVersion := "7.1.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
+global HKLibVersion := "7.2.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일도 따로 점검 (두 파일은 따로 저장되므로 - 원자료 notes base) ----------
 ;  - ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패 -> 원인을 알리고 끝냄 (실행 파일의 판 확인보다 먼저 돎)
@@ -64,6 +65,10 @@ global WaitScale           := 1.0                    ; [옵션] 대기배율 (0.
 ; [단계 통과 기록] 사용자 요청 (2026-10-24 - 점검 모드 ② '서브 로직이 필요한 곳 가리기'): 작업 중 WaitUntil이 끝날 때 'WAIT' 한 줄 (WaitUntil 설명)
 ;  - 결정 c10(흩어진 측정 로그 빼기)과 다른 점: 공통 대기 한 곳에서만, 서브 로직 판단용으로 사용자가 정함 / [옵션] '단계기록' (실행 파일 ApplyOptions가 넣음)
 global StepLogOn           := true                   ; [옵션] 단계기록 (켜기 = true 기본 / 끄기 = false)
+; [결정 읽기 훅] 2026-10-26 (사용자 결정: 모든 멈춤 오류 파일에 '멈추기로 판단할 때 본 화면'의 요약 - 자동 동작은 바꾸지 않음)
+;  - 실행 파일이 시작 때 넣는 함수 (인자 없음 -> 줄 배열 또는 글 한 줄) / 0이면 라이브러리 줄(마지막 화면 읽기)만 (ErrDecisionLines)
+;  - 라이브러리는 실행 파일 이름을 직접 부르지 않음 (이 전역만 봄 - 라이브러리 단독 스텁 검사 유지)
+global StopFactsFn         := 0
 
 ; 허용 브라우저(크롬) 창 조건 "ahk_group SfBrowser" - 창 찾기(GetTargetChromeHwnd·GetSoftphoneChromeHwnd)와 실행 파일 창 등록이 씀 (IsBrowserExe와 같은 기준)
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
@@ -464,6 +469,10 @@ WinInfoText(hwnd) {
 ;  - 인코딩: UTF-8 (BOM 있음 - 메모장에서 바로 열림)
 ;  - 로그 모음 제목 (점검 X6·A4·B1 2026-10-24): 실행 중 작업 = '이번 작업 로그' / 끝난 같은 작업(run 이름 = 모은 작업) = '이번 작업 로그 (작업이 끝난 뒤 기록)'
 ;    / 그 밖(작업 밖 타이머·전역 오류 등) = '앞 작업 [이름]의 로그 (이 기록과 같은 일이 아닐 수 있음)' - 엉뚱한 작업 로그를 이번 일로 읽지 않게
+;  - 2026-10-26 (사용자 결정 - 결정 읽기): 머리 바로 다음에 '결정 읽기' 장 = 멈추기로 판단할 때 본 화면(마지막 화면 읽기)의 요약 (ErrDecisionLines)
+;    -> 아래 '멈춘 순간 요소 정보'는 기록할 때 새로 읽은 화면이라 판단에 쓴 화면과 다를 수 있음 (그 장 제목에 마지막 화면 읽기 뒤 몇 ms인지 적음)
+;  - 요소 정보에 이유 문구를 함께 넘김: 이유의 '…'·[…] 안 글자가 라벨 목록에 정확히 있으면 그 이름을 '찾던 것'으로 셈 (UIAHelper.WantFromText)
+;  - opt.facts가 있으면 결정 읽기 장은 그 줄 (판단한 순간에 받아 둔 것 - 점검 D2: F3 '확인 안 됨' 기록은 발송업무를 마친 뒤 써서 그때의 마지막 읽기는 판단과 다름)
 WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
     global LogDir, ScriptVersion, HKLibVersion, MacroName, MacroStartTick, RunLog, RunLogDrop, RunLogName
     try {
@@ -485,6 +494,24 @@ WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
         out := ""
         for ln in head
             out .= MaskDigits(ln) "`n"
+        decTick := 0    ; 결정 읽기용 마지막 화면 읽기 시각 (요소 정보 장 제목 - 진단 다시 읽기는 이 값을 바꾸지 않음, 점검 G1)
+        try decTick := UIAHelper.decTick
+        ; 점검 D2 (2026-10-26): 판단한 순간에 받아 둔 줄 (예: F3 처리결과 [저장] 확인 안 됨 - 기록은 발송업무를 마친 뒤)
+        ;  - 점검 N2: 받아 둔 줄이면 장 머리를 '판단한 순간에 받아 둔 줄'로, 요소 정보 장 제목은 '판단 뒤 n'으로 (지금의 마지막 화면 읽기와 섞지 않게)
+        facts := OptGet(opt, "facts", 0)
+        hasFacts := (IsObject(facts) && facts.HasOwnProp("lines"))
+        factsTick := hasFacts ? OptGet(facts, "tick", A_TickCount) : 0
+        out .= hasFacts ? "`n---- 결정 읽기 (판단한 순간에 받아 둔 줄 - 이 기록 " FmtMs(A_TickCount - factsTick) " 전) ----`n"
+                        : "`n---- 결정 읽기 (멈추기로 판단할 때 본 화면 = 마지막 화면 읽기) ----`n"
+        try {
+            if (hasFacts) {
+                for ln in facts.lines
+                    out .= MaskDigits(ln) "`n"
+            } else
+                for ln in ErrDecisionLines(hwnd)
+                    out .= MaskDigits(ln) "`n"
+        } catch
+            out .= "(결정 읽기를 적지 못함)`n"
         buf := RunLog
         cnt := buf.Length "줄" (RunLogDrop ? ", 앞 " RunLogDrop "줄은 한도로 뺌" : "")
         if (MacroName != "")
@@ -497,14 +524,14 @@ WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
             out .= "`n---- 이번 작업 로그 없음 (작업 밖 기록) ----`n"
         for ln in buf
             out .= ln "`n"
-        out .= "`n---- 멈춘 순간 요소 정보 ----`n"
         if IsObject(els) {
+            out .= "`n---- 멈춘 순간 요소 정보 (기록 때 다시 읽음" (hasFacts ? " - 판단 뒤 " FmtMs(A_TickCount - factsTick) : decTick ? " - 마지막 화면 읽기 뒤 " FmtMs(A_TickCount - decTick) : "") ") ----`n"
             lines := ["(요소 정보를 읽지 못함)"]
-            try lines := UIAHelper.DumpEls(els)
+            try lines := UIAHelper.DumpEls(els, reason)
             for ln in lines
                 out .= ln "`n"                     ; DumpEls가 가린 줄
         } else
-            out .= "(이 멈춤은 요소 정보를 넘기지 않음)`n"
+            out .= "`n---- 멈춘 순간 요소 정보 ----`n(이 멈춤은 요소 정보를 넘기지 않음)`n"
         f := FileOpen(LogDir "\" name, "w", "UTF-8")
         f.Write(out)
         f.Close()
@@ -514,9 +541,45 @@ WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
     }
 }
 
+; [결정 읽기] 오류 파일 '결정 읽기' 장의 줄 (2026-10-26 사용자 결정 - 멈추기로 판단할 때 본 화면 = 마지막 화면 읽기의 요약 / 자동 동작은 바꾸지 않음)
+;  - 라이브러리 줄: 마지막 화면 읽기(UIAHelper.Scan - 이름표 '진단' 다시 읽기는 빼고)의 이름표·받은 개수(또는 읽기 실패)·멈추기 얼마 전·오류 파일 창과 같은 창인지
+;    (기억한 값만 - 새로 읽지 않음 / 점검 G1: 진단 읽기는 decTag·decTick·decLen·decHwnd를 바꾸지 않음)
+;  - 흐름 줄: 전역 훅 StopFactsFn(실행 파일이 시작 때 넣음 - 흐름 화면 읽기 결과의 해석)이 있으면 그 줄들 (오류가 나도 기록은 계속 - try)
+;  - 점검 L1·D1 (2026-10-26): 경과 시간은 FmtMs (16분 40초가 넘는 7자리 ms를 MaskDigits가 가려 읽을 수 없게 되던 것)
+;    / 실행 중 작업이 있는데 그 작업 시작(MacroStartTick) 전의 읽기면 '(이번 작업 전 읽기)' - 작업 밖 기록이면 붙이지 않음
+;  - 줄 가리기(MaskDigits)는 부르는 쪽(WriteErrorFile) / 실행 파일도 판단한 순간의 줄을 받아 두려고 부름 (F3 '확인 안 됨' 기록 - 점검 D2)
+;  - 한계: 마지막 화면 읽기는 모든 읽기가 함께 쓰는 값 - 그 사이 끼어든 감시 타이머의 읽기일 수 있음 (이름표·얼마 전으로 가림)
+ErrDecisionLines(hwnd) {
+    global StopFactsFn, MacroName, MacroStartTick
+    lines := []
+    try {
+        lt := UIAHelper.decTick
+        if (lt)
+            lines.Push("마지막 화면 읽기: 이름표 " UIAHelper.decTag " / " ((UIAHelper.decLen < 0) ? "읽기 실패" : "받은 " UIAHelper.decLen "개")
+                . " / 멈추기 " FmtMs(A_TickCount - lt) " 전" ((MacroName != "" && lt < MacroStartTick) ? " (이번 작업 전 읽기)" : "")
+                . " / 창 " ((UIAHelper.decHwnd == hwnd) ? "같음" : "다름"))
+        else
+            lines.Push("마지막 화면 읽기: 없음 (이 실행에서 화면을 읽지 않음)")
+    } catch as e
+        lines.Push("마지막 화면 읽기: 적지 못함 (" Type(e) ")")
+    if IsObject(StopFactsFn) {
+        try {
+            r := StopFactsFn.Call()
+            for ln in (IsObject(r) ? r : [r])
+                if (ln != "")
+                    lines.Push(ln)
+        } catch as e
+            lines.Push("(흐름 해석 줄을 만들지 못함 - " Type(e) ")")
+    }
+    return lines
+}
+
 ; [멈춤 기록] 로그 한 줄 + 오류 파일 (멈추지는 않음) - 반환: 오류 파일 이름 ("" = 쓰지 않음·실패·로그 꺼짐·이번 작업에서 이미 씀)
 ;  opt (모두 선택): kind("STOP"|"WARN"|"ERR" - 기본 STOP) / step(기본 MacroStep) / done(기본 BgStopNote)
-;                   / els: { hwnd, cts: [종류…], targets: [rc…], focus } (멈춘 순간 요소 정보)
+;                   / els: { hwnd, cts: [종류…], targets: [rc…], focus, want: [라벨 이름…] } (멈춘 순간 요소 정보)
+;                     · want (2026-10-26): 그 멈춤에서 찾던 화면 라벨 이름 (예: 처리결과 단계 '저장'·'취소') -> 요소 정보 '찾던 것'에 이름마다 개수(0개까지)
+;                       + 이유 문구의 '…'·[…] 안 라벨 이름을 저절로 더함 (UIAHelper.WantFromText)
+;                   / facts: { lines, tick } - 판단한 순간에 받아 둔 결정 읽기 줄 (ErrDecisionLines 결과 - 있으면 기록 때 다시 만들지 않음, 점검 D2 2026-10-26)
 ;                   / hwnd(머리 '창' 줄 - 기본 els.hwnd 또는 앞 창) / extra: [머리에 덧붙일 줄…] / run: 실행 중 작업이 없을 때 쓸 작업 이름
 ;  - 이번 작업에서 이미 STOP·ERR 기록을 했으면(StopRecorded) 새 파일 없이 줄만 (전역 오류 뒤 finally·안내창 중 비상 중지가 두 번 쓰지 않게)
 ;    실행 중 작업도 run도 없으면(작업 밖 타이머 오류 등) 늘 새 파일
@@ -1238,6 +1301,13 @@ class UIAHelper {
     static lastLen   := -1       ; 마지막 Scan의 n (-1 = 읽기 실패 / 0 = 정상 스캔인데 조건에 맞는 요소 없음 / 받은 개수)
     static lastHwnd  := 0        ; 마지막 Scan에 넘긴 창 (DumpEls '같은 창의 직전 스캔이 읽기 실패면 덤프 생략' 규칙 - 검토 지적 #15·#40, design_uia 2.9 규칙 7)
                                  ;  (한계: 모든 스캔이 함께 쓰는 값이라 그 사이 끼어든 타이머 스캔 결과로 판단할 수 있음 - v6 못 찾음 후보 기록과 같음)
+    ; [결정 읽기용 마지막 화면 읽기] 2026-10-26 오류 파일 '결정 읽기' 장 (ErrDecisionLines) - 멈추기로 판단할 때 본 화면이 어느 읽기였는지
+    ;  - 이름표 '진단'(오류 파일 요소 정보의 다시 읽기 - DumpByType)은 이 값을 바꾸지 않음 (점검 G1: 같은 작업의 다음 기록이 앞 기록의 진단 읽기를
+    ;    판단 화면으로 적지 않게) / 위 lastLen·lastHwnd는 진단 읽기도 채움 ('같은 창 직전 읽기 실패면 생략' 규칙 그대로)
+    static decTag    := ""       ; 이름표 (Scan 셋째 인자)
+    static decTick   := 0        ; 읽기가 끝난 시각 (A_TickCount - 0 = 이 실행에서 아직 읽지 않음)
+    static decLen    := -1       ; 받은 개수 (lastLen과 같은 뜻)
+    static decHwnd   := 0        ; 넘긴 창
     ; [UIA-v2 ① 스위치] 상태 캐시 값을 읽을지 (false = 모든 상태 읽기가 실시간 - v6와 같음)
     ;  - 10단계 개발 PC 크롬 읽기 전용 비교 시험(캐시 값 vs 실시간 값)에서 '다름 0'일 때만 true로 바꿈 (명세 2장 5: 다르거나 못 받으면 실시간)
     ;  - false인 동안은 "state" 스캔도 기본 캐시("base")로 받음 (쓰지 않는 상태 값을 받느라 스캔이 느려지지 않게 - KindOf)
@@ -1507,14 +1577,20 @@ class UIAHelper {
     ;  - kind: 캐시 종류 (CacheReq - "base" 기본 / "state" 좁은 스캔에서 여러 요소의 상태를 읽을 때 / "dump" 오류 파일)
     ;  - 반환 UIAScan: sc.ok / sc.n (-1 읽기 실패 / 0 정상 스캔인데 조건에 맞는 요소 없음 / 받은 개수 - c48) / for el in sc
     ;  - lastLen·lastHwnd를 매번 채움 (DumpEls의 '같은 창 직전 스캔 실패면 덤프 생략' 규칙)
+    ;    + decTag·decTick·decLen·decHwnd (2026-10-26 오류 파일 '결정 읽기' 장 - ErrDecisionLines / 이름표 '진단'이면 그대로 둠 - 점검 G1)
+    ;    (네 값은 한 문장에서 함께 - 점검 L3: 문장 사이에 끼어든 타이머 읽기와 섞이지 않게)
     ;  - v7에서 달라진 가지 (design_uia 2.5 표 - c32·c33·w49):
     ;    · 렌더 창 루트를 못 받으면 크롬 창 전체로 대신 읽지 않음 / 조건 검색이 실패하면 전체 스캔으로 대신하지 않음 (c33)
     ;    · 렌더 창이 비어 보이면 그 자리에서 120ms 쉬고 다시 읽지 않음 (c32·w49) -> 바로 웹 문서(c31 두기), 못 쓰면 깨우기만 하고 -1
     ;      (다시 읽기는 호출부 조건 대기의 다음 회차가 맡음 / 감시 타이머는 다음 틱이 다시 읽음)
     ; ----------------------------------------------------------
     static Scan(hwnd, cond, tag := "", kind := "base") {
-        sc := this.ScanInner(hwnd, cond, (tag != "") ? tag : "기타", this.KindOf(kind))
-        this.lastLen := sc.n, this.lastHwnd := hwnd      ; 끝에서 한 번에 (도중에 끼어든 다른 스캔이 바꿨어도 이번 결과와 짝을 맞춤)
+        t := (tag != "") ? tag : "기타"
+        sc := this.ScanInner(hwnd, cond, t, this.KindOf(kind))
+        if (t == "진단")                                  ; 오류 파일 요소 정보의 다시 읽기 - 결정 읽기 값은 그대로 (G1)
+            this.lastLen := sc.n, this.lastHwnd := hwnd  ; 끝에서 한 번에 (도중에 끼어든 다른 스캔이 바꿨어도 이번 결과와 짝을 맞춤)
+        else
+            this.lastLen := sc.n, this.lastHwnd := hwnd, this.decLen := sc.n, this.decHwnd := hwnd, this.decTag := t, this.decTick := A_TickCount
         return sc
     }
     static ScanInner(hwnd, cond, tag, kind) {
@@ -2244,8 +2320,12 @@ class UIAHelper {
 
     ; ----------------------------------------------------------
     ; [멈춘 순간 요소 정보] 오류 파일용 (명세 2장 1 / design_core 1.6 + design_review B7) - 화면을 읽기만 함 (클릭·포커스·스크롤 없음)
-    ;  els: { hwnd, cts: [종류…], targets: [rc…], focus: true/false } -> 줄 배열 (어떤 오류도 밖으로 넘기지 않음)
+    ;  els: { hwnd, cts: [종류…], targets: [rc…], focus: true/false, want: [라벨 이름…] } + reason(멈춘 이유 글) -> 줄 배열 (어떤 오류도 밖으로 넘기지 않음)
     ;   (7.1.0 2026-10-26 - 필요 없는 로직 정리: 이름 단서 hints·가까운 점 near를 뺌 - 넘기는 곳이 없어 줄 순서가 늘 라벨·화면 안·문서 순이었음)
+    ;   [2026-10-26 다시 씀 - 사용자 결정] 업무 PC F3 오류 파일에서 종류로 넓게 읽은 173개 중 8개만 긴 줄로 적고 '… 외 161개'로 버려,
+    ;    멈춘 원인인 [저장]·[취소]가 그때 있었는지 알 수 없었음 -> 찾던 이름(want)마다 개수(0개까지)·짧은 줄 + 종류별 개수표로 버리는 것을 없앰
+    ;    · 7.1.0에서 뺀 hints와 다른 점: hints는 줄 순서만 바꾸는 단서(넘기는 곳 없음)였고, want는 '찾던 것' 머리 줄에 그 이름이 몇 개(없음까지)인지 늘 적음
+    ;      (호출부가 넘기는 곳: F3 처리결과·발송·보내기·추천적용 - F3Hint / 넘기지 않아도 이유 문구의 '…'·[…] 라벨 이름을 저절로 셈 - WantFromText)
     ;  대상 고르기
     ;   1. targets(rc 배열 - rc.ref가 있는 것)가 있으면 스캔 없이 그 요소만 (SafeClick 실패 - 누르려던 요소)
     ;   2. 아니면 cts 종류로 좁힌 스캔 1회 (태그 '진단', 캐시 "dump") - 글자 50020은 넘겨받아도 뺌
@@ -2253,7 +2333,15 @@ class UIAHelper {
     ;      (응답 없는 크롬에 요청 한도 5초짜리 스캔을 다시 보내 멈춤 안내·클립보드 복원이 늦어지지 않게 - 검토 지적 #15·#40)
     ;   3. 둘 다 없으면 '넘겨받은 것 없음'
     ;   + focus: 지금 커서가 있는 요소를 맨 앞에 한 줄 (F2 - 키 입력 전 커서 확인에서 멈춤, design_review B7)
-    ;  줄 세우기: 라벨 목록에 있는 것 -> 그 밖 / 같은 순위면 화면 안 -> 문서 순, 최대 8개 (시간 한도 2초)
+    ;  종류 스캔 길의 모양 (2026-10-26 - DumpByType):
+    ;   읽기 줄: 종류 / 받은 n (화면 안 m) / 고객 정보 우려로 뺌 k / 못 읽음 j / 읽기 n ms
+    ;   찾던 것: 이름마다 머리 줄 "'저장' 2 (화면 안 1·밖 1)" 또는 "'저장' 없음" + 아래 짧은 줄 최대 3개(화면 안 먼저, 장 전체 9줄)
+    ;            (이유 문구에서 저절로 뽑은 이름이 0개면 "'저장' 없음 (읽은 종류 50024 안에서)" - 점검 L2: 넘겨받은 종류 밖이면 처음부터 안 읽은 것)
+    ;            짧은 줄 = 종류 | 창 x,y wxh | 화면 안 / 화면 밖(창 기준 아래 +n·위 -n·왼쪽·오른쪽 / 창 안이면 스크롤 칸 밖 / 크기 0) | 사용 n | (콤보·펼침 지원이면) 펼침 n
+    ;            (사용·펼침은 실시간 읽기라 시간 한도 안에서만 - 넘으면 '생략' / 위치·화면 밖은 캐시 값)
+    ;   개수표: 종류마다 한 줄 - 라벨 이름별 개수(괄호 = 화면 안) 많은 순 5개 + 다른 라벨 k종 + '라벨 아님 n(m)' (캐시 값만 - 라벨 아닌 이름은 글자를 적지 않음)
+    ;   자세히: 긴 줄(ElLine) - 찾던 것 중 화면 안 먼저 2개 / 찾던 것이 하나도 없으면 라벨·화면 안·문서 순 3개 ('… 외 n개' 줄은 없앰 - 개수는 위 표에)
+    ;  targets 길(누르려던 요소): 지금처럼 라벨·화면 안·문서 순으로 긴 줄 (보통 1개 - 시간 한도까지 모두, '외 n개' 줄 없음)
     ;  [시간 한도·응답 느림] 점검 A1 (2026-10-24) - 응답 없는 크롬에서 멈춤 안내가 수십 초 늦어지지 않게
     ;   - 한도(시작 + 2초)는 요소 사이뿐 아니라 실시간 읽기마다 봄 (DumpLive) -> 넘으면 캐시 값(종류·이름·위치·화면 밖)만 적고 나머지는 '생략'
     ;   - 실시간 읽기 한 번이 1초를 넘으면 응답이 느린 창으로 보고 남은 실시간 읽기를 모두 그만 (DumpTook)
@@ -2264,7 +2352,8 @@ class UIAHelper {
     ;  개인정보 규칙 (v6 못 찾음 후보 기록(MISS 줄)의 규칙을 옮김 + 명세의 라벨 규칙):
     ;   - 텍스트 요소(50020)는 읽지 않음 (조건에서 빼고, 받은 요소도 종류를 보고 건너뜀) / 값(ValuePattern 30045)은 읽지 않음
     ;   - 이름에 '콜센터'·'고객님'이 들면 그 요소를 뺌 (요약 줄에 개수만, 부모 이름이면 '(가림)')
-    ;   - 이름은 라벨 목록에 있을 때만 그대로 (앞부분 라벨이면 앞부분과 길이만) / 그 밖은 '(이름 n자)' - NameShown
+    ;   - 이름은 라벨 목록에 있을 때만 그대로 (앞부분 라벨이면 앞부분과 길이만) / 그 밖은 '(이름 n자)' - NameShown (개수표에서는 '라벨 아님' 개수로만)
+    ;   - 찾던 이름(want)은 코드에 적은 화면 라벨 / 이유 문구에서 뽑는 이름도 라벨 목록에 정확히 있는 것만 (WantFromText)
     ;   - aria는 selected·checked·expanded·pressed 네 키만 / 모든 줄은 마지막에 MaskDigits (7자리 이상 숫자·전화번호 모양 가림)
     ; ----------------------------------------------------------
     static dumpUntil := 0        ; DumpEls 실시간 읽기 한도 (A_TickCount) - 0 = 실시간 읽기 안 함 (DumpEls 밖에서는 늘 0)
@@ -2286,24 +2375,24 @@ class UIAHelper {
     }
     ;  - 2차 점검 R2 (2026-10-24): 들어올 때 한도(dumpUntil)를 받아 두었다가 끝(모든 return 길 - finally)에서 되돌림
     ;    (바깥 기록이 요소 정보를 모으는 사이 끼어든 기록의 DumpEls가 바깥 한도를 0으로 만들어 바깥 나머지가 '생략'되지 않게)
-    static DumpEls(els) {
-        static maxShow := 8, budgetMs := 2000
+    static DumpEls(els, reason := "") {
+        static budgetMs := 2000
         out := [], t0 := A_TickCount
         prevUntil := this.dumpUntil, seq0 := this.slowSeq
         this.dumpUntil := t0 + budgetMs
         try {
             hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), targets := OptGet(els, "targets", 0), wantFocus := OptGet(els, "focus", false)
             cts := IsObject(cts) ? cts : [], targets := IsObject(targets) ? targets : []
-            wx := 0, wy := 0
+            win := { x: 0, y: 0, w: 0, h: 0 }                     ; 창 위치·크기 (못 읽으면 0 = 화면 기준 / 화면 밖 방향은 '창 크기 모름')
             if (hwnd) {
                 try {
-                    WinGetPos(&px, &py, , , "ahk_id " hwnd)        ; 창 위치 (못 읽으면 0,0 = 화면 기준)
-                    wx := px, wy := py
+                    WinGetPos(&px, &py, &pw, &ph, "ahk_id " hwnd)
+                    win := { x: px, y: py, w: pw, h: ph }
                 }
             }
             if (hwnd && this.lastLen < 0 && this.lastHwnd == hwnd) {   ; [생략 규칙] 같은 창의 직전 화면 읽기가 실패 -> 실시간 읽기 없이 (A1)
                 this.dumpUntil := 0
-                if (wantFocus || targets.Length)                    ; (종류 스캔 길은 아래에서 '요소: 생략' 한 줄로 알림)
+                if (wantFocus || targets.Length)                    ; (종류 스캔 길은 DumpByType이 '요소: 생략' 한 줄로 알림)
                     out.Push("실시간 읽기 생략 (같은 창의 직전 화면 읽기가 실패 - 응답 없는 창에 다시 읽기를 보내지 않음)")
             }
             if (wantFocus) {
@@ -2311,85 +2400,21 @@ class UIAHelper {
                     tf := A_TickCount
                     fEl := this.Focused()
                     this.DumpTook(tf)
-                    out.Push(fEl ? MaskDigits("커서 " this.ElLine(fEl, wx, wy)) : "커서: 커서 요소를 읽지 못함")
+                    out.Push(fEl ? MaskDigits("커서 " this.ElLine(fEl, win.x, win.y)) : "커서: 커서 요소를 읽지 못함")
                 } else
                     out.Push("커서: 생략 (시간 한도·응답 느림)")
             }
-            src := []
             if (targets.Length) {
+                src := []
                 for t in targets
                     if (IsObject(t) && t.HasOwnProp("ref") && IsObject(t.ref))
                         src.Push(t.ref)
                 out.Push("요소: 호출부가 넘긴 대상 " src.Length "개")
-            } else if (cts.Length && hwnd) {
-                if (this.lastLen < 0 && this.lastHwnd == hwnd) {
-                    out.Push("요소: 생략 (같은 창의 직전 화면 읽기가 실패 - 응답 없는 창에 다시 읽기를 보내지 않음)")
-                    return out
-                }
-                want := [], ctText := ""
-                for t in cts
-                    if (t != 50020)                                 ; 글자 요소는 읽지 않음 (고객 정보)
-                        want.Push(t), ctText .= ((ctText != "") ? "·" : "") t
-                if (!want.Length) {
-                    out.Push("요소: 넘겨받은 종류가 글자(50020)뿐이라 읽지 않음")
-                    return out
-                }
-                src := this.Scan(hwnd, this.CondCT(want*), "진단", "dump")
-                if (src.n < 0) {
-                    out.Push("요소: 종류 " ctText " 화면 읽기 실패")
-                    return out
-                }
-                out.Push("요소: 종류 " ctText " 받은 " src.n "개")
-                if (this.dumpUntil)                                 ; 시간 한도는 스캔 뒤부터 (스캔은 UIA 요청 한도 5초가 따로 막음 - design_core 1.6)
-                    this.dumpUntil := A_TickCount + budgetMs
-            } else {
+                this.DumpTargets(src, win, out, budgetMs)
+            } else if (cts.Length && hwnd)
+                this.DumpByType(hwnd, cts, OptGet(els, "want", 0), reason, win, out, budgetMs)
+            else
                 out.Push("요소: 넘겨받은 것 없음")
-                return out
-            }
-            rows := [], skipped := 0, onN := 0, notRead := 0
-            for el in src {
-                cachedEl := this.CachedCT(el, &ct)
-                if (!cachedEl && !this.DumpLive()) {               ; 캐시 없는 요소(실시간 읽기)는 한도 안에서만 (점검 A1)
-                    notRead++
-                    continue
-                }
-                tr := A_TickCount
-                if (!cachedEl)
-                    ct := el.CT
-                if (ct == 50020)
-                    continue
-                name := Trim(el.Name)
-                if (InStr(name, "콜센터") || InStr(name, "고객님")) {
-                    skipped++
-                    continue
-                }
-                lab := this.LabelOf(name)
-                off := el.Off
-                if (!cachedEl)
-                    this.DumpTook(tr)
-                onN += !off
-                rank := ((lab != "") ? 0 : 2) + (off ? 1 : 0)       ; 라벨 -> 그 밖 / 같으면 화면 안 먼저
-                rows.Push({ el: el, rank: rank })
-            }
-            out.Push("요약: 화면 안 " onN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : "")
-                . " / 아래 최대 " maxShow "개 (라벨·화면 안·문서 순)")
-            ; 앞 maxShow개만 고르기 (정렬 대신 반복 최소 고르기 - 요소가 수백 개여도 가벼움 / 같으면 문서 순)
-            picked := 0
-            while (picked < maxShow && rows.Length) {
-                if (picked && !this.DumpLive()) {                   ; 첫 요소는 캐시 값만이라도 적음 (ElLine이 실시간 부분을 생략)
-                    out.Push("… (시간 한도 " budgetMs "ms·응답 느림으로 여기서 줄임)")
-                    break
-                }
-                bi := 1
-                for i, r in rows
-                    if (r.rank < rows[bi].rank)
-                        bi := i
-                r := rows.RemoveAt(bi)
-                picked++
-                out.Push(MaskDigits("#" picked " " this.ElLine(r.el, wx, wy)))
-            }
-            if (rows.Length)
-                out.Push("… 외 " rows.Length "개")
         } catch as e {
             out.Push("요소 정보 읽는 중 오류 (건너뜀): " Type(e))
         } finally {
@@ -2397,6 +2422,269 @@ class UIAHelper {
         }
         if (A_TickCount - t0 > budgetMs)
             out.Push("(요소 정보에 " (A_TickCount - t0) "ms - 시간 한도 " budgetMs "ms)")
+        return out
+    }
+    ; [targets 길] 호출부가 넘긴 요소(누르려던 요소)를 라벨 -> 그 밖 / 화면 안 -> 문서 순으로 긴 줄 (DumpEls - 보통 1개)
+    ;  - 시간 한도를 넘으면 첫 요소 뒤에서 줄임 (첫 요소는 캐시 값만이라도 - ElLine이 실시간 부분을 생략) / '외 n개' 줄은 없음 (2026-10-26)
+    static DumpTargets(src, win, out, budgetMs) {
+        rows := [], skipped := 0, onN := 0, notRead := 0
+        for el in src {
+            cachedEl := this.CachedCT(el, &ct)
+            if (!cachedEl && !this.DumpLive()) {               ; 캐시 없는 요소(실시간 읽기)는 한도 안에서만 (점검 A1)
+                notRead++
+                continue
+            }
+            tr := A_TickCount
+            if (!cachedEl)
+                ct := el.CT
+            if (ct == 50020)
+                continue
+            name := Trim(el.Name)
+            if (InStr(name, "콜센터") || InStr(name, "고객님")) {
+                skipped++
+                continue
+            }
+            lab := this.LabelOf(name)
+            off := el.Off
+            if (!cachedEl)
+                this.DumpTook(tr)
+            onN += !off
+            rows.Push({ el: el, rank: ((lab != "") ? 0 : 2) + (off ? 1 : 0) })   ; 라벨 -> 그 밖 / 같으면 화면 안 먼저
+        }
+        out.Push("요약: 화면 안 " onN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : ""))
+        picked := 0
+        while (rows.Length) {
+            if (picked && !this.DumpLive()) {
+                out.Push("… (시간 한도 " budgetMs "ms·응답 느림으로 여기서 줄임 - 남은 대상 " rows.Length "개)")
+                break
+            }
+            bi := 1                                             ; 반복 최소 고르기 (같으면 문서 순)
+            for i, r in rows
+                if (r.rank < rows[bi].rank)
+                    bi := i
+            r := rows.RemoveAt(bi)
+            picked++
+            out.Push(MaskDigits("#" picked " " this.ElLine(r.el, win.x, win.y)))
+        }
+    }
+    ; [종류 스캔 길] cts 종류로 좁힌 스캔 1회 -> 읽기 줄 / 찾던 것 / 개수표 / 자세히 (DumpEls 설명 - 2026-10-26)
+    ;  - 개수·위치·화면 밖·이름은 스캔 캐시 값만 (요소 수백 개여도 가벼움) / 실시간 읽기는 짧은 줄의 사용·펼침과 긴 줄만 (시간 한도 안)
+    static DumpByType(hwnd, cts, want, reason, win, out, budgetMs) {
+        static maxWant := 8, maxShortPer := 3, maxShortAll := 9, maxLongWant := 2, maxLongElse := 3
+        if (this.lastLen < 0 && this.lastHwnd == hwnd) {
+            out.Push("요소: 생략 (같은 창의 직전 화면 읽기가 실패 - 응답 없는 창에 다시 읽기를 보내지 않음)")
+            return
+        }
+        types := [], ctText := ""
+        for t in cts
+            if (t != 50020)                                     ; 글자 요소는 읽지 않음 (고객 정보)
+                types.Push(t), ctText .= ((ctText != "") ? "·" : "") t
+        if (!types.Length) {
+            out.Push("요소: 넘겨받은 종류가 글자(50020)뿐이라 읽지 않음")
+            return
+        }
+        ; 찾던 것 = 호출부 want + 이유 문구의 라벨 이름 (중복 없이, 최대 maxWant개)
+        wants := [], seen := Map(), wantMax := maxWant, autoW := Map()   ; (중첩 함수는 지역 사본을 봄) / autoW: 이유 문구에서 저절로 뽑은 이름
+        AddWant(w, auto := false) {
+            w := Trim(w)
+            if (w != "" && !seen.Has(w) && wants.Length < wantMax) {
+                seen[w] := true, wants.Push(w)
+                if (auto)
+                    autoW[w] := true
+            }
+        }
+        if IsObject(want)
+            for w in want
+                AddWant(w)
+        for w in this.WantFromText(reason)
+            AddWant(w, true)
+        ts := A_TickCount
+        src := this.Scan(hwnd, this.CondCT(types*), "진단", "dump")
+        scanMs := A_TickCount - ts
+        if (src.n < 0) {
+            out.Push(MaskDigits("읽기: 종류 " ctText " / 화면 읽기 실패 / " scanMs " ms"))
+            return
+        }
+        if (this.dumpUntil)                                     ; 시간 한도는 스캔 뒤부터 (스캔은 UIA 요청 한도 5초가 따로 막음 - design_core 1.6)
+            this.dumpUntil := A_TickCount + budgetMs
+        onN := 0, skipped := 0, notRead := 0
+        rows := []                                              ; 긴 줄 후보 (찾던 것이 없을 때 - 라벨·화면 안·문서 순)
+        hits := []                                              ; 찾던 이름마다 { n, on, off, items: [{ el, ct, rc, off }] }
+        for w in wants
+            hits.Push({ n: 0, on: 0, off: 0, items: [] })
+        byCt := Map()                                           ; 종류 -> { n, on, labs: Map(라벨 -> [개수, 화면 안]), noN, noOn }
+        for el in src {
+            cachedEl := this.CachedCT(el, &ct)
+            if (!cachedEl && !this.DumpLive()) {
+                notRead++
+                continue
+            }
+            tr := A_TickCount
+            if (!cachedEl)
+                ct := el.CT
+            if (ct == 50020)
+                continue
+            name := Trim(el.Name)
+            if (InStr(name, "콜센터") || InStr(name, "고객님")) {
+                skipped++
+                continue
+            }
+            lab := this.LabelOf(name)
+            off := el.Off ? 1 : 0
+            rc := el.Rect
+            if (!cachedEl)
+                this.DumpTook(tr)
+            onN += !off
+            if !byCt.Has(ct)
+                byCt[ct] := { n: 0, on: 0, labs: Map(), noN: 0, noOn: 0 }
+            g := byCt[ct], g.n += 1, g.on += !off
+            if (lab != "") {
+                if !g.labs.Has(lab)
+                    g.labs[lab] := [0, 0]
+                c := g.labs[lab], c[1] += 1, c[2] += !off
+            } else
+                g.noN += 1, g.noOn += !off
+            for i, w in wants                                    ; 라벨이 정확히 그 이름이거나 그 이름으로 시작하는 앞부분 라벨('처리결과…')
+                if (lab != "" && (lab == w || lab == w "…")) {
+                    h := hits[i], h.n += 1
+                    if (off)
+                        h.off += 1
+                    else
+                        h.on += 1
+                    h.items.Push({ el: el, ct: ct, rc: rc, off: off })
+                }
+            rows.Push({ el: el, rank: ((lab != "") ? 0 : 2) + off })
+        }
+        out.Push(MaskDigits("읽기: 종류 " ctText " / 받은 " src.n " (화면 안 " onN ") / 고객 정보 우려로 뺌 " skipped " / 못 읽음 " notRead " / " scanMs " ms"))
+        ; 찾던 것
+        if (wants.Length) {
+            out.Push("찾던 것 (이름마다 개수 - 짧은 줄은 화면 안 먼저 " maxShortPer "개까지, 모두 " maxShortAll "줄까지):")
+            shortN := 0
+            for i, w in wants {
+                h := hits[i]
+                out.Push(MaskDigits("  '" w "' " (h.n ? h.n " (화면 안 " h.on "·밖 " h.off ")" : "없음" (autoW.Has(w) ? " (읽은 종류 " ctText " 안에서)" : ""))))   ; 저절로 뽑은 이름은 읽은 범위를 붙임 (점검 L2 - 처음부터 안 읽은 종류를 '화면에 없었다'로 읽지 않게)
+                k := 0
+                for pass in [0, 1]                              ; 화면 안(0) 먼저, 같으면 문서 순
+                    for it in h.items
+                        if (it.off == pass && k < maxShortPer && shortN < maxShortAll) {
+                            out.Push(MaskDigits("    " this.DumpShort(it, win)))
+                            k++, shortN++
+                        }
+            }
+        } else
+            out.Push("찾던 것: (넘겨받은 이름 없음 - 이유 문구에도 라벨 이름 없음)")
+        ; 개수표 (캐시 값만)
+        out.Push("개수표 (종류마다 - 라벨 이름 개수(괄호 = 화면 안), 많은 순 5개):")
+        for t in types {
+            if !byCt.Has(t) {
+                out.Push("  " t "(" this.CtName(t) ") 0개")
+                continue
+            }
+            g := byCt[t], arr := []
+            for lab, c in g.labs
+                arr.Push({ lab: lab, n: c[1], on: c[2] })
+            s := "", shown := 0, restK := 0, restN := 0, restOn := 0
+            while (arr.Length) {                                ; 많은 순 (같으면 이름 순 - Map 순서)
+                bi := 1
+                for i, a in arr
+                    if (a.n > arr[bi].n)
+                        bi := i
+                a := arr.RemoveAt(bi)
+                if (shown < 5)
+                    s .= " · '" a.lab "' " a.n "(" a.on ")", shown++
+                else
+                    restK++, restN += a.n, restOn += a.on
+            }
+            if (restK)
+                s .= " · 다른 라벨 " restK "종 " restN "(" restOn ")"
+            s .= " · 라벨 아님 " g.noN "(" g.noOn ")"
+            out.Push(MaskDigits("  " t "(" this.CtName(t) ") " g.n "개: " SubStr(s, 4)))
+        }
+        ; 자세히 (긴 줄): 찾던 것 중 화면 안 먼저 / 없으면 라벨·화면 안·문서 순
+        picked := []
+        for pass in [0, 1]
+            for i, w in wants
+                for it in hits[i].items {
+                    if (it.off != pass || picked.Length >= maxLongWant)
+                        continue
+                    dup := false
+                    for p in picked
+                        if (p == it.el)
+                            dup := true
+                    if (!dup)
+                        picked.Push(it.el)
+                }
+        if (picked.Length)
+            out.Push("자세히 (긴 줄 - 찾던 것 중 화면 안 먼저 " maxLongWant "개까지):")
+        else {
+            out.Push("자세히 (긴 줄 - 찾던 것이 없어 라벨·화면 안·문서 순 " maxLongElse "개):")
+            while (picked.Length < maxLongElse && rows.Length) {
+                bi := 1
+                for i, r in rows
+                    if (r.rank < rows[bi].rank)
+                        bi := i
+                picked.Push(rows.RemoveAt(bi).el)
+            }
+        }
+        for i, el in picked {
+            if (i > 1 && !this.DumpLive()) {                    ; 첫 요소는 캐시 값만이라도 적음 (ElLine이 실시간 부분을 생략)
+                out.Push("… (시간 한도 " budgetMs "ms·응답 느림으로 여기서 줄임)")
+                break
+            }
+            out.Push(MaskDigits("#" i " " this.ElLine(el, win.x, win.y)))
+        }
+    }
+    ; 짧은 줄 (찾던 것) - 종류 | 창 기준 위치·크기 | 화면 안/밖(방향) | 사용 | 펼침 (콤보·펼침 지원일 때만) - 이름·값은 적지 않음 (머리 줄에 라벨 이름)
+    ;  - 위치·화면 밖은 캐시 값 / 사용·펼침은 실시간이라 한도 안에서만 (넘으면 '생략' - DumpLive·DumpTook)
+    static DumpShort(it, win) {
+        rc := it.rc
+        s := it.ct "(" this.CtName(it.ct) ") | 창 " (rc.x - win.x) "," (rc.y - win.y) " " rc.w "x" rc.h " | " (it.off ? "화면 밖(" this.OffWhere(rc, win) ")" : "화면 안")
+        if !this.DumpLive()
+            return s " | 사용 생략"
+        tp := A_TickCount
+        s .= " | 사용 " this.GetEnabled(it.el)
+        this.DumpTook(tp)
+        if (it.ct == 50003 || (this.CachedProp(it.el, 30028, &has) && has)) {   ; 30028 = 펼침 지원 (dump 캐시 값)
+            if !this.DumpLive()
+                return s " | 펼침 생략"
+            tp := A_TickCount
+            s .= " | 펼침 " this.GetExpandState(it.el)
+            this.DumpTook(tp)
+        }
+        return s
+    }
+    ; 화면 밖 요소가 창 기준 어디인지 (짧은 줄) - 아래 +n / 위 -n / 왼쪽 / 오른쪽 / 창 안이면 '스크롤 칸 밖' / 크기 0
+    static OffWhere(rc, win) {
+        if (rc.w <= 0 || rc.h <= 0)
+            return "크기 0"
+        if (!win.w || !win.h)
+            return "창 크기 모름"
+        if (rc.y >= win.y + win.h)
+            return "창 기준 아래 +" (rc.y - (win.y + win.h))
+        if (rc.y + rc.h <= win.y)
+            return "창 기준 위 -" (win.y - (rc.y + rc.h))
+        if (rc.x + rc.w <= win.x)
+            return "창 기준 왼쪽"
+        if (rc.x >= win.x + win.w)
+            return "창 기준 오른쪽"
+        return "창 안 - 스크롤 칸 밖"
+    }
+    ; 이유 문구에서 '찾던 것' 이름 뽑기 (2026-10-26) - 작은따옴표 '…'·대괄호 […] 안 글자가 라벨 목록(정확히 같은 이름)에 있을 때만
+    ;  - 'Y'처럼 한 글자도 / 부분 맞추기 없음 ('저장 확인'은 '저장'이 아님) / 앞부분 라벨은 쓰지 않음 / 중복 없이 최대 5개
+    static WantFromText(text) {
+        out := [], seen := Map()
+        if (text == "")
+            return out
+        pos := 1
+        while (pos := RegExMatch(text, "'([^'\r\n]{1,40})'|\[([^\]\r\n]{1,40})\]", &m, pos)) {
+            s := (m[1] != "") ? m[1] : m[2]
+            pos += m.Len
+            if (this.labels.Has(s) && !seen.Has(s)) {
+                seen[s] := true, out.Push(s)
+                if (out.Length >= 5)
+                    break
+            }
+        }
         return out
     }
     ; 요소 한 줄 (DumpEls) - 이름은 NameShown 규칙, 값은 읽지 않음 (MaskDigits는 부르는 쪽)
@@ -2498,7 +2786,7 @@ class UIAHelper {
     }
     static CtName(ct) {
         static m := Map(50000, "단추", 50002, "체크", 50003, "콤보", 50004, "편집칸", 50005, "링크", 50007, "목록항목", 50008, "목록"
-            , 50013, "라디오", 50018, "탭", 50019, "탭항목", 50020, "글자", 50023, "트리", 50024, "트리항목", 50025, "사용자정의"
+            , 50013, "라디오", 50017, "상태표시", 50018, "탭", 50019, "탭항목", 50020, "글자", 50023, "트리", 50024, "트리항목", 50025, "사용자정의"
             , 50026, "묶음", 50029, "데이터항목", 50030, "문서", 50032, "창", 50033, "틀")
         return m.Has(ct) ? m[ct] : "?"
     }

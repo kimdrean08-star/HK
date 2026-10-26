@@ -5,9 +5,9 @@ $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'
 $out = Join-Path $PSScriptRoot 't1d_blocks.ahk'
 $names = 'Tip', 'HideTip', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'OptGet',
-         'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'StopRecord', 'StopMacro',
-         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq',
-         'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.ElLine', 'UIAHelper.PatternList', 'UIAHelper.ParentChain',
+         'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'global:StopFactsFn', 'StopRecord', 'StopMacro',
+         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.decTag', 'UIAHelper.decTick', 'UIAHelper.decLen', 'UIAHelper.decHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq',
+         'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.DumpTargets', 'UIAHelper.DumpByType', 'UIAHelper.DumpShort', 'UIAHelper.OffWhere', 'UIAHelper.WantFromText', 'UIAHelper.ElLine', 'UIAHelper.PatternList', 'UIAHelper.ParentChain',
          'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown', 'UIAHelper.CtName', 'UIAHelper.AriaKeys', 'UIAHelper.DumpText', 'UIAHelper.ClipText'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -51,8 +51,18 @@ class UIAHelper {
         return FocusEl
     }
     static CondCT(cts*) => 0
-    static Scan(hwnd, cond := 0, tag := "", kind := "base") => { n: -1 }
+    static Scan(hwnd, cond := 0, tag := "", kind := "base") {   ; (2026-10-26) t1_dump 전역 FakeScanRes가 있으면 그 목록 (종류 스캔 길 시험), 없으면 읽기 실패
+        global FakeScanRes
+        sc := IsObject(FakeScanRes) ? FakeScanRes : { n: -1 }
+        t := (tag != "") ? tag : "기타"                 ; 진짜 Scan처럼: lastLen·lastHwnd는 늘 / 결정 읽기 값은 '진단'이 아닐 때만 (점검 G1)
+        if (t == "진단")
+            this.lastLen := sc.n, this.lastHwnd := hwnd
+        else
+            this.lastLen := sc.n, this.lastHwnd := hwnd, this.decLen := sc.n, this.decHwnd := hwnd, this.decTag := t, this.decTick := A_TickCount
+        return sc
+    }
 '@
 $t = $t.Replace("class UIAHelper {", ($fake -replace "`r`n", "`n"))
+$t = [regex]::Replace($t, '(?<![\w.])WinGetPos\(', 'FakeWinGetPos(')   # (2026-10-26) 창 위치·크기 = t1_dump 전역 FakeWin (화면 밖 방향 시험)
 [IO.File]::WriteAllText($out, $t, $enc)
 "가짜 넣음 -> $out"

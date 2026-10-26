@@ -86,8 +86,8 @@ OnError(HandleGlobalError)
 ;    -> 이 파일을 고친 뒤 개발 PC에서 배포본_만들기.ps1로 다시 만듦 (배포본은 직접 고치지 않음)
 ;  - v7 (2026-10-24, design_split 3장): 이 실행 파일의 판 ScriptVersion + 이 파일이 원하는 라이브러리 판 HKLibWant
 ;    (라이브러리를 고치면 라이브러리 HKLibVersion과 이 HKLibWant를 함께 올림 - 다르면 아래 [판 확인]이 시작하지 않고 안내)
-global ScriptVersion        := "7.1.5"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
-global HKLibWant            := "7.1.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
+global ScriptVersion        := "7.2.0"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
+global HKLibWant            := "7.2.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
 ;  (Win10 1809 이하 메모장 기본값 ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패) -> 원인을 알리고 종료
@@ -131,6 +131,9 @@ if (!IsSet(HKLibVersion) || HKLibVersion != HKLibWant) {
 ;    · ① 상태 캐시 비교 시험(점검 모드 E0-3 또는 tests\uia_cache_test_v7.ahk)이 '다름 0'일 때만 켬
 ;    · 점검 모드 E0-3은 비교하는 동안만 켜고 끝나면 이 값으로 되돌림
 UIAHelper.stateCacheOK := false
+; ---------- [결정 읽기 훅] 2026-10-26 (사용자 결정) - 멈춤 오류 파일 '결정 읽기' 장에 흐름 화면 읽기의 해석 줄 (FlowScan.StopFacts) ----------
+;  - 라이브러리 WriteErrorFile(ErrDecisionLines)이 이 약속 전역의 함수만 부름 (라이브러리는 실행 파일 이름을 모름)
+StopFactsFn := ObjBindMethod(FlowScan, "StopFacts")
 
 ; ==========================================================
 ; [전역 변수 - 최상단 일괄 선언 (슈퍼글로벌)]
@@ -946,6 +949,173 @@ class FlowScan {
     static recModalSeen := false   ; 마지막 서랍·목록 스캔에서 '상담 결과 추천' 창(화면 전체 대화상자)이 보였는지 (F2 클릭 전 가림 확인용 - #45, RecModalBlocks)
 
     ; ==========================================================
+    ; [결정 읽기] 2026-10-26 (사용자 결정) - 모든 멈춤(F1~F4) 오류 파일 '결정 읽기' 장에 '멈추기로 판단할 때 본 흐름 화면 읽기'의 해석 줄
+    ;  - 화면별 읽기 함수가 결과를 돌려주기 직전(모든 return 길)에 Keep(함수 이름, 결과)로 마지막 결과 하나만 기억 (새로 읽지 않음)
+    ;    대상: SoftphoneReserveAndCallWait(F1 업무예약·콜대기 - 점검 G2)·ScanCsmsPhoneSearch·ScanCsmsListOption·ScanF2Entry·ScanInlineSubFields·ScanResultField·ScanSearchToolDrawer
+    ;          ·ScanDrawerTreeColumn·ScanRecommendModal·ScanRecommendApply·ScanSendMessageTab
+    ;    (넣지 않음: 감시 타이머도 부르는 IsRecommendModalOpen·IsSoftphoneInCall / 값이 고객 정보인 ExtractCustomerInfo)
+    ;    + extra로 결과 밖 판정 값: recModalSeen (ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry·ScanDrawerTreeColumn - 점검 D3)
+    ;  - 기억은 베낀 값만 (Snap): 숫자·허용 글자·위치·상태 값 / 요소 감싸개(ref·el)·스캔 목록(sc)·COM 값은 쥐지 않음
+    ;    (결과를 쥐면 화면 요소 참조가 다음 읽기까지 남음 - t3_real 참조 수 시험) / 허용 안 된 글자는 길이만 남김
+    ;  - 멈출 때 라이브러리 WriteErrorFile -> 전역 훅 StopFactsFn(시작 때 StopFacts를 넣음) -> 기억한 값을 Facts로 요약 ('해석: 이름 (얼마 전) | …' - 경과는 FmtMs, 작업 시작 전 읽기면 '(이번 작업 전 읽기)')
+    ;  - 멈춤 자리는 고치지 않음 (60여 곳 모두 저절로 들어감) / 자동 동작은 바꾸지 않음
+    ;  - 개인정보: 글자 값은 함수마다 정한 허용 목록(FactsAllow) 키만 그대로 - 처리결과 목록 값·연락처 종류·'Y'·애매함 설명 같은 고정 낱말만
+    ;    (전화번호·이름·계약번호·입력값·발송 제목·목록 항목 이름은 허용하지 않음 -> '키 (n자)'만) / 줄 가리기(MaskDigits)는 라이브러리
+    ;  - 한계: 마지막 결과 하나만 - 판단이 그보다 앞의 읽기로 내려졌으면 그 뒤 읽기가 남음 (함수 이름·몇 ms 전으로 가림)
+    ; ==========================================================
+    static kept := 0               ; { name, res(베낀 값 - Snap), tick, hwnd } (Keep - 다음 Keep이 바꿀 때까지)
+    ; 글자 값을 그대로 적어도 되는 키 (함수마다 직접 읽고 정함 - 2026-10-26)
+    ;  · SoftphoneReserveAndCallWait: why = 멈출 이유 (코드 고정 낱말 - SoftReservePlan·찾지 못함 문구, 고객 정보 없음 - 점검 G2)
+    ;  · ScanCsmsPhoneSearch: comboVal = 연락처 종류 콤보 값('계약자연락처'·'실사용자연락처' - 고정 낱말) / 전화번호 칸 값은 결과에 없음
+    ;  · ScanInlineSubFields: subCombo의 값 = 구독여부 콤보 값('Y'·'--없음--') / 계약번호 칸 값은 결과에 없음
+    ;  · ScanResultField    : rowValue·row·combo의 값 = 처리결과 목록 값(6371 규칙 - 로그에도 남김) / ambiguous = '줄 2개' 같은 코드 낱말
+    ;  · 나머지 함수: 글자 값 없음 또는 허용 안 함 (ScanSendMessageTab 제목 칸 text = 발송 제목, ScanDrawerTreeColumn 행 이름 = 목록 항목 -> 적지 않음)
+    static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo"])
+    ;  - extra (선택): 결과 객체 밖의 판정 값(숫자)을 함께 기억 - 예: { recModalSeen } (점검 D3 2026-10-26: F2 추천 창 가림 멈춤 RecModalBlocks는
+    ;    결과가 아니라 이 클래스의 recModalSeen으로 판정 -> ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry가 Keep 앞에서 정한 값을 같이 남김)
+    static Keep(name, res, extra := 0) {
+        snap := this.Snap(name, res)
+        if (IsObject(extra) && IsObject(snap) && !(snap is Array))
+            for k, v in extra.OwnProps()
+                if (v is Number)
+                    snap.%k% := v
+        this.kept := { name: name, res: snap, tick: A_TickCount, hwnd: UIAHelper.decHwnd }
+        return res
+    }
+    ; 결과에서 요약에 쓸 값만 베낌 (Keep) - 읽기마다 부르므로 가볍게 (맨 위 값 + 위치 객체의 몇 값만, 화면 읽기 없음)
+    ;  - 숫자·참거짓 -> 그대로 / 글자 -> 허용 키만 그대로, 나머지 { _len } / 배열 -> 같은 길이의 빈 배열 (항목은 베끼지 않음)
+    ;  - 위치 객체(x,y,w,h) -> { x, y, w, h, _rect } + off·enabled·selected·expanded·hasText + value(허용 키만 그대로, 나머지 { _len }) - text 등 다른 칸은 베끼지 않음
+    ;  - 요소 감싸개(ref·el)·스캔 목록(sc)·COM 값·함수 -> 건너뜀 / 그 밖 객체 -> { _bundle }
+    static Snap(name, res) {
+        if !IsObject(res)
+            return (res is Number) ? res : { _len: StrLen(res) }
+        if (res is Array) {
+            a := [], a.Length := res.Length
+            return a
+        }
+        allow := this.FactsAllow.Has(name) ? this.FactsAllow[name] : []
+        out := {}
+        for key, v in res.OwnProps() {
+            if (key = "ref" || key = "el" || key = "sc")
+                continue
+            ok := false
+            for x in allow
+                if (x = key)
+                    ok := true
+            if (v is Number)
+                out.%key% := v
+            else if (v is String)
+                out.%key% := ok ? v : { _len: StrLen(v) }
+            else if (v is Array) {
+                a := [], a.Length := v.Length
+                out.%key% := a
+            } else if (v is ComValue || v is UIAEl || v is UIAScan || v is Func)
+                continue
+            else if (v.HasOwnProp("x") && v.HasOwnProp("y") && v.HasOwnProp("w") && v.HasOwnProp("h")) {
+                r := { x: v.x, y: v.y, w: v.w, h: v.h, _rect: true }
+                for pk in ["off", "enabled", "selected", "expanded", "hasText"]
+                    if (v.HasOwnProp(pk) && (v.%pk% is Number))
+                        r.%pk% := v.%pk%
+                if v.HasOwnProp("value")
+                    r.value := ok ? (v.value "") : { _len: StrLen(v.value "") }
+                out.%key% := r
+            } else
+                out.%key% := { _bundle: true }
+        }
+        return out
+    }
+    ; 요약 줄 (k = Keep 기록) -> 줄 배열 (한 줄 300자 안팎, 최대 4줄 - 넘치면 4번째 줄 뒤에 붙임)
+    ;  - 숫자·참거짓 -> '키 n' / 위치 -> '키 있음(화면 안|밖 x,y wxh[, 사용 n][, 선택 n][, 펼침 n][, 글 있음 n][, 값 '…' 또는 값 (n자)])' (창 기준)
+    ;  - 배열 -> '키 n개' / 그 밖 객체 -> '키 (묶음)' / 허용 글자 -> '키 '값''(20자에서 자름) / 허용 안 된 글자 -> '키 (n자)'
+    static Facts(k) {
+        if !IsObject(k)
+            return []
+        wx := 0, wy := 0
+        if (k.hwnd)
+            try WinGetPos(&wx, &wy, , , "ahk_id " k.hwnd)
+        parts := [], res := k.res
+        if (res is Array)
+            parts.Push("결과 " res.Length "개")
+        else if !IsObject(res)
+            parts.Push("결과 " res)
+        else if res.HasOwnProp("_len")
+            parts.Push("결과 (" res._len "자)")
+        else {
+            for key, v in res.OwnProps() {
+                if (v is Number)
+                    parts.Push(key " " v)
+                else if (v is String)
+                    parts.Push(key " '" this.FactClip(v) "'")
+                else if (v is Array)
+                    parts.Push(key " " v.Length "개")
+                else if v.HasOwnProp("_len")
+                    parts.Push(key " (" v._len "자)")
+                else if v.HasOwnProp("_rect")
+                    parts.Push(this.FactRect(key, v, wx, wy))
+                else
+                    parts.Push(key " (묶음)")
+            }
+        }
+        lines := [], cur := ""
+        for p in parts {
+            if (cur != "" && StrLen(cur) + StrLen(p) + 3 > 300)
+                lines.Push(cur), cur := ""
+            cur .= ((cur != "") ? " · " : "") p
+        }
+        if (cur != "")
+            lines.Push(cur)
+        while (lines.Length > 4) {
+            last := lines.Pop()
+            lines[lines.Length] .= " · " last
+        }
+        return lines
+    }
+    static FactClip(v) => (StrLen(v) > 20) ? SubStr(v, 1, 20) "…" : v
+    static FactRect(key, v, wx, wy) {
+        s := key " 있음(" (v.HasOwnProp("off") ? (v.off ? "화면 밖 " : "화면 안 ") : "") (v.x - wx) "," (v.y - wy) " " v.w "x" v.h
+        for pr in [["enabled", "사용"], ["selected", "선택"], ["expanded", "펼침"], ["hasText", "글 있음"]] {
+            pk := pr[1]
+            if (!v.HasOwnProp(pk))
+                continue
+            pv := v.%pk%
+            if !(pk == "expanded" && pv == -1)                  ; 펼침 -1 = 읽지 않음 (wantExpand 아님)
+                s .= ", " pr[2] " " pv
+        }
+        if v.HasOwnProp("value")
+            s .= IsObject(v.value) ? ", 값 (" v.value._len "자)" : ", 값 '" this.FactClip(v.value) "'"
+        return s ")"
+    }
+    ; 전역 훅 StopFactsFn이 부름 (라이브러리 ErrDecisionLines) -> '해석: 이름 (얼마 전)[ (이번 작업 전 읽기)] | …' 줄 배열
+    ;  - 점검 D1 (2026-10-26): 경과 시간은 FmtMs (7자리 ms는 MaskDigits에 가려짐) / 실행 중 작업의 시작 전 읽기면 '(이번 작업 전 읽기)'
+    ;    (kept는 작업이 바뀌어도 지우지 않음 - F4처럼 Keep하는 읽기가 없는 작업의 멈춤에 앞 작업 읽기가 남는 것을 이 표시로 가림 / 작업 밖 기록이면 안 붙임)
+    static StopFacts() {
+        global MacroName, MacroStartTick
+        k := this.kept
+        if !IsObject(k)
+            return ["해석: (이 실행에서 흐름 화면 읽기 결과 없음)"]
+        lines := this.Facts(k)
+        head := "해석: " k.name " (" FmtMs(A_TickCount - k.tick) " 전)" ((MacroName != "" && k.tick < MacroStartTick) ? " (이번 작업 전 읽기)" : "")
+        if (!lines.Length)
+            return [head]
+        lines[1] := head " | " lines[1]
+        Loop lines.Length - 1
+            lines[A_Index + 1] := "  " lines[A_Index + 1]
+        return lines
+    }
+    ; [흐름이 추천 창을 직접 확인한 자리] F2 흐름이 IsRecommendModalOpen() == 1을 보고 recModalSeen을 켠 뒤 RecModalBlocks로 멈추는 곳 (점검 N1 2026-10-26)
+    ;  - IsRecommendModalOpen은 감시 타이머도 불러 Keep하지 않음 -> 그대로 두면 해석 줄에 앞 Keep의 recModalSeen 0이 남아 멈춤 이유와 어긋남
+    ;  - 흐름 자리에서만 이 함수로 켜고 그 판단을 한 번 기억 (타이머 길은 그대로 Keep하지 않음)
+    static MarkRecModal() {
+        this.recModalSeen := true
+        this.Keep("IsRecommendModalOpen", { open: 1 }, { recModalSeen: 1 })
+    }
+    ; 서랍 목록 결과(배열)는 상태 값과 함께 묶어 기억 (ScanDrawerTreeColumn - 행은 개수만, 이름은 적지 않음)
+    static KeepTree(items) {
+        this.Keep("ScanDrawerTreeColumn", { rows: items, scanOk: this.lastScanOk, treeMixed: this.treeMixed, treeScrolled: this.treeScrolled, recModalSeen: this.recModalSeen })
+        return items
+    }
+
+    ; ==========================================================
     ; F1: 소프트폰·고객 정보·CSMS
     ; ==========================================================
     ; [소프트폰 통화중 여부] 순수 UIA 판별 (창이 가려져 있어도 DOM 텍스트로 즉시 감지)
@@ -999,14 +1169,14 @@ class FlowScan {
         sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "소프트폰")
         if !sc.ok {
             res.why := (sc.n == 0) ? "소프트폰에서 이름 있는 요소를 찾지 못함" : "소프트폰 화면을 읽지 못함"
-            return res
+            return this.Keep("SoftphoneReserveAndCallWait", res)
         }
         chk := 0, btn := 0, txtFound := false
         for el in sc {
             name := el.Name
             if (InStr(name, "통화중") || InStr(name, "전화끊기")) {
                 res.r := 2                                       ; 통화중 -> 아무것도 누르지 않음 (c48 안전장치)
-                return res
+                return this.Keep("SoftphoneReserveAndCallWait", res)
             }
             if InStr(name, "업무예약") {
                 ct := el.CT
@@ -1019,7 +1189,7 @@ class FlowScan {
         }
         if (!chk && !txtFound && !btn) {
             res.why := "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
-            return res
+            return this.Keep("SoftphoneReserveAndCallWait", res)
         }
         ; (1) 업무예약: 켜져 있으면 그대로 / 꺼져 있으면 1번 누르고 1.5초 안에 켜졌는지 확인 / 그 밖은 멈춤 (SoftReservePlan)
         plan := SoftReservePlan(chk ? true : false, txtFound, chk ? UIAHelper.GetToggleState(chk, true) : -1)
@@ -1036,14 +1206,14 @@ class FlowScan {
         }
         if (plan != "pass") {
             res.why := plan
-            return res
+            return this.Keep("SoftphoneReserveAndCallWait", res)
         }
         ; (2) 콜대기 단추 (누른 뒤 대기 없음 - 이후는 0.2초 주기 감시뿐)
         if (btn) {
             res.r := (UIAHelper.ClickElement(btn, 0, 0) != "") ? 1 : -1
         } else
             res.r := -1
-        return res                                               ; chk·btn·sc는 함수가 끝나며 저절로 놓임
+        return this.Keep("SoftphoneReserveAndCallWait", res)   ; chk·btn·sc는 함수가 끝나며 저절로 놓임
     }
 
     ; ARS 본인확인 안내 문구인지 ("ARS를 통해 이름 및 전화번호가 확인된 고객입니다.")
@@ -1150,7 +1320,7 @@ class FlowScan {
         res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", pairN: 0, contactN: 0, unreadN: 0 }   ; pairN·contactN·unreadN: 못 고른 이유용 개수 (7.0.3 점검 rA-2)
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50000, 50019, 50003), "CSMS")
         if !sc.ok
-            return res
+            return this.Keep("ScanCsmsPhoneSearch", res)
         inputs := [], buttons := [], combos := []
         for el in sc {
             ct := el.CT   ; (7.0.3 정리: 종류로 다시 거르는 줄을 뺌 - 스캔 조건이 이미 네 종류뿐이고 아래 갈래도 종류를 봄)
@@ -1206,9 +1376,9 @@ class FlowScan {
             pick := { input: e, button: btn, combo: cb, val: v }
         }
         if (!pick || res.contactN != 1)            ; 연락처 종류 칸이 붙은 입력칸이 없거나 2개 이상 - 고르지 않음
-            return res
+            return this.Keep("ScanCsmsPhoneSearch", res)
         res.input := pick.input, res.button := pick.button, res.combo := pick.combo, res.comboVal := pick.val
-        return res
+        return this.Keep("ScanCsmsPhoneSearch", res)
     }
 
     ; [F1 마무리] CSMS 연락처 종류 목록(콤보를 펼친 목록)에서 이름이 정확히 want인 항목 찾기 (2026-10-22 사용자 요청)
@@ -1228,7 +1398,7 @@ class FlowScan {
         res := { opt: 0, n: 0, any: 0, hi: false, hiY: -1 }
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007), "CSMS목록")
         if !sc.ok
-            return res
+            return this.Keep("ScanCsmsListOption", res)
         ; (v7: 배율 s 뺌 - 결정 c18, 아래 거리는 업무 PC 배율 1.0 상수 - design_review B13)
         found := 0, foundHi := false
         for el in sc {
@@ -1247,7 +1417,7 @@ class FlowScan {
         }
         if (res.n == 1)
             res.opt := found, res.hi := foundHi
-        return res
+        return this.Keep("ScanCsmsListOption", res)
     }
 
     ; ==========================================================
@@ -1266,14 +1436,14 @@ class FlowScan {
         res := { pencil: 0, drawer: 0, pencilHidden: false, sc: 0 }
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50000, 50004, 50019, 50032), "F2시작")
         if !sc.ok
-            return res
+            return this.Keep("ScanF2Entry", res, { recModalSeen: this.recModalSeen })
         res.sc := sc
         hidden := false
         res.pencil := this.PencilFromArray(sc, minY, maxY, &hidden)
         res.pencilHidden := (!res.pencil && hidden)
         if (res.pencil)
             res.drawer := this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd))   ; 같은 스캔을 한 번 더 열거 (추가 스캔 없음)
-        return res
+        return this.Keep("ScanF2Entry", res, { recModalSeen: this.recModalSeen })
     }
 
     ; 연필 판정 (스캔 결과 sc에서): '구독여부 편집' 단추 > 이미 편집 중(구독계약번호 칸)
@@ -1332,7 +1502,7 @@ class FlowScan {
         ; 50032: 같은 스캔에서 '상담 결과 추천' 창이 떠 있는지도 확인 (recModalSeen - 1부 콤보·Y·계약번호 클릭 전 가림 확인용, 추가 스캔 없음)
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
         if !sc.ok
-            return res                     ; 스캔 실패·요소 없음: recModalSeen은 그대로 둠 (v6와 같음)
+            return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })   ; 스캔 실패·요소 없음: recModalSeen은 그대로 둠 (v6와 같음)
         res.sc := sc
         recSeen := false
         yCands := []                       ; 화면에 보이는 'Y' 항목 전부 (루프 뒤 정확히 1개일 때만 고름)
@@ -1379,7 +1549,7 @@ class FlowScan {
             if (exp != 1)
                 res.yListOpt := 0
         }
-        return res
+        return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })
     }
 
     ; ==========================================================
@@ -1401,11 +1571,17 @@ class FlowScan {
     ;  - v7 (결정 c43 빼기 - design_uia 3.7): '줄은 화면 안인데 연필만 화면 밖이면 줄 안의 연필'을 받던 길을 뺌
     ;    -> 그때 연필 0 (F3는 #151 '나눠서'대로 '칸·연필 못 찾음(아직 아무것도 안 누름) = 경고만 하고 발송 계속')
     ;  - ok: 스캔 성공 여부 / 읽기만 함 (클릭·포커스·스크롤 없음)
+    ;  - [로딩 표시·[저장] 개수] 2026-10-26 (업무 PC 7.1.5 F3 멈춤 '편집 아래 [저장] 못 찾음' - 연필 뒤 콤보가 처음 보인 읽기에 [취소]·[저장]이 아직 안 그려졌음)
+    ;    · loading: 화면 안 로딩 표시 수 (IsLoadingEl - 같은 스캔에 종류 50017을 더해 받음, 추가 읽기 없음)
+    ;    · saveOn/saveOff/saveZero · cancelOn/cancelOff/cancelZero: [저장]·[취소] 단추를 화면 안(크기 있음)·화면 밖·크기 0으로 나눠 센 수
+    ;      (화면 밖·크기 0은 캐시 값만 - 실시간 읽기를 늘리지 않음 / 판정(pairs·save·cancel·save.enabled)은 지금처럼 화면 안·크기 있는 것만)
+    ;    · combo.enabled: 콤보 사용 가능 (로그용 - 판정에 쓰지 않음, 콤보 1개만 실시간)
     static ScanResultField(hwnd, optName := "", wantExpand := false) {
-        res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: "" }
-        sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032), "처리결과")
+        res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
+               , loading: 0, saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
+        sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032, 50017), "처리결과")
         if !sc.ok
-            return res
+            return this.Keep("ScanResultField", res)
         res.ok := true
         saves := [], cancels := [], rows := [], pencils := [], combos := [], opts := []
         for el in sc {
@@ -1413,6 +1589,11 @@ class FlowScan {
             if (ct == 50032) {
                 if (!res.recModal && this.IsRecommendDialog(el))
                     res.recModal := true
+                continue
+            }
+            if (ct == 50017) {                                   ; 로딩 표시 후보 (role=status)
+                if this.IsLoadingEl(el)
+                    res.loading++
                 continue
             }
             name := Trim(el.Name)
@@ -1431,16 +1612,22 @@ class FlowScan {
                     rc.off      := el.Off
                     rc.value    := Trim(UIAHelper.GetValue(el))
                     rc.expanded := wantExpand ? UIAHelper.GetExpandState(el) : -1
+                    rc.enabled  := el.Enabled                    ; 로그용 (2026-10-26 - 판정에 쓰지 않음)
                     combos.Push(rc)
                 }
-            } else if (ct == 50000 && (name == "저장" || name == "취소") && !el.Off) {
-                rc := el.Rect
-                if (rc.w > 0 && rc.h > 0) {
-                    if (name == "저장") {
-                        rc.enabled := el.Enabled                 ; 1 사용 가능 / 0 사용 불가 / -1 판정 불가
-                        saves.Push(rc)
-                    } else
-                        cancels.Push(rc)
+            } else if (ct == 50000 && (name == "저장" || name == "취소")) {
+                rc := el.Rect, isSave := (name == "저장")
+                if (rc.w <= 0 || rc.h <= 0)                     ; 크기 0 (캐시 값만 - 세기만)
+                    isSave ? res.saveZero++ : res.cancelZero++
+                else if (el.Off)                                ; 화면 밖 (세기만)
+                    isSave ? res.saveOff++ : res.cancelOff++
+                else if (isSave) {                              ; 화면 안 - 짝 판정 후보 (지금과 같음)
+                    res.saveOn++
+                    rc.enabled := el.Enabled                     ; 1 사용 가능 / 0 사용 불가 / -1 판정 불가
+                    saves.Push(rc)
+                } else {
+                    res.cancelOn++
+                    cancels.Push(rc)
                 }
             }
         }
@@ -1464,7 +1651,20 @@ class FlowScan {
         res.combo  := this.OnePick(combos, "콤보", &amb, !anyOn)
         res.rowValue  := res.row ? res.row.value : ""
         res.ambiguous := amb
-        return res
+        return this.Keep("ScanResultField", res)
+    }
+
+    ; [로딩 표시] 2026-10-26 (업무 PC uia_test 실측 2026-10-26 - AI 추천과 서랍 [저장]의 가운데 로딩이 같은 요소)
+    ;  - 실측: 종류 50017(상태 표시줄·role=status), 이름 빈 글, aria live=polite·atomic=true
+    ;    / 도는 동안만 창 기준 958,532 29x17·화면 안, 끝나면 8,8 0x0(크기 0)
+    ;    / 같은 화면의 다른 50017(평소 0x0, 하나는 1103,1937 230x41 화면 밖)은 셈하지 않음
+    ;  - 판정: 종류 50017 · 이름 빈 글 · 화면 안 · 크기 있음 · 너비 80 이하·높이 60 이하
+    ;    (크기 상한 80x60은 짐작 - 실측 29x17과 화면 밖 230x41 사이에서 고름 / 캐시 값만이라 실시간 읽기 없음)
+    static IsLoadingEl(el) {
+        if (el.CT != 50017 || Trim(el.Name) != "" || el.Off)
+            return false
+        rc := el.Rect
+        return (rc.w > 0 && rc.h > 0 && rc.w <= 80 && rc.h <= 60)
     }
 
     ; 후보 중 하나 고르기 (ScanResultField 설명) - 애매하면 0을 돌려주고 amb에 '무엇이 몇 개'를 덧붙임
@@ -1494,10 +1694,10 @@ class FlowScan {
     static ScanSearchToolDrawer(chromeHwnd, stateTab := "", aiRgn := 0) {
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50032), (stateTab != "") ? "서랍탭" : "서랍")   ; 50032 = 서랍 창 영역 (단추 한정용)
         if !sc.ok
-            return this.DrawerFromArray(0, 0)
+            return this.Keep("ScanSearchToolDrawer", this.DrawerFromArray(0, 0), { recModalSeen: this.recModalSeen })
         res := this.DrawerFromArray(sc, UIAHelper.Geo(chromeHwnd), stateTab, aiRgn)
         res.sc := sc
-        return res
+        return this.Keep("ScanSearchToolDrawer", res, { recModalSeen: this.recModalSeen })
     }
 
     ; [서랍 판정 기준선] 업무 PC '창 상단 + topOff' -> '창 하단 - (업무 PC 창 높이 - topOff)'
@@ -1622,10 +1822,10 @@ class FlowScan {
             this.lastScanOk := (sc.n >= 0)       ; 조건에 맞는 항목 0개(빈 목록)는 정상 스캔
             if (this.lastScanOk)
                 this.recModalSeen := false
-            return []
+            return this.KeepTree([])
         }
         this.lastScanOk := true
-        return this.TreeFromArray(sc, col, drawerLeftX, minY, selIdx, wasMixed, wasScrolled)
+        return this.KeepTree(this.TreeFromArray(sc, col, drawerLeftX, minY, selIdx, wasMixed, wasScrolled))
     }
 
     ; [서랍 목록 판정] 스캔 결과 sc에서 한 열의 목록 만들기 (열 X 범위·Y 하한·화면 밖 제외·Y 정렬·열 섞임·스크롤 검사·대상 행 선택 상태)
@@ -1877,7 +2077,7 @@ class FlowScan {
         res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, bodyEdit: 0 }
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50013, 50029, 50032), "추천창")
         if !sc.ok
-            return res
+            return this.Keep("ScanRecommendModal", res)
         yMin := GetWinRect(chromeHwnd)[2] + 250   ; 창 상단 기준 상대값
         bodies := [], groups := [], radios := [], dialogs := []
         for el in sc {
@@ -1938,7 +2138,7 @@ class FlowScan {
         }
         ; 체크박스 행(1~3번)을 Y좌표 오름차순으로 정렬
         UIAHelper.SortByY(res.rowCells)
-        return res
+        return this.Keep("ScanRecommendModal", res)
     }
 
     ; [F3 시작 - 추천 창 '적용' 단추] 7.1.4 (사용자 요청 2026-10-26: F3를 시작했을 때 추천 창이 떠 있으면 '적용'을 누르고 이어서 - F3Run)
@@ -1953,18 +2153,18 @@ class FlowScan {
         res := { ok: false, open: false, btn: 0, btnCount: 0 }
         sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50032), "추천적용")
         if (sc.n < 0)   ; 읽기 실패 (0 = 정상 스캔인데 대화상자가 하나도 없음 = 추천 창 없음)
-            return res
+            return this.Keep("ScanRecommendApply", res)
         dialogs := []
         for el in sc
             if this.IsRecommendDialog(el)
                 dialogs.Push(el.Rect)
         res.ok := true, res.open := (dialogs.Length > 0)
         if (!res.open || !wantBtn)
-            return res
+            return this.Keep("ScanRecommendApply", res)
         sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50000), "추천적용")
         if (sc.n < 0) {   ; 읽기 실패만 (단추 0개는 '못 찾음'으로 아래에서)
             res.ok := false
-            return res
+            return this.Keep("ScanRecommendApply", res)
         }
         for el in sc {
             if (Trim(el.Name) != "적용" || el.Off)
@@ -1981,7 +2181,7 @@ class FlowScan {
         }
         if (res.btnCount != 1)
             res.btn := 0
-        return res
+        return this.Keep("ScanRecommendApply", res)
     }
 
     ; ==========================================================
@@ -2008,7 +2208,7 @@ class FlowScan {
         cond := withBtn ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
         sc := UIAHelper.Scan(hwnd, cond, wantSend ? "보내기" : "발송")
         if !sc.ok
-            return res
+            return this.Keep("ScanSendMessageTab", res)
         titles := [], bodies := [], panels := [], sendBtns := []
         drag := wantSend ? 0 : this.DragNew()
         for el in sc {
@@ -2076,7 +2276,7 @@ class FlowScan {
         res.sendBtnCount := inBtns.Length
         res.sendBtn := (inBtns.Length == 1) ? inBtns[1] : 0
         res.drag := drag
-        return res
+        return this.Keep("ScanSendMessageTab", res)
     }
 
     ; [끌어오기 후보] ScanSendMessageTab 루프와 ScrollSendIntoView 직접 읽기가 함께 씀 (최적화 F3-3 2026-10-24 - 고르는 규칙을 한 곳에)
@@ -5103,7 +5303,7 @@ ProcessStep3_Salesforce() {
                 if (!IsMacroRunning)
                     return
                 if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
-                    FlowScan.recModalSeen := true
+                    FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
                     RecModalBlocks("계약번호 입력", false)
                     return
                 }
@@ -5222,7 +5422,7 @@ ProcessStep3_Salesforce() {
             if (!IsMacroRunning)
                 return
             if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {   ; 검토 지적 #12 - 클릭 사이에 추천 창이 떴으면 그 원인으로 안내
-                FlowScan.recModalSeen := true
+                FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
                 RecModalBlocks("제품 검색", false)
                 return
             }
@@ -5523,7 +5723,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             if (!IsMacroRunning)
                 return
             if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
-                FlowScan.recModalSeen := true
+                FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
                 RecModalBlocks("증상 검색")
                 return
             }
@@ -5585,7 +5785,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             return
         }
         if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
-            FlowScan.recModalSeen := true
+            FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
         if RecModalBlocks("[저장] 클릭")
             return
         ; [클릭 뒤 대기 80ms] 저장은 세일즈포스가 따로(병렬로) 처리 (업무 PC 실측 ⑪: 저장 뒤 약 1~1.5초에 서랍 검색 목록이 비워짐)
@@ -6116,17 +6316,25 @@ F3Stop(stage, why, done := "", hint := 0) {
     return { act: "stop", stage: stage, why: why, done: done, hint: hint }
 }
 
-; 오류 파일의 '멈춘 순간 요소 정보' 범위 - 요소 종류만 (design_review B23-3: 이름은 엔진 화면 라벨 목록 규칙(ScreenLabels - [옵션] 처리결과 이름 포함, Q2 답)으로)
+; '확인 안 됨' 기록(rec.facts)용 - 판단한 순간의 결정 읽기 줄을 받아 둠 (점검 D2 2026-10-26)
+;  - WARN 오류 파일은 흐름이 끝난 뒤 F3Finish가 씀 -> 그때의 마지막 화면 읽기·흐름 해석은 발송 단계 것이라 판단(처리결과 저장 확인 등)과 다름
+;  - 라이브러리 ErrDecisionLines(마지막 화면 읽기 줄 + 흐름 해석 줄)를 그 자리에서 불러 둠 -> StopRecord opt.facts (기록 때 다시 만들지 않음)
+F3Facts(hwnd) => { lines: ErrDecisionLines(hwnd), tick: A_TickCount }
+
+; 오류 파일의 '멈춘 순간 요소 정보' 범위 - 요소 종류 (design_review B23-3: 이름은 엔진 화면 라벨 목록 규칙(ScreenLabels - [옵션] 처리결과 이름 포함, Q2 답)으로)
+;  + want: 그 단계에서 찾던 화면 라벨 이름 (2026-10-26 - 요소 정보 '찾던 것'에 이름마다 개수(0개까지)·짧은 줄 / 라벨 목록에 있는 이름만)
+;    · 처리결과: 50017(로딩 표시 - 2026-10-26)도 읽음 / '저장'·'취소'(편집 아래 짝)·'처리결과'(콤보·목록·앞부분 라벨 줄)·'처리결과 편집'(연필)
+;    · 추천적용: '적용' + 추천 창 대화상자('상담 결과 추천' - 앞부분 라벨) + '닫기'('적용' 뒤 알림 창의 단추 - 업무 PC 2026-10-26 스크린샷)
 F3Hint(kind) {
     switch kind {
         case "처리결과":
-            return { types: [50007, 50000, 50003, 50008, 50032] }
+            return { types: [50007, 50000, 50003, 50008, 50032, 50017], want: ["저장", "취소", "처리결과", "처리결과 편집"] }
         case "발송":
-            return { types: [50004, 50019, 50033, 50032] }
+            return { types: [50004, 50019, 50033, 50032], want: ["발송업무", "제목", "내용"] }
         case "보내기":
-            return { types: [50000, 50004, 50033, 50032] }
+            return { types: [50000, 50004, 50033, 50032], want: ["보내기", "제목", "내용"] }
         case "추천적용":   ; 7.1.4 추천 창 '적용' 단추·대화상자
-            return { types: [50000, 50032] }
+            return { types: [50000, 50032], want: ["적용", "상담 결과 추천", "닫기"] }
     }
     return 0
 }
@@ -6240,7 +6448,7 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
 
     if (!pressSend) {
         if (st.paste == -1)   ; 값을 읽을 수 없는 칸 (크롬이면 거의 없음) -> 완료(확인 안 됨) + 기록
-            st.recs.Push({ stage: "내용 입력", why: "붙여넣기 반영을 확인할 수 없는 칸", done: "제목·내용 입력(내용은 확인 안 됨)", hint: hint })
+            st.recs.Push({ stage: "내용 입력", why: "붙여넣기 반영을 확인할 수 없는 칸", done: "제목·내용 입력(내용은 확인 안 됨)", hint: hint, facts: F3Facts(hwnd) })
         return { act: "done", sent: false, reset: false, unconfSend: false }
     }
 
@@ -6293,13 +6501,13 @@ F3Finish(st, out) {
             done .= ((done != "") ? " / " : "") rec.stage " - " rec.why " (" rec.done ")"
         StopMacro(out.why, { step: out.stage, done: done
             , tip: "⚠️ [F3 멈춤] " out.why ((done != "") ? "`nℹ️ " done : "") clipWarn
-            , els: IsObject(out.hint) ? { hwnd: GetTargetChromeHwnd(), cts: out.hint.types } : 0 })
+            , els: IsObject(out.hint) ? { hwnd: GetTargetChromeHwnd(), cts: out.hint.types, want: OptGet(out.hint, "want", 0) } : 0 })
         return
     }
     errName := ""
     for rec in st.recs   ; '확인 안 됨'(처리결과 저장·보내기 발송·붙여넣기 -1)은 멈춤이 아니지만 칸 상태를 오류 파일에 남김 (c155 - WARN은 끝까지 감)
         if ((fn := StopRecord(rec.why, { kind: "WARN", step: rec.stage, done: rec.done
-                , els: IsObject(rec.hint) ? { hwnd: GetTargetChromeHwnd(), cts: rec.hint.types } : 0 })) != "")
+                , facts: OptGet(rec, "facts", 0), els: IsObject(rec.hint) ? { hwnd: GetTargetChromeHwnd(), cts: rec.hint.types, want: OptGet(rec.hint, "want", 0) } : 0 })) != "")
             errName := fn
     EndMacro(st.recs.Length ? "완료(확인 안 됨)" : "완료")
     if (out.reset)
@@ -6365,6 +6573,7 @@ F3ApplyRecommend(hwnd) {
 ;      (편집 모드가 열린 채 발송업무로 넘어가지 않게 - '이미 끝난 일'에 편집 모드가 열려 있다고 적음)
 ;  - [#148] 추천 창이 보이면(처음이든 중간이든) 더 누르지 않고 멈춤 ([저장]은 누르지 않음)
 ;  - [#145·#150 두기] [저장] 앞: 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / 사용 가능 · 뒤: 편집 칸 닫힘 + 보기 값 (다시 안 누름)
+;    (2026-10-26 사용자 결정: 앞 - 짝이 없거나 로딩이 보이면 3초 x 대기배율까지 기다림·로딩 없음도 조건 / 뒤 - '로딩이 나타났다 사라짐'도 저장 확인 신호, 한도 10초)
 ;    / 칸·항목이 여럿이면 누르지 않음 (FlowScan.ScanResultField·OnePick)
 ;  - 반환 act: "ok" 계속 / "off" 건너뜀(설정 비움) / "warn" 경고만 들고 계속 / "unconf" [저장]을 눌렀지만 확인 안 됨(계속, rec = 기록)
 ;              / "stop" 멈춤 / "handled" 누르기를 못 해 멈춤 길이 이미 정리함
@@ -6428,6 +6637,10 @@ F3SetResult(hwnd) {
 
     ; 2) 콤보 -> 목록 안 그 항목 -> 값 확인 (이미 그 항목이 골라져 있으면 [저장]만 - 사용자 선택 / 7.1.3: 그대로 두는 항목(F3ResultKept)도 그 값 그대로 [저장]만)
     ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
+    ;  - [진단 줄] 2026-10-26 (업무 PC 7.1.5 멈춤 - 편집 칸이 처음 보인 읽기에 [저장] 짝이 없었음): 판정에 쓴 읽기의 보기 값·콤보 값·콤보 사용가능·짝·로딩
+    ;    (값은 처리결과 목록 값이라 남겨도 됨 - 위 6371 규칙, 20자에서 자름)
+    Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
+        . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
     if F3ResultKept(s.combo.value, target)
         want := s.combo.value
     else {
@@ -6451,25 +6664,82 @@ F3SetResult(hwnd) {
         ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
     }
 
-    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
+    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로) / 로딩 없음
+    ;  - [저장이 나타날 때까지] 2026-10-26 (사용자 결정 - 업무 PC 7.1.5: 연필 뒤 콤보가 처음 보인 읽기에서 바로 판정해 편집 아래 [취소]·[저장]이
+    ;    아직 안 그려진 채 '못 찾음'으로 멈춤 / 처음부터 편집 모드였던 F3는 같은 경주로 경고만 하고 저장 없이 발송으로 넘어감)
+    ;    -> 짝이 없거나·[저장] 사용 불가거나·로딩이 보이면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있고 로딩이 없으면 읽기를 늘리지 않음)
+    ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능·로딩 없음)
+    ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능·로딩 없음)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
+    ;       (콤보가 한 번 안 잡히거나 둘로 잡힌 읽기로는 끝내지 않음 - 편집 폼을 그리는 사이 콤보가 다시 그려져도 3초를 다 봄
+    ;        / 끝까지 그대로면 아래 순서대로 '편집 칸이 닫힘'·'칸이 여럿'으로 막힘)
+    if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0) || s.loading)) {
+        t0 := A_TickCount
+        WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
+                        || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0 && !s.loading))), WaitMs(3000), 100)
+        waitedMs := A_TickCount - t0
+        Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
+            . " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
+        if (!s.ok)
+            return Block("화면 읽기 실패")
+        if (s.recModal)
+            return F3RecStop("저장 전")
+        if (s.ambiguous != "")
+            return Block("처리결과 칸이 여럿(" s.ambiguous ")")
+        if (!s.combo)
+            return Block("[저장]을 기다리는 사이 편집 칸이 닫힘")
+        if (s.combo.value != want)
+            return Block("기다리는 사이 처리결과 값이 바뀜")
+    } else
+        waitedMs := -1
     if (s.recModal)
         return F3RecStop("저장 전")
-    if (s.pairs != 1 || !s.save || s.save.enabled == 0)
-        return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
+    if (s.pairs != 1 || !s.save || s.save.enabled == 0 || s.loading)
+        return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" ((waitedMs >= 0) ? " (" waitedMs " ms 기다림)" : "")
+                   : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : (s.save.enabled == 0) ? "[저장] 사용 불가" : "로딩이 끝나지 않음")
     BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"   ; c156: [저장] 앞 메모는 남김
     if !SafeClick(s.save, 60)
         return { act: "handled" }
     BgStopNote := ""
 
-    ; 4) 저장 확인: 편집 칸이 닫히고 보기 줄 값이 그 항목 (최대 5초 x 대기배율) - 안 되면 다시 누르지 않음 (사용자 선택: 안내만 하고 계속)
-    if WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && !s.combo && s.row && s.rowValue == want), WaitMs(5000), 100) {
-        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인")
+    ; 4) 저장 확인 (최대 10초 x 대기배율 - 신호가 오면 바로 진행) - 안 되면 다시 누르지 않음 (사용자 선택: 안내만 하고 계속)
+    ;  - 신호 두 가지 (2026-10-26 사용자 결정 - 누른 뒤 [취소]·[저장]이 꼭 사라지지는 않을 수 있음):
+    ;    · '로딩 끝': 누른 뒤 로딩 표시가 나타났다가 사라짐 (같은 가운데 로딩 요소 - FlowScan.IsLoadingEl)
+    ;      위 3)이 로딩이 없을 때만 누르므로 누른 뒤 보인 로딩은 이 [저장] 때문임
+    ;      / 그래도 보기 줄이 있는데 값이 그 항목이 아니거나, 콤보가 있는데 값이 그 항목이 아니면 확인으로 보지 않음
+    ;    · '보기 값': 편집 칸이 닫히고 보기 줄 값이 그 항목 (예전 신호 - 로딩을 못 봤어도)
+    ;  - 위험 (사용자 결정으로 받아들임): 저장이 실패해도(필수 칸 오류 등) 로딩은 나타났다 사라짐 -> 위 값 확인이 막지 못하는 화면이면 '확인'으로 봄
+    ;    (예전에도 F3는 확인 안 됨(unconf)이어도 발송업무를 계속했음 - 달라지는 것은 끝 안내의 '확인 안 됨' 경고가 빠질 수 있다는 것)
+    ;  - 한도 5초 -> 10초 (2026-10-26 - 로딩이 길 때 / 신호가 오면 바로 진행하므로 평소 시간은 같음)
+    sawLoading := false, how := ""
+    SaveConfirmed() {
+        s := FlowScan.ScanResultField(hwnd)
+        if (!s.ok)
+            return 0
+        if (s.loading) {
+            sawLoading := true
+            return 0
+        }
+        if (sawLoading) {
+            if ((s.row && s.rowValue != want) || (s.combo && s.combo.value != want))
+                return 0
+            how := "로딩 끝"
+            return 1
+        }
+        if (!s.combo && s.row && s.rowValue == want) {
+            how := "보기 값"
+            return 1
+        }
+        return 0
+    }
+    t0 := A_TickCount
+    if WaitUntil(SaveConfirmed, WaitMs(10000), 100) {
+        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms)")
         return { act: "ok", warn: "" }
     }
-    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음)")
+    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "봤음" : "못 봄") ")")
     return { act: "unconf"
            , warn: "`n⚠️ 처리결과 [저장]을 눌렀지만 저장이 확인되지 않았습니다. 화면에서 처리결과를 확인해 주세요."
-           , rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint } }
+           , rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint, facts: F3Facts(hwnd) } }
 }
 
 ; ==========================================================
@@ -6584,7 +6854,7 @@ F3PressSend(hwnd, startY, tabMinY) {
         return { act: "sent" }
     }
     Log("F3   보내기 뒤 발송 확인 안 됨 (다시 누르지 않음)")
-    return { act: "unconf", rec: { stage: "보내기", why: "보내기 누름 -> 제목·내용 칸 비워짐 확인 안 됨", done: "보내기 1번 누름(다시 누르지 않음), 변수삭제 안 함", hint: hint } }
+    return { act: "unconf", rec: { stage: "보내기", why: "보내기 누름 -> 제목·내용 칸 비워짐 확인 안 됨", done: "보내기 1번 누름(다시 누르지 않음), 변수삭제 안 함", hint: hint, facts: F3Facts(hwnd) } }
 }
 ; ##########################################################
 ; ## [파트 9] 점검 모드 (읽기 전용 시험 모듈 - 사용자 요청·확정 2026-10-24, 측정이 끝나면 이 파트를 통째로 뺌)
@@ -7271,8 +7541,13 @@ class Diag {
                 else
                     this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
                         : this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
-                this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs == 1) ? this.Ok("화면 안 짝 1개") : this.Bad("화면 안 짝 " r.pairs "개"), this.Press(r.save)
-                    , !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 편집 칸 닫힘·보기 값 (5초)"))
+                ; 2026-10-26 (점검 F2): 실제 F3SetResult와 같게 - 짝 0·[저장] 사용 불가·로딩이면 3초 x 대기배율 기다린 뒤 누름 (짝 2개 이상만 바로 멈춤)
+                ;  / 누른 뒤 확인 = 로딩이 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)
+                ld := r.HasOwnProp("loading") ? r.loading : 0
+                this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs > 1) ? this.Bad("화면 안 짝 " r.pairs "개")
+                        : (r.pairs == 1 && !ld && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개")
+                        : this.Ask("화면 안 짝 " r.pairs "개 · 로딩 " ld "개 - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
+                    , !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)"))
             }
         }
         sd := m.send
@@ -7347,7 +7622,7 @@ class Diag {
         if (!rRoot)
             return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창 루트를 못 받음"))
         parts := "", same := true, renderEmpty := true
-        for x in [["F2시작", [50000, 50004, 50019, 50032]], ["목록", [50024, 50032]], ["처리결과", [50007, 50000, 50003, 50032]]] {
+        for x in [["F2시작", [50000, 50004, 50019, 50032]], ["목록", [50024, 50032]], ["처리결과", [50007, 50000, 50003, 50032, 50017]]] {   ; 처리결과: 50017 로딩 표시 (2026-10-26 - ScanResultField 조건과 같게)
             if this.Over(id, nm " " x[1])
                 return
             cond := UIAHelper.CondCT(x[2]*)

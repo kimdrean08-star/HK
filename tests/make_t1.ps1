@@ -6,9 +6,9 @@ $lib = Join-Path $W 'hk_lib_v7.ahk'
 $ex = Join-Path $W 'tools\extract_blocks.ps1'
 $sets = @(
     @{ out = 't1_blocks.ahk'; fake = $true; names = @('Tip', 'HideTip', 'WaitUntil', 'StepWaitLog', 'WaitStableRect', 'CanStartMacro', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'ErrStackBrief',
-        'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'CleanupOldLogs', 'WaitMs', 'OptGet', 'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'StopRecord', 'StopMacro',
+        'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'CleanupOldLogs', 'WaitMs', 'OptGet', 'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'global:StopFactsFn', 'StopRecord', 'StopMacro',
         'StopForBgClickFail', 'StopForFocusLost', 'HandleGlobalError',   # WaitOrStop은 최적화 ENG-7로 뺌
-        'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq', 'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
+        'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.decTag', 'UIAHelper.decTick', 'UIAHelper.decLen', 'UIAHelper.decHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq', 'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.DumpTargets', 'UIAHelper.DumpByType', 'UIAHelper.WantFromText', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
     @{ out = 't1o_blocks.ahk'; fake = $false; names = @('OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions') },
     @{ out = 't1l_blocks.ahk'; fake = $false; names = @('ScreenLabels', 'ScreenLabelPrefixes', 'RefreshScreenLabels', 'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
     @{ out = 't2c_blocks.ahk'; fake = $true; names = @('SafeRestoreClipboard', 'CopySelection', 'ReleaseModifiers') },

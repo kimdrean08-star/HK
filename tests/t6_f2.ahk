@@ -206,7 +206,7 @@ class FakeScan {
         this.lastScanOk := true, this.treeMixed := false, this.treeScrolled := false, this.recModalSeen := false
         this.drawerFn := 0, this.treeFn := 0, this.treeQ := [], this.modalFn := 0, this.recFn := 0, this.entry := 0, this.inlineFn := 0
         this.waitItemQ := [], this.waitArgs := [], this.treeScans := 0
-        this.drawerScans := 0, this.tabClickScans := Map(), this.entryRec := false
+        this.drawerScans := 0, this.tabClickScans := Map(), this.entryRec := false, this.markN := 0
     }
     static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
         this.drawerScans++
@@ -261,6 +261,10 @@ class FakeScan {
         return n
     }
     static IsRecommendModalOpen(h) => this.modalFn ? this.modalFn.Call() : 0
+    static markN := 0   ; 점검 N1: 흐름이 추천 창을 직접 확인해 켠 횟수 (MarkRecModal)
+    static MarkRecModal() {
+        this.recModalSeen := true, this.markN += 1
+    }
     static ScanRecommendModal(h) => this.recFn.Call()
     static entryRec := false   ; 7.0.3 시험: 시작 스캔(연필 찾기)에서 추천 창이 보였는지
     static ScanF2Entry(h, a, b) {
@@ -501,6 +505,12 @@ Sleep(80)
 watchOn := RecommendWatchActive
 StopRecommendWatcher()
 Ck("D5-5 미확인 + 추천 창 -> 멈춤·메뉴 1번", InStr(LastStop().reason, "추천 창 떠 있음") && MenuShown == 1 && !watchOn)
+; 점검 N1 (2026-10-26): [저장] 클릭 전 흐름이 추천 창을 직접 확인하면 MarkRecModal로 켬 (결정 읽기에 기억 - 가짜는 횟수만)
+Setup2([[Row("S", 1)]])
+FakeScan.modalFn := () => (CountTag("symprow") >= 1 && CountTag("save") == 0) ? 1 : 0
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("N1 [저장] 클릭 전 추천 창 -> MarkRecModal 1번·저장 안 누름·추천 창 멈춤", FakeScan.markN == 1 && CountTag("save") == 0 && Stops.Length >= 1 && InStr(LastStop().reason, "추천 창"), "mark " FakeScan.markN " / save " CountTag("save") " / " (Stops.Length ? LastStop().reason : "-"))
 ; D3 증상 행 선택 상태 못 읽음 -> [저장] 전 멈춤
 Setup2([[]], 0, true, [Row("S", -1)])
 ProcessStep3_Part2_Symptom(Symp)

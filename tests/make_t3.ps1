@@ -3,7 +3,7 @@ $W = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'   # 8단계: 라이브러리 블록도 함께 찾음
 $out = Join-Path $PSScriptRoot 't3_blocks.ahk'
-$names = 'LogOnce', 'WaitUntil', 'WaitMs', 'OptGet', 'MaskDigits', 'GetWinRect', 'SoftReservePlan',
+$names = 'LogOnce', 'WaitUntil', 'WaitMs', 'OptGet', 'MaskDigits', 'FmtMs', 'GetWinRect', 'SoftReservePlan',
          'class:UIAEl', 'class:UIAScan', 'class:UIAHelper', 'class:ScreenRef', 'class:FlowScan'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out
 if ($LASTEXITCODE -ne 0) { exit 1 }

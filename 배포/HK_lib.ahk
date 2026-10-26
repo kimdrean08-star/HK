@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-global HKLibVersion := "7.1.0"
+global HKLibVersion := "7.2.0"
 if (Ord("한") != 0xD55C) {
 SplitPath(A_LineFile, &hkLibFile)
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -27,6 +27,7 @@ global TargetChromeHwnd    := 0
 global SoftphoneChromeHwnd := 0
 global WaitScale           := 1.0
 global StepLogOn           := true
+global StopFactsFn         := 0
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
 Tip(msg, ms := 2000) {
 global TipSeq
@@ -291,6 +292,22 @@ head.Push(x)
 out := ""
 for ln in head
 out .= MaskDigits(ln) "`n"
+decTick := 0
+try decTick := UIAHelper.decTick
+facts := OptGet(opt, "facts", 0)
+hasFacts := (IsObject(facts) && facts.HasOwnProp("lines"))
+factsTick := hasFacts ? OptGet(facts, "tick", A_TickCount) : 0
+out .= hasFacts ? "`n---- 결정 읽기 (판단한 순간에 받아 둔 줄 - 이 기록 " FmtMs(A_TickCount - factsTick) " 전) ----`n"
+: "`n---- 결정 읽기 (멈추기로 판단할 때 본 화면 = 마지막 화면 읽기) ----`n"
+try {
+if (hasFacts) {
+for ln in facts.lines
+out .= MaskDigits(ln) "`n"
+} else
+for ln in ErrDecisionLines(hwnd)
+out .= MaskDigits(ln) "`n"
+} catch
+out .= "(결정 읽기를 적지 못함)`n"
 buf := RunLog
 cnt := buf.Length "줄" (RunLogDrop ? ", 앞 " RunLogDrop "줄은 한도로 뺌" : "")
 if (MacroName != "")
@@ -303,14 +320,14 @@ else
 out .= "`n---- 이번 작업 로그 없음 (작업 밖 기록) ----`n"
 for ln in buf
 out .= ln "`n"
-out .= "`n---- 멈춘 순간 요소 정보 ----`n"
 if IsObject(els) {
+out .= "`n---- 멈춘 순간 요소 정보 (기록 때 다시 읽음" (hasFacts ? " - 판단 뒤 " FmtMs(A_TickCount - factsTick) : decTick ? " - 마지막 화면 읽기 뒤 " FmtMs(A_TickCount - decTick) : "") ") ----`n"
 lines := ["(요소 정보를 읽지 못함)"]
-try lines := UIAHelper.DumpEls(els)
+try lines := UIAHelper.DumpEls(els, reason)
 for ln in lines
 out .= ln "`n"
 } else
-out .= "(이 멈춤은 요소 정보를 넘기지 않음)`n"
+out .= "`n---- 멈춘 순간 요소 정보 ----`n(이 멈춤은 요소 정보를 넘기지 않음)`n"
 f := FileOpen(LogDir "\" name, "w", "UTF-8")
 f.Write(out)
 f.Close()
@@ -318,6 +335,30 @@ return true
 } catch {
 return false
 }
+}
+ErrDecisionLines(hwnd) {
+global StopFactsFn, MacroName, MacroStartTick
+lines := []
+try {
+lt := UIAHelper.decTick
+if (lt)
+lines.Push("마지막 화면 읽기: 이름표 " UIAHelper.decTag " / " ((UIAHelper.decLen < 0) ? "읽기 실패" : "받은 " UIAHelper.decLen "개")
+. " / 멈추기 " FmtMs(A_TickCount - lt) " 전" ((MacroName != "" && lt < MacroStartTick) ? " (이번 작업 전 읽기)" : "")
+. " / 창 " ((UIAHelper.decHwnd == hwnd) ? "같음" : "다름"))
+else
+lines.Push("마지막 화면 읽기: 없음 (이 실행에서 화면을 읽지 않음)")
+} catch as e
+lines.Push("마지막 화면 읽기: 적지 못함 (" Type(e) ")")
+if IsObject(StopFactsFn) {
+try {
+r := StopFactsFn.Call()
+for ln in (IsObject(r) ? r : [r])
+if (ln != "")
+lines.Push(ln)
+} catch as e
+lines.Push("(흐름 해석 줄을 만들지 못함 - " Type(e) ")")
+}
+return lines
 }
 StopRecord(reason, opt := 0) {
 global MacroName, MacroStep, BgStopNote, LogEnabled, StopRecorded, StopRecordedFor, LastStopFile
@@ -778,6 +819,10 @@ static conds     := Map()
 static rawWalker := 0
 static lastLen   := -1
 static lastHwnd  := 0
+static decTag    := ""
+static decTick   := 0
+static decLen    := -1
+static decHwnd   := 0
 static stateCacheOK := false
 static labels   := Map()
 static prefixes := []
@@ -959,8 +1004,12 @@ Sleep(60)
 return targetHwnd
 }
 static Scan(hwnd, cond, tag := "", kind := "base") {
-sc := this.ScanInner(hwnd, cond, (tag != "") ? tag : "기타", this.KindOf(kind))
+t := (tag != "") ? tag : "기타"
+sc := this.ScanInner(hwnd, cond, t, this.KindOf(kind))
+if (t == "진단")
 this.lastLen := sc.n, this.lastHwnd := hwnd
+else
+this.lastLen := sc.n, this.lastHwnd := hwnd, this.decLen := sc.n, this.decHwnd := hwnd, this.decTag := t, this.decTick := A_TickCount
 return sc
 }
 static ScanInner(hwnd, cond, tag, kind) {
@@ -1511,19 +1560,19 @@ return true
 }
 return false
 }
-static DumpEls(els) {
-static maxShow := 8, budgetMs := 2000
+static DumpEls(els, reason := "") {
+static budgetMs := 2000
 out := [], t0 := A_TickCount
 prevUntil := this.dumpUntil, seq0 := this.slowSeq
 this.dumpUntil := t0 + budgetMs
 try {
 hwnd := OptGet(els, "hwnd", 0), cts := OptGet(els, "cts", 0), targets := OptGet(els, "targets", 0), wantFocus := OptGet(els, "focus", false)
 cts := IsObject(cts) ? cts : [], targets := IsObject(targets) ? targets : []
-wx := 0, wy := 0
+win := { x: 0, y: 0, w: 0, h: 0 }
 if (hwnd) {
 try {
-WinGetPos(&px, &py, , , "ahk_id " hwnd)
-wx := px, wy := py
+WinGetPos(&px, &py, &pw, &ph, "ahk_id " hwnd)
+win := { x: px, y: py, w: pw, h: ph }
 }
 }
 if (hwnd && this.lastLen < 0 && this.lastHwnd == hwnd) {
@@ -1536,41 +1585,31 @@ if this.DumpLive() {
 tf := A_TickCount
 fEl := this.Focused()
 this.DumpTook(tf)
-out.Push(fEl ? MaskDigits("커서 " this.ElLine(fEl, wx, wy)) : "커서: 커서 요소를 읽지 못함")
+out.Push(fEl ? MaskDigits("커서 " this.ElLine(fEl, win.x, win.y)) : "커서: 커서 요소를 읽지 못함")
 } else
 out.Push("커서: 생략 (시간 한도·응답 느림)")
 }
-src := []
 if (targets.Length) {
+src := []
 for t in targets
 if (IsObject(t) && t.HasOwnProp("ref") && IsObject(t.ref))
 src.Push(t.ref)
 out.Push("요소: 호출부가 넘긴 대상 " src.Length "개")
-} else if (cts.Length && hwnd) {
-if (this.lastLen < 0 && this.lastHwnd == hwnd) {
-out.Push("요소: 생략 (같은 창의 직전 화면 읽기가 실패 - 응답 없는 창에 다시 읽기를 보내지 않음)")
-return out
-}
-want := [], ctText := ""
-for t in cts
-if (t != 50020)
-want.Push(t), ctText .= ((ctText != "") ? "·" : "") t
-if (!want.Length) {
-out.Push("요소: 넘겨받은 종류가 글자(50020)뿐이라 읽지 않음")
-return out
-}
-src := this.Scan(hwnd, this.CondCT(want*), "진단", "dump")
-if (src.n < 0) {
-out.Push("요소: 종류 " ctText " 화면 읽기 실패")
-return out
-}
-out.Push("요소: 종류 " ctText " 받은 " src.n "개")
-if (this.dumpUntil)
-this.dumpUntil := A_TickCount + budgetMs
-} else {
+this.DumpTargets(src, win, out, budgetMs)
+} else if (cts.Length && hwnd)
+this.DumpByType(hwnd, cts, OptGet(els, "want", 0), reason, win, out, budgetMs)
+else
 out.Push("요소: 넘겨받은 것 없음")
+} catch as e {
+out.Push("요소 정보 읽는 중 오류 (건너뜀): " Type(e))
+} finally {
+this.dumpUntil := (this.slowSeq != seq0) ? 0 : prevUntil
+}
+if (A_TickCount - t0 > budgetMs)
+out.Push("(요소 정보에 " (A_TickCount - t0) "ms - 시간 한도 " budgetMs "ms)")
 return out
 }
+static DumpTargets(src, win, out, budgetMs) {
 rows := [], skipped := 0, onN := 0, notRead := 0
 for el in src {
 cachedEl := this.CachedCT(el, &ct)
@@ -1593,15 +1632,13 @@ off := el.Off
 if (!cachedEl)
 this.DumpTook(tr)
 onN += !off
-rank := ((lab != "") ? 0 : 2) + (off ? 1 : 0)
-rows.Push({ el: el, rank: rank })
+rows.Push({ el: el, rank: ((lab != "") ? 0 : 2) + (off ? 1 : 0) })
 }
-out.Push("요약: 화면 안 " onN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : "")
-. " / 아래 최대 " maxShow "개 (라벨·화면 안·문서 순)")
+out.Push("요약: 화면 안 " onN "개 / 고객 정보 우려로 뺌 " skipped "개" (notRead ? " / 시간 한도·응답 느림으로 읽지 않음 " notRead "개" : ""))
 picked := 0
-while (picked < maxShow && rows.Length) {
+while (rows.Length) {
 if (picked && !this.DumpLive()) {
-out.Push("… (시간 한도 " budgetMs "ms·응답 느림으로 여기서 줄임)")
+out.Push("… (시간 한도 " budgetMs "ms·응답 느림으로 여기서 줄임 - 남은 대상 " rows.Length "개)")
 break
 }
 bi := 1
@@ -1610,17 +1647,216 @@ if (r.rank < rows[bi].rank)
 bi := i
 r := rows.RemoveAt(bi)
 picked++
-out.Push(MaskDigits("#" picked " " this.ElLine(r.el, wx, wy)))
+out.Push(MaskDigits("#" picked " " this.ElLine(r.el, win.x, win.y)))
 }
-if (rows.Length)
-out.Push("… 외 " rows.Length "개")
-} catch as e {
-out.Push("요소 정보 읽는 중 오류 (건너뜀): " Type(e))
-} finally {
-this.dumpUntil := (this.slowSeq != seq0) ? 0 : prevUntil
 }
-if (A_TickCount - t0 > budgetMs)
-out.Push("(요소 정보에 " (A_TickCount - t0) "ms - 시간 한도 " budgetMs "ms)")
+static DumpByType(hwnd, cts, want, reason, win, out, budgetMs) {
+static maxWant := 8, maxShortPer := 3, maxShortAll := 9, maxLongWant := 2, maxLongElse := 3
+if (this.lastLen < 0 && this.lastHwnd == hwnd) {
+out.Push("요소: 생략 (같은 창의 직전 화면 읽기가 실패 - 응답 없는 창에 다시 읽기를 보내지 않음)")
+return
+}
+types := [], ctText := ""
+for t in cts
+if (t != 50020)
+types.Push(t), ctText .= ((ctText != "") ? "·" : "") t
+if (!types.Length) {
+out.Push("요소: 넘겨받은 종류가 글자(50020)뿐이라 읽지 않음")
+return
+}
+wants := [], seen := Map(), wantMax := maxWant, autoW := Map()
+AddWant(w, auto := false) {
+w := Trim(w)
+if (w != "" && !seen.Has(w) && wants.Length < wantMax) {
+seen[w] := true, wants.Push(w)
+if (auto)
+autoW[w] := true
+}
+}
+if IsObject(want)
+for w in want
+AddWant(w)
+for w in this.WantFromText(reason)
+AddWant(w, true)
+ts := A_TickCount
+src := this.Scan(hwnd, this.CondCT(types*), "진단", "dump")
+scanMs := A_TickCount - ts
+if (src.n < 0) {
+out.Push(MaskDigits("읽기: 종류 " ctText " / 화면 읽기 실패 / " scanMs " ms"))
+return
+}
+if (this.dumpUntil)
+this.dumpUntil := A_TickCount + budgetMs
+onN := 0, skipped := 0, notRead := 0
+rows := []
+hits := []
+for w in wants
+hits.Push({ n: 0, on: 0, off: 0, items: [] })
+byCt := Map()
+for el in src {
+cachedEl := this.CachedCT(el, &ct)
+if (!cachedEl && !this.DumpLive()) {
+notRead++
+continue
+}
+tr := A_TickCount
+if (!cachedEl)
+ct := el.CT
+if (ct == 50020)
+continue
+name := Trim(el.Name)
+if (InStr(name, "콜센터") || InStr(name, "고객님")) {
+skipped++
+continue
+}
+lab := this.LabelOf(name)
+off := el.Off ? 1 : 0
+rc := el.Rect
+if (!cachedEl)
+this.DumpTook(tr)
+onN += !off
+if !byCt.Has(ct)
+byCt[ct] := { n: 0, on: 0, labs: Map(), noN: 0, noOn: 0 }
+g := byCt[ct], g.n += 1, g.on += !off
+if (lab != "") {
+if !g.labs.Has(lab)
+g.labs[lab] := [0, 0]
+c := g.labs[lab], c[1] += 1, c[2] += !off
+} else
+g.noN += 1, g.noOn += !off
+for i, w in wants
+if (lab != "" && (lab == w || lab == w "…")) {
+h := hits[i], h.n += 1
+if (off)
+h.off += 1
+else
+h.on += 1
+h.items.Push({ el: el, ct: ct, rc: rc, off: off })
+}
+rows.Push({ el: el, rank: ((lab != "") ? 0 : 2) + off })
+}
+out.Push(MaskDigits("읽기: 종류 " ctText " / 받은 " src.n " (화면 안 " onN ") / 고객 정보 우려로 뺌 " skipped " / 못 읽음 " notRead " / " scanMs " ms"))
+if (wants.Length) {
+out.Push("찾던 것 (이름마다 개수 - 짧은 줄은 화면 안 먼저 " maxShortPer "개까지, 모두 " maxShortAll "줄까지):")
+shortN := 0
+for i, w in wants {
+h := hits[i]
+out.Push(MaskDigits("  '" w "' " (h.n ? h.n " (화면 안 " h.on "·밖 " h.off ")" : "없음" (autoW.Has(w) ? " (읽은 종류 " ctText " 안에서)" : ""))))
+k := 0
+for pass in [0, 1]
+for it in h.items
+if (it.off == pass && k < maxShortPer && shortN < maxShortAll) {
+out.Push(MaskDigits("    " this.DumpShort(it, win)))
+k++, shortN++
+}
+}
+} else
+out.Push("찾던 것: (넘겨받은 이름 없음 - 이유 문구에도 라벨 이름 없음)")
+out.Push("개수표 (종류마다 - 라벨 이름 개수(괄호 = 화면 안), 많은 순 5개):")
+for t in types {
+if !byCt.Has(t) {
+out.Push("  " t "(" this.CtName(t) ") 0개")
+continue
+}
+g := byCt[t], arr := []
+for lab, c in g.labs
+arr.Push({ lab: lab, n: c[1], on: c[2] })
+s := "", shown := 0, restK := 0, restN := 0, restOn := 0
+while (arr.Length) {
+bi := 1
+for i, a in arr
+if (a.n > arr[bi].n)
+bi := i
+a := arr.RemoveAt(bi)
+if (shown < 5)
+s .= " · '" a.lab "' " a.n "(" a.on ")", shown++
+else
+restK++, restN += a.n, restOn += a.on
+}
+if (restK)
+s .= " · 다른 라벨 " restK "종 " restN "(" restOn ")"
+s .= " · 라벨 아님 " g.noN "(" g.noOn ")"
+out.Push(MaskDigits("  " t "(" this.CtName(t) ") " g.n "개: " SubStr(s, 4)))
+}
+picked := []
+for pass in [0, 1]
+for i, w in wants
+for it in hits[i].items {
+if (it.off != pass || picked.Length >= maxLongWant)
+continue
+dup := false
+for p in picked
+if (p == it.el)
+dup := true
+if (!dup)
+picked.Push(it.el)
+}
+if (picked.Length)
+out.Push("자세히 (긴 줄 - 찾던 것 중 화면 안 먼저 " maxLongWant "개까지):")
+else {
+out.Push("자세히 (긴 줄 - 찾던 것이 없어 라벨·화면 안·문서 순 " maxLongElse "개):")
+while (picked.Length < maxLongElse && rows.Length) {
+bi := 1
+for i, r in rows
+if (r.rank < rows[bi].rank)
+bi := i
+picked.Push(rows.RemoveAt(bi).el)
+}
+}
+for i, el in picked {
+if (i > 1 && !this.DumpLive()) {
+out.Push("… (시간 한도 " budgetMs "ms·응답 느림으로 여기서 줄임)")
+break
+}
+out.Push(MaskDigits("#" i " " this.ElLine(el, win.x, win.y)))
+}
+}
+static DumpShort(it, win) {
+rc := it.rc
+s := it.ct "(" this.CtName(it.ct) ") | 창 " (rc.x - win.x) "," (rc.y - win.y) " " rc.w "x" rc.h " | " (it.off ? "화면 밖(" this.OffWhere(rc, win) ")" : "화면 안")
+if !this.DumpLive()
+return s " | 사용 생략"
+tp := A_TickCount
+s .= " | 사용 " this.GetEnabled(it.el)
+this.DumpTook(tp)
+if (it.ct == 50003 || (this.CachedProp(it.el, 30028, &has) && has)) {
+if !this.DumpLive()
+return s " | 펼침 생략"
+tp := A_TickCount
+s .= " | 펼침 " this.GetExpandState(it.el)
+this.DumpTook(tp)
+}
+return s
+}
+static OffWhere(rc, win) {
+if (rc.w <= 0 || rc.h <= 0)
+return "크기 0"
+if (!win.w || !win.h)
+return "창 크기 모름"
+if (rc.y >= win.y + win.h)
+return "창 기준 아래 +" (rc.y - (win.y + win.h))
+if (rc.y + rc.h <= win.y)
+return "창 기준 위 -" (win.y - (rc.y + rc.h))
+if (rc.x + rc.w <= win.x)
+return "창 기준 왼쪽"
+if (rc.x >= win.x + win.w)
+return "창 기준 오른쪽"
+return "창 안 - 스크롤 칸 밖"
+}
+static WantFromText(text) {
+out := [], seen := Map()
+if (text == "")
+return out
+pos := 1
+while (pos := RegExMatch(text, "'([^'\r\n]{1,40})'|\[([^\]\r\n]{1,40})\]", &m, pos)) {
+s := (m[1] != "") ? m[1] : m[2]
+pos += m.Len
+if (this.labels.Has(s) && !seen.Has(s)) {
+seen[s] := true, out.Push(s)
+if (out.Length >= 5)
+break
+}
+}
 return out
 }
 static ElLine(el, wx, wy) {
@@ -1710,7 +1946,7 @@ return "(이름 " StrLen(name) "자)"
 }
 static CtName(ct) {
 static m := Map(50000, "단추", 50002, "체크", 50003, "콤보", 50004, "편집칸", 50005, "링크", 50007, "목록항목", 50008, "목록"
-, 50013, "라디오", 50018, "탭", 50019, "탭항목", 50020, "글자", 50023, "트리", 50024, "트리항목", 50025, "사용자정의"
+, 50013, "라디오", 50017, "상태표시", 50018, "탭", 50019, "탭항목", 50020, "글자", 50023, "트리", 50024, "트리항목", 50025, "사용자정의"
 , 50026, "묶음", 50029, "데이터항목", 50030, "문서", 50032, "창", 50033, "틀")
 return m.Has(ct) ? m[ct] : "?"
 }
