@@ -62,7 +62,23 @@ class ConfigNotice {
 }
 class PopupManager {
     static Alpha := 225
+    static shown := 0   ; 7.3.0: ShowHistoryMenu가 넘긴 팝업 설정 (F4 '상담 세션 변수' 줄 시험)
+    static Show(config) {
+        this.shown := config
+    }
 }
+; 7.3.0 생년월일 변수 시험용 가짜 (VarPick·ShowHistoryMenu가 부름)
+global Pasted := [], Absorbed := [], CurrentBirthDate := ""
+PasteToWorkWindow(text, kind) {
+    global Pasted
+    Pasted.Push(kind ":" text)
+}
+WaitSelectKeysUpAbsorb(name) {
+    global Absorbed
+    Absorbed.Push(name)
+}
+StopRecommendWatcher() => 0
+PasteHistoryTemplateKey(k) => 0
 class UIAHelper {
     static GetFocused(&name, &value, wantValue := true, &ct := 0, &nameOk := false) {
         nameOk := true   ; (점검 A5 2026-10-24 공통: GetFocused에 이름 읽기 성공 표시가 더해짐 - 가짜는 늘 성공)
@@ -333,6 +349,54 @@ Check("날짜 모양 -> true", ProductCellLooksWrong("2026-10-22"), 1)
 Check("매핑 이름 -> false", ProductCellLooksWrong("정수기"), 0)
 Check("빈 값 unmapped 아님 (D4 대상 아님)", GetProductInfo("").unmapped, 0)
 Check("매핑 없는 글자 unmapped (D4)", GetProductInfo("냉장고").unmapped, 1)
+
+; ---------- 9) 7.3.0 생년월일 변수 (사용자 2026-10-27): 세션 저장·복원 / 변수삭제 / F4 팝업 '생년월일' 줄 / VarPick birth ----------
+Out("9) 생년월일 변수 (7.3.0)")
+try FileDelete(HudIniFile)
+CurrentCustomerName := "홍길동", CurrentPhoneNumber := "01012345678", CurrentContractNo := "23456789", CurrentProductGroup := "정수기"
+CurrentBirthDate := "19900101", TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0
+SaveSessionState()
+Check("세션 저장에 BirthDate", IniRead(HudIniFile, "Session", "BirthDate", "?"), "19900101")
+CurrentBirthDate := ""
+LoadSessionState()
+Check("세션 복원 -> 생년월일 되살림", CurrentBirthDate, "19900101")
+IniDelete(HudIniFile, "Session", "BirthDate")
+CurrentBirthDate := ""
+LoadSessionState()
+Check("예전 상태 파일(항목 없음) -> 빈 값 그대로", CurrentBirthDate, "")
+CurrentBirthDate := "123-45-67890"
+; F4 팝업: '계약번호' 줄 -> '생년월일' 줄 (VarPick birth) / 이력셋 제목 {계약번호}는 그대로
+cfgBak := Configs, Configs := { History: { Load: (*) => 0 } }
+HistoryTemplates := Map("F1", { title: "제목 {계약번호}", body: "본문" })
+IsMacroRunning := false, IsConfirming := false, PopupManager.shown := 0
+ShowHistoryMenu()
+Configs := cfgBak
+rowsTxt := "", birthRow := 0
+if IsObject(PopupManager.shown)
+    for rw in PopupManager.shown.rows
+        if rw.HasOwnProp("text") {
+            rowsTxt .= rw.text "`n"
+            if InStr(rw.text, "생년월일 :")
+                birthRow := rw
+        }
+Check("F4 팝업에 '생년월일' 줄 (값) / '계약번호' 줄 없음", (InStr(rowsTxt, "[F4]   생년월일 : 123-45-67890") && !InStr(rowsTxt, "계약번호 :")) ? 1 : 0, 1)
+Check("  이력셋 제목 {계약번호}는 그대로 계약번호", InStr(rowsTxt, "[F1]  제목 23456789") ? 1 : 0, 1)
+Check("  '생년월일' 줄 키 F4", IsObject(birthRow) ? birthRow.key : "", "F4")
+Pasted := []
+if IsObject(birthRow)
+    birthRow.action.Call()
+Check("  '생년월일' 고르면 생년월일을 붙임 (VarPick birth)", Pasted.Length ? Pasted[1] : "", "변수:123-45-67890")
+Pasted := [], Absorbed := [], TipLines := []
+CurrentBirthDate := ""
+VarPick("birth")
+Check("VarPick birth 빈 값 -> 붙이지 않고 안내", Pasted.Length "|" (Absorbed.Length ? Absorbed[1] : "") "|" (TipLines.Length ? TipLines[1] : ""), "0|빈 변수 안내|⚠️ 저장된 변수 값이 없습니다.")
+Pasted := []
+VarPick("no")
+Check("옛 'no'(계약번호)는 붙이지 않음 (팝업 줄이 없어짐)", Pasted.Length, 0)
+CurrentBirthDate := "19900101"
+VarPick("reset")
+Check("변수삭제 -> 생년월일 지움 + 저장 파일도 빈 값", CurrentBirthDate "|" IniRead(HudIniFile, "Session", "BirthDate", "?"), "|")
+try FileDelete(HudIniFile)
 
 Out(Fails ? "실패 " Fails "건" : "모두 통과")
 ExitApp(Fails ? 1 : 0)

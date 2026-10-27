@@ -24,19 +24,46 @@ global SoftHwndRet := 7, SoftResult := 0, WatcherNotice := "", InCallRet := 0, I
 global TargetRet := 1, ActivateRet := true, WinExistRet := true
 global FocusCt := 50004, FocusVal := "", EchoText := false, CsmsClicks := [], ClickHook := 0   ; 7.0.3 연락처 종류 키보드 시험 (커서 종류·값 / 입력 글자를 커서 칸 값으로 / 누른 요소 / 누를 때 할 일)
 global CallWaitSoftWarn := { tick: 0, run: 0, seq: 0 }, MacroStartTick := 0, TipSeq := 0   ; (2차 점검 R3·G2·3차 T1 - 못 찾음 경고 뒤 다른 안내가 떴는지)
+; 7.3.0 F1 CSMS 기능 1·2 시험: 생년월일 변수 / CsmsSearchPhone out 흉내 / 둘째 줄 넣기 흉내 / 입력칸 값 / 메모장 본문·커서 흉내
+global CurrentBirthDate := "", CsmsOutRet := 0, NoteAtCsms := "", SecondCalls := 0, SecondRet := "", SecondSent := false, SecondArgs := [], ActN := 0
+global InputVal := "", InputClearOnKind := false, BtnClicks := 0, LastPasteTick := 0
+global NoteHwndRet := 5, NoteText := "", NoteSel := -1, SelRet := "", SelOk := true, NotePasteOn := true, NoteMsgs := [], ClipWaitRet := true
 
 FakeSend(k) {
     global Sent
     Sent.Push(k)
 }
 FakeSendText(k) {
-    global FocusVal, EchoText
+    global FocusVal, EchoText, InputVal
     FakeSend("TEXT")
-    if (EchoText)   ; 7.0.3 시험: 입력한 글자가 커서 칸 값이 됨
-        FocusVal := k
+    if (EchoText)   ; 7.0.3 시험: 입력한 글자가 커서 칸 값이 됨 (7.3.0: 입력칸 값으로도 남음 - 실사용자 다시 조회 시험)
+        FocusVal := k, InputVal := k
 }
-FakeSendInput(k) => FakeSend(k)
-FakeClipWait(*) => true
+FakeSendInput(k) {   ; 7.3.0: 메모장 ^v 흉내 - 커서 자리(NoteSel)에 클립보드 글을 끼워 넣음 (NotePasteOn 거짓이면 반영 안 됨)
+    global NoteText, NoteSel, NotePasteOn, FakeClipboard
+    FakeSend(k)
+    if (k == "^v" && NotePasteOn && NoteSel >= 0)
+        NoteText := SubStr(NoteText, 1, NoteSel) FakeClipboard SubStr(NoteText, NoteSel + 1)
+}
+; 7.3.0 메모장 흉내 (WriteNotepadSecondLine): 창 5 / 본문 칸 77 / EM_SETSEL(0xB1)은 SelOk면 커서 자리를 바꿈 / EM_GETSEL(0xB0)은 SelRet(""이면 커서 자리 두 번)
+GetWorkNotepadHwnd() => NoteHwndRet
+SelectWorkNotepadTab() => 0
+NoteEditCtl(h) => { hwnd: 77 }
+NoteBodyIds(eb) => [77]
+FakeControlFocus(*) => 0
+FakeControlGetFocus(*) => 77
+FakeControlGetHwnd(*) => 77
+FakeControlGetText(*) => NoteText
+FakeSendMessage(msg, wp := 0, lp := 0, ctl := "", win := "") {
+    global NoteSel, SelRet, SelOk, NoteMsgs
+    NoteMsgs.Push(Format("0x{:X}", msg))
+    if (msg == 0xB1 && SelOk)
+        NoteSel := wp
+    if (msg == 0xB0)
+        return (SelRet != "") ? SelRet : (NoteSel | (NoteSel << 16))
+    return 0
+}
+FakeClipWait(*) => ClipWaitRet   ; (7.3.0 점검 f1note-2: 거짓이면 클립보드에 안 들어감 흉내)
 FakeToolTip(*) => 0
 FakeMsgBox(*) => ""
 FakeWinExist(*) => WinExistRet
@@ -90,7 +117,11 @@ StopMacro(reason, opt := 0) {
     return "오류_시험.log"
 }
 ReleaseModifiers(*) => 0
-ActivateWin(*) => ActivateRet
+ActivateWin(*) {   ; 7.3.0: 부른 수 (둘째 줄 뒤 상담 크롬 창을 앞으로)
+    global ActN, ActivateRet
+    ActN++
+    return ActivateRet
+}
 GetTargetChromeHwnd() => TargetRet
 GetSoftphoneChromeHwnd() => SoftHwndRet
 SaveSessionState(*) => 0
@@ -115,11 +146,23 @@ WriteToNotepad(phone, name, ars, &pasteSent := false) {
     pasteSent := NoteSent
     return NoteRet
 }
-CsmsSearchPhoneStub(h, p, &note := "") {
-    global CsmsRet, CsmsNoteRet, CsmsCalls
+CsmsSearchPhoneStub(h, p, &note := "", &out := 0) {   ; 7.3.0: out (CsmsOutRet - 0이면 예전 시험처럼 결과 상태 없음) / 부를 때의 '이미 끝난 일'
+    global CsmsRet, CsmsNoteRet, CsmsCalls, CsmsOutRet, NoteAtCsms, BgStopNote
     CsmsCalls++
+    NoteAtCsms := BgStopNote
     note := CsmsNoteRet
+    out := CsmsOutRet
+    if (IsObject(CsmsOutRet) && CsmsOutRet.HasOwnProp("stage"))   ; 점검 f1note-4 흉내: 실제 CsmsSearchPhone처럼 '조회' 뒤 이미 끝난 일을 바꿈
+        BgStopNote := CsmsOutRet.stage
     return CsmsRet
+}
+WriteNotepadSecondLineStub(first, second, &pasteSent := false) {   ; 7.3.0: ExtractCustomerInfo 안의 둘째 줄 넣기 흉내
+    global SecondCalls, SecondRet, SecondSent, SecondArgs, FakeClipboard
+    SecondCalls++, SecondArgs := [first, second]
+    pasteSent := SecondSent
+    if (SecondSent)
+        FakeClipboard := "`r`n" second   ; 실제 함수처럼 ^v를 보냈으면 클립보드는 줄바꿈 + 둘째 줄
+    return SecondRet
 }
 SafeClick(t, post := 50) {   ; 7.0.3 시험: 누른 요소(tag)를 적고, ClickHook이 있으면 그 요소로 부름 (늘 성공)
     global CsmsClicks, ClickHook
@@ -139,8 +182,38 @@ class UIAHelper {
         return FocusRet
     }
     static NameShown(n, lab := -1) => (n == "입력하세요.") ? n : "(이름 " StrLen(n) "자)"
+    static GetValue(el, &hasPat := false) => InputVal   ; 7.3.0: 입력칸 값 (실사용자 다시 조회 - 번호가 남았는지)
+}
+; 7.3.0 CSMS 결과 읽기 흉내 (ScanCsmsResult 모양) - kind: "found" / "none" / "other"(다른 고객 결과 - 있음·없음 아님) / "fail"(읽기 실패)
+;  - 점검 csms-1: 서명(_sig - 흉내 ScanCsmsResult가 &sig로 넘김) / ready 거짓 = 계약 목록 안 그려짐
+;    con: "" = 종류마다 기본 (found 새 계약 / other 앞 고객 계약) / "old" = 앞 고객 계약 그대로 / "none" = 계약 목록 '조회결과가 없습니다'뿐
+;    cust: "" = 종류마다 기본 (found 새 고객 / other 앞 고객) / "old" = 앞 고객 줄 그대로
+CsRes(kind, ready := true, con := "", cust := "") {
+    r := { ok: kind != "fail", found: kind == "found", none: kind == "none", contractReady: ready, groupHit: kind == "found", contractHit: false
+        , hdrN: 9, custHdr: true, nameCellN: (kind == "found") ? 1 : 0, custRowN: 1, contractCellN: 1, addrCellN: 1, noResN: (kind == "none") ? 2 : 0, noResCust: (kind == "none") ? 1 : 0
+        , name: (kind == "found") ? "홍길동" : "", birth: (kind == "found") ? "19900101" : "", addr: (kind == "found" && con != "none") ? "서울 A동" : "" }
+    if (kind == "fail") {
+        r._sig := 0
+        return r
+    }
+    sCust := (kind == "none") ? "" : (kind == "other" || cust == "old") ? "앞고객`t1`n" : "홍길동`t19900101-1`n"
+    if (kind == "none" || con == "none")
+        s := { cust: sCust, con: "", conDrawn: false, conNone: true }
+    else if (!ready)
+        s := { cust: sCust, con: "", conDrawn: false, conNone: false }
+    else
+        s := { cust: sCust, con: (kind == "other" || con == "old") ? "25009999`n" : "25000001`n", conDrawn: true, conNone: false }
+    r._sig := s
+    return r
 }
 class FakeScan {
+    static resFn := 0, resN := 0, resModes := [], resTicks := []   ; 7.3.0: 결과 읽기 흉내 (resFn(n) - 없으면 늘 결과 있음) / 읽은 수 / 넘겨받은 mode / 읽은 시각
+    static ScanCsmsResult(h, phone, mode := "", &sig := 0) {
+        this.resN++, this.resModes.Push(mode), this.resTicks.Push(A_TickCount)
+        r := this.resFn ? this.resFn.Call(this.resN) : CsRes("found")
+        sig := r.HasOwnProp("_sig") ? r._sig : 0
+        return r
+    }
     static seq := [], i := 0, soft := 0, csms := 0, ticks := [], csmsFn := 0, listFn := 0   ; csmsFn·listFn: 7.0.3 연락처 종류 시험 (있으면 그 함수 결과)
     static ExtractCustomerInfo(h) {
         this.i++
@@ -149,7 +222,7 @@ class FakeScan {
     }
     static SoftphoneReserveAndCallWait(h) => this.soft
     static ScanCsmsPhoneSearch(h) => this.csmsFn ? this.csmsFn.Call() : this.csms
-    static ScanCsmsListOption(*) => this.listFn ? this.listFn.Call() : { opt: 0, any: false, hi: 0, hiY: -1, n: 0 }
+    static ScanCsmsListOption(h, want := "", combo := 0) => this.listFn ? this.listFn.Call(want) : { opt: 0, any: false, hi: 0, hiY: -1, n: 0 }   ; (7.3.0: 고를 값도 넘김)
 }
 Info(phone := "", name := "", ars := "", arsSeen := false, verified := false, arsNameY := false, src := "인사말")
     => { phone: phone, name: name, nameSrc: (name != "" ? src : ""), ars: ars, arsSeen: arsSeen, verified: verified, arsNameY: arsNameY }
@@ -181,6 +254,7 @@ Reset(seq, first := 0) {
     NoteRet := "", NoteSent := false, CsmsRet := "", CsmsNoteRet := "", CsmsLookupOn := true, TargetRet := 1, ActivateRet := true
     CurrentPhoneNumber := "", LastRecordedPhone := "", CallWaitBasePhone := "", CurrentContractNo := "99999999", StopRecorded := false
     FakeClipboard := ""
+    CsmsOutRet := 0, NoteAtCsms := "", SecondCalls := 0, SecondRet := "", SecondSent := false, SecondArgs := [], ActN := 0, CurrentBirthDate := "옛생일"   ; 7.3.0
 }
 ; ExtractCustomerInfo 안의 CsmsSearchPhone 호출은 make_t5.ps1이 CsmsSearchPhoneStub으로 바꿈 (실제 CsmsSearchPhone은 아래 D1 시험에서 따로)
 
@@ -528,36 +602,44 @@ KindState() {
     }
     return { open: open, hi: hi, picked: picked }
 }
-KindList() {
+KindList(want := "계약자연락처") {   ; (7.3.0: 고를 값 - '실사용자연락처'는 아래 항목 cy 282)
     s := KindState()
     if (!s.open)
         return { opt: 0, any: 0, hi: false, hiY: -1, n: 0 }
-    return { opt: { tag: "opt", cx: 1250, cy: 250 }, any: 2, n: 1, hi: (s.hi == 0), hiY: (s.hi == 0) ? 250 : (s.hi == 1) ? 282 : -1 }
+    idx := (want == "실사용자연락처") ? 1 : 0
+    return { opt: { tag: "opt", cx: 1250, cy: idx ? 282 : 250 }, any: 2, n: 1, hi: (s.hi == idx), hiY: (s.hi == 0) ? 250 : (s.hi == 1) ? 282 : -1 }
 }
 KindCsms() {
     global KindStart
     p := KindState().picked
-    return { tab: { tag: "tab", cx: 1 }, tabSel: 1, input: { tag: "in", cx: 2 }, button: { tag: "btn", cx: 3 }, combo: { tag: "combo", cx: 1250, cy: 230 }
+    return { tab: { tag: "tab", cx: 1 }, tabSel: 1, input: { tag: "in", cx: 2, ref: 1 }, button: { tag: "btn", cx: 3 }, combo: { tag: "combo", cx: 1250, cy: 230 }
            , comboVal: (p != "") ? p : KindStart }
 }
 KindClick(t) {
-    global FocusName, FocusCt, FocusVal, KindFocusIn
-    if (t.tag == "combo" && KindFocusIn)
+    global FocusName, FocusCt, FocusVal, KindFocusIn, BtnClicks, InputClearOnKind, InputVal
+    if (t.tag == "combo" && KindFocusIn) {
         FocusName := "", FocusCt := 50003, FocusVal := KindCsms().comboVal   ; 커서가 콤보 칸 (값 = 지금 콤보 값)
-    else if (t.tag == "in")
+        if (InputClearOnKind)   ; 7.3.0 시험: 연락처 종류를 바꾸면 입력칸 번호가 지워지는 경우
+            InputVal := ""
+    } else if (t.tag == "in")
         FocusName := "입력하세요.", FocusCt := 50004, FocusVal := ""
+    else if (t.tag == "btn")
+        BtnClicks++
 }
-KindRun(start, openHi := -1, stuck := false, focusIn := true) {
+; resFn (7.3.0): CSMS 결과 읽기 흉내 (0 = 늘 결과 있음) / 반환에 out (CsmsSearchPhone 결과 묶음)
+KindRun(start, openHi := -1, stuck := false, focusIn := true, resFn := 0) {
     global
     KindStart := start, KindOpenHi := openHi, KindStuck := stuck, KindFocusIn := focusIn
     FakeScan.csmsFn := KindCsms, FakeScan.listFn := KindList, ClickHook := KindClick
+    FakeScan.resFn := resFn, FakeScan.resN := 0, FakeScan.resModes := [], BtnClicks := 0, InputVal := ""
     IsMacroRunning := true, Sent := [], Logs := [], CsmsClicks := []
     FocusRet := true, FocusName := "다른칸", FocusCt := 50004, FocusVal := "", EchoText := true
     FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
-    kindNote := ""
-    r := CsmsSearchPhone(1, "01011112222", &kindNote)
+    kindNote := "", kindOut := 0
+    r := CsmsSearchPhone(1, "01011112222", &kindNote, &kindOut)
     IsMacroRunning := false
-    return { r: r, note: kindNote, keys: JoinArr(Sent), clicks: JoinArr(CsmsClicks), picked: KindState().picked }
+    FakeScan.resFn := 0
+    return { r: r, note: kindNote, keys: JoinArr(Sent), clicks: JoinArr(CsmsClicks), picked: KindState().picked, out: kindOut, modes: JoinArr(FakeScan.resModes) }
 }
 JoinArr(a) {
     s := ""
@@ -599,6 +681,247 @@ k := KindRun("실사용자연락처", 1, false, false)
 Check("콤보 커서 안 들어감 -> 화살표·Enter 없이 조회", k.keys "|" k.r, "^a TEXT|")
 Check("  안내에 이유", InStr(k.note, "커서가 들어가지 않아 키보드로 고르지 않음") ? 1 : 0, 1)
 FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, FocusCt := 50004, FocusVal := ""
+
+Out("13) CsmsWaitResult - 결과 기다림 (7.3.0, 한도 5초·1.5초 x 대기배율 0.1 = 0.5초·0.15초)")
+; preKind: 조회 전 화면 (CsRes 종류 - "other" 앞 고객 결과 / "none" 결과 없음 / "found" 같은 번호) 또는 CsRes 결과 그대로 (점검 csms-1: 서명과 함께 넘김)
+WR(fn, preKind, mode := "계약자") {
+    global IsMacroRunning
+    pre := IsObject(preKind) ? preKind : CsRes(preKind)
+    FakeScan.resFn := fn, FakeScan.resN := 0, FakeScan.resModes := [], FakeScan.resTicks := []
+    IsMacroRunning := true
+    t0 := A_TickCount
+    w := CsmsWaitResult(1, "01011112222", mode, pre, pre._sig)
+    ms := A_TickCount - t0
+    IsMacroRunning := false
+    FakeScan.resFn := 0
+    return { st: w.state, n: FakeScan.resN, ms: ms, res: w.res, addrOk: w.addrOk, stale: w.stale, t0: t0 }
+}
+Always(kind, ready := true, con := "", cust := "") => (n) => CsRes(kind, ready, con, cust)
+w := WR(Always("found"), "other")
+Check("결과 있음 (고객·계약 목록 모두 조회 전과 다름) -> found (읽기 1번)·주소 씀", w.st "/" w.n "/" w.addrOk, "found/1/1")
+w := WR(Always("none"), "other")
+Check("결과 없음 (조회 전 화면은 결과 없음 아님) -> 바로 none", w.st "/" w.n, "none/1")
+w := WR(Always("none"), "none")
+Check("조회 전 이미 결과 없음 -> 1.5초(x0.1 = 150ms) 지켜본 뒤 none", (w.st == "none" && w.n >= 2 && w.ms >= 150) ? 1 : 0, 1)
+w := WR((n) => CsRes((n >= 2) ? "found" : "none"), "none")
+Check("조회 전 이미 결과 없음 + 그 사이 새 결과 -> found", w.st "/" w.n, "found/2")
+w := WR(Always("other"), "other")
+Check("끝내 못 가림 (다른 고객 결과 그대로) -> '' (5초 x0.1 한도까지)", (w.st == "" && w.ms >= 500) ? 1 : 0, 1)
+w := WR(Always("fail"), "other")
+Check("읽기 실패만 -> ''", w.st, "")
+w := WR(Always("found", false), "other")
+Check("결과 있음 + 계약 목록 안 그려짐 -> 한도까지 본 뒤 found·주소 빈 값 (addrOk 0)", (w.st == "found" && w.n >= 2 && w.ms >= 500 && !w.addrOk) ? 1 : 0, 1)
+w := WR((n) => CsRes("found", n >= 2), "other")
+Check("계약 목록이 다음 읽기에 그려짐 -> found (읽기 2번)", w.st "/" w.n "/" w.addrOk, "found/2/1")
+w := WR(Always("found"), "other", "실사용자")
+Check("mode 그대로 넘김", JoinArr(FakeScan.resModes), "실사용자")
+; 점검 csms-1: 조회 전 화면(서명)과 비교
+w := WR((n) => CsRes("found", true, (n >= 3) ? "" : "old"), "other")
+Check("계약 목록이 조회 전 그대로(앞 고객 계약)면 기다렸다가 바뀐 뒤 found (읽기 3번)", w.st "/" w.n "/" w.addrOk, "found/3/1")
+w := WR(Always("found", true, "old"), "other")
+Check("계약 목록이 끝내 조회 전 그대로 -> 한도 뒤 found·주소 빈 값 (앞 고객 주소 안 씀)", (w.st == "found" && !w.addrOk && w.ms >= 500) ? 1 : 0, 1)
+w := WR(Always("found", true, "", "old"), "other")
+Check("점검 fix-5: 번호는 새로 보이나 고객 목록 글자가 조회 전과 같음 -> 한도 뒤 받음 (stale 표시·주소는 계약 규칙대로)", (w.st == "found" && w.stale && w.addrOk && w.ms >= 500) ? 1 : 0, 1)
+w := WR(Always("found", true, "old", "old"), "other")
+Check("  고객·계약 목록 모두 조회 전과 같음 -> 한도 뒤 받음·주소 빈 값", (w.st == "found" && w.stale && !w.addrOk) ? 1 : 0, 1)
+w := WR(Always("found", true, "old", "old"), "found")
+Check("조회 전에도 그 번호가 보임(같은 고객 다시 조회) -> 화면이 그대로여도 바로 found", w.st "/" w.n "/" w.addrOk, "found/1/1")
+w := WR(Always("found", true, "none"), "other")
+Check("계약 목록 '조회결과가 없습니다' -> 1.5초(x0.1) 그대로일 때 계약 없음 -> found·주소 빈 값", (w.st == "found" && w.addrOk && w.res.addr == "" && w.n >= 2 && w.ms >= 150) ? 1 : 0, 1)
+w := WR((n) => CsRes("found", true, (n == 1) ? "none" : ""), "other")
+Check("계약 목록이 잠깐 비었다가 그려짐 -> 그려진 것으로 found (읽기 2번)", w.st "/" w.n "/" w.addrOk, "found/2/1")
+w := WR(Always("found"), CsRes("fail"))
+Check("조회 전 읽기 실패 -> 서명 비교 없이 found", w.st "/" w.n, "found/1")
+; 점검 recmenu-2: 대기배율 1.0으로 '조회 전 결과 없음이면 1.5초 지켜봄'을 실제 시간으로
+WaitScale := 1.0
+w := WR(Always("none"), "none")
+Check("[1.0배] 조회 전 이미 결과 없음 -> 1.5초 전 읽기들은 정하지 않고 1.5초 뒤 none", (w.st == "none" && FakeScan.resTicks[1] - w.t0 < 1500 && w.n >= 5 && w.ms >= 1500) ? 1 : 0, 1)
+w := WR((n) => CsRes((n >= 4) ? "found" : "none"), "none")
+Check("[1.0배] 1.5초 안에 새 결과가 보이면 결과 있음 (그 전의 결과 없음은 안 받음)", (w.st == "found" && w.n == 4 && w.ms < 1500) ? 1 : 0, 1)
+w := WR(Always("none"), "other")
+Check("[1.0배] 조회 전 결과 없음이 아니면 결과 없음을 바로 받음", (w.st == "none" && w.n == 1 && w.ms < 500) ? 1 : 0, 1)
+; 점검 fix-1: 묶음이 먼저 B 번호 -> 고객 목록 1.6초 -> 계약 목록 2.0초에 바뀜 (조회 전 앞 고객은 '계약 없음')
+;  - '계약 없음' 1.5초를 고객 목록이 바뀐 뒤부터 세야 B 계약이 그려진 뒤 주소를 읽음 (예전: 1.6초에 '계약 없음'으로 받아 주소 빈 값)
+LateB(n) {
+    el := A_TickCount - FakeScan.resTicks[1]
+    return CsRes("found", true, (el >= 2000) ? "" : "none", (el >= 1600) ? "" : "old")
+}
+w := WR(LateB, CsRes("other", true, "none"))
+Check("[1.0배] 묶음 B·고객 1.6초·계약 2.0초 -> B 계약이 그려진 뒤 받음 (주소 = B 주소)", (w.st == "found" && w.addrOk && w.res.addr == "서울 A동" && w.ms >= 2000) ? 1 : 0, 1)
+; 점검 fix-3: 조회 전 읽기 실패 -> 0.5초 x 대기배율 동안 0.1초마다 다시 읽음
+PR(fn) {
+    global IsMacroRunning, Logs
+    FakeScan.resFn := fn, FakeScan.resN := 0, Logs := []
+    IsMacroRunning := true
+    ps := 0
+    p := CsmsPreRead(1, "01011112222", "계약자연락처", &ps)
+    IsMacroRunning := false
+    FakeScan.resFn := 0
+    return { ok: IsObject(p) && p.ok, n: FakeScan.resN, sig: ps }
+}
+p := PR((n) => CsRes((n <= 2) ? "fail" : "other"))
+Check("[1.0배] 조회 전 읽기 2번 실패 -> 다시 읽어 3번째에 받음 (서명 있음·로그 없음)", (p.ok && p.n == 3 && IsObject(p.sig) && !LogHas("조회 전 결과 표를 읽지 못함")) ? 1 : 0, 1)
+p := PR(Always("other"))
+Check("  평소는 첫 읽기로 끝 (1번)", p.ok "|" p.n, "1|1")
+p := PR(Always("fail"))
+Check("  끝내 실패 -> 로그 한 줄 + 서명 없음 (비교 없이 받는 예비 규칙)", (!p.ok && p.n >= 5 && p.sig == 0 && LogHas("F1   CSMS 조회 전 결과 표를 읽지 못함 -> 조회 뒤 결과를 조회 전과 비교하지 않음")) ? 1 : 0, 1)
+WaitScale := 0.1
+
+Out("14) CsmsSearchPhone 결과 기다림·실사용자 다시 조회 (7.3.0, 실제 CsmsSearchPhone·CsmsKindAndSearch·CsmsKeyPick 블록)")
+NoneThenFound(n) => CsRes((BtnClicks >= 2) ? "found" : "none")   ; 두 번째 '조회'를 누르면 결과 있음
+k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
+Check("계약자 결과 없음 -> 실사용자로 다시 조회 -> 결과 있음", k.r "|" k.out.state "|" k.out.kind "|" k.out.again "|" k.out.pressed, "|found|실사용자|1|1")
+Check("  누른 요소: 입력칸·조회 -> 콤보 -> 조회 (번호가 남아 칸을 누르지 않음)", k.clicks, "in btn combo btn")
+Check("  보낸 키: ^a·번호 -> 열기 ↓ -> 강조 ↓ -> Enter (다시 입력 없음)", k.keys, "^a TEXT {Down} {Down} {Enter}")
+Check("  고른 값 = 실사용자연락처", k.picked, "실사용자연락처")
+Check("  결과 읽기 길: 계약자(조회 전·기다림) -> 실사용자(조회 전·기다림)", RegExMatch(k.modes, "^(계약자 ){2,}실사용자 실사용자$") ? 1 : 0, 1)
+Check("  값 담음 (이름·생년월일·주소)", k.out.name "|" k.out.birth "|" k.out.addr, "홍길동|19900101|서울 A동")
+Check("  로그: 다시 조회 / 번호 그대로 / 결과 있음(글자 수만)", LogHas("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
+    + LogHas("F1   CSMS 입력칸 번호가 인입번호와 같음 -> 다시 입력하지 않고 '조회'")
+    + LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자)"), 3)
+Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101") + LogHas("서울"), 0)
+InputClearOnKind := true
+k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
+InputClearOnKind := false
+Check("종류를 바꾸며 번호가 지워짐 -> 다시 입력 뒤 조회", k.r "|" k.out.state "|" k.clicks "|" k.keys, "|found|in btn combo in btn|^a TEXT {Down} {Down} {Enter} ^a TEXT")
+Check("  로그 '번호가 다름 (0자리)'", LogHas("F1   CSMS 입력칸 번호가 인입번호와 다름 (0자리) -> 다시 입력"), 1)
+k := KindRun("계약자연락처", 0, false, true, Always("none"))
+Check("다시 조회도 결과 없음 -> state none (둘째 줄 없음)", k.r "|" k.out.state "|" k.out.again "|" k.out.kind, "|none|1|")
+Check("  로그 '모두'", LogHas("F1   CSMS 결과 없음 (계약자연락처·실사용자연락처 모두)"), 1)
+k := KindRun("실사용자연락처", 1, true, true, Always("none"))
+Check("첫 조회 종류를 못 바꿈(실사용자 그대로) -> 결과 없음이어도 다시 조회 안 함", k.r "|" k.out.state "|" k.out.again "|" k.clicks, "|none|0|combo in btn")
+Check("  결과 읽기는 실사용자 길", RegExMatch(k.modes, "^(실사용자 ?)+$") ? 1 : 0, 1)
+Check("  안내(note)는 그대로", InStr(k.note, "화살표로 강조하지 못함") ? 1 : 0, 1)
+k := KindRun("계약자연락처", 0, true, true, Always("none"))
+Check("다시 조회에서 종류를 못 바꿈 -> 조회하지 않고 이유", (InStr(k.r, "'계약자연락처' 결과 없음 -> 다시 조회 못 함: 연락처 종류를 '실사용자연락처'로 바꾸지 못함") && BtnClicks == 1) ? 1 : 0, 1)
+Check("  '조회' 누름 표시는 첫 조회 것", k.out.pressed "|" k.out.again, "1|1")
+Check("  로그 '다시 조회하지 않음'", LogHas("F1   CSMS 연락처 종류를 '실사용자연락처'로 못 바꿈 -> 다시 조회하지 않음 (지금 종류 '계약자연락처')"), 1)
+k := KindRun("계약자연락처", 0, false, true, Always("other"))
+Check("결과를 끝내 못 가림 -> 이유(개수만)·누름 표시", (InStr(k.r, "'조회' 뒤 결과 있음·없음을 가리지 못함 (머리글 9개 · '구독고객명' 머리글 있음 · 이름 칸 0개") && k.out.pressed && !k.out.again) ? 1 : 0, 1)
+k := KindRun("계약자연락처", 0)
+Check("평소(결과 바로 있음) -> 계약자 + 다시 조회 없음", k.r "|" k.out.state "|" k.out.kind "|" k.out.again "|" k.clicks, "|found|계약자|0|in btn")
+; 점검 csms-5: 조회 전 결과 읽기는 입력·값 확인 뒤 '조회' 바로 앞 (입력 단계에서 멈추면 결과 표를 읽지 않음)
+FakeScan.csmsFn := KindCsms, FakeScan.listFn := KindList, ClickHook := 0   ; 누름 흉내 없음 -> 입력칸을 눌러도 커서가 '다른칸' 그대로
+IsMacroRunning := true, Sent := [], FakeScan.resN := 0, FocusRet := true, FocusName := "다른칸", FocusCt := 50004, KindStart := "계약자연락처"
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
+kn := "", ko := 0
+r5 := CsmsSearchPhone(1, "01011112222", &kn, &ko)
+IsMacroRunning := false
+Check("입력칸 커서 확인 실패로 멈춤 -> 결과 표는 읽지 않음 (조회 전 읽기 0번)", r5 "|" FakeScan.resN "|" ko.pressed, "입력칸에 커서가 들어가지 않아 입력하지 않음|0|0")
+FakeScan.csmsFn := 0, FakeScan.listFn := 0
+; 점검 csms-1: 계약 목록이 조회 전(앞 고객) 그대로 -> 결과는 받고 주소만 빈 값 + 로그
+OldConThenFound(n) => (BtnClicks >= 1) ? CsRes("found", true, "old") : CsRes("other")
+k := KindRun("계약자연락처", 0, false, true, OldConThenFound)
+Check("계약 목록이 조회 뒤 안 바뀜 -> found·주소 빈 값", k.r "|" k.out.state "|" k.out.name "|" k.out.addr, "|found|홍길동|")
+Check("  로그 '주소 빈 값' + 결과 줄 주소 0자", LogHas("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (한도 500ms)") + LogHas("주소 0자)"), 2)
+; 점검 fix-5: 고객 목록 글자가 조회 전과 같은 다른 기록 -> 한도 뒤 받음 + 로그 꼬리
+SameCustThenFound(n) => (BtnClicks >= 1) ? CsRes("found", true, "", "old") : CsRes("other")
+k := KindRun("계약자연락처", 0, false, true, SameCustThenFound)
+Check("고객 목록 글자가 조회 전과 같음 -> 멈추지 않고 받음 (주소는 계약 규칙대로)", k.r "|" k.out.state "|" k.out.addr, "|found|서울 A동")
+Check("  로그 꼬리 '고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음'", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음)"), 1)
+; 점검 fix-3: 조회 전 읽기가 끝내 실패 -> 로그 한 줄 뒤 비교 없이 받음
+PreFailThenFound(n) => (BtnClicks >= 1) ? CsRes("found") : CsRes("fail")
+k := KindRun("계약자연락처", 0, false, true, PreFailThenFound)
+Check("조회 전 읽기 끝내 실패 -> 로그 한 줄 + 결과는 받음", (k.r == "" && k.out.state == "found" && LogHas("F1   CSMS 조회 전 결과 표를 읽지 못함 -> 조회 뒤 결과를 조회 전과 비교하지 않음")) ? 1 : 0, 1)
+; 점검 f1note-4: '조회'를 누른 뒤의 '이미 끝난 일' (단계마다 - 고객 정보 없음)
+BgStopNote := ""
+k := KindRun("계약자연락처", 0, false, true, Always("other"))
+Check("조회 뒤 결과 못 가림 -> 이미 끝난 일 '조회는 끝 - 결과 확인·둘째 줄은 직접'", BgStopNote, "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)")
+k := KindRun("계약자연락처", 0, true, true, Always("none"))
+Check("실사용자 다시 조회 중 멈춤 -> '실사용자연락처 조회·결과 확인과 둘째 줄은 직접'", InStr(BgStopNote, "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회") ? 1 : 0, 1)
+k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
+Check("실사용자 다시 조회 '조회' 뒤 -> '조회(계약자 -> 실사용자)는 끝'", InStr(BgStopNote, "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다") ? 1 : 0, 1)
+Check("  이미 끝난 일에 고객 정보 없음", InStr(BgStopNote, "0101") + InStr(BgStopNote, "홍길동"), 0)
+FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, FocusCt := 50004, FocusVal := ""
+
+Out("15) WriteNotepadSecondLine - 업무.txt 둘째 줄 (7.3.0, 메모장 메시지·본문 흉내 - 개발 PC 메모장에 보내지 않음)")
+global First1 := "01011112222 가 렌탈", Second1 := "홍길동, 계약자, 서울 A동"
+NoteCase(text, aSel := "", aSelOk := true, aPaste := true, aHwnd := 5) {   ; (인자 이름은 전역과 겹치지 않게 - 대소문자 무시)
+    global NoteText, NoteSel, SelRet, SelOk, NotePasteOn, NoteMsgs, NoteHwndRet, Sent, Logs, FakeClipboard, IsMacroRunning, LastPasteTick, ActivateRet
+    NoteText := text, NoteSel := -1, SelRet := aSel, SelOk := aSelOk, NotePasteOn := aPaste, NoteMsgs := [], NoteHwndRet := aHwnd
+    Sent := [], Logs := [], FakeClipboard := "01011112222", IsMacroRunning := true, LastPasteTick := 0, ActivateRet := true
+    ps := false
+    e := WriteNotepadSecondLine(First1, Second1, &ps)
+    IsMacroRunning := false
+    return { e: e, sent: ps, v: HasSent("^v"), text: NoteText, clip: FakeClipboard, msgs: JoinArr(NoteMsgs) }
+}
+n := NoteCase(First1 "`r`n예전 줄`r`n")
+Check("넣고 확인 -> '' / ^v 1번", n.e "|" n.sent "|" n.v, "|1|1")
+Check("  본문 = 첫 줄 + 둘째 줄 + 나머지 그대로", n.text == First1 "`r`n" Second1 "`r`n예전 줄`r`n" ? 1 : 0, 1)
+Check("  EM_SETSEL(첫 줄 끝) -> EM_GETSEL 확인 뒤 붙임", InStr(n.msgs, "0xB1 0xB0") ? 1 : 0, 1)
+Check("  클립보드 = 줄바꿈 + 둘째 줄 (호출부가 인입번호로 되돌림) / LastPasteTick 비움", (n.clip == "`r`n" Second1 && LastPasteTick == 0) ? 1 : 0, 1)
+n := NoteCase(First1 "`r`n예전 줄`r`n", 5)
+Check("커서 자리 확인 안 됨 -> 붙이지 않음", n.e "|" n.sent "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다.|0|0")
+Check("  로그 (글자 수·자리만)", LogHas("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " StrLen(First1) "자 / 읽은 자리 5~0)"), 1)
+Check("  본문 그대로", n.text == First1 "`r`n예전 줄`r`n" ? 1 : 0, 1)
+n := NoteCase(First1 "`r`n예전 줄`r`n", "", false)
+Check("EM_SETSEL을 안 받음(커서 그대로 -1) -> 붙이지 않음", n.e "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다.|0")
+n := NoteCase(First1 "`r`n예전 줄`r`n", -1)
+Check("EM_GETSEL -1 (자리 65535 넘음) -> 붙이지 않음", n.v, 0)
+n := NoteCase("다른 줄`r`n" First1 "`r`n")
+Check("첫 줄이 방금 넣은 줄이 아님 -> 넣지 않음 (키 없음)", n.e "|" n.v "|" n.msgs, "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째 줄을 넣지 않았습니다.|0|0x1F")
+n := NoteCase(First1 " 덧붙임`r`n")
+Check("첫 줄 뒤에 글이 더 있음 -> 넣지 않음", n.v, 0)
+n := NoteCase(First1 "`r예전 줄`r")
+Check("줄바꿈이 \r 하나인 본문도 같은 꼴로 비교 -> ''", n.e "|" n.v, "|1")
+n := NoteCase(First1 "`r`n")
+Check("본문이 첫 줄뿐 -> 둘째 줄 넣음", (n.e == "" && n.text == First1 "`r`n" Second1 "`r`n") ? 1 : 0, 1)
+n := NoteCase(First1 "`r`n예전 줄`r`n", "", true, false)
+Check("^v 반영 안 됨 -> 확인 못 함 (pasteSent 1)", n.e "|" n.sent, "업무.txt 둘째 줄이 들어간 것을 확인하지 못했습니다.|1")
+n := NoteCase(First1 "`r`n", "", true, true, 0)
+Check("업무.txt 메모장 없음 -> 넣지 않음 (새로 열지 않음)", n.e "|" n.v, "업무.txt 메모장을 찾지 못해 둘째 줄을 넣지 않았습니다.|0")
+ClipWaitRet := false
+n := NoteCase(First1 "`r`n예전 줄`r`n")
+ClipWaitRet := true
+Check("클립보드에 둘째 줄이 안 들어감(ClipWait 실패) -> 커서 메시지·^v 없이 멈춤 (점검 f1note-2)", n.e "|" n.v "|" n.msgs, "클립보드에 둘째 줄을 넣지 못해 둘째 줄을 넣지 않았습니다.|0|0x1F")
+n := NoteCase(First1 "`r`n예전 줄`r`n")
+Check("  클립보드는 비운 뒤 넣음 (넣고 확인 뒤 붙임)", (n.e == "" && n.clip == "`r`n" Second1) ? 1 : 0, 1)
+Check("f1note-3 확인: 붙인 뒤 첫 줄까지 글자 그대로 비교 (첫 줄이 바뀌면 확인 안 됨)", NoteSecondPasted(77, 5, "다른 첫 줄`n" Second1 "`n예전 줄`n") ? 1 : 0, 0)
+Check("로그에 둘째 줄 글 없음", LogHas("홍길동") + LogHas("서울"), 0)
+
+Out("16) CsmsSecondLine · ExtractCustomerInfo CSMS 결과 -> 둘째 줄·생년월일 (7.3.0)")
+Check("둘째 줄 모양", CsmsSecondLine("홍길동", "계약자", "서울 A동 101호"), "홍길동, 계약자, 서울 A동 101호")
+Check("  줄바꿈·탭·빈칸 여럿 -> 빈칸 하나", CsmsSecondLine(" 홍길동 ", "실사용자", "서울`r`n  A동`t101호"), "홍길동, 실사용자, 서울 A동 101호")
+Check("  빈 주소도 자리는 그대로", CsmsSecondLine("홍길동", "계약자", ""), "홍길동, 계약자, ")
+FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
+FoundOut(kind := "계약자") => { pressed: true, again: (kind == "실사용자"), state: "found", kind: kind, name: "홍길동", birth: "19900101", addr: "서울 A동" }
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := FoundOut()
+ExtractCustomerInfo(false)
+Check("결과 있음 -> 둘째 줄 넣기 1번 (첫 줄 = 방금 기록한 줄)", SecondCalls "|" (SecondArgs.Length ? SecondArgs[1] "|" SecondArgs[2] : ""), "1|01011112222 가 렌탈|홍길동, 계약자, 서울 A동")
+Check("  생년월일 변수", CurrentBirthDate, "19900101")
+Check("  끝나면 클립보드 = 인입번호", FakeClipboard, "01011112222")
+Check("  결과 완료 + 상담 창 앞으로 (^2 전 1번 + 끝 1번)", (Runs.Length ? Runs[1] : "") "|" ActN, "완료|2")
+Check("  안내에 둘째 줄", (Tips.Length && InStr(Tips[Tips.Length].msg, "홍길동, 계약자")) ? 1 : 0, 1)
+Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101") + LogHas("서울"), 0)
+Check("  CSMS를 부를 때 이미 끝난 일은 'CSMS 조회만 직접' (그 뒤 둘째 줄 단계로 바뀜)", (InStr(NoteAtCsms, "CSMS 조회만 직접") && BgStopNote == "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째 줄은 직접 확인해 주세요") ? 1 : 0, 1)
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "" }
+ExtractCustomerInfo(false)
+Check("결과 없음 -> 둘째 줄 없음·결과 '완료(CSMS 결과 없음)'", SecondCalls "|" (Runs.Length ? Runs[1] : ""), "0|완료(CSMS 결과 없음)")
+Check("  안내 '계약자·실사용자 모두'", (Tips.Length && InStr(Tips[Tips.Length].msg, "계약자·실사용자 모두")) ? 1 : 0, 1)
+Check("  새 통화 -> 옛 생년월일 지움 (ForgetPrevContract)", CurrentBirthDate, "")
+Check("  클립보드 = 인입번호 / 상담 창 앞으로는 ^2 전 1번만", FakeClipboard "|" ActN, "01011112222|1")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := FoundOut("실사용자"), SecondRet := "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다."
+ExtractCustomerInfo(false)
+st := Stops.Length ? Stops[1] : { reason: "", opt: { box: false, tip: "" } }
+Check("둘째 줄 못 넣음 -> 안내창 멈춤·결과", (st.opt.box ? (Runs.Length ? Runs[1] : "") : ""), "완료(업무.txt 둘째 줄 못 넣음)")
+Check("  안내에 둘째 줄 글 / 이유에는 없음", (InStr(st.opt.tip, "둘째 줄: 홍길동, 실사용자, 서울 A동") && !InStr(st.reason, "홍길동")) ? 1 : 0, 1)
+Check("  클립보드 = 인입번호 (^v 전) / 생년월일은 저장됨", FakeClipboard "|" CurrentBirthDate, "01011112222|19900101")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := FoundOut(), SecondRet := "업무.txt 둘째 줄이 들어간 것을 확인하지 못했습니다.", SecondSent := true
+ExtractCustomerInfo(false)
+Check("^v 뒤 확인 안 됨 -> 클립보드 그대로 (줄바꿈 + 둘째 줄)", (FakeClipboard == "`r`n홍길동, 계약자, 서울 A동") ? 1 : 0, 1)
+Check("  결과·제목", (Runs.Length ? Runs[1] : "") "|" (Stops.Length ? Stops[1].opt.boxTitle : ""), "완료(업무.txt 둘째 줄 확인 안 됨)|업무.txt 둘째 줄 확인 필요")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsRet := "'조회' 뒤 결과 있음·없음을 가리지 못함 (머리글 0개)"
+CsmsOutRet := { pressed: true, again: false, state: "", kind: "", name: "", birth: "", addr: "", stage: "조회 뒤 단계 문구" }
+ExtractCustomerInfo(false)
+Check("조회 뒤 결과 못 가림 -> '완료(CSMS 결과 확인 못 함)'", Runs.Length ? Runs[1] : "", "완료(CSMS 결과 확인 못 함)")
+Check("  이미 끝난 일 = 그때 단계 문구 (점검 f1note-4)", Stops.Length ? Stops[1].opt.done : "", "조회 뒤 단계 문구")
+Check("  단계는 그때 단계(기본) / 요소 정보에 표 칸·찾던 것", (Stops.Length && !Stops[1].opt.HasOwnProp("step") && Stops[1].opt.els.cts[1] == 50029 && Stops[1].opt.els.want[1] == "구독고객명") ? 1 : 0, 1)
+Check("  안내 '결과는 확인하지 못했습니다'·둘째 줄 없음", (InStr(Stops[1].opt.tip, "CSMS 결과는 확인하지 못했습니다") && SecondCalls == 0) ? 1 : 0, 1)
 
 Out(fails ? "실패 " fails "건" : "모두 통과")
 ExitApp(fails ? 1 : 0)

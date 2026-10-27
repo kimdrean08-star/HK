@@ -86,7 +86,9 @@ OnError(HandleGlobalError)
 ;    -> 이 파일을 고친 뒤 개발 PC에서 배포본_만들기.ps1로 다시 만듦 (배포본은 직접 고치지 않음)
 ;  - v7 (2026-10-24, design_split 3장): 이 실행 파일의 판 ScriptVersion + 이 파일이 원하는 라이브러리 판 HKLibWant
 ;    (라이브러리를 고치면 라이브러리 HKLibVersion과 이 HKLibWant를 함께 올림 - 다르면 아래 [판 확인]이 시작하지 않고 안내)
-global ScriptVersion        := "7.2.0"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
+;  - 7.3.0 (사용자 2026-10-27): 실행 파일만 올림 (F1 CSMS 결과 기다림·실사용자 다시 조회·업무.txt 둘째 줄 / F4 변수 '생년월일' / 추천 메뉴 고침) - 라이브러리는 7.2.0 그대로
+;    + 7.2.1(F3 처리결과 로딩 판정 고침 - 다른 세션 브랜치 fix/7.2.1-loading a7babd6)을 합침 (사용자 결정 2026-10-27: 합친 뒤 배포본 한 번)
+global ScriptVersion        := "7.3.0"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
 global HKLibWant            := "7.2.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
@@ -181,6 +183,10 @@ global CurrentPhoneNumber   := ""  ; 인입번호
 ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: ARS 구분 전역(CurrentArsType)을 뺌 - 저장만 하고 읽는 곳이 없었음)
 global CurrentContractNo    := ""  ; 계약번호
 global CurrentProductGroup  := ""  ; 제품군
+; 생년월일 - 7.3.0 (사용자 2026-10-27): F1이 CSMS 고객 목록에서 읽은 '생년월일/사업자번호' (사업자번호일 수 있음 - F4 변수 '생년월일' 줄이 붙임)
+;  - 이름·전화번호처럼 hud_config.ini [Session]에 저장·복원 / 새 통화(ForgetPrevContract)·변수삭제(ResetSessionVariables) 때 지움
+;  - 업무.txt에는 쓰지 않음 / 로그·오류 파일에 남기지 않음
+global CurrentBirthDate     := ""
 ; [통화 연결 때 '이전 고객 화면' 판단 기준] (빠른 모드 F1에서 화면 번호가 이 값들과 같으면 아직 이전 고객으로 보고 기록하지 않음)
 ;  - LastRecordedPhone: 마지막으로 F1이 기록한 인입번호 - 변수삭제(ResetSessionVariables)로 지우지 않음 (상태 파일에 유지)
 ;  - CallWaitBasePhone: F1 콜대기를 누르기 직전 상담 창에 보이던 인입번호 (1번 탭이 앞에 있을 때만 읽힘 / 기록 성공 시 비움)
@@ -237,6 +243,9 @@ global StaleRecheck         := { active: false, hwnd: 0, shownPhone: "", startTi
 ; (v6의 F2 진행 단계 기록 전역은 결정 c103으로 지움: 단계 이름은 MacroStep(SetStep), '[저장] 누름'은 BgStopNote - design_f2 3.1)
 ; [작업 정리 뒤 추천 메뉴] w141 (2026-10-23 신호 대기로) - RecModalBlocks·2부 저장 확인이 표시만 해 두면 1부·2부 finally 끝(F2AfterRun)에서 띄움
 global F2RecMenuPending     := false
+; [추천 메뉴 저절로 닫기] 7.3.0 (사용자 2026-10-27) - 추천 메뉴가 떠 있는 동안 '추천 창 없음'을 연달아 본 횟수 (RecMenuAutoCloseTick - 2번이면 메뉴를 닫음)
+global RecMenuGoneN         := 0
+global RecMenuWhyLogged     := false   ; 이 추천 메뉴에서 '추천 창 없음 판정 못 함' 이유 로그를 이미 남겼는지 (메뉴마다 한 번 - 점검 fix-2, StartRecMenuAutoClose가 비움)
 
 ; 상담 결과 추천 모달 감시 시작 시각 / 최대 감시 시간 (넘으면 자동 종료)
 ;  - 추천 창은 'AI 추천'을 누르고 약 6.7초 뒤 뜸(실측) / 안 뜰 때도 있음 -> 감시는 저장 뒤 20초까지만 (사용자 요청: 120초는 너무 김)
@@ -306,6 +315,7 @@ ScreenLabels() {
         "콜대기", "업무예약", "통화중", "전화끊기", "대기", "후처리"                                   ; 소프트폰
       , "입력하세요.", "조회", "고객 통합 관리", "열기", "닫기", "Open", "Close"                     ; CSMS 전화번호 칸·단추·하단 탭·목록 단추
       , "계약자연락처", "실사용자연락처"                                                             ; CSMS 연락처 종류
+      , "구독고객명", "생년월일/사업자번호", "조회결과가 없습니다", "휴대폰번호", "전화번호", "주소", "계약번호", "실사용자"   ; CSMS 결과 표 머리글·결과 없음 칸 (7.3.0)
       , "구독여부", "구독여부 편집", "구독계약번호", "구독계약번호 편집", "Y"                           ; F2 편집칸·연필·'Y'
       , "검색 도구", "검색도구", "제품검색", "증상검색", "Search", "저장", "취소", "초기화", "최소화", "AI 추천"   ; 서랍·편집 아래 단추
       , "처리내용", "무상", "유/무상", "적용"                                                        ; 추천 창 (적용 = 7.1.4 F3 시작)
@@ -331,7 +341,8 @@ ScreenLabels() {
     return out
 }
 ; 앞부분 이름 (그 뒤는 길이만 - 예: '상담 결과 추천…'(13자) / '처리결과…'(16자): 줄 이름 가운데가 처리결과 값)
-ScreenLabelPrefixes() => ["AI 추천", "상담 결과 추천", "유/무상", "처리결과"]
+;  - 7.3.0: CSMS 오른쪽 고객 정보 묶음 '휴대폰번호 …'·'전화번호 …' (뒤 번호는 길이만)
+ScreenLabelPrefixes() => ["AI 추천", "상담 결과 추천", "유/무상", "처리결과", "휴대폰번호", "전화번호"]
 ; 라벨 목록을 엔진에 넘김 (시작 때 + [옵션]·제품매핑·증상목록을 다시 읽을 때 - 설정 이름이 바뀌면 함께)
 RefreshScreenLabels() {
     try UIAHelper.SetLabels(ScreenLabels(), ScreenLabelPrefixes())
@@ -951,7 +962,7 @@ class FlowScan {
     ; ==========================================================
     ; [결정 읽기] 2026-10-26 (사용자 결정) - 모든 멈춤(F1~F4) 오류 파일 '결정 읽기' 장에 '멈추기로 판단할 때 본 흐름 화면 읽기'의 해석 줄
     ;  - 화면별 읽기 함수가 결과를 돌려주기 직전(모든 return 길)에 Keep(함수 이름, 결과)로 마지막 결과 하나만 기억 (새로 읽지 않음)
-    ;    대상: SoftphoneReserveAndCallWait(F1 업무예약·콜대기 - 점검 G2)·ScanCsmsPhoneSearch·ScanCsmsListOption·ScanF2Entry·ScanInlineSubFields·ScanResultField·ScanSearchToolDrawer
+    ;    대상: SoftphoneReserveAndCallWait(F1 업무예약·콜대기 - 점검 G2)·ScanCsmsPhoneSearch·ScanCsmsListOption·ScanCsmsResult(7.3.0)·ScanF2Entry·ScanInlineSubFields·ScanResultField·ScanSearchToolDrawer
     ;          ·ScanDrawerTreeColumn·ScanRecommendModal·ScanRecommendApply·ScanSendMessageTab
     ;    (넣지 않음: 감시 타이머도 부르는 IsRecommendModalOpen·IsSoftphoneInCall / 값이 고객 정보인 ExtractCustomerInfo)
     ;    + extra로 결과 밖 판정 값: recModalSeen (ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry·ScanDrawerTreeColumn - 점검 D3)
@@ -969,8 +980,10 @@ class FlowScan {
     ;  · ScanCsmsPhoneSearch: comboVal = 연락처 종류 콤보 값('계약자연락처'·'실사용자연락처' - 고정 낱말) / 전화번호 칸 값은 결과에 없음
     ;  · ScanInlineSubFields: subCombo의 값 = 구독여부 콤보 값('Y'·'--없음--') / 계약번호 칸 값은 결과에 없음
     ;  · ScanResultField    : rowValue·row·combo의 값 = 처리결과 목록 값(6371 규칙 - 로그에도 남김) / ambiguous = '줄 2개' 같은 코드 낱말
+    ;                         / loadingInfo = 로딩 후보 '가로x세로@x,y 클래스' (7.2.1 - 위치·CSS 클래스만, 고객 정보 없음 - 길어서 260자까지)
     ;  · 나머지 함수: 글자 값 없음 또는 허용 안 함 (ScanSendMessageTab 제목 칸 text = 발송 제목, ScanDrawerTreeColumn 행 이름 = 목록 항목 -> 적지 않음)
-    static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo"])
+    ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr(고객 이름·생년월일·주소)는 글자 수만 (절대 허용 목록에 넣지 않음)
+    static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"])
     ;  - extra (선택): 결과 객체 밖의 판정 값(숫자)을 함께 기억 - 예: { recModalSeen } (점검 D3 2026-10-26: F2 추천 창 가림 멈춤 RecModalBlocks는
     ;    결과가 아니라 이 클래스의 recModalSeen으로 판정 -> ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry가 Keep 앞에서 정한 값을 같이 남김)
     static Keep(name, res, extra := 0) {
@@ -1030,9 +1043,12 @@ class FlowScan {
     static Facts(k) {
         if !IsObject(k)
             return []
-        wx := 0, wy := 0
+        wx := 0, wy := 0   ; (창이 닫혔으면 0 - WinGetPos가 실패하면 출력 변수를 비우므로 따로 받아 넣음, 7.2.1)
         if (k.hwnd)
-            try WinGetPos(&wx, &wy, , , "ahk_id " k.hwnd)
+            try {
+                WinGetPos(&fpx, &fpy, , , "ahk_id " k.hwnd)
+                wx := fpx, wy := fpy
+            }
         parts := [], res := k.res
         if (res is Array)
             parts.Push("결과 " res.Length "개")
@@ -1045,7 +1061,7 @@ class FlowScan {
                 if (v is Number)
                     parts.Push(key " " v)
                 else if (v is String)
-                    parts.Push(key " '" this.FactClip(v) "'")
+                    parts.Push(key " '" this.FactClip(v, (key = "loadingInfo") ? 260 : 20) "'")   ; loadingInfo는 후보 4개(하나 약 53자 + 구분)가 잘리지 않게 260자까지 (7.2.1 점검 R3)
                 else if (v is Array)
                     parts.Push(key " " v.Length "개")
                 else if v.HasOwnProp("_len")
@@ -1070,7 +1086,7 @@ class FlowScan {
         }
         return lines
     }
-    static FactClip(v) => (StrLen(v) > 20) ? SubStr(v, 1, 20) "…" : v
+    static FactClip(v, lim := 20) => (StrLen(v) > lim) ? SubStr(v, 1, lim) "…" : v
     static FactRect(key, v, wx, wy) {
         s := key " 있음(" (v.HasOwnProp("off") ? (v.off ? "화면 밖 " : "화면 안 ") : "") (v.x - wx) "," (v.y - wy) " " v.w "x" v.h
         for pr in [["enabled", "사용"], ["selected", "선택"], ["expanded", "펼침"], ["hasText", "글 있음"]] {
@@ -1420,6 +1436,200 @@ class FlowScan {
         return this.Keep("ScanCsmsListOption", res)
     }
 
+    ; [F1 CSMS 결과 읽기] 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): '조회' 뒤 결과가 있는지·없는지 + 고객 이름·생년월일·주소
+    ;  - 읽는 곳: CSMS '고객 통합 관리' 화면의 표 칸 [50029] + 오른쪽 고객 정보 묶음 [50026] (업무 PC uia_test 실측 2026-10-26)
+    ;    · 표 칸: 머리글 = 클래스에 'rg-header-cell' / 묶음 머리글 = 'rg-header-group-cell' / 데이터 = 'rg-data-cell' (줄 묶음 'rg-data-row'도 50029라 클래스로 거름)
+    ;    · 열은 머리글 글자로 찾음 (가로 스크롤로 x가 바뀜) - 데이터 칸의 열 머리글 (ColOf, 7.3.0 점검 csms-3):
+    ;      ① 칸과 왼쪽 x(±2)·너비(±2)가 같은 머리글 가운데 바로 위(가장 가까운) 것 (같은 열은 왼쪽 끝·너비가 같음 - 실측: 고정 열 67/167/267, 가운데 열 81/181…)
+    ;      ② 그런 머리글이 없을 때만: 칸 가운데 x를 x 범위에 품은 머리글 가운데 바로 위 것
+    ;      (가로 스크롤 때 밀린 머리글이 왼쪽 고정 열 위에 겹침 - 화면 밖 표시는 겹침을 반영하지 않아 ②만으로는 잘못 고름
+    ;       / 고객 목록 '구독고객명'(머리글 y≈330)과 계약 목록 '계약번호'(y≈652~694)가 같은 x라 '바로 위' 규칙이 필요)
+    ;    · 고객 목록 = '구독고객명' 머리글과 같은 머리글 줄(세로 40px 안) / 계약 목록 = 그보다 아래 머리글
+    ;    · 계약 목록 '휴대폰번호'·'전화번호'·'주소' 열은 묶음 머리글 '실사용자'의 x 범위 안 열만 (7.3.0 점검 csms-2 - 묶음 머리글을 못 찾으면 그 이름의 열 모두)
+    ;    · 빈 칸: 요소가 없거나 이름이 빈 칸 - 둘 다 빈 값 / 가로로 가린 칸(화면 밖)도 실제 위치로 읽혀 씀 (세로로 가린 줄은 화면 읽기에 없음 - 실측)
+    ;  - mode: '계약자' / '실사용자' / '' (콤보 값을 몰라 둘 다 봄 - 연락처 종류를 못 바꾼 드문 길)
+    ;  - 결과 있음(found): 조회한 번호(숫자만)가 결과에 보임 + 고객 목록 '구독고객명' 데이터 칸 1개 이상
+    ;    · 계약자: 오른쪽 고객 정보 묶음 [50026] 이름 '휴대폰번호 …'·'전화번호 …'의 번호 (groupHit)
+    ;    · 실사용자: 계약 목록 '휴대폰번호'·'전화번호' 열 칸 (contractHit - 실사용자 묶음 머리글 아래)
+    ;  - 결과 없음(none): 이름이 정확히 '조회결과가 없습니다'인 표 칸이 고객 목록에 있음 (결과 있음이 아닐 때만 / '구독고객명' 머리글을 못 읽으면 어느 표든)
+    ;    (그 칸은 'rg-data-cell'이 아님 - 몸통 전체 크기 칸 하나, 알림 창 없음 - 실측 2026-10-26)
+    ;  - contractReady: 계약 목록이 그려짐 (계약 칸 1개 이상 또는 계약 목록의 '조회결과가 없습니다') - 해석 줄용 (기다림 판정은 sig로 - CsmsWaitResult)
+    ;  - sig (7.3.0 점검 csms-1): 화면이 조회 전과 달라졌는지 비교할 서명 - 메모리에서만 씀 (결과·Keep·로그에 넣지 않음 - 고객 글자가 듦)
+    ;    { cust: 고객 목록 줄마다 '구독고객명·생년월일' 글자 / con: 계약 목록 '계약번호' 칸 글자 (그 열이 없으면 계약 칸 전부)
+    ;      / conDrawn: 계약 칸 1개 이상 / conNone: 계약 목록이 '조회결과가 없습니다'뿐 } - 읽기 실패면 0
+    ;  - 값 (found일 때만 - 고객 정보라 로그·오류 파일에 쓰지 않음, Keep은 글자 수만):
+    ;    · name : 고객 목록 '구독고객명' - 위에서부터 '생년월일/사업자번호' 칸이 비지 않은 첫 줄 (모두 비면 맨 위 줄 - 늘 고객 목록, 실사용자로 조회해도)
+    ;    · birth: 그 줄의 '생년월일/사업자번호' (CsmsBirth - '숫자8-숫자1'이면 8자리만, 사업자번호 등은 그대로 / 모두 비면 빈 값)
+    ;    · addr : 계약 목록 '주소' - 실사용자 조회 = 번호가 맞는 계약, 계약자 조회 = 맨 위 계약
+    ;             (계약 = '계약번호' 칸(계약마다 2줄 높이 - 실측)의 세로 범위, 그 안에 걸친 '주소' 칸을 위에서부터 빈칸으로 이음
+    ;              / '계약번호' 칸을 못 찾으면 번호 칸(실사용자)·맨 위 '주소' 칸(계약자)의 세로 범위 - 짐작: 주소 칸 모양은 업무 PC 실측 전)
+    ;  - 반환 { ok(읽기 성공), found, none, contractReady, groupHit, contractHit, 개수들(hdrN·custHdr·userGrp·nameCellN·custRowN·contractCellN·addrCellN·noResN·noResCust), name, birth, addr }
+    ;  - 칸이 수백 개라 감싸개(ref)는 쥐지 않고 위치·글자만 베낌
+    static ScanCsmsResult(chromeHwnd, phone, mode := "", &sig := 0) {
+        sig := 0
+        res := { ok: false, found: false, none: false, contractReady: false, groupHit: false, contractHit: false
+               , hdrN: 0, custHdr: false, userGrp: false, nameCellN: 0, custRowN: 0, contractCellN: 0, addrCellN: 0, noResN: 0, noResCust: 0
+               , name: "", birth: "", addr: "" }
+        sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50029, 50026), "CSMS결과")
+        if (sc.n < 0)                                        ; 읽기 실패 (0 = 정상 읽기인데 표 칸·묶음이 없음 -> 아래에서 있음·없음 모두 거짓)
+            return this.Keep("ScanCsmsResult", res)
+        res.ok := true
+        hdrs := [], grps := [], cells := [], noRes := []
+        for el in sc {
+            name := Trim(StrReplace(el.Name, Chr(0xA0), " "), " `t`r`n")
+            if (el.CT == 50026) {                            ; 오른쪽 고객 정보 묶음 (계약자 조회의 번호 확인 - 결과 없음이면 라벨만 남음)
+                if (!res.groupHit && mode != "실사용자" && phone != ""
+                    && RegExMatch(name, "^(?:휴대폰번호|전화번호)\s*[:：]?\s*(.+)$", &mG) && RegExReplace(mG[1], "\D") == phone)
+                    res.groupHit := true
+                continue
+            }
+            r := el.Rect
+            if (r.w <= 0 || r.h <= 0)
+                continue
+            box := { x: r.x, y: r.y, w: r.w, h: r.h, cx: r.cx, cy: r.cy, t: name }
+            if (name == "조회결과가 없습니다") {
+                noRes.Push(box)
+                continue
+            }
+            cls := el.Cls
+            if InStr(cls, "rg-header-group-cell") {          ; 묶음 머리글 (예: '실사용자' - 그 아래 열을 묶음, 데이터 칸의 열로는 쓰지 않음)
+                if (name != "")
+                    grps.Push(box)
+            } else if InStr(cls, "rg-header-cell") {
+                if (name != "")
+                    hdrs.Push(box)
+            } else if InStr(cls, "rg-data-cell")
+                cells.Push(box)
+        }
+        res.hdrN := hdrs.Length, res.noResN := noRes.Length
+        custHdr := 0, conTop := 0, userGrp := 0              ; '구독고객명' 머리글 / 가장 위 계약 목록 머리글의 y / 계약 목록 묶음 머리글 '실사용자'
+        for h in hdrs
+            if (h.t == "구독고객명" && (!custHdr || h.cy < custHdr.cy))
+                custHdr := h
+        res.custHdr := custHdr ? true : false
+        if (custHdr) {
+            for h in hdrs
+                if (h.cy > custHdr.cy + 40 && (!conTop || h.y < conTop))
+                    conTop := h.y
+            for g in grps
+                if (g.t == "실사용자" && g.cy > custHdr.cy + 40 && (!userGrp || g.cy < userGrp.cy))
+                    userGrp := g
+        }
+        res.userGrp := userGrp ? true : false
+        ; (안쪽 함수의 변수 이름은 바깥과 겹치지 않게 - 안쪽 함수는 같은 이름의 바깥 변수를 함께 씀, ahk-dev 함정)
+        IsCust(hd) => (custHdr && Abs(hd.cy - custHdr.cy) <= 40)
+        IsCon(hd) => (custHdr && hd.cy > custHdr.cy + 40)
+        InUser(hd) => (!userGrp || (hd.cx >= userGrp.x - 2 && hd.cx <= userGrp.x + userGrp.w + 2))   ; '실사용자' 묶음 안 열 (묶음을 못 찾으면 참)
+        ColOf(cc) {                                          ; 그 칸의 열 머리글 (없으면 0) - ① 왼쪽 x·너비가 같은 머리글 ② 가운데 x를 품은 머리글 (둘 다 바로 위 것)
+            colSame := 0, colBest := 0
+            for colH in hdrs {
+                if (colH.cy >= cc.cy)
+                    continue
+                if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2 && (!colSame || colH.cy > colSame.cy))
+                    colSame := colH
+                if (cc.cx >= colH.x - 1 && cc.cx <= colH.x + colH.w + 1 && (!colBest || colH.cy > colBest.cy))
+                    colBest := colH
+            }
+            return colSame ? colSame : colBest
+        }
+        rows := [], phoneCells := [], addrCells := [], noCells := [], conCells := []
+        RowOf(cc) {                                          ; 고객 목록 줄 (세로 가운데가 가까운 칸끼리 한 줄)
+            for rowIt in rows
+                if (Abs(rowIt.cy - cc.cy) <= Max(4, Min(rowIt.h, cc.h) // 3))
+                    return rowIt
+            rowNew := { y: cc.cy, cy: cc.cy, h: cc.h, name: "", birth: "" }
+            rows.Push(rowNew)
+            return rowNew
+        }
+        for c in cells {
+            if !(h := ColOf(c))
+                continue
+            if IsCust(h) {
+                if (h.t == "구독고객명")
+                    res.nameCellN++, RowOf(c).name := c.t
+                else if (h.t == "생년월일/사업자번호")
+                    RowOf(c).birth := c.t
+            } else if IsCon(h) {
+                res.contractCellN++, conCells.Push(c)
+                if ((h.t == "휴대폰번호" || h.t == "전화번호") && InUser(h))
+                    phoneCells.Push(c)
+                else if (h.t == "주소" && InUser(h))
+                    addrCells.Push(c)
+                else if (h.t == "계약번호")
+                    noCells.Push(c)
+            }
+        }
+        noResCon := 0
+        for b in noRes {
+            if (!custHdr || (b.cy > custHdr.cy && (!conTop || b.cy < conTop)))
+                res.noResCust++                              ; 고객 목록의 '결과 없음' (머리글을 못 읽었으면 어느 표든)
+            else if (conTop && b.cy > conTop)
+                noResCon++
+        }
+        res.contractReady := (res.contractCellN > 0 || noResCon > 0)
+        res.custRowN := rows.Length, res.addrCellN := addrCells.Length
+        ; [서명] 조회 전과 비교 (CsmsWaitResult - 메모리만, 결과 객체에 넣지 않음)
+        UIAHelper.SortByY(rows)
+        sCust := ""
+        for rw in rows
+            sCust .= rw.name "`t" rw.birth "`n"
+        sCon := ""
+        for c in UIAHelper.SortByY(noCells.Length ? noCells.Clone() : conCells.Clone())
+            sCon .= c.t "`n"
+        sig := { cust: sCust, con: sCon, conDrawn: (res.contractCellN > 0), conNone: (noResCon > 0 && res.contractCellN == 0) }
+        hitCell := 0                                         ; 실사용자 조회: 번호가 맞는 계약 목록 칸 (맨 위 것)
+        if (mode != "계약자" && phone != "")
+            for c in phoneCells
+                if (RegExReplace(c.t, "\D") == phone && (!hitCell || c.cy < hitCell.cy))
+                    hitCell := c
+        res.contractHit := hitCell ? true : false
+        res.found := ((res.groupHit || res.contractHit) && res.nameCellN >= 1)
+        res.none := (!res.found && res.noResCust >= 1)
+        if (!res.found)
+            return this.Keep("ScanCsmsResult", res)
+        ; [이름·생년월일] 위에서부터 생년월일 칸이 비지 않은 첫 줄 (모두 비면 맨 위 줄 - rows는 위에서 이미 위->아래로 정렬)
+        pick := rows.Length ? rows[1] : 0
+        for rw in rows
+            if (Trim(rw.birth) != "") {
+                pick := rw
+                break
+            }
+        if (pick)
+            res.name := pick.name, res.birth := this.CsmsBirth(pick.birth)
+        ; [주소] 실사용자 조회(번호로 찾음) = 번호 칸이 든 계약 / 그 밖 = 맨 위 계약
+        useHit := (hitCell && (mode == "실사용자" || !res.groupHit))
+        blk := 0
+        if (useHit) {
+            blk := hitCell
+            for c in noCells
+                if (hitCell.cy >= c.y && hitCell.cy <= c.y + c.h) {
+                    blk := c
+                    break
+                }
+        } else {
+            for c in (noCells.Length ? noCells : addrCells)
+                if (!blk || c.y < blk.y)
+                    blk := c
+        }
+        if (blk) {
+            parts := []
+            for c in addrCells
+                if (c.t != "" && c.y < blk.y + blk.h - 2 && c.y + c.h > blk.y + 2)
+                    parts.Push(c)
+            UIAHelper.SortByY(parts)
+            s := ""
+            for c in parts
+                s .= ((s != "") ? " " : "") c.t
+            res.addr := s
+        }
+        return this.Keep("ScanCsmsResult", res)
+    }
+    ; 생년월일 모양 (ScanCsmsResult): '숫자8-숫자1'이면 앞 8자리만 / 그 밖(사업자번호 등)은 그대로 (앞뒤 빈칸만 뺌) - 7.3.0 (사용자 2026-10-26)
+    static CsmsBirth(v) {
+        v := Trim(v)
+        return RegExMatch(v, "^(\d{8})\s*-\s*\d$", &m) ? m[1] : v
+    }
+
     ; ==========================================================
     ; F2: 시작·연필·편집칸
     ; ==========================================================
@@ -1576,9 +1786,11 @@ class FlowScan {
     ;    · saveOn/saveOff/saveZero · cancelOn/cancelOff/cancelZero: [저장]·[취소] 단추를 화면 안(크기 있음)·화면 밖·크기 0으로 나눠 센 수
     ;      (화면 밖·크기 0은 캐시 값만 - 실시간 읽기를 늘리지 않음 / 판정(pairs·save·cancel·save.enabled)은 지금처럼 화면 안·크기 있는 것만)
     ;    · combo.enabled: 콤보 사용 가능 (로그용 - 판정에 쓰지 않음, 콤보 1개만 실시간)
+    ;    · loadingInfo: 로딩 후보마다 '가로x세로@x,y 클래스(앞 30자)'를 ' / '로 이은 글 (최대 4개 - 7.2.1 로그용, 판정에 쓰지 않음)
+    ;      (위치는 창 기준 / 클래스는 캐시 값만 - 실시간 읽기를 늘리지 않음, 못 읽으면 '-' / 다음에 로딩 판정을 정확히 하려고 남김 - 고객 정보 없음)
     static ScanResultField(hwnd, optName := "", wantExpand := false) {
         res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
-               , loading: 0, saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
+               , loading: 0, loadingInfo: "", saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
         sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032, 50017), "처리결과")
         if !sc.ok
             return this.Keep("ScanResultField", res)
@@ -1592,8 +1804,21 @@ class FlowScan {
                 continue
             }
             if (ct == 50017) {                                   ; 로딩 표시 후보 (role=status)
-                if this.IsLoadingEl(el)
+                if this.IsLoadingEl(el) {
                     res.loading++
+                    if (res.loading <= 4) {                      ; 로그용 후보 정보 (7.2.1 - 최대 4개)
+                        if (res.loading == 1) {                  ; 창 위치는 후보가 있을 때만 1번
+                            lwx := 0, lwy := 0                   ; (못 읽으면 0 - WinGetPos가 실패하면 출력 변수를 비우므로 따로 받아 넣음)
+                            try {
+                                WinGetPos(&lpx, &lpy, , , "ahk_id " hwnd)
+                                lwx := lpx, lwy := lpy
+                            }
+                        }
+                        lr := el.Rect
+                        res.loadingInfo .= ((res.loading > 1) ? " / " : "") lr.w "x" lr.h "@" (lr.x - lwx) "," (lr.y - lwy) " "
+                            . (UIAHelper.CachedProp(el, 30012, &lcls) ? UIAHelper.ClipText(lcls, 30) : "-")
+                    }
+                }
                 continue
             }
             name := Trim(el.Name)
@@ -1660,6 +1885,9 @@ class FlowScan {
     ;    / 같은 화면의 다른 50017(평소 0x0, 하나는 1103,1937 230x41 화면 밖)은 셈하지 않음
     ;  - 판정: 종류 50017 · 이름 빈 글 · 화면 안 · 크기 있음 · 너비 80 이하·높이 60 이하
     ;    (크기 상한 80x60은 짐작 - 실측 29x17과 화면 밖 230x41 사이에서 고름 / 캐시 값만이라 실시간 읽기 없음)
+    ;  - [7.2.1 업무 PC 사실] (7.2.0 오류 파일 2026-10-27 09:21 - 처리결과 편집 화면): 이 판정에 맞는 작은 빈 이름 50017이 로딩이 없어도 늘 2개 떠 있음
+    ;    (50017 16개 중 화면 안 8개) -> '개수 > 0 = 로딩'은 틀림 / 개수의 절대값은 쓰지 않고, [저장] 누르기 직전 개수를 기준으로 '늘었다가 줄면' 저장 신호
+    ;    (F3SetResult 4) - 후보 정보는 res.loadingInfo로 로그에 남김 - 판정을 더 좁힐 자료)
     static IsLoadingEl(el) {
         if (el.CT != 50017 || Trim(el.Name) != "" || el.Off)
             return false
@@ -2368,11 +2596,13 @@ class FlowScan {
 ;  - 값에 줄바꿈이 있으면 빈칸으로 (엑셀 셀 안 줄바꿈 등 - 한 줄 'key=value' 형식이 깨지지 않도록)
 ;  - 7.0.3 (사용자 선택 2026-10-26 - 필요 없는 로직 정리): 더미 계약번호 거르기를 뺌 (계약번호에는 IsValidContractNo(더미 제외)를 지난 값만 들어옴)
 ;    / ARS 구분(ArsType)은 쓰지 않음 (저장만 하고 읽는 곳이 없었음 - 업무.txt 줄은 F1의 지역 값으로 만듦)
+;  - 7.3.0 (사용자 2026-10-27): 생년월일(CurrentBirthDate - F1 CSMS에서 읽음)도 이름·전화번호처럼 저장 (BirthDate)
 SaveSessionState(isEmergencyStopped := false) {
-    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone
+    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
     pairs := ""
     for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
+             , ["BirthDate", CurrentBirthDate]
              , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
              , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
              , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
@@ -2399,7 +2629,7 @@ NoteWriteFail(what) {
 ;    (상태 파일의 옛 [Search] 구역은 읽지 않고 그대로 둠)
 ;  - 결정 c62 두기: 저장된 창 번호는 그 창이 있고 크롬일 때만 되살림 (SavedBrowserHwnd - v6와 같은 확인을 한 함수로)
 LoadSessionState() {
-    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone
+    global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
     wasStopped := false
     if !FileExist(HudIniFile)
@@ -2408,6 +2638,7 @@ LoadSessionState() {
         CurrentCustomerName := IniRead(HudIniFile, "Session", "CustomerName", CurrentCustomerName)
         CurrentPhoneNumber  := IniRead(HudIniFile, "Session", "PhoneNumber", CurrentPhoneNumber)
         LastRecordedPhone   := IniRead(HudIniFile, "Session", "LastPhone", CurrentPhoneNumber)   ; 예전 상태 파일(항목 없음)은 현재 인입번호로 시작
+        CurrentBirthDate    := IniRead(HudIniFile, "Session", "BirthDate", CurrentBirthDate)     ; 7.3.0 (7.2.0 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
         CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)   ; (7.0.3 정리: 더미 거르기 뺌 - 저장할 때부터 확인된 번호만 씀)
         CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
         TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
@@ -2439,11 +2670,13 @@ ResetSessionVariables() {
     global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
     global CurrentPhoneNumber, Step3Context, PrevHwnd
     global AiClickContract   ; 같은 계약 AI 추천 생략 기억 (개선사항 12번 ② - 변수삭제 때 함께 지움, 메모리만이라 저장할 것 없음 / F2 6단계가 이 전역을 빼면 이 줄도 뺌)
+    global CurrentBirthDate  ; 7.3.0 (사용자 2026-10-27): 생년월일도 지움
     AiClickContract     := ""
     CurrentContractNo   := ""
     CurrentProductGroup := ""
     CurrentCustomerName := ""
     CurrentPhoneNumber  := ""
+    CurrentBirthDate    := ""
     Step3Context        := {}
     PrevHwnd            := 0
     SaveSessionState()
@@ -3295,7 +3528,7 @@ PopupHeldKeysTick() {
 ; ==========================================================
 ShowHistoryMenu() {
     global PrevHwnd, HistoryTemplates, IsMacroRunning, IsConfirming
-    global CurrentContractNo, CurrentProductGroup, CurrentCustomerName, CurrentPhoneNumber
+    global CurrentContractNo, CurrentProductGroup, CurrentCustomerName, CurrentPhoneNumber, CurrentBirthDate
 
     ; 매크로 진행 중(F4) 이력셋 팝업 차단 -> 다음 F키가 세일즈포스에 템플릿을 붙여넣는 사고 방지
     ;  (확인창·안내창이 떠 있는 동안도 차단)
@@ -3346,11 +3579,13 @@ ShowHistoryMenu() {
     rows.Push({ gap: 6 })
     rows.Push({ section: "=== 📌 상담 세션 변수 입력 / 초기화 ===", stepY: 26 })
 
+    ; 7.3.0 (사용자 2026-10-27): '계약번호' 줄을 '생년월일' 줄로 (F1이 CSMS에서 읽은 값 - 사업자번호일 수 있음)
+    ;  - 계약번호 변수(CurrentContractNo)는 F2·이력셋 제목 {계약번호}가 쓰므로 그대로 - 팝업 줄만 바꿈
     dispName  := CurrentCustomerName != "" ? CurrentCustomerName : "(비어있음)"
     dispPhone := CurrentPhoneNumber  != "" ? CurrentPhoneNumber  : "(비어있음)"
-    dispNo    := CurrentContractNo   != "" ? CurrentContractNo   : "(비어있음)"
+    dispBirth := CurrentBirthDate    != "" ? CurrentBirthDate    : "(비어있음)"
 
-    for idx, act in ["name", "phone", "no", "reset"] {
+    for idx, act in ["name", "phone", "birth", "reset"] {
         k := (idx <= freeKeys.Length) ? freeKeys[idx] : ""
         label := (k != "") ? "[" k "]" : "[ - ]"   ; 빈 키가 없으면 단축키 없이 표시만 (선택 불가)
         Switch act {
@@ -3358,8 +3593,8 @@ ShowHistoryMenu() {
                 rows.Push({ key: k, text: label "   이름     : " dispName,  stepY: 26, action: BindAction(VarPick, "name") })
             Case "phone":
                 rows.Push({ key: k, text: label "   전화번호 : " dispPhone, stepY: 26, action: BindAction(VarPick, "phone") })
-            Case "no":
-                rows.Push({ key: k, text: label "   계약번호 : " dispNo,    stepY: 26, action: BindAction(VarPick, "no") })
+            Case "birth":
+                rows.Push({ key: k, text: label "   생년월일 : " dispBirth, stepY: 26, action: BindAction(VarPick, "birth") })
             Case "reset":
                 rows.Push({ key: k, text: label "  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 26, action: BindAction(VarPick, "reset") })
         }
@@ -3384,18 +3619,19 @@ PasteHistoryTemplateKey(keyStr) {
 
 ; ==========================================================
 ; [상담 세션 변수 헬퍼 (F4 통합 팝업 연동)]
-;  - 이름/전화번호/계약번호 붙여넣기 (값이 비어 있으면 안내만) / 변수삭제
+;  - 이름/전화번호/생년월일 붙여넣기 (값이 비어 있으면 안내만) / 변수삭제
 ;  - v7 결정 c72: 대기값 인자를 빼고 이력셋과 같은 한 벌 값 (PasteToWorkWindow - 변수는 수십 ms 느려질 수 있음)
+;  - 7.3.0 (사용자 2026-10-27): 'no'(계약번호) 대신 'birth'(생년월일 - F4 팝업 줄을 바꿈, 계약번호를 붙이는 곳은 없어짐)
 ; ==========================================================
 VarPick(which) {
-    global CurrentCustomerName, CurrentPhoneNumber, CurrentContractNo
+    global CurrentCustomerName, CurrentPhoneNumber, CurrentBirthDate
     if (which == "reset") {
         ResetSessionVariables()
         Tip("🧹 상담 세션 변수가 모두 삭제되었습니다!", 2000)
         WaitSelectKeysUpAbsorb("변수삭제")
         return
     }
-    text := (which == "name") ? CurrentCustomerName : (which == "phone") ? CurrentPhoneNumber : CurrentContractNo
+    text := (which == "name") ? CurrentCustomerName : (which == "phone") ? CurrentPhoneNumber : (which == "birth") ? CurrentBirthDate : ""
     if (text == "") {
         Tip("⚠️ 저장된 변수 값이 없습니다.", 1500)
         WaitSelectKeysUpAbsorb("빈 변수 안내")
@@ -4245,9 +4481,10 @@ StalePhoneRecheckTick() {
 
 ; [새 통화 = 직전 고객의 계약번호·제품군·AI 추천 기억 지우기] c97 두기 - v6 세 곳(직전 고객 화면·번호 못 찾음·기록 성공)을 하나로
 ;  (F2가 직전 고객 계약번호를 확인 없이 넣지 않도록 / 인입번호는 다음 비교 기준으로 남김 - 호출부가 저장·HUD)
+;  - 7.3.0 (사용자 2026-10-27): 직전 고객 생년월일(CurrentBirthDate)도 지움 (새 통화 - F1이 CSMS에서 다시 읽음)
 ForgetPrevContract() {
-    global CurrentContractNo, CurrentProductGroup, AiClickContract
-    CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := ""
+    global CurrentContractNo, CurrentProductGroup, AiClickContract, CurrentBirthDate
+    CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := "", CurrentBirthDate := ""
 }
 
 ; ==========================================================
@@ -4261,6 +4498,11 @@ ForgetPrevContract() {
 ;    (첫 회는 읽지 않고 200ms 뒤부터 읽음 - 최적화 F1-2, 7.0.0의 8회 중 첫 회는 같은 화면 다시 읽기라 새 읽기 수는 그대로)
 ;  - [옵션] CSMS조회 = 끄기 (Q3 답 (가)): 2번 탭으로 옮기기까지 하고 조회만 건너뜀
 ;  - 멈춤은 모두 StopMacro 한 길 (design_f1 4장 표) / CSMS 부분 실패는 업무.txt 기록이 끝났으므로 결과 '완료(CSMS 조회 못 함)' + 오류 파일
+;  - 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): CSMS '조회' 뒤 결과를 기다림(최대 5초 x 대기배율) -> 계약자로 없으면 실사용자로 한 번 더
+;    -> 결과가 있으면 업무.txt 첫 줄 밑에 둘째 줄('이름, 계약자|실사용자, 주소' - WriteNotepadSecondLine) + 생년월일 변수(CurrentBirthDate)
+;    -> 끝나면 클립보드는 인입번호, 상담 크롬 창(CSMS 탭)을 앞으로 / 결과 없음이면 둘째 줄 없이 완료 안내
+;    · '조회'를 누른 뒤 결과를 못 가리면 결과 '완료(CSMS 결과 확인 못 함)' + 오류 파일 / 둘째 줄을 못 넣으면 '완료(업무.txt 둘째 줄 …)' + 안내창(둘째 줄 글을 보여 줌)
+;    · [옵션] CSMS조회 = 끄기면 새 동작 없음
 ; ==========================================================
 ;  - fast: 빠른 모드(새 통화 - 통화 연결 자동 감지·콜대기 중 F1) = 직전 고객 번호(IsOldCustomerPhone)는 받지 않음 (c97)
 ;  - fromWatcher: 자동 감지 - 화면이 직전 고객이거나 번호가 아직 없으면 창 조작 없이 백그라운드 재확인으로 넘김 (c87)
@@ -4269,7 +4511,7 @@ ForgetPrevContract() {
 ;               -> 기록하지 못했을 때 'F1을 다시 누르라'고 안내하지 않음 (통화가 끝나 F1은 기록 대신 콜대기를 누르므로 - 업무.txt 직접 기록 안내)
 ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false) {
     global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
-    global IsMacroRunning, BgStopNote, CsmsLookupOn
+    global IsMacroRunning, BgStopNote, CsmsLookupOn, CurrentBirthDate
 
     if !CanStartMacro(true)   ; 다른 매크로 진행 중이면 조용히 무시 (통화 감지/재확인 타이머에서도 호출됨)
         return
@@ -4448,26 +4690,60 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ;    (2번 탭 이동은 CSMS 조회가 생기기 전부터 있던 F1 동작 '메모장 기록 -> 2번 탭 이동')
         SetStep(CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동")
         csmsErr := "", csmsNote := ""   ; csmsNote: 조회는 했지만 연락처 종류를 '계약자연락처'로 못 바꾼 경우의 안내 (2026-10-22 사용자 선택: 그래도 조회)
+        csms := 0                       ; 7.3.0: CsmsSearchPhone의 out ('조회' 누름·결과 있음/없음·이름·생년월일·주소)
         if ActivateWin(targetHwnd) {
             Sleep(80)
             Send("^2")
             if (CsmsLookupOn)
-                csmsErr := CsmsSearchPhone(targetHwnd, phoneNum, &csmsNote)
+                csmsErr := CsmsSearchPhone(targetHwnd, phoneNum, &csmsNote, &csms)
         } else
             csmsErr := "상담 창을 앞으로 가져오지 못함"
 
         if (csmsErr != "") {
             ; [CSMS 부분 실패] 업무.txt 기록은 끝남 -> 결과는 '완료(…)' + 오류 파일 (design_f1 5장 제안 1 - 남은 일(조회)을 사용자가 해야 하므로 '멈추면 기록')
             ;  - D1(입력칸 커서 판정 불가)도 여기로 옴 / 중지(Esc)는 비상 중지가 따로 기록하므로 제외
+            ;  - 7.3.0: '조회'를 누른 뒤(결과 기다림·실사용자 다시 조회)의 실패는 '완료(CSMS 결과 확인 못 함)' - 단계는 그때 단계(MacroStep), 요소 정보에 결과 표 칸·묶음도
             if (csmsErr == "중지됨")
                 return
-            StopMacro(csmsErr, { step: CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동"
-                , result: CsmsLookupOn ? "완료(CSMS 조회 못 함)" : "완료(2번 탭 이동 못 함)"
-                , done: "업무.txt 기록은 끝났습니다 (전화번호는 클립보드에)"
-                , els: { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
-                , tip: "✅ [F1 완료] " pasteResult "`n⚠️ " (CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동") "는 못 했습니다: " csmsErr "`n전화번호는 클립보드에 있습니다."
-                , ms: 5000 })
+            pressed := IsObject(csms) && csms.pressed
+            opt := { result: !CsmsLookupOn ? "완료(2번 탭 이동 못 함)" : pressed ? "완료(CSMS 결과 확인 못 함)" : "완료(CSMS 조회 못 함)"
+                , done: pressed ? BgStopNote : "업무.txt 기록은 끝났습니다 (전화번호는 클립보드에)"   ; 조회 뒤면 그때 단계의 '이미 끝난 일' (CsmsSearchPhone이 정함 - 점검 f1note-4)
+                , els: pressed ? { hwnd: targetHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }
+                               : { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
+                , tip: "✅ [F1 완료] " pasteResult "`n⚠️ " (!CsmsLookupOn ? "2번 탭 이동은 못 했습니다: " : pressed ? "CSMS 결과는 확인하지 못했습니다: " : "CSMS 조회는 못 했습니다: ")
+                    . csmsErr "`n전화번호는 클립보드에 있습니다."
+                , ms: 5000 }
+            if (!pressed)
+                opt.step := CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동"
+            StopMacro(csmsErr, opt)
             return
+        }
+        ; [CSMS 결과 -> 업무.txt 둘째 줄·생년월일] 7.3.0 (사용자 2026-10-27)
+        ;  - 결과 있음: 생년월일 변수 저장 -> 업무.txt 메모장으로 가서 첫 줄 밑에 둘째 줄 -> 클립보드는 인입번호 -> 상담 크롬 창(CSMS 탭)을 앞으로
+        ;  - 결과 없음: 둘째 줄 없이 완료 안내 (크롬 창이 그대로 앞)
+        cState := IsObject(csms) ? csms.state : ""
+        second := ""
+        if (CsmsLookupOn && cState == "found") {
+            CurrentBirthDate := csms.birth
+            SaveSessionState()
+            BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째 줄은 직접 확인해 주세요"   ; (점검 f1note-4 - 고객 정보 없음)
+            second := CsmsSecondLine(csms.name, csms.kind, csms.addr)
+            SetStep("업무.txt 둘째 줄")
+            sent2 := false
+            noteErr2 := WriteNotepadSecondLine(pasteResult, second, &sent2)
+            if (noteErr2 == "" || !sent2)
+                A_Clipboard := phoneNum   ; 지금 규칙: 끝나면 클립보드는 인입번호 (^v를 보냈는데 확인 안 됨이면 '줄바꿈 + 둘째 줄' 그대로 - 늦게 붙어도 올바른 줄)
+            if (noteErr2 != "") {
+                StopMacro(noteErr2, { box: true, boxTitle: sent2 ? "업무.txt 둘째 줄 확인 필요" : "업무.txt 둘째 줄 넣기 실패"
+                    , result: sent2 ? "완료(업무.txt 둘째 줄 확인 안 됨)" : "완료(업무.txt 둘째 줄 못 넣음)"
+                    , done: "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다" (sent2 ? " / 둘째 줄 붙여넣기(Ctrl+V)는 보냈습니다" : " / 둘째 줄은 넣지 않았습니다")
+                    , tip: noteErr2 "`n`n" (sent2
+                        ? "업무.txt 둘째 줄을 확인해 주세요. 없으면 첫 줄 끝에서 Ctrl+V (줄바꿈 + 둘째 줄이 클립보드에 있습니다)."
+                        : "업무.txt 첫 줄 아래에 직접 적어 주세요 (전화번호는 클립보드에 있습니다).") "`n`n둘째 줄: " second })
+                return
+            }
+            if !ActivateWin(targetHwnd)
+                Log("F1   업무.txt 둘째 줄 뒤 상담 크롬 창을 앞으로 가져오지 못함")
         }
         if (!CsmsLookupOn) {
             runResult := "완료"
@@ -4475,10 +4751,13 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         } else if (csmsNote != "") {
             ; [Q5 답 (가)] 연락처 종류를 못 바꿨지만 조회는 함 -> 오류 파일은 지금은 남기지 않음 (c89 실측 뒤 함께 정함 - 이유는 CsmsSearchPhone의 '못 바꿈' 줄)
             runResult := "완료(CSMS 연락처 종류 못 바꿈)"
-            Tip("✅ [F1 완료] " pasteResult " / CSMS 조회`n⚠️ " csmsNote, 4000)
+            Tip("✅ [F1 완료] " pasteResult " / CSMS 조회" ((cState == "none") ? " - 결과 없음" : "") ((second != "") ? "`n" second : "") "`n⚠️ " csmsNote, 4000)
+        } else if (cState == "none") {
+            runResult := "완료(CSMS 결과 없음)"
+            Tip("✅ [F1 완료] " pasteResult "`nCSMS 조회 결과 없음" ((IsObject(csms) && csms.again) ? " (계약자·실사용자 모두)" : "") " - 둘째 줄 없음", 3000)
         } else {
             runResult := "완료"
-            Tip("✅ [F1 완료] " pasteResult " / CSMS 조회", 2000)
+            Tip("✅ [F1 완료] " pasteResult " / CSMS 조회" ((second != "") ? "`n" second : ""), 2500)
         }
     } finally {
         EndMacro(runResult)   ; 멈춤 도우미가 이미 끝냈으면 아무것도 안 함
@@ -4500,10 +4779,18 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;  - v7 (2026-10-23, design_f1 3-9): 화면 준비·탭 전환·목록·값 확인 한도에 대기배율(WaitMs)을 곱함 / 짝 거리 기록 줄을 뺌(c82)
 ;    / D1: 입력칸 커서가 '입력하세요.'로 확인될 때만 입력 (판정 불가도 입력하지 않음)
 ;  - 7.0.3 (업무 PC 로그 2026-10-26, 사용자 요청): 연락처 종류는 키보드 한 길 (결정 c89 '두 길 두기 - 실측 뒤 한 길'의 실측 - 아래 [연락처 종류])
+;  - 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): '조회' 뒤 결과를 기다리고(CsmsWaitResult - 최대 5초 x 대기배율),
+;    '계약자연락처'로 결과 없음이면 '실사용자연락처'로 한 번 다시 조회한 뒤, 결과가 있으면 이름·생년월일·주소를 out에 담음
+;    · 연락처 종류 맞추기·번호 입력·'조회'는 CsmsKindAndSearch로 뗌 (첫 조회는 지금 동작 그대로)
+;    · 다시 조회는 한 번만, 첫 조회 때 실제 콤보 값이 '계약자연락처'일 때만 (못 바꿔 다른 종류로 조회했으면 다시 하지 않음)
+;    · 결과를 끝내 못 가리면 이유를 돌려줌 -> 호출부가 '완료(CSMS 결과 확인 못 함)' + 오류 파일 (업무.txt 첫 줄은 이미 끝남)
+;  - out (7.3.0): { pressed('조회'를 눌렀는지), again(실사용자로 다시 조회했는지), state('found'·'none' - 반환 ""일 때), kind('계약자'·'실사용자'), name, birth, addr }
+;    (name·birth·addr는 고객 정보 - 호출부가 업무.txt 둘째 줄·생년월일 변수에만 씀, 로그에는 글자 수만)
 ; ==========================================================
-CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
-    global IsMacroRunning
+CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
+    global IsMacroRunning, BgStopNote
     note := ""
+    out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "" }
     IsCsmsTab() {
         t := ""
         try t := WinGetTitle("ahk_id " targetHwnd)
@@ -4541,6 +4828,149 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
             return IsMacroRunning ? "하단 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함" : "중지됨"
     }
     pair := sc   ; (v7 3단계 - 결정 c35·c82: 짝 개수·중심 거리 로그 줄을 뺌 / 7.0.1: 연락처 종류 콤보가 붙은 입력칸이 정확히 1개일 때만 - ScanCsmsPhoneSearch)
+    ; [첫 조회] 연락처 종류 '계약자연락처' -> 번호 입력·확인 -> '조회' (7.3.0: CsmsKindAndSearch로 뗌 - 동작 그대로)
+    kindVal := "", pre := 0, preSig := 0   ; pre·preSig: '조회' 바로 전 결과 읽기와 서명 (서명은 메모리만 - 점검 csms-1)
+    if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, pair, "계약자연락처", false, IsCsmsTab, &note, &kindVal, &pre, &preSig)) != "")
+        return r
+    out.pressed := true
+    ; [이미 끝난 일] 7.3.0 점검 f1note-4: '조회'를 누른 뒤 멈추면 남은 일은 결과 확인과 둘째 줄 (고객 정보 없음)
+    BgStopNote := "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+    ; [결과 기다림] 7.3.0 (사용자 2026-10-27): 결과 있음·없음이 보일 때까지 최대 5초 x 대기배율 (조회 전 화면이 이미 '결과 없음'이면 1.5초 x 대기배율 더 지켜봄)
+    ;  - 점검 csms-1: 조회 전과 화면이 달라진 뒤에만 결과를 받음 (CsmsWaitResult - 앞 고객 이름·주소를 읽지 않게)
+    mode := CsmsKindMode(kindVal)
+    SetStep("CSMS 결과 기다림")
+    w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
+    if (!IsMacroRunning)
+        return "중지됨"
+    if (w.state == "")
+        return "'조회' 뒤 결과 있음·없음을 가리지 못함 (" CsmsResultCounts(w.res) ")"
+    ; [실사용자 다시 조회] 7.3.0 (사용자 2026-10-26 설계): '계약자연락처'로 결과 없음 -> 연락처 종류만 '실사용자연락처'로 바꿔 한 번 더
+    ;  - 입력칸 번호는 남음 (사용자 확인) -> 숫자가 인입번호와 같으면 바로 '조회', 다르면 다시 입력 (CsmsKindAndSearch again)
+    ;  - 다시 결과 없음이면 둘째 줄 없이 완료 (호출부 안내)
+    if (w.state == "none" && kindVal == "계약자연락처") {
+        Log("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
+        SetStep("CSMS 실사용자 다시 조회")
+        out.again := true
+        BgStopNote := "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+        s := 0
+        if !WaitUntil(() => (IsCsmsTab() && (s := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s : 0, WaitMs(1500), 100)
+            return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
+        note2 := ""
+        if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, s, "실사용자연락처", true, IsCsmsTab, &note2, &kindVal, &pre, &preSig)) != "")
+            return (r == "중지됨") ? r : "'계약자연락처' 결과 없음 -> 다시 조회 못 함: " r
+        BgStopNote := "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+        mode := "실사용자"
+        SetStep("CSMS 실사용자 결과 기다림")
+        w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
+        if (!IsMacroRunning)
+            return "중지됨"
+        if (w.state == "")
+            return "'실사용자연락처'로 다시 조회한 뒤 결과 있음·없음을 가리지 못함 (" CsmsResultCounts(w.res) ")"
+    }
+    out.state := w.state
+    if (w.state == "found") {
+        ; 가운데 낱말 = 결과가 나온 조회의 연락처 종류 (콤보 값을 몰랐으면 번호가 보인 곳 - 오른쪽 묶음이면 계약자)
+        out.kind := (mode != "") ? mode : (w.res.groupHit ? "계약자" : "실사용자")
+        out.name := w.res.name, out.birth := w.res.birth, out.addr := w.addrOk ? w.res.addr : ""
+        if (!w.addrOk)   ; 점검 csms-1: 한도 안에 계약 목록이 조회 전과 달라지지 않음 -> 앞 고객 주소를 넣지 않게 빈 값
+            Log("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (한도 " WaitMs(5000) "ms)")
+        Log("F1   CSMS 결과 있음 (" out.kind " 조회 · 고객 줄 " w.res.custRowN "개 · 이름 " StrLen(out.name) "자 · 생년월일 " StrLen(out.birth) "자 · 주소 " StrLen(out.addr) "자"
+            . (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "") ")")   ; 점검 fix-5 꼬리 (고정 낱말)
+    } else
+        Log("F1   CSMS 결과 없음" (out.again ? " (계약자연락처·실사용자연락처 모두)" : " (" ((mode != "") ? mode : "연락처 종류 모름") " 조회)"))
+    return ""
+}
+
+; [CSMS 연락처 종류 낱말] 콤보 값 -> 결과 확인 길 ('계약자' / '실사용자' / '' = 모름 - 7.3.0)
+CsmsKindMode(val) => (val == "계약자연락처") ? "계약자" : (val == "실사용자연락처") ? "실사용자" : ""
+
+; [CSMS 결과 개수 요약] 결과를 못 가렸을 때 이유에 붙임 (개수·참거짓만 - 고객 정보 없음, 7.3.0)
+CsmsResultCounts(r) {
+    if !IsObject(r)
+        return "읽기 없음"
+    if (!r.ok)
+        return "화면 읽기 실패"
+    return "머리글 " r.hdrN "개 · '구독고객명' 머리글 " (r.custHdr ? "있음" : "없음") " · 이름 칸 " r.nameCellN "개 · 번호 일치 "
+        . ((r.groupHit || r.contractHit) ? "있음" : "없음") " · '조회결과가 없습니다' " r.noResN "개(고객 목록 " r.noResCust ")"
+}
+
+; ==========================================================
+; [F1 CSMS 결과 기다림] 7.3.0 (사용자 2026-10-27 / 점검 csms-1 고침)
+;  - 읽는 곳: CSMS 결과 표·고객 정보 묶음 (FlowScan.ScanCsmsResult를 0.15초마다) / 한도 5초 x 대기배율
+;  - pre·preSig: '조회'를 누르기 바로 전에 읽은 결과와 서명 (CsmsKindAndSearch - 서명은 메모리만, 로그·Keep에 넣지 않음)
+;  - 결과 없음: 조회 전 화면이 이미 '결과 없음'이었으면(그 읽기가 실패했어도) 조회 뒤 1.5초 x 대기배율 동안은 받지 않음
+;    (그 사이 새 결과가 보이면 결과 있음 - 새 결과가 그려지기 전의 옛 '결과 없음' 화면을 잘못 보지 않게)
+;  - 결과 있음 (조회한 번호가 보임):
+;    · 조회 전에도 그 번호가 보였으면(같은 고객 다시 조회) 바로 받음
+;    · 아니면 고객 목록 서명이 조회 전과 달라졌고 계약 목록도 달라졌을 때 받음 (앞 고객 이름·주소를 읽지 않게)
+;      - 계약 목록: 계약 칸이 있으면 '계약번호' 글자가 달라졌을 때 / '조회결과가 없습니다'뿐이면 1.5초 x 대기배율 동안 그대로일 때 '계약 없음'
+;        (로딩 중 잠깐 비는 것과 구분 - 1.5초는 고객 목록이 바뀐 회차부터만 셈(점검 fix-1), 조회 전에도 '결과 없음'이었어도 고객 목록이 바뀐 뒤 1.5초 그대로면 계약 없음)
+;    · 한도 안에 계약 목록이 안 바뀌면 결과는 받고 주소만 빈 값 (addrOk 거짓 - 호출부가 로그 한 줄)
+;    · 한도까지 고객 목록 글자가 조회 전과 같아도 결과는 받음 (점검 fix-5 - 조회 전에는 안 보이던 번호가 보임 = 같은 이름·생년월일의 다른 기록,
+;      이름·생년월일은 글자가 같으니 그대로, 주소는 위 계약 목록 규칙대로 / stale 참 - 호출부가 로그 꼬리)
+;    · 조회 전 읽기가 끝내 실패했으면 서명 비교 없이 받음 (계약 목록은 그려진 뒤 - 예전 규칙 / CsmsPreRead가 로그 한 줄)
+;  - 반환 { state: 'found' / 'none' / '' (한도 넘김·중지), res: 마지막 읽기, addrOk, stale }
+; ==========================================================
+CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
+    start := A_TickCount, hold := WaitMs(1500), last := 0, sig := 0
+    known := (IsObject(pre) && pre.ok && IsObject(preSig))
+    wasNone := (!known || pre.none)
+    preHit := (known && pre.found)
+    custOk := false, conOk := false, noneSince := 0
+    Check() {
+        chkSig := 0                                      ; (안쪽 함수 지역 - 바깥 sig에 담음)
+        last := FlowScan.ScanCsmsResult(targetHwnd, phone, mode, &chkSig)
+        sig := chkSig
+        if (!last.found) {
+            custOk := false, conOk := false, noneSince := 0
+            return (last.none && A_TickCount - start >= (wasNone ? hold : 0))
+        }
+        if (preHit) {                                    ; 같은 번호 다시 조회 - 화면이 그대로여도 그 번호의 결과
+            custOk := true, conOk := true
+            return true
+        }
+        custOk := (!known || sig.cust !== preSig.cust)
+        if (sig.conDrawn) {
+            noneSince := 0
+            conOk := (!known || sig.con !== preSig.con)
+        } else if (sig.conNone && custOk) {             ; '계약 없음' 1.5초는 고객 목록이 바뀐 회차부터만 셈 (점검 fix-1 - 앞 고객의 '결과 없음'을 새 고객 것으로 보지 않게)
+            if (!noneSince)
+                noneSince := A_TickCount
+            conOk := (A_TickCount - noneSince >= hold)
+        } else {
+            conOk := false, noneSince := 0
+        }
+        return (custOk && conOk)
+    }
+    WaitUntil(Check, WaitMs(5000), 150, 2)
+    st := "", stale := false
+    if IsObject(last) {
+        if (last.found) {
+            st := "found"
+            stale := !custOk                             ; 점검 fix-5: 한도까지 고객 목록 글자가 조회 전과 같아도, 조회 전에는 안 보이던 번호가 보이면 받음 (같은 이름·생년월일의 다른 기록) - 호출부가 로그 꼬리
+        } else if (last.none && A_TickCount - start >= (wasNone ? hold : 0))
+            st := "none"
+    }
+    return { state: st, res: last, addrOk: (st == "found" && conOk), stale: stale }
+}
+
+; ==========================================================
+; [F1 마무리 - 연락처 종류 맞추기 + 번호 입력 + '조회'] 7.3.0 (사용자 2026-10-27): CsmsSearchPhone에서 뗌 (첫 조회·실사용자 다시 조회가 함께 씀)
+;  - pair: ScanCsmsPhoneSearch 결과 (입력칸·조회 단추·연락처 종류 콤보) / isCsms: 2번 탭(CSMS)인지 보는 함수
+;  - want: 맞출 연락처 종류 ('계약자연락처' = 첫 조회 / '실사용자연락처' = 다시 조회)
+;  - again (다시 조회):
+;    · 연락처 종류를 못 바꾸면 조회하지 않고 이유를 돌려줌 (첫 조회의 '그래도 조회'는 하지 않음 - 같은 종류로 다시 조회해도 소용없음)
+;    · 입력칸 값(숫자만)이 인입번호와 같으면 칸을 누르거나 입력하지 않고 바로 '조회' (종류를 바꿔도 번호는 남음 - 사용자 확인 2026-10-26)
+;      다르면 첫 조회와 같은 길 (칸 누름 -> 커서 확인(D1) -> ^a·입력 -> 값 확인)
+;  - kindVal: '조회'를 누를 때의 연락처 종류 콤보 값 (호출부가 결과 확인 길·둘째 줄 가운데 낱말을 정함)
+;  - pre·preSig: '조회'를 누르기 바로 전 결과 읽기(ScanCsmsResult)와 그 서명 - CsmsWaitResult가 조회 전 화면과 비교 (서명은 메모리만)
+;    (점검 csms-5: 입력·값 확인 뒤 '조회' 바로 앞에서 읽음 - 입력 단계에서 멈출 때 오류 파일 결정 읽기가 관계없는 표 읽기가 되지 않게, 조회 전 상태도 정확히)
+;  - 반환·note: CsmsSearchPhone과 같음 ("" = '조회' 누름 / 그 밖 = 이유)
+; ==========================================================
+CsmsKindAndSearch(targetHwnd, phoneNum, pair, want, again, isCsms, &note := "", &kindVal := "", &pre := 0, &preSig := 0) {
+    global IsMacroRunning
+    note := "", kindVal := "", pre := 0, preSig := 0
+    IsCsmsTab() => isCsms()
     ; [연락처 종류] 2026-10-22 사용자 요청 - 전화번호 칸 왼쪽 드롭다운(계약자연락처 / 실사용자연락처)을 '계약자연락처'로 맞춘 뒤 입력·조회
     ;  - 이미 '계약자연락처'면 건드리지 않음 (평소 1번 스캔에 콤보 값까지 읽으므로 추가 시간 거의 없음)
     ;    (항목이 2개라 목록을 열고 ↓·Enter만 누르면 늘 지금 값의 반대쪽이 고정됨 - 그래서 값이 이미 맞으면 손대지 않음, 사용자 수동 시험 2026-10-26)
@@ -4554,7 +4984,8 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
     ;    · 목록을 건드렸으면(콤보 칸·화살표·Enter) 화면을 다시 읽어 입력칸·조회 단추를 새로 받은 뒤 조회 (목록이 열린 채면 입력칸을 누를 때 닫힘)
     ;    · 다시 읽은 값이 이미 '계약자연락처'면(값이 늦게 반영됨) 바뀐 것으로 봄 (검토 지적 2026-10-22 - '못 바꿈'으로 잘못 안내하지 않도록)
     ;  - 로그에는 콤보 값을 고정 낱말('실사용자연락처'·'계약자연락처')일 때만 남김 (그 밖의 값은 글자 수만)
-    want := "계약자연락처", kindWhy := "", touched := false
+    ;  - 7.3.0: 맞출 값(want)을 인자로 (실사용자 다시 조회는 '실사용자연락처' - 위·아래 화살표 고르기는 CsmsKeyPick 그대로)
+    kindWhy := "", touched := false
     KindText(v) => (v == "") ? "(빈 값)" : (v == "실사용자연락처" || v == "계약자연락처") ? "'" v "'" : "(다른 값 " StrLen(v) "자)"
     Loop 1 {   ; 바꾸지 못하는 경우(kindWhy)는 break로 빠져나와 그대로 조회
         ; (7.0.1부터 전화번호 칸은 연락처 종류 칸이 붙은 것만 고르므로 pair.combo는 늘 있음 - '콤보 못 찾음' 갈래는 뺌, 7.0.3 점검 rA-2)
@@ -4595,11 +5026,31 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
         if (pair.combo && pair.comboVal == want) {                     ; 값이 늦게 반영됨 -> 바뀐 것으로 봄
             Log("F1   CSMS 연락처 종류를 '" want "'로 바꿈 (늦게 확인 - 앞 단계: " kindWhy ")")
             kindWhy := ""
+        } else if (again) {                                            ; 7.3.0 다시 조회: 못 바꾸면 조회하지 않음 (같은 종류로 다시 조회해도 소용없음)
+            Log("F1   CSMS 연락처 종류를 '" want "'로 못 바꿈 -> 다시 조회하지 않음 (지금 종류 " (pair.combo ? KindText(pair.comboVal) : "(칸 못 찾음)") "): " kindWhy)
+            return "연락처 종류를 '" want "'로 바꾸지 못함 (" kindWhy ")"
         } else {
             Log("F1   CSMS 연락처 종류를 '" want "'로 못 바꿈 -> 지금 종류 " (pair.combo ? KindText(pair.comboVal) : "(칸 못 찾음)") "로 조회: " kindWhy)
             note := "연락처 종류를 '" want "'로 바꾸지 못해 지금 선택된 종류"
                 . ((pair.combo && pair.comboVal != "") ? "('" pair.comboVal "')" : "") "로 조회했습니다 (" kindWhy ")"
         }
+    }
+    kindVal := pair.combo ? pair.comboVal : ""
+    ; [조회 전 화면] 7.3.0: '조회'를 누르기 바로 앞에서 결과 표를 읽어 둠 (아래 두 곳 - CsmsWaitResult가 조회 전과 비교, 점검 csms-5로 입력 뒤로 옮김)
+    ; [다시 조회 - 입력칸 번호 그대로] 7.3.0: 숫자가 인입번호와 같으면 칸을 누르거나 입력하지 않고 바로 '조회'
+    if (again) {
+        inVal := ""
+        try inVal := UIAHelper.GetValue(pair.input.ref)
+        if (RegExReplace(inVal, "\D") == phoneNum) {
+            Log("F1   CSMS 입력칸 번호가 인입번호와 같음 -> 다시 입력하지 않고 '조회'")
+            ps := 0
+            pre := CsmsPreRead(targetHwnd, phoneNum, kindVal, &ps)   ; 조회 전 화면 (서명은 메모리만)
+            preSig := ps
+            if !SafeClick(pair.button, 50)
+                return "중지됨"
+            return ""
+        }
+        Log("F1   CSMS 입력칸 번호가 인입번호와 다름 (" StrLen(RegExReplace(inVal, "\D")) "자리) -> 다시 입력")
     }
     if !SafeClick(pair.input, 50)
         return "중지됨"
@@ -4621,9 +5072,32 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "") {
     ; [입력 확인] 커서가 있는 칸의 값이 인입번호와 같을 때만 '조회' (하이픈 등 서식은 무시하고 숫자만 비교)
     if !WaitUntil(() => (UIAHelper.GetFocused(&fn, &fv, true) && RegExReplace(fv, "\D") == phoneNum), WaitMs(1000), 50, 2)
         return IsMacroRunning ? "입력된 번호를 확인하지 못해 '조회'는 누르지 않음" : "중지됨"
+    ps := 0
+    pre := CsmsPreRead(targetHwnd, phoneNum, kindVal, &ps)   ; 조회 전 화면 (서명은 메모리만)
+    preSig := ps
     if !SafeClick(pair.button, 50)
         return "중지됨"
     return ""
+}
+
+; [조회 전 결과 읽기] 7.3.0 점검 fix-3 - CsmsKindAndSearch가 '조회'를 누르기 바로 앞에서 부름
+;  - 읽기가 실패하면(화면 읽기 실패) 0.5초 x 대기배율 동안 0.1초마다 다시 읽음 (평소는 첫 읽기로 끝 - 단계 기록 줄 없음)
+;  - 끝내 실패하면 로그 한 줄 -> CsmsWaitResult가 조회 전과 비교 없이 받는 예비 규칙 (앞 고객 이름·주소가 들 수 있어 기록을 남김)
+;  - 반환: 마지막 읽기 결과 (중지면 0) / preSig: 그 서명 (메모리만 - 로그·Keep에 넣지 않음)
+CsmsPreRead(targetHwnd, phoneNum, kindVal, &preSig := 0) {
+    global IsMacroRunning
+    preSig := 0
+    got := 0, gotSig := 0
+    PreTry() {
+        trySig := 0
+        got := FlowScan.ScanCsmsResult(targetHwnd, phoneNum, CsmsKindMode(kindVal), &trySig)
+        gotSig := trySig
+        return got.ok
+    }
+    if (!WaitUntil(PreTry, WaitMs(500), 100, 1, false) && IsMacroRunning)
+        Log("F1   CSMS 조회 전 결과 표를 읽지 못함 -> 조회 뒤 결과를 조회 전과 비교하지 않음")
+    preSig := gotSig
+    return got
 }
 
 ; ==========================================================
@@ -4778,6 +5252,99 @@ WriteToNotepad(phone, name, ars, &pasteSent := false) {
     if (!IsMacroRunning)                 ; 비상 중지
         return "기록 도중 중지되어 업무.txt 기록을 확인하지 못했습니다."
     return "업무.txt 맨 윗줄에 기록된 것을 확인하지 못했습니다."   ; c91 ③: 한 번 더 확인·문구 나누기 없음
+}
+
+; [업무.txt 둘째 줄 글] 7.3.0 (사용자 2026-10-26): '이름, 계약자, 주소' 또는 '이름, 실사용자, 주소' (전화번호·생년월일은 쓰지 않음)
+;  - kind: 결과가 나온 조회의 연락처 종류 ('계약자' / '실사용자') / 값 안 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로 (한 줄이 깨지지 않게)
+;  - 빈 값도 자리는 그대로 둠 (예: 주소를 못 읽으면 '이름, 계약자, ')
+CsmsSecondLine(name, kind, addr) {
+    One(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
+    return One(name) ", " kind ", " One(addr)
+}
+
+; ==========================================================
+; [업무.txt 둘째 줄] 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 2): F1이 방금 넣은 맨 윗줄(first) 바로 밑에 CSMS 결과 한 줄(second)
+;  - 읽는 곳·쓰는 곳: 업무.txt 메모장 본문 (창·본문 칸 찾기·커서 넣기는 WriteToNotepad와 같음 - 새로 열지는 않음: 첫 줄을 넣은 창이 있어야 함)
+;  - 본문 첫 줄이 방금 넣은 첫 줄과 같을 때만 넣음 (그 사이 사용자가 고쳤거나 다른 문서면 넣지 않음)
+;  - 커서 자리: 자동 줄 바꿈이 켜져 있으면 {Down}·{End}가 화면 줄로 움직여 믿을 수 없음
+;    -> 본문 칸에 EM_SETSEL(첫 줄 글자 수, 같은 값)로 커서를 첫 줄 끝에 두고, EM_GETSEL로 그 자리인지 확인된 때만 붙여넣기
+;       (글자 위치로 움직이므로 줄 바꿈 모양과 상관없음 / 확인이 안 되면 키를 보내지 않고 멈춤 - 짐작: 신형 메모장(RichEditD2DPT)도 두 메시지를 받는지는 업무 PC 확인 전)
+;  - 붙여넣기: 클립보드 = 줄바꿈 + 둘째 줄 -> ^v -> 본문을 다시 읽어 '첫 줄 + 둘째 줄 + 나머지 그대로'인지 확인 (1.5초 x 대기배율, 30ms 이상 간격)
+;    (줄바꿈 표현(\r\n·\r)은 읽은 두 글을 같은 꼴로 바꿔 비교 - NoteNormLines)
+;  - 반환: "" = 넣고 확인함 / 그 밖 = 멈출 이유 (고정 문구 - 고객 정보 없음)
+;  - pasteSent: ^v를 보냈는지 (보냈으면 호출부는 클립보드를 그대로 둠 - 메모장이 늦게 붙여도 올바른 줄, WriteToNotepad와 같음)
+; ==========================================================
+WriteNotepadSecondLine(first, second, &pasteSent := false) {
+    global IsMacroRunning, LastPasteTick
+    pasteSent := false
+    noteHwnd := GetWorkNotepadHwnd()
+    if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))
+        Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
+    if (!noteHwnd)
+        return "업무.txt 메모장을 찾지 못해 둘째 줄을 넣지 않았습니다."
+    if !ActivateWin(noteHwnd, 2)
+        return "업무.txt 메모장을 앞으로 가져오지 못해 둘째 줄을 넣지 않았습니다."
+    Sleep(80)
+    ; [본문 포커스] WriteToNotepad와 같음 (메뉴 모드 취소 -> 본문 컨트롤에 포커스 -> 확인)
+    eb := NoteEditCtl(noteHwnd)
+    ctl := 0
+    try SendMessage(0x001F, 0, 0, , "ahk_id " noteHwnd)   ; WM_CANCELMODE
+    for c in NoteBodyIds(eb) {
+        try {
+            ControlFocus(c, "ahk_id " noteHwnd)
+            if (ControlGetFocus("ahk_id " noteHwnd) == ControlGetHwnd(c, "ahk_id " noteHwnd)) {
+                ctl := c
+                break
+            }
+        }
+    }
+    if (!ctl)
+        return "업무.txt 본문에 커서를 넣지 못해 둘째 줄을 넣지 않았습니다."
+    ; [첫 줄 확인] 방금 넣은 줄이 맨 위에 그대로 있을 때만 (대소문자까지 같게 - !==)
+    before := ""
+    try before := ControlGetText(ctl, "ahk_id " noteHwnd)
+    catch
+        return "업무.txt 본문을 읽을 수 없어 둘째 줄을 넣지 않았습니다."
+    norm := NoteNormLines(before)
+    pos := StrLen(first)
+    if (SubStr(norm, 1, pos + 1) !== first "`n")
+        return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째 줄을 넣지 않았습니다."
+    ; [클립보드 안착] 점검 f1note-2: 비우기 -> 넣기 -> 들어간 것을 확인(ClipWait 1초)한 뒤 짧은 쉼 / 확인이 안 되면 붙이지 않음 (앞 클립보드를 붙이지 않게)
+    A_Clipboard := ""
+    A_Clipboard := "`r`n" second   ; 줄바꿈까지 한 번에 붙여넣기 (Enter를 따로 보내지 않음)
+    if !ClipWait(1)
+        return "클립보드에 둘째 줄을 넣지 못해 둘째 줄을 넣지 않았습니다."
+    Sleep(30)
+    ; [커서 자리] EM_SETSEL(첫 줄 끝) -> EM_GETSEL(낮은 16비트 = 시작, 높은 16비트 = 끝 / 위치가 65535를 넘으면 -1)로 확인 - 붙이기 바로 전
+    sel := -1
+    try {
+        SendMessage(0x00B1, pos, pos, ctl, "ahk_id " noteHwnd)          ; EM_SETSEL
+        sel := SendMessage(0x00B0, 0, 0, ctl, "ahk_id " noteHwnd)       ; EM_GETSEL
+    }
+    if (sel < 0 || (sel & 0xFFFF) != pos || ((sel >> 16) & 0xFFFF) != pos) {
+        Log("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " pos "자 / 읽은 자리 " ((sel < 0) ? "없음" : (sel & 0xFFFF) "~" ((sel >> 16) & 0xFFFF)) ")")
+        return "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다."
+    }
+    ; [키 입력 직전 앞 창 확인] c91 ①과 같음 (다른 창에 입력하지 않음)
+    if !WinActive("ahk_id " noteHwnd)
+        return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 둘째 줄을 넣지 않았습니다."
+    SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
+    want := SubStr(norm, 1, pos) "`n" NoteNormLines(second) SubStr(norm, pos + 1)
+    if WaitUntil(() => NoteSecondPasted(ctl, noteHwnd, want), WaitMs(1500), 30) {
+        LastPasteTick := 0               ; w23: 반영을 확인했으므로 비상 중지 때 0.5초 기다리지 않음
+        return ""
+    }
+    if (!IsMacroRunning)
+        return "기록 도중 중지되어 업무.txt 둘째 줄을 확인하지 못했습니다."
+    return "업무.txt 둘째 줄이 들어간 것을 확인하지 못했습니다."
+}
+
+; 줄바꿈 표현을 '\n' 하나로 (\r\n·\r -> \n) - 붙이기 전·뒤 본문을 같은 꼴로 비교 (7.3.0)
+NoteNormLines(s) => StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
+; 본문이 기대한 글(want - NoteNormLines 꼴)과 같은지 (대소문자까지 - ==) / 못 읽으면 거짓
+NoteSecondPasted(ctl, hwnd, want) {
+    try return (NoteNormLines(ControlGetText(ctl, "ahk_id " hwnd)) == want)
+    return false
 }
 
 ; ##########################################################
@@ -5966,6 +6533,78 @@ ShowRecommendMenu() {
             { text: "선택 시: (유형체크) ➔ 무상선택 ➔ 처리내용 포커스 ➔ 이력셋(F4) 실행", fontOpt: "s9 norm", color: "81C784", align: "Center", stepY: 22 }
         ]
     })
+    StartRecMenuAutoClose()   ; 7.3.0: 추천 창이 닫히면 메뉴도 저절로 닫음
+}
+
+; ==========================================================
+; [추천 메뉴 저절로 닫기] 7.3.0 (사용자 2026-10-27) - 추천 메뉴가 떠 있는 동안 0.5초마다 '상담 결과 추천' 창이 아직 있는지 봄
+;  - 배경: 업무 PC 7.1.5 - 추천 창은 이미 없는데 메뉴가 남아, 사용자가 이력셋을 열려고 누른 F4가 메뉴의 [F4]로 가
+;    '추천 창 처리내용 칸 못 찾음'으로 멈춤 (F4 단축키는 팝업이 열려 있으면 PopupManager.HandleKey로 감)
+;  - 읽는 곳: '상담 결과 추천' 대화상자만 (FlowScan.ScanRecommendApply(hwnd, false) - 가벼움)
+;  - 연달아 2번 '추천 창 없음이 확실'(RecDialogGone 1)이면 메뉴를 닫음 (로그 한 줄, 안내 없음)
+;    / 판정 못 함(앞 탭이 상담 화면이 아님·최소화·읽기 실패)·추천 창 있음은 그 주기를 건너뛰고 센 것을 처음부터 (점검 recmenu-1)
+;  - 작업 실행 중·고른 작업 처리 중(Busy)·일시정지 중이면 그 주기를 건너뜀 / 추천 메뉴가 아니면(닫힘·다른 팝업) 타이머를 끔
+;  - 결정 읽기 기억(FlowScan.kept)은 바꾸지 않음 (작업 밖 감시 읽기 - 감시 타이머의 IsRecommendModalOpen처럼)
+; ==========================================================
+; [추천 창 없음 판정] 7.3.0 점검 recmenu-1·sweep-2 - 추천 메뉴 저절로 닫기·추천 선택이 함께 씀
+;  - 화면 읽기는 크롬 창의 앞 탭만 읽음 -> 앞 탭이 CSMS 등 다른 탭이면 추천 창이 있어도 '없음'으로 읽힘
+;    -> 앞 탭이 세일즈포스 상담 화면이라고 볼 수 있을 때만 판정: 창 제목에 'CSMS'가 없고 'Salesforce' 또는 '콜센터'가 있음
+;       (상담 창 찾기 GetTargetChromeHwnd와 같은 낱말 - 업무 PC 사용자 확인 2026-10-27: 상담 탭이 앞이면 창 제목에 'Salesforce'가 들어 있음
+;        / 맞지 않으면 늘 '판정 못 함'이라 예전처럼 진행·메뉴 남음 - 로그 'REC  추천 창 없음 판정 못 함 (…)')
+;  - 최소화된 창은 판정하지 않음 (대화상자가 '화면 밖'으로 읽혀 없는 것으로 보일 수 있음)
+;  - 읽는 곳: '상담 결과 추천' 대화상자만 (FlowScan.ScanRecommendApply(hwnd, false) - 가벼움)
+;  - 반환: 1 = 추천 창 없음이 확실 / 0 = 추천 창 있음 / -1 = 판정 못 함
+;  - why (점검 fix-2): 판정 못 한 이유 - 고정 낱말만 ('최소화' / '창 제목: CSMS 있음' / '창 제목: Salesforce·콜센터 낱말 없음' / '화면 읽기 실패') - 제목 글자 자체는 넣지 않음
+RecDialogGone(hwnd, &why := "") {
+    why := ""
+    mm := 0, t := ""
+    try mm := WinGetMinMax("ahk_id " hwnd)
+    try t := WinGetTitle("ahk_id " hwnd)
+    why := (mm == -1) ? "최소화" : InStr(t, "CSMS") ? "창 제목: CSMS 있음" : !(InStr(t, "Salesforce") || InStr(t, "콜센터")) ? "창 제목: Salesforce·콜센터 낱말 없음" : ""
+    if (why != "")
+        return -1
+    a := FlowScan.ScanRecommendApply(hwnd, false)
+    if (!a.ok)
+        why := "화면 읽기 실패"
+    return !a.ok ? -1 : a.open ? 0 : 1
+}
+StartRecMenuAutoClose() {
+    global RecMenuGoneN, RecMenuWhyLogged
+    RecMenuGoneN := 0, RecMenuWhyLogged := false
+    SetTimer(RecMenuAutoCloseTick, 500)
+}
+
+RecMenuAutoCloseTick() {
+    global RecMenuGoneN, RecMenuWhyLogged, IsMacroRunning, MacroStartTick
+    if !PopupManager.IsActive("recommend") {
+        SetTimer(RecMenuAutoCloseTick, 0)
+        RecMenuGoneN := 0
+        return
+    }
+    if (IsMacroRunning || PopupManager.Busy || A_IsSuspended)
+        return
+    ; 점검 fix-9: 추천 선택(ProcessRecommendSelect)과 같은 상담 창 찾기 (등록 창 -> 제목이 콜센터·Salesforce인 크롬, 소프트폰·AI상담비서 창은 빼고)
+    ;  (예전: 등록 창이 없으면 앞에 있는 아무 크롬 창 - 소프트폰·AI상담비서 창을 읽을 수 있었음)
+    chromeHwnd := GetTargetChromeHwnd()
+    if (!chromeHwnd || !WinExist("ahk_id " chromeHwnd))
+        return
+    k0 := FlowScan.kept, st0 := MacroStartTick, why := ""
+    g := RecDialogGone(chromeHwnd, &why)               ; 1 없음 확실 / 0 있음 / -1 판정 못 함 (앞 탭이 다름·최소화·읽기 실패)
+    if (MacroStartTick == st0)                         ; 읽는 사이 끼어든 작업이 없을 때만 되돌림 (끼어든 작업의 오류 파일은 이미 그때 씀)
+        FlowScan.kept := k0
+    if !PopupManager.IsActive("recommend")             ; 읽는 사이 메뉴가 닫히거나 바뀜 -> 다음 주기에 타이머를 끔
+        return
+    if (g == -1 && !RecMenuWhyLogged) {                ; 점검 fix-2: 판정 못 한 이유를 이 메뉴에서 한 번만 (되풀이하지 않음)
+        RecMenuWhyLogged := true
+        Log("REC  추천 창 없음 판정 못 함 (" why ")")
+    }
+    RecMenuGoneN := (g == 1) ? RecMenuGoneN + 1 : 0
+    if (RecMenuGoneN >= 2) {
+        SetTimer(RecMenuAutoCloseTick, 0)
+        RecMenuGoneN := 0
+        PopupManager.Close()
+        Log("REC  상담 결과 추천 창이 없어 추천 메뉴를 저절로 닫음 (0.5초 간격 2번 확인)")
+    }
 }
 
 ; ==========================================================
@@ -5974,6 +6613,7 @@ ShowRecommendMenu() {
 ;  - 하는 일: (n번 행 체크 -> 체크 확인) -> '무상' -> 선택 확인(#121) -> '처리내용' 커서(D1) -> 이력셋 팝업
 ;  - 대기: 창 요소 2초·체크 확인 2초+1초·'무상' 확인 1초·커서 1초 (모두 x 대기배율)
 ;  - v7 (2026-10-23, design_f2 6.2): 멈춤은 RecStop 한 길 (기록·오류 파일·안내) / '무상' 라벨 대체·늦은 재확인 타이머 뺌(#121·w143)
+;  - 7.3.0 (사용자 2026-10-27): 맨 앞에서 추천 창이 아예 없으면 멈추지 않음 ([F4] -> 이력셋 팝업 / [F1]~[F3] -> 메뉴만 닫고 툴팁) - 아래 [추천 창 없음]
 ; ==========================================================
 ProcessRecommendSelect(choice) {
     global IsMacroRunning
@@ -5989,10 +6629,37 @@ ProcessRecommendSelect(choice) {
     BeginMacro("상담결과 추천 선택")
     freeMissing := false, ok := false, freeRec := ""   ; freeRec: '무상' 못 찾음 기록 파일 이름 (점검 C3)
     try {
+        ; [추천 창 없음] 7.3.0 (사용자 2026-10-27): 창을 앞으로 가져오기 전에 '상담 결과 추천' 대화상자만 읽어(ScanRecommendApply - 가벼움)
+        ;  읽기는 됐는데 추천 창이 없으면 오류로 멈추지 않음 - [F4]는 이력셋 팝업을 바로 엶 / [F1]~[F3]은 메뉴만 닫고 툴팁 (오류 파일 없음, 로그 한 줄)
+        ;  - 배경: 업무 PC 7.1.5 - 남아 있던 추천 메뉴에 사용자가 이력셋을 열려고 누른 F4가 들어가 '추천 창 처리내용 칸 못 찾음'으로 멈춤
+        ;  - 판정 못 함(RecDialogGone -1: 앞 탭이 상담 화면이 아님·읽기 실패)은 지금처럼 진행 (창을 앞으로 가져와 추천 창 칸을 찾음 - 점검 recmenu-1)
+        ;  - 창을 앞으로 가져오기 전이라 [F4] 이력셋 팝업은 사용자가 보던 창에 붙임 (평소 F4와 같음)
+        ;  - 상담 창이 최소화돼 있었으면 창을 앞으로 가져온 뒤 한 번 더 확인 (최소화된 창은 판정하지 않으므로 - 점검 sweep-2)
+        ;  - 판정 못 함이면 이유를 로그 한 줄 (고정 낱말 - 점검 fix-2 / 최소화는 앞으로 가져온 뒤의 판정으로 한 줄)
+        F2Step("추천 창 확인")
+        mm := 0, why := ""
+        try mm := WinGetMinMax("ahk_id " chromeHwnd)
+        g := RecDialogGone(chromeHwnd, &why)
+        if (g == 1) {
+            RecNoDialogEnd(choice)
+            return
+        }
+        if (g == -1 && mm != -1)
+            Log("REC  추천 창 없음 판정 못 함 (" why ")")
         F2Step("세일즈포스 창 열기")
         if !ActivateWin(chromeHwnd, 2) {
             RecStop("세일즈포스 창 활성화 실패", "⚠️ 세일즈포스 창 활성화에 실패했습니다.", 2500)
             return
+        }
+        if (mm == -1) {
+            F2Step("추천 창 확인")
+            g := RecDialogGone(chromeHwnd, &why)
+            if (g == 1) {
+                RecNoDialogEnd(choice)
+                return
+            }
+            if (g == -1)
+                Log("REC  추천 창 없음 판정 못 함 (" why ")")
         }
         ; [순수 UIA 스캔] 체크 칸 열(divTableTRColForGeneralD-No), '유/무상' 라디오 그룹, '처리내용' 칸
         ;  - 고른 번호(1~3)의 추천 행까지 보일 때까지 대기 (보이는 즉시 진행, 최대 2초 x 대기배율 - 추천이 고른 번호보다 적어도 끝나도록)
@@ -6101,6 +6768,22 @@ ProcessRecommendSelect(choice) {
     if (freeMissing)    ; w144 (신호 대기로): 팝업이 뜬 뒤 바로 (예전 0.3초 타이머) / 점검 C3: 기록 파일 이름도
         Tip("⚠️ '무상' 단추를 찾지 못해 선택하지 않았습니다. 상담 결과 추천 창에서 직접 선택해 주세요."
             . ((freeRec != "") ? "`n(기록: " freeRec ")" : ""), 4000)
+}
+
+; [추천 창 없음 끝내기] 7.3.0 (사용자 2026-10-27) - ProcessRecommendSelect가 추천 창이 없다고 확실히 본 때 (멈추지 않음, 오류 파일 없음)
+;  - [F4]: 작업을 끝내고 이력셋 팝업 (팝업이 뜰 때 누르고 있던 F4는 뗄 때까지 선택으로 쓰지 않음 - PopupManager HeldKeys)
+;  - [F1]~[F3]: 고른 키를 뗄 때까지 작업 중으로 기다린 뒤 끝내고 툴팁 (점검 sweep-1 - 키 자동 반복이 전역 F1~F3 작업을 시작하지 않게,
+;    작업 중이면 F1~F3은 '진행 중'으로 막힘 - 변수 팝업 빈 변수 안내(WaitSelectKeysUpAbsorb)와 같은 처리)
+RecNoDialogEnd(choice) {
+    Log("REC  추천 창 없음 -> " ((choice == 4) ? "[F4] 이력셋 팝업을 엶" : "[F" choice "] 추천 메뉴만 닫음") " (멈추지 않음)")
+    if (choice == 4) {
+        EndMacro("넘김 - 추천 창 없음(이력셋 팝업)")
+        ShowHistoryMenu()
+        return
+    }
+    WaitSelectKeysUp()
+    EndMacro("완료(추천 창 없음 - 메뉴만 닫음)")
+    Tip("ℹ️ 상담 결과 추천 창이 없어 추천 메뉴만 닫았습니다.", 2000)
 }
 
 ; [추천 선택 멈춤] 공통 멈춤 도우미 한 길 (F2와 달리 클립보드 백업이 없어 정리할 것 없음 - design_review B1)
@@ -6573,7 +7256,8 @@ F3ApplyRecommend(hwnd) {
 ;      (편집 모드가 열린 채 발송업무로 넘어가지 않게 - '이미 끝난 일'에 편집 모드가 열려 있다고 적음)
 ;  - [#148] 추천 창이 보이면(처음이든 중간이든) 더 누르지 않고 멈춤 ([저장]은 누르지 않음)
 ;  - [#145·#150 두기] [저장] 앞: 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / 사용 가능 · 뒤: 편집 칸 닫힘 + 보기 값 (다시 안 누름)
-;    (2026-10-26 사용자 결정: 앞 - 짝이 없거나 로딩이 보이면 3초 x 대기배율까지 기다림·로딩 없음도 조건 / 뒤 - '로딩이 나타났다 사라짐'도 저장 확인 신호, 한도 10초)
+;    (2026-10-26 사용자 결정: 앞 - 짝이 없거나 [저장] 사용 불가면 3초 x 대기배율까지 기다림 / 뒤 - 로딩 신호도 저장 확인 신호, 한도 10초)
+;    (7.2.1 사용자 선택 2026-10-27: 로딩은 [저장] 앞 조건이 아님 - 편집 화면에 늘 떠 있는 작은 50017 2개 / 뒤 - 누르기 직전 개수보다 늘었다가 줄면 '로딩 끝')
 ;    / 칸·항목이 여럿이면 누르지 않음 (FlowScan.ScanResultField·OnePick)
 ;  - 반환 act: "ok" 계속 / "off" 건너뜀(설정 비움) / "warn" 경고만 들고 계속 / "unconf" [저장]을 눌렀지만 확인 안 됨(계속, rec = 기록)
 ;              / "stop" 멈춤 / "handled" 누르기를 못 해 멈춤 길이 이미 정리함
@@ -6639,8 +7323,10 @@ F3SetResult(hwnd) {
     ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
     ;  - [진단 줄] 2026-10-26 (업무 PC 7.1.5 멈춤 - 편집 칸이 처음 보인 읽기에 [저장] 짝이 없었음): 판정에 쓴 읽기의 보기 값·콤보 값·콤보 사용가능·짝·로딩
     ;    (값은 처리결과 목록 값이라 남겨도 됨 - 위 6371 규칙, 20자에서 자름)
+    ;    (7.2.1: 로딩 개수 뒤 괄호에 후보 정보 loadingInfo - '가로x세로@창 기준 x,y 클래스' / 판정에는 쓰지 않음)
     Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
-        . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
+        . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) ((OptGet(s, "loadingInfo", "") != "") ? " (" s.loadingInfo ")" : "")
+        . " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
     if F3ResultKept(s.combo.value, target)
         want := s.combo.value
     else {
@@ -6664,18 +7350,21 @@ F3SetResult(hwnd) {
         ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
     }
 
-    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로) / 로딩 없음
+    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
     ;  - [저장이 나타날 때까지] 2026-10-26 (사용자 결정 - 업무 PC 7.1.5: 연필 뒤 콤보가 처음 보인 읽기에서 바로 판정해 편집 아래 [취소]·[저장]이
     ;    아직 안 그려진 채 '못 찾음'으로 멈춤 / 처음부터 편집 모드였던 F3는 같은 경주로 경고만 하고 저장 없이 발송으로 넘어감)
-    ;    -> 짝이 없거나·[저장] 사용 불가거나·로딩이 보이면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있고 로딩이 없으면 읽기를 늘리지 않음)
-    ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능·로딩 없음)
-    ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능·로딩 없음)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
+    ;    -> 짝이 없거나 [저장] 사용 불가면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있으면 읽기를 늘리지 않음)
+    ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능)
+    ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
     ;       (콤보가 한 번 안 잡히거나 둘로 잡힌 읽기로는 끝내지 않음 - 편집 폼을 그리는 사이 콤보가 다시 그려져도 3초를 다 봄
     ;        / 끝까지 그대로면 아래 순서대로 '편집 칸이 닫힘'·'칸이 여럿'으로 막힘)
-    if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0) || s.loading)) {
+    ;  - [7.2.1 로딩은 [저장] 앞 조건이 아님] (사용자 선택 2026-10-27 - 업무 PC 7.2.0: 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개를 로딩으로 보아
+    ;    3초 동안 '로딩 2'로 기다리다 '로딩이 끝나지 않음'으로 멈춤 - '기타_기타 선택한 뒤에 저장을 못 누름')
+    ;    -> 기다림 시작·끝 조건과 막기에서 로딩을 뺌 / 누르기 직전 읽기의 로딩 개수를 기준(loadBase)으로 기억 -> 아래 4) 저장 확인에 씀
+    if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0))) {
         t0 := A_TickCount
         WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
-                        || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0 && !s.loading))), WaitMs(3000), 100)
+                        || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0))), WaitMs(3000), 100)
         waitedMs := A_TickCount - t0
         Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
             . " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
@@ -6693,50 +7382,62 @@ F3SetResult(hwnd) {
         waitedMs := -1
     if (s.recModal)
         return F3RecStop("저장 전")
-    if (s.pairs != 1 || !s.save || s.save.enabled == 0 || s.loading)
+    if (s.pairs != 1 || !s.save || s.save.enabled == 0)
         return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" ((waitedMs >= 0) ? " (" waitedMs " ms 기다림)" : "")
-                   : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : (s.save.enabled == 0) ? "[저장] 사용 불가" : "로딩이 끝나지 않음")
+                   : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
+    loadBase := OptGet(s, "loading", 0)   ; 7.2.1: 누르기 직전 로딩 개수 (늘 떠 있는 것 포함 - 업무 PC 편집 화면 2개)
+    baseInfo := OptGet(s, "loadingInfo", "")   ; 그 읽기의 후보 정보 (진단 줄과 다른 읽기일 수 있음 - 저장 확인 줄에 남김, 7.2.1 점검 F3)
     BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"   ; c156: [저장] 앞 메모는 남김
     if !SafeClick(s.save, 60)
         return { act: "handled" }
     BgStopNote := ""
 
     ; 4) 저장 확인 (최대 10초 x 대기배율 - 신호가 오면 바로 진행) - 안 되면 다시 누르지 않음 (사용자 선택: 안내만 하고 계속)
-    ;  - 신호 두 가지 (2026-10-26 사용자 결정 - 누른 뒤 [취소]·[저장]이 꼭 사라지지는 않을 수 있음):
-    ;    · '로딩 끝': 누른 뒤 로딩 표시가 나타났다가 사라짐 (같은 가운데 로딩 요소 - FlowScan.IsLoadingEl)
-    ;      위 3)이 로딩이 없을 때만 누르므로 누른 뒤 보인 로딩은 이 [저장] 때문임
+    ;  - 신호 두 가지 (2026-10-26 사용자 결정 - 누른 뒤 [취소]·[저장]이 꼭 사라지지는 않을 수 있음 / 7.2.1 사용자 선택 2026-10-27 '저장 뒤 늘었다 줄면'):
+    ;    · '보기 값': 편집 칸이 닫히고 보기 줄 값이 그 항목 - 로딩 개수와 상관없이 먼저 확인
+    ;    · '로딩 끝': 누른 뒤 로딩 개수가 누르기 직전(loadBase)보다 늘었다가 기준 이하로 돌아옴 (같은 가운데 로딩 요소 - FlowScan.IsLoadingEl)
+    ;      누르기 직전보다 늘어난 것만 이 [저장] 때문으로 봄 (7.2.1 - 업무 PC 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개가 있어 개수 절대값은 못 씀)
+    ;      / 그 읽기에서 보기 줄이나 콤보가 하나라도 읽혀야 함 (7.2.1 점검 R1 - 둘 다 없으면 폼을 다시 그리는 중일 수 있어 계속 기다림)
     ;      / 그래도 보기 줄이 있는데 값이 그 항목이 아니거나, 콤보가 있는데 값이 그 항목이 아니면 확인으로 보지 않음
-    ;    · '보기 값': 편집 칸이 닫히고 보기 줄 값이 그 항목 (예전 신호 - 로딩을 못 봤어도)
     ;  - 위험 (사용자 결정으로 받아들임): 저장이 실패해도(필수 칸 오류 등) 로딩은 나타났다 사라짐 -> 위 값 확인이 막지 못하는 화면이면 '확인'으로 봄
     ;    (예전에도 F3는 확인 안 됨(unconf)이어도 발송업무를 계속했음 - 달라지는 것은 끝 안내의 '확인 안 됨' 경고가 빠질 수 있다는 것)
+    ;    / 저장 로딩과 같은 때에 늘 떠 있던 후보가 하나 사라지면 늘어난 것을 못 볼 수 있음 -> '보기 값'이 없으면 확인 안 됨(unconf)으로 남음
+    ;  - 남은 위험 (7.2.1 점검 F1·F2 - 업무 PC 로그로 본 뒤 정함): 늘 떠 있는 후보가 깜빡이거나(2->3->2) 기준 읽기가 덜 그려진 순간이면(기준 1)
+    ;    저장 로딩 없이도 거짓 '로딩 끝'이 될 수 있음 -> 저장 확인 줄의 '기준 때'·'늘어난 때' 후보 정보(위치·크기·클래스)로 가려 봄
     ;  - 한도 5초 -> 10초 (2026-10-26 - 로딩이 길 때 / 신호가 오면 바로 진행하므로 평소 시간은 같음)
-    sawLoading := false, how := ""
+    sawLoading := false, how := "", growInfo := ""
     SaveConfirmed() {
         s := FlowScan.ScanResultField(hwnd)
         if (!s.ok)
             return 0
-        if (s.loading) {
+        if (!s.combo && s.row && s.rowValue == want) {
+            how := "보기 값"
+            return 1
+        }
+        if (s.loading > loadBase) {
+            if (!sawLoading)
+                growInfo := OptGet(s, "loadingInfo", "")   ; 늘어난 것을 처음 본 읽기의 후보 정보 (7.2.1 점검 F3·R4 - 저장 로딩이었는지 가림)
             sawLoading := true
             return 0
         }
         if (sawLoading) {
+            if (!s.row && !s.combo)                     ; 줄·콤보가 둘 다 안 읽힌 읽기는 인정하지 않음 (점검 R1)
+                return 0
             if ((s.row && s.rowValue != want) || (s.combo && s.combo.value != want))
                 return 0
             how := "로딩 끝"
             return 1
         }
-        if (!s.combo && s.row && s.rowValue == want) {
-            how := "보기 값"
-            return 1
-        }
         return 0
     }
+    ; 저장 확인·확인 안 됨 줄 끝의 후보 정보 (고객 정보 없음 - 위치·크기·클래스 / 없으면 붙이지 않음)
+    InfoTail() => ((baseInfo != "") ? " / 기준 때 [" baseInfo "]" : "") ((growInfo != "") ? " / 늘어난 때 [" growInfo "]" : "")
     t0 := A_TickCount
     if WaitUntil(SaveConfirmed, WaitMs(10000), 100) {
-        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms)")
+        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms / 로딩 기준 " loadBase InfoTail() ")")
         return { act: "ok", warn: "" }
     }
-    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "봤음" : "못 봄") ")")
+    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "늘어난 것 봤음" : "늘어난 것 못 봄") " / 로딩 기준 " loadBase InfoTail() ")")
     return { act: "unconf"
            , warn: "`n⚠️ 처리결과 [저장]을 눌렀지만 저장이 확인되지 않았습니다. 화면에서 처리결과를 확인해 주세요."
            , rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint, facts: F3Facts(hwnd) } }
@@ -7541,13 +8242,15 @@ class Diag {
                 else
                     this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
                         : this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
-                ; 2026-10-26 (점검 F2): 실제 F3SetResult와 같게 - 짝 0·[저장] 사용 불가·로딩이면 3초 x 대기배율 기다린 뒤 누름 (짝 2개 이상만 바로 멈춤)
-                ;  / 누른 뒤 확인 = 로딩이 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)
+                ; 2026-10-26 (점검 F2): 실제 F3SetResult와 같게 - 짝 0·[저장] 사용 불가면 3초 x 대기배율 기다린 뒤 누름 (짝 2개 이상만 바로 멈춤)
+                ;  / 7.2.1 (2026-10-27): 로딩은 [저장] 앞 조건이 아님 (편집 화면에 늘 떠 있는 작은 50017 2개) - 지금 화면 개수는 참고로만 적음
+                ;    (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음 - 점검 G2 / 짝 1인데 기다리면 이유([저장] 사용 불가)를 적음 - 점검 R6)
+                ;  / 누른 뒤 확인 = 로딩이 누르기 직전보다 늘었다가 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)
                 ld := r.HasOwnProp("loading") ? r.loading : 0
                 this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs > 1) ? this.Bad("화면 안 짝 " r.pairs "개")
-                        : (r.pairs == 1 && !ld && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개")
-                        : this.Ask("화면 안 짝 " r.pairs "개 · 로딩 " ld "개 - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
-                    , !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)"))
+                        : (r.pairs == 1 && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개 · 지금 화면 로딩 " ld "개 (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음)")
+                        : this.Ask("화면 안 짝 " r.pairs "개" ((r.pairs == 1) ? " · [저장] 사용 불가" : "") " - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
+                    , !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩이 누르기 직전보다 늘었다 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)"))
             }
         }
         sd := m.send

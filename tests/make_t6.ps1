@@ -7,7 +7,8 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'WaitStableRect', 'FocusCheck', 'WaitF
          'IsValidContractNo', 'FitOneLine', 'F2Step', 'F2Stop', 'F2StopCleanup', 'F2AfterRun', 'TreeCause', 'F2SympStopWhy',
          'F2ListCleared', 'F2ProductUnmapped', 'AiReclickSkipOk', 'ProcessStep3_Salesforce', 'ProcessStep3_Part2_Symptom',
          'StartRecommendWatcher', 'StopRecommendWatcher', 'WatchRecommendModal', 'ProcessRecommendSelect', 'RecStop',
-         'ScanTreeBaseline', 'ClickTreeItemVerified', 'RecModalBlocks', 'ShowRecommendMenuIfIdle', 'WaitDrawerTabSwitch', 'class:ScreenRef'
+         'ScanTreeBaseline', 'ClickTreeItemVerified', 'RecModalBlocks', 'ShowRecommendMenuIfIdle', 'WaitDrawerTabSwitch', 'class:ScreenRef',
+         'RecMenuAutoCloseTick', 'StartRecMenuAutoClose', 'RecDialogGone', 'RecNoDialogEnd', 'ShowRecommendMenu'   # 7.3.0 추천 메뉴 저절로 닫기·추천 창 없음 (ShowRecommendMenu는 아래에서 RealShowRecommendMenu로 이름을 바꿈 - 시험 파일의 가짜와 겹치지 않게)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
@@ -16,5 +17,8 @@ foreach ($f in 'WinExist', 'WinActive', 'WinGetTitle', 'WinGetMinMax') {
     $t = [regex]::Replace($t, '(?<![\w.])' + $f + '\(', 'Fake' + $f + '(')
 }
 $t = [regex]::Replace($t, '(?<![\w.])FlowScan\.', 'FakeScan.')
+# 7.3.0 (점검 recmenu-3): 실제 ShowRecommendMenu는 이름을 바꿔 시험 (다른 블록이 부르는 ShowRecommendMenu는 시험 파일의 가짜) / 저절로 닫기 타이머는 가짜 SetTimer로 기록
+$t = [regex]::Replace($t, '(?m)^ShowRecommendMenu\(\) \{', 'RealShowRecommendMenu() {')
+$t = $t.Replace('SetTimer(RecMenuAutoCloseTick', 'FakeSetTimer(RecMenuAutoCloseTick')
 [IO.File]::WriteAllText($out, $t, $enc)
 "가짜 바꿈 끝 -> $out"

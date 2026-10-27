@@ -385,7 +385,37 @@ Check("T4-10e 결정 읽기: 마지막 결과 기억 (Keep)", FlowScan.kept.name
 Check("T4-10e2 기억은 베낀 값만 (감싸개·스캔 목록을 쥐지 않음)", FlowScan.kept.res != f && !FlowScan.kept.res.combo.HasOwnProp("ref") && !FlowScan.kept.res.save.HasOwnProp("ref") && FlowScan.kept.res.save._rect && FlowScan.kept.res.save.enabled == 1)
 NextScan := FS([], -1)
 f2 := FlowScan.ScanResultField(1)
-Check("T4-10f 읽기 실패 길도 Keep (새 필드 기본 0)", !f2.ok && FlowScan.kept.res.ok == 0 && f2.loading == 0 && f2.saveOn == 0)
+Check("T4-10f 읽기 실패 길도 Keep (새 필드 기본 0)", !f2.ok && FlowScan.kept.res.ok == 0 && f2.loading == 0 && f2.saveOn == 0 && f2.loadingInfo == "")
+; 7.2.1 (2026-10-27): 로딩 후보 정보 loadingInfo = '가로x세로@창 기준 x,y 클래스(캐시 값만, 앞 30자 / 못 읽으면 -)' ' / '로 최대 4개 - 로그용
+Check("T4-10g loadingInfo 모양 (클래스 캐시 못 읽음 = '-')", f.loadingInfo == "29x17@958,532 -", f.loadingInfo)
+FakeCP(cls, el, pid, &v) {   ; 클래스(30012)만 캐시에 있는 것처럼 (FE.Cls)
+    v := (pid == 30012 && el.HasOwnProp("Cls")) ? el.Cls : ""
+    return (pid == 30012)
+}
+origCP := UIAHelper.GetOwnPropDesc("CachedProp")
+UIAHelper.DefineProp("CachedProp", { Call: FakeCP })
+lds := []
+Loop 5
+    lds.Push(FE("", 50017, 900 + A_Index, 500, 20, 20, false, (A_Index == 1) ? "slds-spinner_container slds-is-relative forceInlineSpinner" : "s" A_Index))
+NextScan := FS(lds)
+f := FlowScan.ScanResultField(1)
+UIAHelper.DefineProp("CachedProp", origCP)
+Check("T4-10h loadingInfo 최대 4개 · 클래스 30자에서 자름 · 개수는 5", f.loading == 5 && StrSplit(f.loadingInfo, " / ").Length == 4
+    && InStr(f.loadingInfo, "20x20@901,500 slds-spinner_container slds-is…(") && InStr(f.loadingInfo, "20x20@904,500 s4") && !InStr(f.loadingInfo, "905,500"), f.loadingInfo)
+s := KF("ScanResultField", { loading: 5, loadingInfo: f.loadingInfo })
+Check("T4-10i 해석 줄: loadingInfo는 허용 키 (20자에서 자르지 않음)", InStr(s, "loadingInfo '20x20@901,500 slds-spinner_container") && InStr(s, "20x20@904,500 s4'"), s)
+; 7.2.1 점검 R3: 후보 4개가 가장 길 때(하나 약 53자 + 구분 = 약 221자)도 잘리지 않음 (260자까지)
+li4 := ""
+Loop 4
+    li4 .= ((A_Index > 1) ? " / " : "") "80x60@1920,108" A_Index " slds-spinner_container slds-is…(57자)"
+s := KF("ScanResultField", { loadingInfo: li4 })
+Check("T4-10j 긴 후보 4개 (" StrLen(li4) "자)도 끝까지", StrLen(li4) > 200 && InStr(s, "loadingInfo '" li4 "'"), s)
+; 7.2.1 점검 R2: 기억한 창이 없어져 창 위치를 못 읽어도 위치 객체 요약이 오류 없이 나옴 (창 기준 0으로)
+FlowScan.Keep("ScanResultField", { combo: { x: 10, y: 20, w: 300, h: 30, value: "기타_기타", off: false } }), FlowScan.kept.hwnd := 0x7FFFFFF0
+s := "오류"
+try s := JoinL(FlowScan.StopFacts())
+Check("T4-10k 없는 창 + 위치 객체 = 오류 없이 창 기준 0", InStr(s, "combo 있음(화면 안 10,20 300x30, 값 '기타_기타')"), s)
+FlowScan.kept := 0
 
 ; ==========================================================
 ; 2026-10-26 (B3) 결정 읽기 요약 FlowScan.Facts / StopFacts - 허용 안 된 글자는 '(n자)'만, 원래 글자는 어디에도 없음
@@ -620,5 +650,128 @@ Check("CA-1 이미 선택됨(실시간 1) -> 누르지 않음 + 이유", how == 
 SelLive := 0, w := "x"
 how := UIAHelper.ClickAction({ Ptr: 0 }, &w)
 Check("CA-2 선택 안 됨 + 패턴 없음 -> '' (이유 없음 - ClickElement가 '누를 동작 없음')", how == "" && w == "", how "/" w)
+; ==========================================================
+; 7.3.0 (사용자 2026-10-27) F1 CSMS 결과 읽기 ScanCsmsResult - 표 칸 [50029](머리글 rg-header-cell / 데이터 rg-data-cell) + 고객 정보 묶음 [50026]
+;  가짜 화면: 고객 목록 머리글 y 320(가운데 330) / 계약 목록 머리글 '실사용자' 묶음 y 640 + 그 아래 '휴대폰번호'·'전화번호'·'주소' y 662, '계약번호' 2줄 높이
+;  - 고객 목록 '구독고객명'(x 50)과 계약 목록 '계약번호'(x 50)가 같은 x (바로 위 머리글 규칙)
+; ==========================================================
+HC(name, x, y, w, h := 20) => FE(name, 50029, x, y, w, h, false, "rg-header-cell rg-header")
+HG(name, x, y, w, h := 20) => FE(name, 50029, x, y, w, h, false, "rg-header-group-cell rg-header")   ; 묶음 머리글 (점검 csms-2)
+DC(text, x, y, w, h := 20) => FE(text, 50029, x, y, w, h, false, "rg-data-cell rg-data-readonly-cell")
+CsmsScreen(opt := 0) {   ; opt: { birth1, birth2, birth3, group, noCust, noCon, noRows, noContract }
+    O(k, d) => (IsObject(opt) && opt.HasOwnProp(k)) ? opt.%k% : d
+    a := [FE("CSMS", 50026, 0, 0, 1900, 900), FE(O("group", "휴대폰번호 010-1111-2222"), 50026, 1500, 200, 300, 30)
+        , HC("구독고객명", 50, 320, 150), HC("생년월일/사업자번호", 200, 320, 160)
+        , HC("계약번호", 50, 640, 150, 42), HG("실사용자", 400, 640, 500)
+        , HC("휴대폰번호", 400, 662, 120), HC("전화번호", 520, 662, 120), HC("주소", 640, 662, 260)
+        , FE("", 50029, 50, 358, 310, 20, false, "rg-data-row rg-focused-row")]   ; 줄 묶음 (데이터 칸 아님)
+    if (O("noCust", false))
+        a.Push(FE("조회결과가 없습니다", 50029, 50, 345, 310, 280, false, "rg-nodata"))
+    else if (!O("noRows", false)) {
+        a.Push(DC("김가", 50, 358, 150), DC(O("birth1", ""), 200, 358, 160))
+        a.Push(DC("이나", 50, 380, 150), DC(O("birth2", "19900101-1"), 200, 380, 160))
+        a.Push(DC("박다", 50, 402, 150), DC(O("birth3", "19851212-2"), 200, 402, 160))
+    }
+    if (O("noCon", false))
+        a.Push(FE("조회결과가 없습니다", 50029, 50, 690, 850, 150, false, "rg-nodata"))
+    else if (!O("noContract", false)) {
+        a.Push(DC("25000001", 50, 700, 150, 40), DC("010-9999-0000", 400, 700, 120), DC("", 520, 700, 120), DC("서울 A동", 640, 700, 260), DC("101호", 640, 720, 260))
+        a.Push(DC("25000002", 50, 740, 150, 40), DC("010-1111-2222", 400, 740, 120), DC("부산 B동", 640, 740, 260), DC("", 640, 760, 260))
+    }
+    return a
+}
+NextScan := FS(CsmsScreen())
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-1 계약자: 묶음 번호 일치 + 이름 칸 -> 결과 있음", c.ok && c.found && !c.none && c.groupHit && !c.contractHit && c.contractReady, c.found " " c.groupHit)
+Check("CS-2 이름 칸은 고객 목록 3개만 (같은 x의 계약번호 칸은 아님 - 바로 위 머리글)", c.nameCellN == 3 && c.custRowN == 3, c.nameCellN "/" c.custRowN)
+Check("CS-3 생년월일 빈 줄 건너뜀 -> 둘째 줄 / '숫자8-숫자1' -> 8자리", c.name == "이나" && c.birth == "19900101", c.name "/" c.birth)
+Check("CS-4 계약자 = 맨 위 계약 (계약번호 칸 2줄 범위 안 주소 칸을 이음)", c.addr == "서울 A동 101호", c.addr)
+Check("CS-5 결정 읽기: 고객 글자는 길이만 (허용 목록 없음)", FlowScan.kept.name == "ScanCsmsResult" && FlowScan.kept.res.name._len == 2 && FlowScan.kept.res.addr._len == StrLen("서울 A동 101호")
+    && FlowScan.kept.res.birth._len == 8 && FlowScan.kept.res.found == 1 && !FlowScan.FactsAllow.Has("ScanCsmsResult"))
+s := JoinL(FlowScan.StopFacts())
+Check("CS-5b 해석 줄에 이름·생년월일·주소 없음 (글자 수만)", InStr(s, "name (2자)") && !InStr(s, "이나") && !InStr(s, "19900101") && !InStr(s, "서울") && InStr(s, "nameCellN 3"), s)
+NextScan := FS(CsmsScreen({ group: "휴대폰번호 010-5555-6666" }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CS-6 실사용자: 계약 목록 번호 칸 -> 결과 있음 / 주소 = 번호가 맞는 계약", c.found && c.contractHit && !c.groupHit && c.addr == "부산 B동" && c.name == "이나", c.found " " c.addr)
+NextScan := FS(CsmsScreen({ group: "휴대폰번호 010-5555-6666" }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-7 계약자 조회는 계약 목록 번호를 보지 않음 (묶음만) -> 결과 아님", !c.found && !c.none && !c.contractHit)
+NextScan := FS(CsmsScreen({ group: "휴대폰번호 010-5555-6666" }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "")
+Check("CS-7b 종류 모름 -> 둘 다 봄 (계약 목록 번호 칸)", c.found && c.contractHit && c.addr == "부산 B동")
+NextScan := FS(CsmsScreen({ birth2: "", birth3: "" }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-8 생년월일 모두 빈 칸 -> 맨 위 줄 이름 + 빈 생년월일", c.found && c.name == "김가" && c.birth == "", c.name "/" c.birth)
+NextScan := FS(CsmsScreen({ birth1: "123-45-67890" }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-9 사업자번호는 그대로", c.name == "김가" && c.birth == "123-45-67890", c.birth)
+Check("CS-9b CsmsBirth 모양", FlowScan.CsmsBirth(" 19900101-1 ") == "19900101" && FlowScan.CsmsBirth("19900101") == "19900101" && FlowScan.CsmsBirth("19900101-12") == "19900101-12")
+NextScan := FS(CsmsScreen({ group: "휴대폰번호", noCust: true, noCon: true }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-10 결과 없음 = 고객 목록의 '조회결과가 없습니다' (묶음은 라벨만)", c.ok && c.none && !c.found && c.noResN == 2 && c.noResCust == 1 && c.contractReady && c.name == "")
+NextScan := FS(CsmsScreen({ group: "휴대폰번호 010-5555-6666", noCon: true }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-11 계약 목록만 '결과 없음' -> 결과 없음 아님 (고객 목록에 줄 있음)", !c.none && !c.found && c.noResCust == 0 && c.noResN == 1)
+NextScan := FS(CsmsScreen({ noContract: true }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-12 계약 목록 아직 안 그려짐 -> contractReady 0 (주소 빈 값)", c.found && !c.contractReady && c.addr == "", c.contractReady)
+NextScan := FS([FE("조회결과가 없습니다", 50029, 50, 345, 310, 280)])
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-13 머리글을 못 읽음 + '조회결과가 없습니다' -> 결과 없음", c.none && !c.custHdr && c.noResCust == 1)
+NextScan := FS([], -1)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-14 읽기 실패 -> ok 0 (Keep)", !c.ok && !c.found && !c.none && FlowScan.kept.name == "ScanCsmsResult" && FlowScan.kept.res.ok == 0)
+NextScan := FS([], 0)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-15 정상 읽기 0개 -> ok 1, 있음·없음 모두 아님", c.ok && !c.found && !c.none)
+; 점검 csms-1: 서명 (조회 전과 비교 - 메모리만, 결과·Keep에 없음)
+NextScan := FS(CsmsScreen())
+sg := 0
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &sg)
+Check("CS-16 서명: 고객 목록 줄(이름·생년월일) / 계약번호 칸 / 계약 그려짐", IsObject(sg) && sg.cust == "김가`t`n이나`t19900101-1`n박다`t19851212-2`n" && sg.con == "25000001`n25000002`n" && sg.conDrawn && !sg.conNone, IsObject(sg) ? sg.con : "없음")
+Check("CS-16b 서명은 결과·결정 읽기 기억에 없음", !c.HasOwnProp("cust") && !c.HasOwnProp("con") && !FlowScan.kept.res.HasOwnProp("cust") && !FlowScan.kept.res.HasOwnProp("con") && !InStr(JoinL(FlowScan.StopFacts()), "25000001"))
+NextScan := FS(CsmsScreen({ group: "휴대폰번호", noCust: true, noCon: true }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &sg)
+Check("CS-17 결과 없음 화면 서명: 고객 빈 값 / 계약 '조회결과가 없습니다'뿐", sg.cust == "" && sg.con == "" && !sg.conDrawn && sg.conNone)
+NextScan := FS([], -1)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &sg)
+Check("CS-17b 읽기 실패 -> 서명 0", sg == 0)
+; 점검 csms-2: 계약 목록 '휴대폰번호'·'주소'는 묶음 머리글 '실사용자' 안 열만
+OutsideScreen(withGrp) {
+    a := CsmsScreen({ group: "휴대폰번호 010-5555-6666" })
+    for el in a
+        if (el.Name == "010-1111-2222")
+            el.Name := "010-7777-8888"                         ; 실사용자 열의 번호는 다르게
+    a.Push(HC("휴대폰번호", 1000, 662, 120), DC("010-1111-2222", 1000, 740, 120))   ; 묶음 밖(다른 묶음) '휴대폰번호' 열에만 번호가 맞음
+    if (!withGrp) {
+        b := []
+        for el in a
+            if !(el.Name == "실사용자")
+                b.Push(el)
+        a := b
+    }
+    return a
+}
+NextScan := FS(OutsideScreen(true))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CS-18 묶음 '실사용자' 밖의 '휴대폰번호' 열은 보지 않음 -> 결과 아님", c.userGrp && !c.contractHit && !c.found, c.contractHit)
+NextScan := FS(OutsideScreen(false))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CS-18b 묶음 머리글을 못 찾으면 그 이름의 열 모두 (지금처럼)", !c.userGrp && c.contractHit && c.found)
+; 점검 csms-3: 가로 스크롤로 밀린 머리글이 고정 열 위에 겹침 -> 왼쪽 x·너비가 같은 머리글을 먼저
+ov := CsmsScreen()
+ov.InsertAt(3, HC("밀린열", 55, 320, 150))                    ; '구독고객명'(50, 150)보다 먼저 읽히고 가운데 x도 품음
+NextScan := FS(ov)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-19 겹친 머리글 -> 같은 x·너비 머리글('구독고객명')로 열을 정함", c.found && c.nameCellN == 3 && c.name == "이나", c.nameCellN)
+ov2 := CsmsScreen()
+for el in ov2
+    if (el.Name == "김가" || el.Name == "이나" || el.Name == "박다")
+        el.rx += 7, el.rw -= 10                                 ; 너비가 다른 칸 -> 가운데 x 규칙 (예전)
+NextScan := FS(ov2)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-19b 같은 x·너비 머리글이 없으면 가운데 x를 품은 바로 위 머리글 (예전 규칙)", c.found && c.nameCellN == 3, c.nameCellN)
+FlowScan.kept := 0
+
 Out("t3_uia: 통과 " PassN " / 실패 " FailN)
 ExitApp(FailN ? 1 : 0)

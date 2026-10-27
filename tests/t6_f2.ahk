@@ -40,6 +40,17 @@ global Recs := [], TabSelFixed := ""   ; 점검 고침(2026-10-24): StopRecord(W
 global SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""   ; 2차 점검 G3: 상태 저장·HUD 갱신 흉내 기록
 global ScrollArgs := []   ; 최적화 ENG-5: ScrollToTopFor가 넘겨받은 스캔
 global CopyN := 0         ; 최적화 GAP-5: 복사 횟수
+global RecMenuGoneN := 0, MinMaxRet := 0, MacroStartTick := 0   ; 7.3.0: 추천 메뉴 저절로 닫기 센 수 / 상담 창 최소화(-1) 흉내 / 작업 시작 시각(읽는 사이 끼어든 작업)
+global TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := [], TimerLog := []   ; 7.3.0 점검: 앞 탭 제목 / 창을 앞으로 가져오면 최소화 풀림 / 키 떼기 기다림(그때 작업 중인지) / 저절로 닫기 타이머 주기
+global TargetHwndRet := 1, RecMenuWhyLogged := false   ; 7.3.0 점검 fix-9·fix-2: 상담 창 찾기 결과 / 이 메뉴에서 '판정 못 함' 이유 로그를 남겼는지
+FakeSetTimer(fn, period := "") {
+    global TimerLog
+    TimerLog.Push(period)
+}
+WaitSelectKeysUp() {
+    global KeysUpCalls, IsMacroRunning
+    KeysUpCalls.Push(IsMacroRunning ? 1 : 0)
+}
 
 ; ---------- 가짜 함수 ----------
 FakeSend(k) {
@@ -60,8 +71,8 @@ FakeToolTip(*) => 0
 FakeMsgBox(*) => MsgRet
 FakeWinExist(*) => 1
 FakeWinActive(*) => 1
-FakeWinGetTitle(*) => "제목"
-FakeWinGetMinMax(*) => 0
+FakeWinGetTitle(*) => TitleRet   ; (7.3.0 점검 recmenu-1: 앞 탭 제목 - 기본은 세일즈포스 상담 화면)
+FakeWinGetMinMax(*) => MinMaxRet
 Tip(msg, ms := 2000) {
     global Tips
     Tips.Push(msg)
@@ -127,10 +138,12 @@ CountTag(tag) {
         n += (c == tag)
     return n
 }
-GetTargetChromeHwnd() => 1
+GetTargetChromeHwnd() => TargetHwndRet   ; (7.3.0 점검 fix-9: 상담 창 찾기 결과 - 기본 1)
 ActivateWin(*) {
-    global ActivateRet, ActivateN
+    global ActivateRet, ActivateN, RestoreOnActivate, MinMaxRet
     ActivateN++
+    if (RestoreOnActivate && ActivateRet)   ; 7.3.0 점검 sweep-2: 최소화된 창을 앞으로 가져오면 복원됨
+        MinMaxRet := 0
     return ActivateRet
 }
 GetWinRect(*) => [0, 0, 1936, 1048]
@@ -164,8 +177,11 @@ ShowHistoryMenu() {
     HistShown++
 }
 class PopupManager {
-    static IsOpen := false, active := ""
+    static IsOpen := false, active := "", Busy := false, cfg := 0   ; Busy: 7.3.0 추천 메뉴 저절로 닫기 (고른 작업 처리 중이면 건너뜀) / cfg: Show가 받은 설정
     static IsActive(id) => (this.active == id)
+    static Show(config) {   ; 7.3.0 점검 recmenu-3: 실제 ShowRecommendMenu 시험용
+        this.active := config.id, this.IsOpen := true, this.cfg := config
+    }
     static Close() {
         this.active := "", this.IsOpen := false
     }
@@ -207,6 +223,7 @@ class FakeScan {
         this.drawerFn := 0, this.treeFn := 0, this.treeQ := [], this.modalFn := 0, this.recFn := 0, this.entry := 0, this.inlineFn := 0
         this.waitItemQ := [], this.waitArgs := [], this.treeScans := 0
         this.drawerScans := 0, this.tabClickScans := Map(), this.entryRec := false, this.markN := 0
+        this.applyFn := 0, this.applyN := 0, this.kept := 0
     }
     static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
         this.drawerScans++
@@ -266,6 +283,12 @@ class FakeScan {
         this.recModalSeen := true, this.markN += 1
     }
     static ScanRecommendModal(h) => this.recFn.Call()
+    ; 7.3.0: 추천 창 대화상자만 읽기 흉내 (applyFn 없으면 읽기 실패 - 예전 시험은 그대로 진행) / 실제처럼 결정 읽기 기억(kept)을 바꿈
+    static applyFn := 0, applyN := 0, kept := 0, applyH := 0
+    static ScanRecommendApply(h, wantBtn := true) {
+        this.applyN++, this.kept := "추천적용 읽기", this.applyH := h   ; applyH: 읽은 창 (점검 fix-9)
+        return this.applyFn ? this.applyFn.Call() : { ok: false, open: false, btn: 0, btnCount: 0 }
+    }
     static entryRec := false   ; 7.0.3 시험: 시작 스캔(연필 찾기)에서 추천 창이 보였는지
     static ScanF2Entry(h, a, b) {
         this.recModalSeen := this.entryRec
@@ -298,6 +321,9 @@ ResetAll() {
     Recs := [], TabSelFixed := ""
     SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""
     ScrollArgs := [], CopyN := 0
+    MinMaxRet := 0, RecMenuGoneN := 0, PopupManager.Busy := false   ; 7.3.0
+    TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := [], TimerLog := []   ; 7.3.0 점검
+    TargetHwndRet := 1, RecMenuWhyLogged := false, FakeScan.applyH := 0
     UIAHelper.expQ := [], UIAHelper.expN := 0
     StopRecommendWatcher()
     PopupManager.Close()
@@ -305,6 +331,14 @@ ResetAll() {
 }
 LastStop() => Stops.Length ? Stops[Stops.Length] : { reason: "", step: "", done: "", tip: "", cts: 0, focus: false }
 LastRun() => Runs.Length ? Runs[Runs.Length] : ""
+CountLog(s) {   ; 7.3.0 점검 fix-2: 그 글이 든 로그 줄 수
+    global Logs
+    c := 0
+    for l in Logs
+        if InStr(l, s)
+            c++
+    return c
+}
 HasLog(s) {
     for l in Logs
         if InStr(l, s)
@@ -603,6 +637,145 @@ SetupRec(1)
 InnerQ := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 ProcessRecommendSelect(2)
 Ck("(a7) 추천 2번 체크 반영 안 됨 -> 멈춤 (#123)", LastStop().reason == "추천 2번 유형 체크 반영 안 됨" && HistShown == 0, LastStop().reason)
+
+; (a8) 7.3.0 (사용자 2026-10-27): 추천 창이 아예 없으면 멈추지 않음 - [F4] 이력셋 팝업 / [F1]~[F3] 메뉴만 닫고 툴팁 (창 활성화·누르기 없음)
+NoDlg() => { ok: true, open: false, btn: 0, btnCount: 0 }
+SetupRec(1)
+FakeScan.applyFn := NoDlg
+ProcessRecommendSelect(4)
+Ck("(a8) 추천 창 없음 + [F4] -> 이력셋 팝업, 멈춤·누르기·창 활성화 없음", HistShown == 1 && Stops.Length == 0 && Clicks.Length == 0 && ActivateN == 0
+    && LastRun() == "넘김 - 추천 창 없음(이력셋 팝업)" && HasLog("REC  추천 창 없음 -> [F4] 이력셋 팝업을 엶 (멈추지 않음)") && FakeScan.applyN == 1, LastRun())
+SetupRec(1)
+FakeScan.applyFn := NoDlg
+ProcessRecommendSelect(2)
+Ck("(a8b) 추천 창 없음 + [F2] -> 메뉴만 닫고 툴팁 (이력셋·오류 파일 없음)", HistShown == 0 && Stops.Length == 0 && Recs.Length == 0 && Clicks.Length == 0
+    && LastRun() == "완료(추천 창 없음 - 메뉴만 닫음)" && HasTip("추천 메뉴만 닫았습니다") && HasLog("REC  추천 창 없음 -> [F2] 추천 메뉴만 닫음 (멈추지 않음)"), LastRun())
+Ck("(a8b2) 점검 sweep-1: [F1]~[F3]은 작업 중인 채로 고른 키를 뗄 때까지 기다린 뒤 끝냄 / [F4]는 기다리지 않음 (팝업 HeldKeys)", KeysUpCalls.Length == 1 && KeysUpCalls[1] == 1, KeysUpCalls.Length)
+SetupRec(1)
+FakeScan.applyFn := NoDlg
+ProcessRecommendSelect(4)
+Ck("(a8b3) [F4] 추천 창 없음 -> 키 떼기 기다림 없이 이력셋 팝업", KeysUpCalls.Length == 0 && HistShown == 1)
+SetupRec(1)
+FakeScan.applyFn := NoDlg, TitleRet := "CSMS - 콜센터"
+ProcessRecommendSelect(4)
+Ck("(a8f) 점검 recmenu-1: 앞 탭이 CSMS -> 추천 창 없음으로 보지 않고(읽지 않음) 지금처럼 진행", FakeScan.applyN == 0 && HistShown == 1 && LastRun() == "완료" && CountTag("free") == 1, LastRun())
+SetupRec(1)
+FakeScan.applyFn := NoDlg, TitleRet := "새 탭 - Chrome"
+ProcessRecommendSelect(1)
+Ck("(a8g) 앞 탭이 상담 화면이 아님(제목에 Salesforce·콜센터 없음) -> 지금처럼 진행", FakeScan.applyN == 0 && LastRun() == "완료" && CountTag("row1") == 1, LastRun())
+Ck("(a8g2) 점검 fix-2: 판정 못 한 이유 로그 한 줄 (제목 글자 없음)", CountLog("REC  추천 창 없음 판정 못 함 (창 제목: Salesforce·콜센터 낱말 없음)") == 1 && !HasLog("새 탭"))
+SetupRec(1)
+FakeScan.applyFn := NoDlg, TitleRet := "CSMS - 콜센터"
+ProcessRecommendSelect(4)
+Ck("(a8f2) 앞 탭이 CSMS -> 이유 로그 '창 제목: CSMS 있음' 한 줄", CountLog("REC  추천 창 없음 판정 못 함 (창 제목: CSMS 있음)") == 1)
+SetupRec(1)
+FakeScan.applyFn := () => { ok: false, open: false, btn: 0, btnCount: 0 }
+ProcessRecommendSelect(1)
+Ck("(a8c) 읽기 실패 -> 지금처럼 진행 (체크·무상·처리내용 -> 이력셋)", HistShown == 1 && LastRun() == "완료" && CountTag("row1") == 1 && ActivateN == 1, LastRun())
+Ck("(a8c2) 이유 로그 '화면 읽기 실패' 한 줄", CountLog("REC  추천 창 없음 판정 못 함 (화면 읽기 실패)") == 1)
+SetupRec(1)
+FakeScan.applyFn := () => { ok: true, open: true, btn: 0, btnCount: 0 }
+ProcessRecommendSelect(4)
+Ck("(a8d) 추천 창 있음 -> 지금처럼 진행", HistShown == 1 && LastRun() == "완료" && CountTag("free") == 1, LastRun())
+SetupRec(1)
+FakeScan.applyFn := NoDlg, MinMaxRet := -1
+ProcessRecommendSelect(4)
+Ck("(a8e) 상담 창 최소화(앞으로 가져와도 최소화 그대로) -> 대화상자를 읽지 않고 지금처럼 진행", FakeScan.applyN == 0 && HistShown == 1 && LastRun() == "완료", FakeScan.applyN)
+Ck("(a8e2) 이유 로그는 앞으로 가져온 뒤 판정으로 한 줄 ('최소화')", CountLog("REC  추천 창 없음 판정 못 함 (최소화)") == 1, CountLog("판정 못 함"))
+SetupRec(1)
+FakeScan.applyFn := NoDlg, MinMaxRet := -1, RestoreOnActivate := true
+ProcessRecommendSelect(4)
+Ck("(a8h) 점검 sweep-2: 최소화된 창 -> 앞으로 가져온 뒤 다시 확인 -> 추천 창 없음이면 이력셋 팝업 (누르기 없음)", FakeScan.applyN == 1 && ActivateN == 1 && HistShown == 1 && Clicks.Length == 0
+    && LastRun() == "넘김 - 추천 창 없음(이력셋 팝업)", LastRun())
+MinMaxRet := 0, RestoreOnActivate := false
+
+; (a9) 7.3.0 추천 메뉴 저절로 닫기 (RecMenuAutoCloseTick - 0.5초 타이머의 한 번)
+RecMenuOpen() {
+    PopupManager.active := "recommend", PopupManager.IsOpen := true
+}
+ResetAll()
+RecMenuOpen()
+FakeScan.applyFn := NoDlg, FakeScan.kept := "앞 기억"
+RecMenuAutoCloseTick()
+Ck("(a9) 추천 창 없음 1번 -> 아직 닫지 않음 (센 수 1) / 결정 읽기 기억은 그대로", PopupManager.IsActive("recommend") && RecMenuGoneN == 1 && FakeScan.applyN == 1 && FakeScan.kept == "앞 기억")
+RecMenuAutoCloseTick()
+Ck("(a9b) 연달아 2번 -> 메뉴 닫음 + 로그 한 줄 (안내 없음) + 타이머 끔", !PopupManager.IsActive("recommend") && RecMenuGoneN == 0 && HasLog("REC  상담 결과 추천 창이 없어 추천 메뉴를 저절로 닫음 (0.5초 간격 2번 확인)") && Tips.Length == 0
+    && TimerLog.Length == 1 && TimerLog[1] == 0)
+ResetAll()
+RecMenuOpen()
+FakeScan.applyFn := NoDlg, TitleRet := "CSMS - 콜센터", RecMenuGoneN := 1
+RecMenuAutoCloseTick()
+Ck("(a9g) 점검 recmenu-1: 앞 탭이 CSMS -> 판정 못 함: 읽지 않고 센 수 처음부터·메뉴 그대로", FakeScan.applyN == 0 && RecMenuGoneN == 0 && PopupManager.IsActive("recommend"))
+RecMenuAutoCloseTick()
+RecMenuAutoCloseTick()
+Ck("(a9g2) 점검 fix-2: 판정 못 한 이유 로그는 이 메뉴에서 한 번만 (제목 글자 없음)", CountLog("REC  추천 창 없음 판정 못 함 (창 제목: CSMS 있음)") == 1 && !HasLog("CSMS - 콜센터"), CountLog("판정 못 함"))
+TimerLog := []
+PopupManager.Close()
+RealShowRecommendMenu()                                   ; 새 메뉴 -> 다시 한 번 남길 수 있음 (StartRecMenuAutoClose가 표시를 비움)
+RecMenuAutoCloseTick()
+Ck("(a9g3) 새 추천 메뉴에서는 다시 한 줄", CountLog("REC  추천 창 없음 판정 못 함 (창 제목: CSMS 있음)") == 2)
+ResetAll()
+RecMenuOpen()
+FakeScan.applyFn := () => { ok: false, open: false, btn: 0, btnCount: 0 }
+RecMenuAutoCloseTick()
+Ck("(a9g4) 읽기 실패 -> 이유 '화면 읽기 실패'", HasLog("REC  추천 창 없음 판정 못 함 (화면 읽기 실패)") && RecMenuGoneN == 0)
+; 점검 fix-9: 저절로 닫기도 추천 선택처럼 GetTargetChromeHwnd()의 상담 창을 읽음 (앞에 있는 아무 크롬 창이 아님)
+ResetAll()
+RecMenuOpen()
+FakeScan.applyFn := NoDlg, TargetHwndRet := 7
+RecMenuAutoCloseTick()
+Ck("(a9h) 상담 창 찾기 결과(7)를 읽음", FakeScan.applyH == 7 && FakeScan.applyN == 1 && RecMenuGoneN == 1, FakeScan.applyH)
+ResetAll()
+RecMenuOpen()
+FakeScan.applyFn := NoDlg, TargetHwndRet := 0
+RecMenuAutoCloseTick()
+Ck("(a9i) 상담 창을 못 찾음 -> 읽지 않음 (소프트폰 등 다른 크롬 창으로 가지 않음)", FakeScan.applyN == 0 && RecMenuGoneN == 0 && PopupManager.IsActive("recommend"))
+; (a10) 점검 recmenu-3: ShowRecommendMenu(실제 블록 - RealShowRecommendMenu)가 저절로 닫기 타이머를 켜고, 메뉴가 닫히면 다음 틱이 끔
+ResetAll()
+RecMenuGoneN := 5
+RealShowRecommendMenu()
+Ck("(a10) 추천 메뉴를 띄우면 저절로 닫기 타이머 켬 (0.5초)·센 수 처음부터", PopupManager.IsActive("recommend") && TimerLog.Length == 1 && TimerLog[1] == 500 && RecMenuGoneN == 0, TimerLog.Length)
+PopupManager.Close()
+RecMenuAutoCloseTick()
+Ck("(a10b) 메뉴가 닫히면 다음 틱에서 타이머 끔 (읽지 않음)", TimerLog.Length == 2 && TimerLog[2] == 0 && FakeScan.applyN == 0)
+RecMenuOpen()
+TimerLog := []
+RealShowRecommendMenu()
+Ck("(a10c) 메뉴가 이미 떠 있으면 다시 그리지 않음 (타이머도 다시 켜지 않음)", TimerLog.Length == 0)
+NoDlgWithTask() {   ; 읽는 사이 다른 작업이 끼어듦 (BeginMacro가 MacroStartTick을 바꿈)
+    global MacroStartTick
+    MacroStartTick += 1
+    return NoDlg()
+}
+ResetAll()
+RecMenuOpen()
+FakeScan.applyFn := NoDlgWithTask, FakeScan.kept := "앞 기억"
+RecMenuAutoCloseTick()
+Ck("(a9f) 읽는 사이 작업이 끼어듦 -> 결정 읽기 기억을 되돌리지 않음 (끼어든 작업 기억을 덮지 않게)", FakeScan.kept == "추천적용 읽기" && RecMenuGoneN == 1, FakeScan.kept)
+ResetAll()
+RecMenuOpen()
+seqA := [NoDlg(), { ok: true, open: true, btn: 0, btnCount: 0 }, NoDlg(), { ok: false, open: false, btn: 0, btnCount: 0 }, NoDlg()]
+FakeScan.applyFn := () => seqA.RemoveAt(1)
+Loop 5
+    RecMenuAutoCloseTick()
+Ck("(a9c) 없음·있음·없음·읽기 실패·없음 -> 연달아 2번이 아니라 닫지 않음", PopupManager.IsActive("recommend") && RecMenuGoneN == 1, RecMenuGoneN)
+ResetAll()
+RecMenuOpen()
+FakeScan.applyFn := NoDlg
+IsMacroRunning := true
+RecMenuAutoCloseTick()
+IsMacroRunning := false
+PopupManager.Busy := true
+RecMenuAutoCloseTick()
+PopupManager.Busy := false
+MinMaxRet := -1
+RecMenuAutoCloseTick()
+MinMaxRet := 0
+Ck("(a9d) 작업 중·고른 작업 처리 중·상담 창 최소화 -> 건너뜀 (읽지 않음)", FakeScan.applyN == 0 && PopupManager.IsActive("recommend") && RecMenuGoneN == 0, FakeScan.applyN)
+PopupManager.active := "history", RecMenuGoneN := 1
+RecMenuAutoCloseTick()
+Ck("(a9e) 다른 팝업(이력셋) -> 읽지 않고 센 수 비움 (타이머 끔)", FakeScan.applyN == 0 && RecMenuGoneN == 0 && PopupManager.active == "history")
+ResetAll()
 
 ; (b) 감시 한도
 WatchCase(busy, popup) {

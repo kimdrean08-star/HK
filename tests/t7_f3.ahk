@@ -76,7 +76,7 @@ Merge(base, p) {
     return base
 }
 RF(p := 0) => Merge({ ok: true, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
-    , loading: 0, saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }, p)   ; (2026-10-26: 로딩·[저장]·[취소] 개수 - ScanResultField)
+    , loading: 0, loadingInfo: "", saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }, p)   ; (2026-10-26: 로딩·[저장]·[취소] 개수 - ScanResultField)
 SM(p := 0) => Merge({ titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0 }, p)   ; (7.0.3: 서랍 영역 drawerRc는 읽지 않음)
 TT(text) {
     x := E("title", 100, 500, 400, 30), x.text := text, x.hasText := (Trim(text) != "")
@@ -398,14 +398,14 @@ TestSetResult() {
     ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ combo: C("기타_부재"), ambiguous: "콤보 2개" })]
     r := F3SetResult(1)
     Check("N3c 기다리는 중 칸 여럿 = 멈춤", r.act == "stop" && InStr(r.why, "여럿(콤보 2개)") && Joined(G.clicks) == "pencil")
-    ; N4 [저장] 앞 로딩이 보이면 끝날 때까지 기다렸다 누름
+    ; N4 (7.2.1 바뀜) [저장] 앞 로딩만 있고 짝 1 = 기다리지 않고 누름 (로딩은 [저장] 앞 조건이 아님 - 누르기 직전 개수는 기준으로만)
     ResetMock(), G.RQ := [View(), EdPair("기타_부재", 1), EdPair("기타_부재", 1), EdPair("기타_부재", 0), Saved("기타_부재")]
     r := F3SetResult(1)
-    Check("N4 [저장] 앞 로딩 -> 로딩 끝나고 누름", r.act == "ok" && Joined(G.clicks) == "pencil,save" && G.rCount == 5)
-    ; N4b 로딩이 끝나지 않음 -> 누르지 않고 멈춤
+    Check("N4 [저장] 앞 로딩 1·짝 1 = 기다리지 않고 누름 (7.2.1)", r.act == "ok" && Joined(G.clicks) == "pencil,save" && !HasLog("[저장] 기다림") && HasLog("로딩 기준 1"))
+    ; N4b (7.2.1 바뀜) 로딩이 그대로여도 누름 ('로딩이 끝나지 않음' 멈춤 없앰) -> 늘어남·보기 값이 없으면 확인 안 됨
     ResetMock(), G.RQ := [View(), EdPair("기타_부재", 1)]
     r := F3SetResult(1)
-    Check("N4b 로딩이 끝나지 않음 = 누르지 않고 멈춤", r.act == "stop" && InStr(r.why, "로딩이 끝나지 않음") && Joined(G.clicks) == "pencil")
+    Check("N4b 로딩 1 그대로 = 누르고 확인 안 됨 (멈추지 않음)", r.act == "unconf" && Joined(G.clicks) == "pencil,save" && r.rec.why == "[저장] 누름 -> 저장 확인 안 됨" && !InStr(r.rec.why, "로딩"))   ; (점검 R5: rec.why로)
     ; N4c [저장] 사용 불가였다가 사용 가능 -> 누름
     ResetMock(), G.RQ := [View(), RF({ combo: C("기타_부재"), pairs: 1, save: Sv(0) }), EdPair("기타_부재"), Saved("기타_부재")]
     r := F3SetResult(1)
@@ -414,10 +414,10 @@ TestSetResult() {
     ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), EdPair("기타_부재", 0)]
     r := F3SetResult(1)
     Check("N5 누른 뒤 로딩 나타났다 사라짐 = 확인 (로딩 끝)", r.act == "ok" && Joined(G.clicks) == "save" && HasLog("저장 확인 (로딩 끝"))
-    ; N5b 누른 뒤 로딩이 사라지고 보기 줄이 그 값 = 확인 (로딩 끝 - 먼저 본 신호)
+    ; N5b (7.2.1 바뀜) 누른 뒤 로딩이 늘었다가 보기 줄이 그 값 = 보기 값을 먼저 봄 (로딩 개수와 상관없이)
     ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), Saved("기타_부재")]
     r := F3SetResult(1)
-    Check("N5b 로딩 뒤 보기 값 같음 = 확인 (로딩 끝)", r.act == "ok" && HasLog("저장 확인 (로딩 끝"))
+    Check("N5b 로딩 뒤 보기 값 같음 = 확인 (보기 값 - 먼저 확인)", r.act == "ok" && HasLog("저장 확인 (보기 값"))
     ; N6 로딩 없이 보기 값 = 확인 (보기 값)
     ResetMock(), G.RQ := [EdPair("기타_부재"), Saved("기타_부재")]
     r := F3SetResult(1)
@@ -425,14 +425,14 @@ TestSetResult() {
     ; N7 로딩 끝인데 보기 값이 다름 = 확인 안 됨 (다시 누르지 않음)
     ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), Saved("기타_기타")]
     r := F3SetResult(1)
-    Check("N7 로딩 끝인데 보기 값 다름 = unconf (다시 안 누름)", r.act == "unconf" && Joined(G.clicks) == "save" && HasLog("로딩 봤음"))
+    Check("N7 로딩 끝인데 보기 값 다름 = unconf (다시 안 누름)", r.act == "unconf" && Joined(G.clicks) == "save" && HasLog("로딩 늘어난 것 봤음 / 로딩 기준 0"))
     ResetMock(), G.RQ := [EdPair("기타_부재"), EdPair("기타_부재", 1), EdPair("재통화")]
     r := F3SetResult(1)
     Check("N7b 로딩 끝인데 콤보 값 다름 = unconf", r.act == "unconf" && Joined(G.clicks) == "save")
     ; N7c 로딩도 보기 값도 없음 = unconf (로딩 못 봄)
     ResetMock(), G.RQ := [EdPair("기타_부재")]
     r := F3SetResult(1)
-    Check("N7c 신호 없음 = unconf (로딩 못 봄)", r.act == "unconf" && HasLog("로딩 못 봄"))
+    Check("N7c 신호 없음 = unconf (늘어난 로딩 못 봄)", r.act == "unconf" && HasLog("로딩 늘어난 것 못 봄"))
     ; N8 바꾸는 경우의 진단 줄
     ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk(), Saved()]
     r := F3SetResult(1)
@@ -444,7 +444,8 @@ TestSetResult() {
     ; ===== 점검 F1·F3 (2026-10-26): 기다림은 누를 수 있음·추천 창·짝 2개 이상·시간 초과로만 끝남 (콤보가 한 번 안 잡혀도 계속 기다림) =====
     ResetMock(), G.RQ := [View(), RF({ combo: C("기타_부재"), pairs: 0, loading: 1 }), EdPair("기타_부재", 1), EdPair("기타_부재", 0), Saved("기타_부재")]
     r := F3SetResult(1)
-    Check("F3a 연필 뒤 '짝 0·로딩 1 -> 짝 1·로딩 1 -> 짝 1·로딩 0' = 기다렸다 누름", r.act == "ok" && Joined(G.clicks) == "pencil,save" && G.rCount == 5)
+    Check("F3a 연필 뒤 '짝 0·로딩 1 -> 짝 1·로딩 1' = 짝이 보이면 로딩과 상관없이 누름 (7.2.1) -> 보기 값", r.act == "ok" && Joined(G.clicks) == "pencil,save" && G.rCount == 5
+        && HasLog("로딩 기준 1") && HasLog("저장 확인 (보기 값"))
     ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ row: E("row"), rowValue: "응대중", pairs: 1, save: Sv() }), EdPair("기타_부재"), Saved("기타_부재")]
     r := F3SetResult(1)
     Check("F3b 기다리는 중 콤보 한 번 빠졌다 다시 잡힘 = 계속 기다려 누름 (F1)", r.act == "ok" && Joined(G.clicks) == "pencil,save")
@@ -467,6 +468,52 @@ TestSetResult() {
     ResetMock(), G.RQ := [EdPair("기타_부재")]
     r := F3SetResult(1)
     Check("F3h unconf 기록에 그 순간의 결정 읽기 줄 (facts)", r.act == "unconf" && IsObject(r.rec.facts) && r.rec.facts.lines[1] == "가짜 결정 줄 r" G.rCount " b0" && r.rec.facts.HasOwnProp("tick"))
+    ; ===== 7.2.1 (업무 PC 7.2.0 오류 파일 2026-10-27 09:21 - 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개 = '로딩 2') =====
+    LI := "29x17@958,532 slds-spinner_container / 16x16@1180,240 slds-assistive-text"
+    L2(p) => RF(Merge({ loading: 2, loadingInfo: LI }, p))
+    ; W1 업무 PC 순서 재현: 콤보 '응대중'·짝 1·로딩 2 -> 기타_기타 고름 -> 값 확인 -> 기다리지 않고 [저장] -> 로딩 2 -> 3 -> 2 = 확인(로딩 끝)
+    ;  (점검 F3·R4: 저장 확인 줄 끝에 기준 읽기와 늘어난 것을 처음 본 읽기의 후보 정보)
+    GI := LI " / 29x17@958,532 forceInlineSpinner"
+    ResetMock(), G.RQ := [L2({ combo: C("응대중"), pairs: 1, save: Sv() }), L2({ combo: C("응대중", 1), opt: E("opt"), optCount: 1, pairs: 1, save: Sv() })
+        , L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })
+        , L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3, loadingInfo: GI }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })]
+    r := F3SetResult(1)
+    Check("W1 업무 PC 순서: 로딩 2(늘 떠 있음) -> 기다리지 않고 [저장] -> 2→3→2 = 확인(로딩 끝)", r.act == "ok" && Joined(G.clicks) == "combo,opt,save" && !HasLog("[저장] 기다림")
+        && HasLog("저장 확인 (로딩 끝"))
+    Check("W1c 저장 확인 줄 끝 = 로딩 기준 + 기준 때 [후보] + 늘어난 때 [후보] (점검 F3·R4)", HasLog("/ 로딩 기준 2 / 기준 때 [" LI "] / 늘어난 때 [" GI "])"))
+    Check("W1b 진단 줄 = 로딩 개수 + 후보 정보 (괄호)", HasLog("처리결과 편집 칸 - 보기 '응대중' / 콤보 '응대중' 사용가능 1 / 짝 1 / 로딩 2 (" LI ") -> 바꿈"))
+    ; W2 로딩 2 그대로 + 보기 값 = 확인(보기 값)
+    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ row: E("row"), rowValue: "기타_기타" })]
+    r := F3SetResult(1)
+    Check("W2 로딩 2 그대로 + 보기 값 = 확인(보기 값)", r.act == "ok" && Joined(G.clicks) == "save" && HasLog("저장 확인 (보기 값") && HasLog("로딩 기준 2"))
+    ; W2b 점검 R5: 기준 2에서 누른 뒤 보기 값과 로딩 3이 함께 = '보기 값'으로 확인 (보기 값을 로딩보다 먼저 봄)
+    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ row: E("row"), rowValue: "기타_기타", loading: 3 })]
+    r := F3SetResult(1)
+    Check("W2b 보기 값 + 로딩 3(기준 2보다 많음) = 보기 값으로 확인 (로딩보다 먼저)", r.act == "ok" && HasLog("저장 확인 (보기 값") && !HasLog("늘어난 때"))
+    ; W3 로딩 2 그대로 + 편집 칸 남음 = 확인 안 됨 (10초 x 대기배율 - 다시 안 누름)
+    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })]
+    r := F3SetResult(1)
+    Check("W3 로딩 2 그대로 + 편집 칸 남음 = unconf (다시 안 누름) + 기준 때 후보", r.act == "unconf" && Joined(G.clicks) == "save" && HasLog("로딩 늘어난 것 못 봄 / 로딩 기준 2 / 기준 때 [" LI "])"))
+    ; W4 로딩 0 기준 0 -> 1 -> 0 = 로딩 끝
+    ResetMock(), G.RQ := [EdPair("기타_기타"), EdPair("기타_기타", 1), EdPair("기타_기타", 0)]
+    r := F3SetResult(1)
+    Check("W4 로딩 0 기준 0→1→0 = 로딩 끝 (후보 정보 없으면 안 붙임)", r.act == "ok" && HasLog("저장 확인 (로딩 끝") && HasLog("로딩 기준 0)"))
+    ; W5 로딩 2 기준에서 늘지 않고 줄기만 (2 -> 1) = 신호 아님 -> unconf
+    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 1 })]
+    r := F3SetResult(1)
+    Check("W5 기준보다 늘지 않고 줄기만 = 신호 아님 (unconf)", r.act == "unconf")
+    ; W6 점검 R1: 늘어난 뒤 줄·콤보가 둘 다 안 읽힌 읽기(폼을 다시 그리는 중)는 '로딩 끝'으로 보지 않음
+    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3, loadingInfo: GI }), RF({ loading: 1 })]
+    r := F3SetResult(1)
+    Check("W6 늘어난 뒤 줄·콤보 없는 읽기만 = 로딩 끝 아님 (unconf + 늘어난 때 후보)", r.act == "unconf" && HasLog("로딩 늘어난 것 봤음 / 로딩 기준 2 / 기준 때 [" LI "] / 늘어난 때 [" GI "])"))
+    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3 }), RF({ loading: 1 }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })]
+    r := F3SetResult(1)
+    Check("W6b 줄·콤보 없는 읽기 뒤 콤보가 읽히면 = 로딩 끝", r.act == "ok" && HasLog("저장 확인 (로딩 끝"))
+    ; W7 점검 G1: 연필 뒤 '짝 0·로딩 0' -> 기다림 마지막 읽기 '짝 1·로딩 2' -> 기준은 마지막 읽기(2) -> 누른 뒤 2 그대로 = 늘어남 아님 (unconf)
+    ResetMock(), G.RQ := [View(), RF({ combo: C("기타_부재"), pairs: 0, loading: 0 }), L2({ combo: C("기타_부재"), pairs: 1, save: Sv() })]
+    r := F3SetResult(1)
+    Check("W7 기다림 길: 기준 = 기다림의 마지막 읽기 (로딩 기준 2 / 늘어난 것 못 봄)", r.act == "unconf" && Joined(G.clicks) == "pencil,save" && HasLog("[저장] 기다림")
+        && HasLog("로딩 늘어난 것 못 봄 / 로딩 기준 2 / 기준 때 [" LI "])"))
     ; N10 진단 줄 값 20자 자름
     ResetMock(), F3ResultTarget := "기타_기타", G.RQ := [RF({ combo: C("가나다라마바사아자차카타파하가나다라마바사아자"), pairs: 1, save: Sv() }), Saved("가나다라마바사아자차카타파하가나다라마바사아자")]
     r := F3SetResult(1)

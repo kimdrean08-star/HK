@@ -9,7 +9,8 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SafeGetFileStamp', 'ReadTextAuto', 'E
          'ParseHistoryTemplates', 'ApplyHistoryTemplates', 'OptionSpecs', 'ParseOptions', 'OptionValue', 'OptionLineKey',
          'StrayOptionLinesNote', 'ApplyOptions', 'LoadOptions', 'ApplyTemplateVars', 'GetTemplate', 'ToIndex', 'GetProductInfo',
          'ProductCellLooksWrong', 'SymptomMenuInfoRows', 'FitOneLine', 'SelectSymptom', 'SymptomMenuCancel',
-         'StopWorkPaste', 'WaitWorkFocus', 'ChromeEditFocused', 'NotepadBodyFocused', 'WaitSelectKeysUp'
+         'StopWorkPaste', 'WaitWorkFocus', 'ChromeEditFocused', 'NotepadBodyFocused', 'WaitSelectKeysUp',
+         'ResetSessionVariables', 'VarPick', 'ShowHistoryMenu', 'BindAction'   # 7.3.0 생년월일 변수 (변수삭제·F4 팝업 '생년월일' 줄·VarPick birth)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 "블록 -> $out"
