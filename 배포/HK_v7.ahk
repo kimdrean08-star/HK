@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.5.0"
+global ScriptVersion        := "7.6.0"
 global HKLibWant            := "7.5.0"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
@@ -66,6 +66,11 @@ global CurrentPhoneNumber   := ""
 global CurrentContractNo    := ""
 global CurrentProductGroup  := ""
 global CurrentBirthDate     := ""
+global CurrentArsType       := ""
+global CurrentCsmsName      := ""
+global CurrentCsmsKind      := ""
+global CurrentCsmsAddr      := ""
+global CurrentArsVerified   := false
 global LastRecordedPhone    := ""
 global CallWaitBasePhone    := ""
 global Step3ClipBak         := ""
@@ -74,8 +79,9 @@ global Step4ClipBakText     := ""
 global Step4ClipBakAll      := ""
 global PendingRelease       := ""
 global HudGui               := ""
-global HudTextCtrl          := ""
-global HudAlpha             := 170
+global HudRowCtrls          := []
+global HudWidth             := 440
+global HudAlpha             := 225
 global IsWaitingCall        := false
 global CallDeferNoticed     := false
 global CallDeferPending     := false
@@ -327,6 +333,7 @@ if (PopupManager.ActionKey == "F12")
 PopupManager.ActionKey := ""
 }
 !q::      LockTargetChrome()
+$SC029:: ShowTildeMenu()
 #SuspendExempt
 EmergencyStopMacro(cause := "") {
 global IsMacroRunning, Step3Context, Step4ClipBakAll, Step4ClipBakText, LastPasteTick, PendingRelease
@@ -2193,12 +2200,16 @@ global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
 global CurrentPhoneNumber, Step3Context, PrevHwnd
 global AiClickContract
 global CurrentBirthDate
+global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
+global CurrentArsVerified
 AiClickContract     := ""
 CurrentContractNo   := ""
 CurrentProductGroup := ""
 CurrentCustomerName := ""
 CurrentPhoneNumber  := ""
 CurrentBirthDate    := ""
+CurrentArsType      := "", CurrentArsVerified := false
+CurrentCsmsName     := "", CurrentCsmsKind := "", CurrentCsmsAddr := ""
 Step3Context        := {}
 PrevHwnd            := 0
 SaveSessionState()
@@ -2470,7 +2481,7 @@ return true
 OptionSpecs() {
 static specs := [
 { key: "팝업투명도", kind: "num",   def: 225,         min: 120, max: 255 },
-{ key: "HUD투명도",  kind: "num",   def: 170,         min: 60,  max: 255 },
+{ key: "HUD투명도",  kind: "num",   def: 225,         min: 60,  max: 255 },
 { key: "추천대기초", kind: "num",   def: 20,          min: 5,   max: 120 },
 { key: "기본검색어", kind: "text",  def: "정수기" },
 { key: "로그",       kind: "onoff", def: "" },
@@ -2823,7 +2834,7 @@ SetTimer(PopupHeldKeysTick, 0)
 }
 ShowHistoryMenu() {
 global PrevHwnd, HistoryTemplates, IsMacroRunning, IsConfirming
-global CurrentContractNo, CurrentProductGroup, CurrentCustomerName, CurrentPhoneNumber, CurrentBirthDate
+global CurrentContractNo, CurrentProductGroup
 if (IsMacroRunning || IsConfirming)
 return
 StopRecommendWatcher()
@@ -2838,44 +2849,18 @@ t := StrReplace(t, "{제품군}",   product)
 t := StrReplace(t, "{product}",  product)
 return t
 }
-rows := [], maxTplNum := 0
+rows := []
 Loop 12 {
 k := "F" A_Index
 if !HistoryTemplates.Has(k)
 continue
 rows.Push({ key: k, text: "[" k "]  " FormatTitle(HistoryTemplates[k].title), action: BindAction(PasteHistoryTemplateKey, k) })
-maxTplNum := A_Index
 }
-freeKeys := []
-for pass in [1, 2] {
-Loop 12 {
-n := A_Index
-if ((pass == 1) ? (n > maxTplNum) : (n <= maxTplNum)) && !HistoryTemplates.Has("F" n)
-freeKeys.Push("F" n)
-}
-}
-rows.Push({ gap: 6 })
-rows.Push({ section: "=== 📌 상담 세션 변수 입력 / 초기화 ===", stepY: 26 })
-dispName  := CurrentCustomerName != "" ? CurrentCustomerName : "(비어있음)"
-dispPhone := CurrentPhoneNumber  != "" ? CurrentPhoneNumber  : "(비어있음)"
-dispBirth := CurrentBirthDate    != "" ? CurrentBirthDate    : "(비어있음)"
-for idx, act in ["name", "phone", "birth", "reset"] {
-k := (idx <= freeKeys.Length) ? freeKeys[idx] : ""
-label := (k != "") ? "[" k "]" : "[ - ]"
-Switch act {
-Case "name":
-rows.Push({ key: k, text: label "   이름     : " dispName,  stepY: 26, action: BindAction(VarPick, "name") })
-Case "phone":
-rows.Push({ key: k, text: label "   전화번호 : " dispPhone, stepY: 26, action: BindAction(VarPick, "phone") })
-Case "birth":
-rows.Push({ key: k, text: label "   생년월일 : " dispBirth, stepY: 26, action: BindAction(VarPick, "birth") })
-Case "reset":
-rows.Push({ key: k, text: label "  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 26, action: BindAction(VarPick, "reset") })
-}
-}
+if (!rows.Length)
+rows.Push({ text: "설정에 이력셋이 없습니다 (HK_설정.txt [이력셋] 구역)", fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 })
 PopupManager.Show({
 id: "history",
-title: "이력셋 & 상담 변수",
+title: "이력셋",
 header: "=== 📋 이력셋 템플릿 선택 ===",
 width: 380,
 footer: "[Esc] 닫기",
@@ -2887,21 +2872,70 @@ text := GetTemplate(keyStr)
 if (text != "")
 PasteToWorkWindow(text, "이력셋")
 }
+ShowTildeMenu() {
+global PrevHwnd, IsMacroRunning, IsConfirming
+if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
+return
+PrevHwnd := WinActive("A")
+PopupManager.Show({
+id: "tilde",
+title: "상담 값 붙여넣기",
+header: "=== 📌 상담 값 붙여넣기 ===",
+width: 400,
+footer: "[F1 ~ F7] 선택   |   [Esc] 닫기",
+rows: TildeMenuRows()
+})
+}
+TildeMenuItems() {
+static items := [["F1", "name", "인입 이름"], ["F2", "phone", "전화번호"], ["F3", "csms", "CSMS 이름"]
+, ["F4", "birth", "생년월일"], ["F5", "contract", "계약번호"], ["F6", "addr", "주소"]]
+return items
+}
+TildeMenuRows() {
+rows := []
+for it in TildeMenuItems() {
+v := SessionVarText(it[2])
+if (v != "")
+rows.Push({ key: it[1], text: "[" it[1] "]  " it[3] " : " StrReplace(FitOneLine(v, 18), "&", "&&"), stepY: 26, action: BindAction(VarPick, it[2]) })
+else
+rows.Push({ text: "[" it[1] "]  " it[3] " : -", color: "666666", stepY: 26 })
+}
+rows.Push({ gap: 6 })
+rows.Push({ key: "F7", text: "[F7]  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 28, action: BindAction(VarPick, "reset") })
+return rows
+}
+SessionVarText(which) {
+global CurrentCustomerName, CurrentPhoneNumber, CurrentCsmsName, CurrentBirthDate, CurrentContractNo, CurrentCsmsAddr
+switch which {
+case "name":     return CurrentCustomerName
+case "phone":    return CurrentPhoneNumber
+case "csms":     return CurrentCsmsName
+case "birth":    return CurrentBirthDate
+case "contract": return CurrentContractNo
+case "addr":     return CurrentCsmsAddr
+}
+return ""
+}
+SessionVarLabel(which) {
+for it in TildeMenuItems()
+if (it[2] == which)
+return it[3]
+return which
+}
 VarPick(which) {
-global CurrentCustomerName, CurrentPhoneNumber, CurrentBirthDate
 if (which == "reset") {
 ResetSessionVariables()
 Tip("🧹 [변수] 모두 삭제", 2000)
 WaitSelectKeysUpAbsorb("변수삭제")
 return
 }
-text := (which == "name") ? CurrentCustomerName : (which == "phone") ? CurrentPhoneNumber : (which == "birth") ? CurrentBirthDate : ""
+text := SessionVarText(which)
 if (text == "") {
 Tip("⚠️ [변수] 값 없음", 1500)
 WaitSelectKeysUpAbsorb("빈 변수 안내")
 return
 }
-PasteToWorkWindow(text, "변수")
+PasteToWorkWindow(text, "변수", SessionVarLabel(which))
 }
 WaitSelectKeysUpAbsorb(name) {
 if !CanStartMacro(true)
@@ -2994,12 +3028,15 @@ return
 }
 ProcessStep3_Part2_Symptom(SymptomList[num])
 }
-PasteToWorkWindow(text, what) {
+PasteToWorkWindow(text, what, item := "") {
 global PrevHwnd, Step4ClipBakText, Step4ClipBakAll
 if !CanStartMacro()
 return
 BeginMacro(what " 붙여넣기")
+if (item != "")
+Log("VAR  붙일 값: " item " (" StrLen(text) "자)")
 runResult := ""
+againKey := (what == "변수") ? "물결 키 메뉴로" : "F4로"
 try {
 Step4ClipBakText := A_Clipboard
 Step4ClipBakAll  := ClipboardAll()
@@ -3019,13 +3056,13 @@ WaitWorkFocus(PrevHwnd)
 if (PrevHwnd && !WinActive("ahk_id " PrevHwnd)) {
 fg := ""
 try fg := WinGetProcessName("A")
-StopWorkPaste("작업 창 확인", "작업 창이 앞에 없음(앞 창 " (fg != "" ? fg : "모름") ")", "", "붙일 칸을 클릭한 뒤 F4로 다시")
+StopWorkPaste("작업 창 확인", "작업 창이 앞에 없음(앞 창 " (fg != "" ? fg : "모름") ")", "", "붙일 칸을 클릭한 뒤 " againKey " 다시")
 return
 }
 res := PasteAndConfirm(text, 350)
 if (res == 0) {
 StopWorkPaste("붙여넣기 반영 확인", "붙여넣기 확인 안 됨", "붙여넣기 키(^v)는 보냄"
-, "칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 F4로 다시)")
+, "칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 " againKey " 다시)")
 return
 }
 runResult := "완료"
@@ -3072,17 +3109,18 @@ try return RegExMatch(WinGetClass("ahk_id " ControlGetFocus("ahk_id " hwnd)), "^
 return 0
 }
 CreateHudGui() {
-global HudGui, HudTextCtrl, HudIniFile, HudAlpha
+global HudGui, HudIniFile, HudAlpha, HudWidth
 if (HudGui != "")
 return
-HudGui := Gui("+AlwaysOnTop -Caption +ToolWindow +Owner +E0x08000000", "CounselingHUD")
+HudGui := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Owner +E0x08000000", "CounselingHUD")
 HudGui.BackColor := "141414"
-HudGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
-HudTextCtrl := HudGui.Add("Text", "x8 y6 w424 cWhite Center", "📌 [대기] 상담 정보 없음 (드래그로 이동 가능)")
 OnMessage(0x0201, OnHudLButtonDown)
 OnMessage(0x0232, OnHudExitSizeMove)
-hudW := 440
-hudH := 32
+hudW := HudWidth
+hudH := 72
+try hudH := HudLayout()
+catch Any as e
+try Log("HUD  줄 만들기 오류: " e.Message)
 hudPxW := Round(hudW * A_ScreenDPI / 96)
 hudPxH := Round(hudH * A_ScreenDPI / 96)
 posX := A_ScreenWidth - hudPxW - 145
@@ -3115,7 +3153,6 @@ posY := 0
 }
 HudGui.Show("x" posX " y" posY " w" hudW " h" hudH " NoActivate")
 WinSetTransparent(HudAlpha, HudGui)
-UpdateHud()
 }
 OnHudLButtonDown(wParam, lParam, msg, hwnd) {
 global HudGui
@@ -3142,15 +3179,120 @@ NoteWriteFail("HUD 위치")
 }
 }
 UpdateHud() {
-global HudGui, HudTextCtrl
-global CurrentCustomerName, CurrentPhoneNumber, CurrentContractNo, CurrentProductGroup
-if (HudGui == "" || HudTextCtrl == "")
+global HudGui, HudWidth
+if (HudGui == "")
 return
-HudTextCtrl.Value := Format("👤 {1}  |  📞 {2}  |  📋 {3} ({4})"
-, CurrentCustomerName != "" ? CurrentCustomerName : "미입력"
-, CurrentPhoneNumber  != "" ? CurrentPhoneNumber  : "미입력"
-, CurrentContractNo   != "" ? CurrentContractNo   : "미입력"
-, CurrentProductGroup != "" ? CurrentProductGroup : "미선택")
+try {
+h := HudLayout()
+HudSetClientSize(HudWidth, h)
+} catch Any as e {
+try Log("HUD  줄 그리기 오류: " e.Message)
+}
+}
+HudSetClientSize(w, h) {
+global HudGui
+scale := A_ScreenDPI / 96
+WinGetPos(, , &ow, &oh, HudGui.Hwnd)
+WinGetClientPos(, , &cw, &ch, HudGui.Hwnd)
+WinMove(, , Round(w * scale) + (ow - cw), Round(h * scale) + (oh - ch), HudGui.Hwnd)
+}
+HudRows() {
+global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, CurrentArsVerified
+global CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup, CurrentCsmsAddr
+prod := OneLineText(CurrentProductGroup)
+name := OneLineText(CurrentCustomerName)
+nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : "-"
+rows := []
+rows.Push({ label: "인입", text: nameShown " | " HudVal(HudPhone(CurrentPhoneNumber)) " | " HudVal(CurrentArsType)
+, filled: HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType) })
+rows.Push({ label: "CSMS", text: HudVal(CurrentCsmsName) " | " HudVal(CurrentCsmsKind) " | " HudVal(CurrentContractNo) ((prod != "") ? " (" prod ")" : "")
+, filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup) })
+rows.Push({ label: "주소", text: HudVal(CurrentCsmsAddr), filled: HudAnyVal(CurrentCsmsAddr) })
+return rows
+}
+HudVal(s) {
+s := OneLineText(s)
+return (s != "") ? s : "-"
+}
+HudAnyVal(vals*) {
+for v in vals
+if (OneLineText(v) != "")
+return true
+return false
+}
+HudPhone(p) {
+d := Trim(String(p))
+if !RegExMatch(d, "^\d+$")
+return d
+n := StrLen(d)
+if (SubStr(d, 1, 2) == "02") {
+if (n == 9)
+return SubStr(d, 1, 2) "-" SubStr(d, 3, 3) "-" SubStr(d, 6)
+if (n == 10)
+return SubStr(d, 1, 2) "-" SubStr(d, 3, 4) "-" SubStr(d, 7)
+return d
+}
+if RegExMatch(d, "^01\d") {
+if (n == 11)
+return SubStr(d, 1, 3) "-" SubStr(d, 4, 4) "-" SubStr(d, 8)
+if (n == 10)
+return SubStr(d, 1, 3) "-" SubStr(d, 4, 3) "-" SubStr(d, 7)
+}
+return d
+}
+OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
+HudLayout() {
+global HudGui, HudRowCtrls, HudWidth
+static padX := 10, padY := 6, labW := 44, gap := 3
+valX := padX + labW + 4
+valW := HudWidth - valX - padX
+rows := HudRows()
+y := padY
+for i, row in rows {
+if (i > HudRowCtrls.Length) {
+HudGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
+lab := HudGui.Add("Text", "x" padX " y" y " w" labW " +0x80")
+HudGui.SetFont("s10 bold cWhite", "Malgun Gothic")
+val := HudGui.Add("Text", "x" valX " y" y " w" valW " +0x80")
+HudRowCtrls.Push([lab, val, "White"])
+}
+lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2]
+lineH := HudTextH(val, "-", valW)
+h := Max(lineH, HudTextH(val, row.text, valW))
+lab.Value := row.label
+want := (!row.HasOwnProp("filled") || row.filled) ? "White" : "777777"
+if (HudRowCtrls[i][3] != want) {
+val.SetFont("c" want)
+HudRowCtrls[i][3] := want
+}
+val.Value := row.text
+lab.Move(padX, y, labW, lineH)
+val.Move(valX, y, valW, h)
+lab.Visible := true, val.Visible := true
+y += h + gap
+}
+Loop HudRowCtrls.Length - rows.Length {
+c := HudRowCtrls[rows.Length + A_Index]
+c[1].Visible := false, c[2].Visible := false
+}
+return y - gap + padY
+}
+HudTextH(ctrl, text, w) {
+scale := A_ScreenDPI / 96
+h := 0
+hdc := DllCall("GetDC", "Ptr", ctrl.Hwnd, "Ptr")
+if (hdc) {
+hFont := DllCall("SendMessage", "Ptr", ctrl.Hwnd, "UInt", 0x31, "Ptr", 0, "Ptr", 0, "Ptr")
+old := hFont ? DllCall("SelectObject", "Ptr", hdc, "Ptr", hFont, "Ptr") : 0
+rc := Buffer(16, 0)
+NumPut("Int", Round(w * scale), rc, 8)
+if DllCall("DrawText", "Ptr", hdc, "Str", text, "Int", -1, "Ptr", rc, "UInt", 0xC50)
+h := NumGet(rc, 12, "Int")
+if (old)
+DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
+DllCall("ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
+}
+return (h > 0) ? Ceil(h / scale) : 18
 }
 SetHudVisible(show) {
 global HudGui, HudAlpha
@@ -3432,14 +3574,21 @@ ForgetPrevContract() {
 global CurrentContractNo, CurrentProductGroup, AiClickContract, CurrentBirthDate
 CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := "", CurrentBirthDate := ""
 }
+ForgetCsmsInfo() {
+global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
+CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := ""
+UpdateHud()
+}
 ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false) {
 global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
 global IsMacroRunning, BgStopNote, CsmsLookupOn, CurrentBirthDate
+global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentArsVerified
 if !CanStartMacro(true)
 return
 BeginMacro("F1 고객정보 추출")
 runResult := ""
 try {
+ForgetCsmsInfo()
 ReleaseModifiers(fast ? 10 : 30)
 Tip("🚀 [F1] 고객정보 읽는 중...", 0)
 SetStep("상담 창 찾기")
@@ -3542,6 +3691,8 @@ recName := verified ? custName "(확인)" : custName
 Log("F1   고객명 출처 " (nameSrc != "" ? nameSrc : "없음"))
 CurrentCustomerName := custName
 CurrentPhoneNumber  := phoneNum
+CurrentArsType      := arsType
+CurrentArsVerified  := verified ? true : false
 LastRecordedPhone   := phoneNum
 CallWaitBasePhone   := ""
 ForgetPrevContract()
@@ -3591,6 +3742,8 @@ cState := IsObject(csms) ? csms.state : ""
 second := ""
 if (CsmsLookupOn && cState == "found") {
 CurrentBirthDate := csms.birth
+CurrentCsmsName := OneLineText(csms.name), CurrentCsmsKind := csms.kind, CurrentCsmsAddr := OneLineText(csms.addr)
+UpdateHud()
 SaveSessionState()
 BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째·셋째 줄은 직접 확인해 주세요"
 second := CsmsNoteLines(csms.name, csms.kind, csms.addr)

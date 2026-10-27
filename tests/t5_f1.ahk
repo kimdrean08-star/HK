@@ -28,6 +28,8 @@ global CallWaitSoftWarn := { tick: 0, run: 0, seq: 0 }, MacroStartTick := 0, Tip
 global CurrentBirthDate := "", CsmsOutRet := 0, NoteAtCsms := "", SecondCalls := 0, SecondRet := "", SecondSent := false, SecondArgs := [], ActN := 0
 global InputVal := "", InputClearOnKind := false, BtnClicks := 0, LastPasteTick := 0
 global NoteHwndRet := 5, NoteText := "", NoteSel := -1, SelRet := "", SelOk := true, NotePasteOn := true, NoteMsgs := [], ClipWaitRet := true
+; 7.6.0 HUD 새 값 (인입유형·CSMS 이름·종류·주소) / HUD 갱신 수·그때 CSMS 이름
+global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", HudN := 0, HudCsmsSeen := [], CurrentArsVerified := false, NoteFirstArg := ""   ; (+ H7 본인확인·업무.txt 첫 줄 이름 칸)
 
 FakeSend(k) {
     global Sent
@@ -125,7 +127,10 @@ ActivateWin(*) {   ; 7.3.0: 부른 수 (둘째 줄 뒤 상담 크롬 창을 앞�
 GetTargetChromeHwnd() => TargetRet
 GetSoftphoneChromeHwnd() => SoftHwndRet
 SaveSessionState(*) => 0
-UpdateHud() => 0
+UpdateHud() {   ; 7.6.0: 부른 수 (F1 시작 비우기·CSMS 결과 뒤 HUD 갱신) + 그때 CSMS 이름 (시작 비우기가 기록보다 먼저인지)
+    global HudN, HudCsmsSeen, CurrentCsmsName
+    HudN++, HudCsmsSeen.Push(CurrentCsmsName)
+}
 StopRecommendWatcher() => 0
 StopSoftphoneCallWatcher() {
     global IsWaitingCall
@@ -141,8 +146,9 @@ IsSoftphoneInCall(h, &status := "") {
     return InCallRet
 }
 WriteToNotepad(phone, name, ars, &pasteSent := false) {
-    global NoteRet, NoteSent, NoteCalls
+    global NoteRet, NoteSent, NoteCalls, NoteFirstArg
     NoteCalls++
+    NoteFirstArg := name   ; 7.6.0 H7 시험: 업무.txt 첫 줄 이름 칸 ('이름(확인)' 판정이 HUD와 같은지)
     pasteSent := NoteSent
     return NoteRet
 }
@@ -255,6 +261,7 @@ Reset(seq, first := 0) {
     CurrentPhoneNumber := "", LastRecordedPhone := "", CallWaitBasePhone := "", CurrentContractNo := "99999999", StopRecorded := false
     FakeClipboard := ""
     CsmsOutRet := 0, NoteAtCsms := "", SecondCalls := 0, SecondRet := "", SecondSent := false, SecondArgs := [], ActN := 0, CurrentBirthDate := "옛생일"   ; 7.3.0
+    CurrentArsType := "옛유형", CurrentCsmsName := "옛이름", CurrentCsmsKind := "계약자", CurrentCsmsAddr := "옛주소", HudN := 0, HudCsmsSeen := [], CurrentArsVerified := "옛"   ; 7.6.0 (앞 고객 값 - H7은 기록 성공 때만 바뀌는지 보려고 "옛")
 }
 ; ExtractCustomerInfo 안의 CsmsSearchPhone 호출은 make_t5.ps1이 CsmsSearchPhoneStub으로 바꿈 (실제 CsmsSearchPhone은 아래 D1 시험에서 따로)
 
@@ -992,6 +999,56 @@ Check("조회 뒤 결과 못 가림 -> '완료(CSMS 결과 확인 못 함)'", Ru
 Check("  이미 끝난 일 = 그때 단계 문구 (점검 f1note-4)", Stops.Length ? Stops[1].opt.done : "", "조회 뒤 단계 문구")
 Check("  단계는 그때 단계(기본) / 요소 정보에 표 칸·찾던 것", (Stops.Length && !Stops[1].opt.HasOwnProp("step") && Stops[1].opt.els.cts[1] == 50029 && Stops[1].opt.els.want[1] == "구독고객명") ? 1 : 0, 1)
 Check("  7.4.0 안내 문구(tip) 없음 (툴팁 한 줄은 멈춤 도우미)·둘째 줄 없음", (!Stops[1].opt.HasOwnProp("tip") && !Stops[1].opt.HasOwnProp("ms") && SecondCalls == 0) ? 1 : 0, 1)
+
+Out("17) 7.6.0 HUD 새 값 - F1 시작 때 CSMS 값 비우기 · 인입유형 · CSMS 결과 (사용자 2026-10-27)")
+; 시작하자마자 멈춰도(상담 창 없음) CSMS 이름·종류·주소는 '-'로 / 인입 줄(이름·인입유형)은 그대로 (기록 성공 때만 바뀜)
+Reset([Info("01011112222", "가", "렌탈")])
+CurrentCustomerName := "옛고객"
+TargetRet := 0
+ExtractCustomerInfo(false)
+TargetRet := 1
+Check("상담 창 없음으로 멈춰도 CSMS 이름·종류·주소 비움 (HUD 갱신 1번) / 인입 줄 그대로", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr "|" HudN "|" CurrentCustomerName "|" CurrentArsType "|" Stops.Length, "|||1|옛고객|옛유형|1")
+; 기록 성공 + CSMS 결과 있음 -> 인입유형 = ARS 구분 / CSMS 이름·종류·주소 (이름·주소는 한 줄로)
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := { pressed: true, again: false, state: "found", kind: "계약자", name: " 홍길동 ", birth: "19900101", addr: "서울`r`n A동  101호" }
+ExtractCustomerInfo(false)
+Check("기록 성공 -> 인입유형 = ARS 구분", CurrentArsType, "렌탈")
+Check("CSMS 결과 있음 -> CSMS 이름·종류·주소 (한 줄로 고름)", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr, "홍길동|계약자|서울 A동 101호")
+hs := ""
+for s in HudCsmsSeen
+    hs .= "[" s "]"
+Check("  HUD 갱신 때 CSMS 이름: 시작 비우기 '' -> 기록 성공 '' -> CSMS 결과 '홍길동' (앞 고객 이름이 새 인입 줄과 함께 안 보임)", hs, "[][][홍길동]")
+Check("  결과 완료 / 업무.txt 둘째·셋째 줄 글은 예전 그대로 (CsmsNoteLines)", (Runs.Length ? Runs[1] : "") "|" (SecondArgs.Length ? SecondArgs[2] : ""), "완료|홍길동 계약자`r`n서울 A동 101호")
+Check("  로그에 인입유형·CSMS 주소 없음", LogHas("렌탈") + LogHas("서울"), 0)
+; CSMS 결과 없음 -> CSMS 값은 빈 값 그대로 (앞 고객 값이 남지 않음) / 인입유형은 새 고객 값
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "" }
+ExtractCustomerInfo(false)
+Check("CSMS 결과 없음 -> CSMS 이름·종류·주소 빈 값 / 인입유형 새 값", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr "|" CurrentArsType, "|||렌탈")
+; 둘째·셋째 줄 넣기가 실패해도 HUD CSMS 값은 들어감 (넣기 전에 넣음)
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := FoundOut("실사용자"), SecondRet := "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
+ExtractCustomerInfo(false)
+Check("둘째·셋째 줄 넣기 실패해도 CSMS 값 들어감 (결과 '완료(업무.txt 둘째·셋째 줄 못 넣음)')", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr "|" (Runs.Length ? Runs[1] : ""), "홍길동|실사용자|서울 A동|완료(업무.txt 둘째·셋째 줄 못 넣음)")
+; CSMS 조회 끄기 -> CSMS 값은 시작 때 비운 채 / ARS 구분이 없는 고객 -> 인입유형 빈 값
+Reset([Info("01011112222", "가", "", true)])
+CsmsLookupOn := false
+ExtractCustomerInfo(false)
+Check("CSMS 조회 끄기 -> CSMS 값 빈 값 / ARS 구분 없는 고객 -> 인입유형 빈 값", CurrentCsmsName "|" CurrentArsType "|" (Runs.Length ? Runs[1] : ""), "||완료")
+CsmsLookupOn := true
+; H7 (사용자 선택 2026-10-27): 본인확인(ARS 확인 문구)이면 HUD '(확인)' 표시값 true - 업무.txt 첫 줄 '이름(확인)'과 같은 판정 / 기록 성공 때만 바뀜
+Reset([Info("01011112222", "가", "렌탈", false, true)])
+ExtractCustomerInfo(false)
+Check("H7 본인확인 고객 -> CurrentArsVerified 참 / 업무.txt 첫 줄은 예전처럼 '가(확인)'", CurrentArsVerified "|" (InStr(NoteFirstArg, "가(확인)") ? 1 : 0), "1|1")
+Reset([Info("01011112222", "가", "렌탈")])
+ExtractCustomerInfo(false)
+Check("  확인 아님 -> 거짓", CurrentArsVerified, 0)
+Reset([Info("01011112222", "가", "렌탈")])
+TargetRet := 0
+ExtractCustomerInfo(false)
+TargetRet := 1
+Check("  기록 전에 멈추면 앞 고객 값 그대로 (인입 줄과 함께 바뀜)", CurrentArsVerified, "옛")
+Check("ForgetCsmsInfo 실제 블록 (세 값만 비우고 HUD 갱신 - 계약번호는 그대로)", (CurrentContractNo := "23456789", CurrentCsmsName := "a", HudN := 0, ForgetCsmsInfo(), CurrentCsmsName "|" CurrentContractNo "|" HudN), "|23456789|1")
 
 Out(fails ? "실패 " fails "건" : "모두 통과")
 ExitApp(fails ? 1 : 0)

@@ -10,7 +10,19 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SafeGetFileStamp', 'ReadTextAuto', 'E
          'StrayOptionLinesNote', 'ApplyOptions', 'LoadOptions', 'ApplyTemplateVars', 'GetTemplate', 'ToIndex', 'GetProductInfo',
          'ProductCellLooksWrong', 'SymptomMenuInfoRows', 'FitOneLine', 'SelectSymptom', 'SymptomMenuCancel',
          'StopWorkPaste', 'WaitWorkFocus', 'ChromeEditFocused', 'NotepadBodyFocused', 'WaitSelectKeysUp',
-         'ResetSessionVariables', 'VarPick', 'ShowHistoryMenu', 'BindAction'   # 7.3.0 생년월일 변수 (변수삭제·F4 팝업 '생년월일' 줄·VarPick birth)
+         'ResetSessionVariables', 'VarPick', 'ShowHistoryMenu', 'BindAction',   # 7.3.0 생년월일 변수 (변수삭제·VarPick birth / 7.6.0: '생년월일' 줄은 물결 키 메뉴, F4 팝업은 이력셋만)
+         'HudRows', 'HudVal', 'OneLineText', 'HudAnyVal', 'HudPhone',           # 7.6.0 HUD 3줄 글 (화면 없이 - HudLayout·HudTextH·HudSetClientSize는 창이 있어야 해 빼고 문법 검사만) / H3 값 있음·H6 전화번호 모양
+         'ShowTildeMenu', 'TildeMenuItems', 'TildeMenuRows', 'SessionVarText', 'SessionVarLabel'   # 7.6.0 물결 키 메뉴
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
+# 7.6.0 점검 menu1: 실제 PasteToWorkWindow를 RealPasteToWorkWindow로 따로 떼어 t4p_blocks.ahk로 ('VAR' 로그가 작업 시작 뒤인지 - t4 11절)
+#  - 따로 떼는 까닭: -Fake가 클립보드를 쓰는 블록이 있으면 모든 함수 머리에 'global FakeClipboard'를 넣음 -> 이 블록 파일에만
+#  - t4_cfg의 가짜 PasteToWorkWindow(VarPick 시험)와 이름이 겹치지 않게 정의 줄만 바꿈
+$outP = Join-Path $PSScriptRoot 't4p_blocks.ahk'
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names 'PasteToWorkWindow' -Out $outP -Fake
+if ($LASTEXITCODE -ne 0) { exit 1 }
+$enc = [Text.UTF8Encoding]::new($false)
+$tp = [IO.File]::ReadAllText($outP, $enc)
+$tp = [regex]::Replace($tp, '(?m)^PasteToWorkWindow\(', 'RealPasteToWorkWindow(')
+[IO.File]::WriteAllText($outP, $tp, $enc)
 "블록 -> $out"

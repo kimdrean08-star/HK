@@ -8,6 +8,7 @@ ErrOut(e, mode) {
 }
 ; [4단계 흉내 실행] cfgtest\t_cfg.ahk를 v7 실제 블록(make_t4.ps1 -> t4_blocks.ahk)으로 바꾼 것 - 창·키·클립보드 안 건드림
 #Include t4_blocks.ahk
+#Include t4p_blocks.ahk   ; 7.6.0 점검 menu1: 실제 PasteToWorkWindow (이름 RealPasteToWorkWindow - make_t4.ps1)
 
 ; ---------- 가짜 함수·전역 ----------
 global LogLines := [], TipLines := [], StopCalls := [], Warned := []
@@ -62,16 +63,40 @@ class ConfigNotice {
 }
 class PopupManager {
     static Alpha := 225
-    static shown := 0   ; 7.3.0: ShowHistoryMenu가 넘긴 팝업 설정 (F4 '상담 세션 변수' 줄 시험)
+    static shown := 0   ; 7.3.0: ShowHistoryMenu가 넘긴 팝업 설정 (7.6.0: F4 이력셋만 / 물결 키 메뉴 줄 시험)
+    static IsOpen := false, Busy := false   ; 7.6.0: ShowTildeMenu가 봄 (팝업 열림·고른 작업 시작 중이면 안 엶)
     static Show(config) {
         this.shown := config
     }
 }
-; 7.3.0 생년월일 변수 시험용 가짜 (VarPick·ShowHistoryMenu가 부름)
-global Pasted := [], Absorbed := [], CurrentBirthDate := ""
-PasteToWorkWindow(text, kind) {
-    global Pasted
-    Pasted.Push(kind ":" text)
+; 7.6.0 HUD 새 값 (HudRows·물결 메뉴·변수삭제가 씀)
+global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentArsVerified := false   ; (+ H7 본인확인)
+; 7.6.0 점검 menu1: RealPasteToWorkWindow 시험용 가짜 (클립보드·작업 시작/끝·붙여넣기 확인 - 창·키를 건드리지 않음, PrevHwnd 0이면 창 전환 없음)
+global FakeClipboard := "원래", FakePasteRes := 1
+FakeClipWait(*) => true
+FakeClipboardAll() => "ALL"
+CanStartMacro(quiet := false) => !(IsMacroRunning || IsConfirming)
+BeginMacro(name, keep := false) {
+    global IsMacroRunning, LogLines
+    IsMacroRunning := true
+    LogLines.Push("RUN  [" name "] 시작")
+}
+EndMacro(result := "") {
+    global IsMacroRunning, LogLines
+    if (IsMacroRunning)
+        LogLines.Push("RUN  END " result)
+    IsMacroRunning := false
+}
+ReleaseModifiers(*) => 0
+ActivateWin(*) => true
+PasteAndConfirm(text, minWait := 0) => FakePasteRes
+RestoreClipOrWarn(*) => 0
+; 7.3.0 생년월일 변수 시험용 가짜 (VarPick이 부름 - 7.6.0: 물결 키 메뉴 줄·변수삭제 / F4 ShowHistoryMenu는 이력셋만)
+;  - 7.6.0 점검 menu1: 셋째 인자 = 물결 메뉴 항목 이름 (PastedItems - 실제 'VAR' 로그는 RealPasteToWorkWindow 시험 11절)
+global Pasted := [], PastedItems := [], Absorbed := [], CurrentBirthDate := ""
+PasteToWorkWindow(text, kind, item := "") {
+    global Pasted, PastedItems
+    Pasted.Push(kind ":" text), PastedItems.Push(item)
 }
 WaitSelectKeysUpAbsorb(name) {
     global Absorbed
@@ -316,7 +341,10 @@ StopWorkPaste("작업 창 확인", "작업 창이 앞에 없음(앞 창 모름)"
 Check("복원 성공 -> 안내 문구 없음·할 일 그대로", StopCalls[2].opt.HasOwnProp("tip") "|" StopCalls[2].opt.todo, "0|붙일 칸을 클릭한 뒤 F4로 다시")
 ; 7.4.0 점검 sweep-4: 실제 호출부의 할 일 글 (붙여넣기 확인 안 됨 = 칸에 이미 들어갔는지 먼저)
 srcPaste := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
-Check("sweep-4 '붙여넣기 확인 안 됨' 할 일 글이 실행 파일에 있음", InStr(srcPaste, "`"칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 F4로 다시)`"") ? 1 : 0, 1)
+;  - 7.6.0: '다시 여는 키'가 what에 따라 (이력셋 = F4 / 변수 = 물결 키 메뉴 - F4 팝업에 변수 줄이 없어짐)
+Check("sweep-4 '붙여넣기 확인 안 됨' 할 일 글이 실행 파일에 있음 (7.6.0 다시 여는 키는 againKey)", InStr(srcPaste, "`"칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 `" againKey `" 다시)`"") ? 1 : 0, 1)
+Check("  7.6.0 againKey = 변수면 '물결 키 메뉴로', 이력셋이면 'F4로'", InStr(srcPaste, "againKey := (what == `"변수`") ? `"물결 키 메뉴로`" : `"F4로`"") ? 1 : 0, 1)
+Check("  7.6.0 '작업 창이 앞에 없음' 할 일도 againKey", InStr(srcPaste, "`"붙일 칸을 클릭한 뒤 `" againKey `" 다시`"") ? 1 : 0, 1)
 IsMacroRunning := true
 t0 := A_TickCount
 Check("없는 창 -> 신호 없음 -1", WaitWorkFocus(0), -1)
@@ -327,29 +355,45 @@ FakeFocusCt := 50000
 Check("크롬 단추 -> 0", ChromeEditFocused(), 0)
 IsMacroRunning := false
 
-; ---------- 7) 변수 키 배정 (ShowHistoryMenu 안 계산과 같은 식) ----------
-Out("7) 변수 키 배정")
-FreeKeys(tpl) {
-    maxTplNum := 0
-    Loop 12
-        if tpl.Has("F" A_Index)
-            maxTplNum := A_Index
-    freeKeys := []
-    for pass in [1, 2] {
-        Loop 12 {
-            n := A_Index
-            if ((pass == 1) ? (n > maxTplNum) : (n <= maxTplNum)) && !tpl.Has("F" n)
-                freeKeys.Push("F" n)
-        }
-    }
+; ---------- 7) F4 팝업 = 이력셋만 (7.6.0 사용자 2026-10-27 - 예전 '변수 키 배정' 시험은 그 계산이 빠져 이 절로 바꿈) ----------
+Out("7) F4 팝업 이력셋만 (7.6.0)")
+PopupRowsText(cfg) {
     s := ""
-    Loop Min(4, freeKeys.Length)
-        s .= freeKeys[A_Index] " "
+    if IsObject(cfg)
+        for rw in cfg.rows
+            if rw.HasOwnProp("text")
+                s .= rw.text "`n"
+    return s
+}
+PopupKeys(cfg) {
+    s := ""
+    if IsObject(cfg)
+        for rw in cfg.rows
+            if (rw.HasOwnProp("key") && rw.key != "")
+                s .= rw.key " "
     return Trim(s)
 }
-Check("이력셋 F1~F4 -> F5~F8", FreeKeys(Map("F1", 1, "F2", 1, "F3", 1, "F4", 1)), "F5 F6 F7 F8")
-Check("이력셋 없음 -> F1~F4 (c68)", FreeKeys(Map()), "F1 F2 F3 F4")
-Check("이력셋 F1·F10 -> F11 F12 F2 F3", FreeKeys(Map("F1", 1, "F10", 1)), "F11 F12 F2 F3")
+cfgBak7 := Configs, Configs := { History: { Load: (*) => 0 } }
+HistoryTemplates := Map("F1", { title: "효성 {계약번호}", body: "b" }, "F2", { title: "둘", body: "b" }, "F3", { title: "셋", body: "b" }, "F4", { title: "넷", body: "b" })
+CurrentCustomerName := "홍길동", CurrentPhoneNumber := "01012345678", CurrentContractNo := "23456789", CurrentBirthDate := "19900101"
+IsMacroRunning := false, IsConfirming := false, PopupManager.shown := 0
+ShowHistoryMenu()
+tx := PopupRowsText(PopupManager.shown)
+Check("이력셋 F1~F4 -> 키는 F1~F4뿐 (예전 변수 키 F5~F8 없음)", PopupKeys(PopupManager.shown), "F1 F2 F3 F4")
+Check("  변수 줄·변수삭제 줄·섹션 줄 없음 (이름·전화번호·생년월일·변수삭제 글 없음)", (InStr(tx, "이름") || InStr(tx, "전화번호") || InStr(tx, "생년월일") || InStr(tx, "변수삭제") || InStr(tx, "상담 세션 변수") || InStr(tx, "홍길동")) ? 1 : 0, 0)
+Check("  줄 수 = 이력셋 4줄 (간격·섹션 줄 없음)", IsObject(PopupManager.shown) ? PopupManager.shown.rows.Length : -1, 4)
+Check("  제목 {계약번호} 치환 그대로 / 창 제목 '이력셋'", (InStr(tx, "[F1]  효성 23456789") ? 1 : 0) "|" (IsObject(PopupManager.shown) ? PopupManager.shown.title : ""), "1|이력셋")
+HistoryTemplates := Map()
+PopupManager.shown := 0
+ShowHistoryMenu()
+Check("이력셋 없음 -> 키 없는 회색 안내 한 줄 (예전: 변수 4줄)", (IsObject(PopupManager.shown) && PopupManager.shown.rows.Length == 1 && PopupKeys(PopupManager.shown) == "" && InStr(PopupManager.shown.rows[1].text, "이력셋이 없습니다")) ? 1 : 0, 1)
+IsMacroRunning := true, PopupManager.shown := 0
+ShowHistoryMenu()
+Check("작업 중이면 열지 않음 (그대로)", IsObject(PopupManager.shown) ? 1 : 0, 0)
+IsMacroRunning := false
+Configs := cfgBak7
+srcF4 := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
+Check("실행 파일에 '상담 세션 변수 입력' 섹션 줄 글이 없음", InStr(srcF4, "상담 세션 변수 입력 / 초기화") ? 1 : 0, 0)
 
 ; ---------- 8) 제품군 칸 점검 (c63 두기) ----------
 Out("8) ProductCellLooksWrong")
@@ -359,7 +403,7 @@ Check("매핑 이름 -> false", ProductCellLooksWrong("정수기"), 0)
 Check("빈 값 unmapped 아님 (D4 대상 아님)", GetProductInfo("").unmapped, 0)
 Check("매핑 없는 글자 unmapped (D4)", GetProductInfo("냉장고").unmapped, 1)
 
-; ---------- 9) 7.3.0 생년월일 변수 (사용자 2026-10-27): 세션 저장·복원 / 변수삭제 / F4 팝업 '생년월일' 줄 / VarPick birth ----------
+; ---------- 9) 7.3.0 생년월일 변수 (사용자 2026-10-27): 세션 저장·복원 / 변수삭제 / 7.6.0 물결 키 메뉴 '생년월일' 줄 (예전 F4 팝업) / VarPick birth ----------
 Out("9) 생년월일 변수 (7.3.0)")
 try FileDelete(HudIniFile)
 CurrentCustomerName := "홍길동", CurrentPhoneNumber := "01012345678", CurrentContractNo := "23456789", CurrentProductGroup := "정수기"
@@ -374,38 +418,190 @@ CurrentBirthDate := ""
 LoadSessionState()
 Check("예전 상태 파일(항목 없음) -> 빈 값 그대로", CurrentBirthDate, "")
 CurrentBirthDate := "123-45-67890"
-; F4 팝업: '계약번호' 줄 -> '생년월일' 줄 (VarPick birth) / 이력셋 제목 {계약번호}는 그대로
-cfgBak := Configs, Configs := { History: { Load: (*) => 0 } }
-HistoryTemplates := Map("F1", { title: "제목 {계약번호}", body: "본문" })
-IsMacroRunning := false, IsConfirming := false, PopupManager.shown := 0
-ShowHistoryMenu()
-Configs := cfgBak
-rowsTxt := "", birthRow := 0
+; 7.6.0: '생년월일' 줄은 F4 팝업에서 물결 키 메뉴 [F4]로 옮김 (VarPick birth 그대로)
+PrevHwnd := 0, PopupManager.shown := 0
+ShowTildeMenu()
+birthRow := 0
 if IsObject(PopupManager.shown)
     for rw in PopupManager.shown.rows
-        if rw.HasOwnProp("text") {
-            rowsTxt .= rw.text "`n"
-            if InStr(rw.text, "생년월일 :")
-                birthRow := rw
-        }
-Check("F4 팝업에 '생년월일' 줄 (값) / '계약번호' 줄 없음", (InStr(rowsTxt, "[F4]   생년월일 : 123-45-67890") && !InStr(rowsTxt, "계약번호 :")) ? 1 : 0, 1)
-Check("  이력셋 제목 {계약번호}는 그대로 계약번호", InStr(rowsTxt, "[F1]  제목 23456789") ? 1 : 0, 1)
-Check("  '생년월일' 줄 키 F4", IsObject(birthRow) ? birthRow.key : "", "F4")
-Pasted := []
+        if (rw.HasOwnProp("text") && InStr(rw.text, "생년월일 :"))
+            birthRow := rw
+Check("물결 메뉴 '생년월일' 줄 (값) 키 F4", IsObject(birthRow) ? birthRow.text "|" birthRow.key : "", "[F4]  생년월일 : 123-45-67890|F4")
+Pasted := [], PastedItems := [], LogLines := []
 if IsObject(birthRow)
     birthRow.action.Call()
 Check("  '생년월일' 고르면 생년월일을 붙임 (VarPick birth)", Pasted.Length ? Pasted[1] : "", "변수:123-45-67890")
+Check("  7.6.0 점검 menu1: 항목 이름을 붙여넣기에 넘김 / VarPick은 로그를 직접 쓰지 않음 (작업 시작 뒤 PasteToWorkWindow가 씀)", (PastedItems.Length ? PastedItems[1] : "") "|" LogLines.Length, "생년월일|0")
 Pasted := [], Absorbed := [], TipLines := []
 CurrentBirthDate := ""
 VarPick("birth")
 Check("VarPick birth 빈 값 -> 붙이지 않고 안내", Pasted.Length "|" (Absorbed.Length ? Absorbed[1] : "") "|" (TipLines.Length ? TipLines[1] : ""), "0|빈 변수 안내|⚠️ [변수] 값 없음")   ; 7.4.0 툴팁 간소화
 Pasted := []
 VarPick("no")
-Check("옛 'no'(계약번호)는 붙이지 않음 (팝업 줄이 없어짐)", Pasted.Length, 0)
+Check("옛 이름 'no'는 붙이지 않음 (7.6.0 계약번호는 'contract')", Pasted.Length, 0)
 CurrentBirthDate := "19900101"
 VarPick("reset")
 Check("변수삭제 -> 생년월일 지움 + 저장 파일도 빈 값", CurrentBirthDate "|" IniRead(HudIniFile, "Session", "BirthDate", "?"), "|")
 try FileDelete(HudIniFile)
+
+; ---------- 10) 7.6.0 HUD 3줄·물결 키 메뉴·변수삭제 (사용자 2026-10-27) ----------
+Out("10) HUD 3줄·물결 키 메뉴 (7.6.0)")
+SetAll() {
+    global
+    CurrentCustomerName := "홍길동", CurrentPhoneNumber := "01012345678", CurrentArsType := "렌탈해지"
+    CurrentCsmsName := "홍길동", CurrentCsmsKind := "실사용자", CurrentContractNo := "23456789", CurrentProductGroup := "정수기"
+    CurrentCsmsAddr := "서울 강남구 테헤란로 1 A동 101호", CurrentBirthDate := "19900101", CurrentArsVerified := false
+}
+HudText() {
+    s := ""
+    for r in HudRows()
+        s .= r.label "  " r.text "`n"
+    return s
+}
+SetAll()
+Check("HUD 3줄 (값 있음 - H6 전화번호는 하이픈으로)", HudText(), "인입  홍길동 | 010-1234-5678 | 렌탈해지`nCSMS  홍길동 | 실사용자 | 23456789 (정수기)`n주소  서울 강남구 테헤란로 1 A동 101호`n")
+Check("  줄은 3개 (라벨 인입·CSMS·주소)", (r := HudRows()).Length "|" r[1].label "|" r[2].label "|" r[3].label, "3|인입|CSMS|주소")
+CurrentProductGroup := ""
+Check("  제품군 없음 -> 괄호 없이 계약번호만", HudRows()[2].text, "홍길동 | 실사용자 | 23456789")
+CurrentContractNo := "", CurrentProductGroup := "정수기"
+Check("  계약번호 없고 제품군만 -> '- (정수기)'", HudRows()[2].text, "홍길동 | 실사용자 | - (정수기)")
+CurrentArsType := "", CurrentCsmsKind := " "
+Check("  빈 값·빈칸 값 -> '-'", HudRows()[1].text "/" HudRows()[2].text, "홍길동 | 010-1234-5678 | -/홍길동 | - | - (정수기)")
+CurrentCsmsAddr := "서울`r`n  강남구`t테헤란로"
+Check("  값 안 줄바꿈·탭·빈칸 여럿 -> 빈칸 하나 (줄은 HUD가 너비로 바꿈)", HudRows()[3].text, "서울 강남구 테헤란로")
+Check("OneLineText", OneLineText("  a`r`n b`t c  "), "a b c")
+
+; HUD 개선 (사용자 선택 2026-10-27 - 보이는 것만)
+; H6 전화번호 하이픈 (HUD에서만 - 01x 11자리 3-4-4 / 10자리 3-3-4 / 02는 2-(3|4)-4 / 그 밖·숫자 아님 그대로)
+ph := ""
+for p in ["01012345678", "0111234567", "021234567", "0212345678", "0311234567", "15887777", "010-1234-5678", "0101234567890", "02123", " 01012345678 ", "", "abc"]
+    ph .= "[" HudPhone(p) "]"
+Check("H6 HudPhone 모양", ph, "[010-1234-5678][011-123-4567][02-123-4567][02-1234-5678][0311234567][15887777][010-1234-5678][0101234567890][02123][010-1234-5678][][abc]")
+SetAll()
+Check("  인입 줄에만 하이픈 / 전역·물결 메뉴 [F2] 미리보기·붙일 값은 숫자 그대로", HudRows()[1].text "|" CurrentPhoneNumber "|" TildeMenuRows()[2].text "|" SessionVarText("phone"), "홍길동 | 010-1234-5678 | 렌탈해지|01012345678|[F2]  전화번호 : 01012345678|01012345678")
+; H7 본인확인 '(확인)' - HUD 이름 뒤만 (붙이는 이름은 이름만) / 이름이 빈 값이면 붙이지 않음
+CurrentArsVerified := true
+Check("H7 본인확인 -> 이름 뒤 '(확인)' / 물결 [F1] 미리보기·붙일 값은 이름만", HudRows()[1].text "|" TildeMenuRows()[1].text "|" SessionVarText("name"), "홍길동(확인) | 010-1234-5678 | 렌탈해지|[F1]  인입 이름 : 홍길동|홍길동")
+CurrentCustomerName := ""
+Check("  이름 빈 값 -> '(확인)' 없이 '-'", HudRows()[1].text, "- | 010-1234-5678 | 렌탈해지")
+CurrentArsVerified := false, CurrentCustomerName := "홍길동"
+Check("  확인 아님 -> 이름만", HudRows()[1].text, "홍길동 | 010-1234-5678 | 렌탈해지")
+; H3 값 있음 표시 (모든 칸 '-'인 줄만 false -> HudLayout이 회색 777777)
+Fl() {
+    s := ""
+    for r in HudRows()
+        s .= r.filled ? "1" : "0"
+    return s
+}
+SetAll()
+Check("H3 값 다 있음 -> 세 줄 모두 값 있음", Fl(), "111")
+CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := " ", CurrentCsmsAddr := "`r`n"
+Check("  CSMS 줄 모두 빈 값(빈칸만 포함)·주소 줄바꿈만 -> 그 줄만 값 없음", Fl() "|" HudRows()[2].text "|" HudRows()[3].text, "100|- | - | -|-")
+CurrentProductGroup := "정수기"
+Check("  제품군 하나만 있어도 CSMS 줄은 값 있음 (일부 칸만 비면 흰색 그대로)", Fl(), "110")
+CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := true
+Check("  인입 줄 모두 빈 값 (본인확인 표시만 남아도) -> 값 없음", Fl() "|" HudRows()[1].text, "010|- | - | -")
+srcH := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
+Check("H3 HudLayout: 값 없음이면 777777·있으면 White (실행 파일 글)", InStr(srcH, "want := (!row.HasOwnProp(`"filled`") || row.filled) ? `"White`" : `"777777`"") ? 1 : 0, 1)
+Check("H1 HUD 기본 불투명도 225 (HudAlpha·[옵션] 기본값) / +Border / 크기는 안쪽 크기로", (InStr(srcH, "global HudAlpha             := 225") && OptionValue(Map(), "HUD투명도") == 225 && InStr(srcH, "Gui(`"+AlwaysOnTop -Caption +Border +ToolWindow") && InStr(srcH, "HudSetClientSize(HudWidth, h)") && !InStr(srcH, "HudGui.Move(, , HudWidth, h)")) ? 1 : 0, 1)
+
+; 물결 메뉴 줄: 순서·키·회색·고를 수 없음 (사용자 최종 순서: 인입 이름·전화번호·CSMS 이름·생년월일·계약번호·주소·변수삭제)
+SetAll()
+PrevHwnd := 0, PopupManager.shown := 0, PopupManager.IsOpen := false, PopupManager.Busy := false
+IsMacroRunning := false, IsConfirming := false
+ShowTildeMenu()
+tc := PopupManager.shown
+Check("물결 메뉴가 뜸 (id tilde)", IsObject(tc) ? tc.id : "", "tilde")
+Check("  키 순서 F1~F7", PopupKeys(tc), "F1 F2 F3 F4 F5 F6 F7")
+Check("  줄 글 (값 미리보기)", PopupRowsText(tc), "[F1]  인입 이름 : 홍길동`n[F2]  전화번호 : 01012345678`n[F3]  CSMS 이름 : 홍길동`n[F4]  생년월일 : 19900101`n[F5]  계약번호 : 23456789`n[F6]  주소 : 서울 강남구 테헤란로 1 A동…`n[F7]  🧹 변수삭제 (전체 초기화)`n")
+Check("  PrevHwnd = 열 때 앞 창 (붙일 창)", PrevHwnd == WinActive("A") ? 1 : 0, 1)
+; 고르면 그 값을 붙임 (VarPick -> PasteToWorkWindow '변수')
+picks := "", items := ""
+for rw in tc.rows
+    if (rw.HasOwnProp("key") && rw.key != "F7") {
+        Pasted := [], PastedItems := []
+        rw.action.Call()
+        picks .= rw.key "=" (Pasted.Length ? Pasted[1] : "") " "
+        items .= (PastedItems.Length ? PastedItems[1] : "") "/"
+    }
+Check("  F1~F6 고르면 각 값을 붙임", Trim(picks), "F1=변수:홍길동 F2=변수:01012345678 F3=변수:홍길동 F4=변수:19900101 F5=변수:23456789 F6=변수:서울 강남구 테헤란로 1 A동 101호")
+Check("  붙여넣기에 넘기는 항목 이름 (로그 'VAR' 줄용 - 고객 값 아님)", items, "인입 이름/전화번호/CSMS 이름/생년월일/계약번호/주소/")
+; 빈 값 -> 회색·키 없음
+CurrentCsmsName := "", CurrentCsmsAddr := "", CurrentContractNo := ""
+PopupManager.shown := 0
+ShowTildeMenu()
+tc := PopupManager.shown
+grayRows := ""
+for rw in tc.rows
+    if (rw.HasOwnProp("text") && !rw.HasOwnProp("key"))
+        grayRows .= rw.text "(" rw.color ") "
+Check("빈 값 줄은 회색·키 없음 (CSMS 이름·계약번호·주소)", Trim(grayRows), "[F3]  CSMS 이름 : -(666666) [F5]  계약번호 : -(666666) [F6]  주소 : -(666666)")
+Check("  고를 수 있는 키 = 값 있는 줄 + F7", PopupKeys(tc), "F1 F2 F4 F7")
+; '&'는 '&&'로 (팝업 글 칸이 & 를 밑줄로 먹음) / 긴 값은 18자까지
+CurrentCustomerName := "R&D 홍길동"
+Check("  '&' -> '&&'", TildeMenuRows()[1].text, "[F1]  인입 이름 : R&&D 홍길동")
+; 열지 않는 때: 작업 중·확인창·팝업 열림(이 메뉴 포함)·고른 작업 시작 중 (Show가 열린 팝업의 onCancel을 부르지 않게)
+notOpen := ""
+for st in [["작업 중", 1, 0, 0, 0], ["확인창", 0, 1, 0, 0], ["팝업 열림", 0, 0, 1, 0], ["고른 작업 시작 중", 0, 0, 0, 1]] {
+    IsMacroRunning := st[2], IsConfirming := st[3], PopupManager.IsOpen := st[4], PopupManager.Busy := st[5]
+    PopupManager.shown := 0
+    ShowTildeMenu()
+    notOpen .= (IsObject(PopupManager.shown) ? "열림" : "안 열림") " "
+}
+IsMacroRunning := false, IsConfirming := false, PopupManager.IsOpen := false, PopupManager.Busy := false
+Check("작업 중·확인창·팝업 열림·고른 작업 시작 중 -> 안 엶", Trim(notOpen), "안 열림 안 열림 안 열림 안 열림")
+Check("SessionVarLabel / 모르는 이름", SessionVarLabel("addr") "|" SessionVarLabel("contract") "|" SessionVarText("x"), "주소|계약번호|")
+
+; 변수삭제 = 물결 메뉴 [F7] -> 새 값까지 모두 지움 (HUD 세 줄 '-') / 직전 고객 판별 기준 LastRecordedPhone은 남김 / 새 값은 저장 파일에 없음
+SetAll()
+LastRecordedPhone := "01012345678"
+try FileDelete(HudIniFile)
+SaveSessionState()
+Check("새 값(인입유형·CSMS 이름·종류·주소)은 저장 파일에 없음", IniRead(HudIniFile, "Session", "ArsType", "(없음)") IniRead(HudIniFile, "Session", "CsmsName", "(없음)") IniRead(HudIniFile, "Session", "CsmsKind", "(없음)") IniRead(HudIniFile, "Session", "CsmsAddr", "(없음)"), "(없음)(없음)(없음)(없음)")
+f4body := FileRead(HudIniFile)
+Check("  저장 파일에 CSMS 이름·주소 글이 없음", (InStr(f4body, "실사용자") || InStr(f4body, "테헤란로") || InStr(f4body, "렌탈해지")) ? 1 : 0, 0)
+LoadSessionState()
+Check("  복원은 기존 값만 (새 값은 메모리 그대로 - F12 뒤에는 처음 빈 값)", CurrentCustomerName "|" CurrentCsmsName, "홍길동|홍길동")
+PrevHwnd := 0, PopupManager.shown := 0
+ShowTildeMenu()
+f7 := 0
+for rw in PopupManager.shown.rows
+    if (rw.HasOwnProp("key") && rw.key == "F7")
+        f7 := rw
+TipLines := [], Absorbed := []
+if IsObject(f7)
+    f7.action.Call()
+Check("[F7] 변수삭제 -> HUD 세 줄 모두 '-'", HudText(), "인입  - | - | -`nCSMS  - | - | -`n주소  -`n")
+Check("  전역 모두 빈 값 (새 값 포함)", CurrentCustomerName CurrentPhoneNumber CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentContractNo CurrentProductGroup CurrentCsmsAddr CurrentBirthDate, "")
+Check("  LastRecordedPhone은 남김", LastRecordedPhone, "01012345678")
+Check("  안내·키 떼기 기다림 (예전 변수삭제와 같음)", (TipLines.Length ? TipLines[1] : "") "|" (Absorbed.Length ? Absorbed[1] : ""), "🧹 [변수] 모두 삭제|변수삭제")
+SetAll()
+CurrentArsVerified := true
+ResetSessionVariables()   ; F3 팝업 [F3]·[F4] 보내기 뒤와 같은 함수
+Check("ResetSessionVariables(F3 보내기 뒤) -> 새 값도 지움 (H7 본인확인 포함) / 세 줄 모두 값 없음(H3 회색)", CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentCsmsAddr "|" CurrentArsVerified "|" Fl(), "|0|000")
+try FileDelete(HudIniFile)
+
+; ---------- 11) 7.6.0 점검 menu1: 실제 PasteToWorkWindow - 'VAR' 로그는 작업 시작 바로 뒤 (작업 로그 모음 -> 멈춤 오류 파일 '이번 작업 로그'에 남음) ----------
+Out("11) PasteToWorkWindow 'VAR' 로그 자리 (7.6.0 점검 menu1)")
+PrevHwnd := 0, IsMacroRunning := false, IsConfirming := false, LogLines := [], FakePasteRes := 1, FakeRestoreOk := true
+RealPasteToWorkWindow("서울 A동", "변수", "주소")
+Check("작업 시작 줄 바로 다음 'VAR' 줄 (항목 이름·글자 수만, 고객 값 없음)", (LogLines.Length >= 2 ? LogLines[1] "|" LogLines[2] : ""), "RUN  [변수 붙여넣기] 시작|VAR  붙일 값: 주소 (5자)")
+Check("  끝 '완료'", LogLines.Length ? LogLines[LogLines.Length] : "", "RUN  END 완료")
+LogLines := []
+RealPasteToWorkWindow("본문", "이력셋")
+varN := 0
+for oneLine in LogLines
+    varN += InStr(oneLine, "VAR") ? 1 : 0
+Check("이력셋(항목 이름 없음) -> 'VAR' 줄 없음", varN "|" LogLines.Length, "0|2")
+LogLines := [], TipLines := [], IsMacroRunning := true   ; 다른 작업 중 -> 시작 거절
+RealPasteToWorkWindow("서울 A동", "변수", "주소")
+Check("다른 작업 중이라 시작을 거절하면 'VAR' 줄도 없음", LogLines.Length, 0)
+IsMacroRunning := false
+LogLines := [], FakePasteRes := 0, StopCalls := []
+RealPasteToWorkWindow("서울 A동", "변수", "주소")
+FakePasteRes := 1
+Check("붙여넣기 확인 안 됨 멈춤 -> 'VAR' 줄은 멈춤 전 작업 로그에 / 할 일 '물결 키 메뉴로'", (LogLines.Length >= 2 ? LogLines[2] : "") "|" (StopCalls.Length ? StopCalls[1].opt.todo : ""), "VAR  붙일 값: 주소 (5자)|칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 물결 키 메뉴로 다시)")
+Check("  원래 클립보드는 되돌린 뒤 (백업 비움)", Step4ClipBakText Step4ClipBakAll, "")
 
 Out(Fails ? "실패 " Fails "건" : "모두 통과")
 ExitApp(Fails ? 1 : 0)
