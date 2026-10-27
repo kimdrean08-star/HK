@@ -385,7 +385,37 @@ Check("T4-10e 결정 읽기: 마지막 결과 기억 (Keep)", FlowScan.kept.name
 Check("T4-10e2 기억은 베낀 값만 (감싸개·스캔 목록을 쥐지 않음)", FlowScan.kept.res != f && !FlowScan.kept.res.combo.HasOwnProp("ref") && !FlowScan.kept.res.save.HasOwnProp("ref") && FlowScan.kept.res.save._rect && FlowScan.kept.res.save.enabled == 1)
 NextScan := FS([], -1)
 f2 := FlowScan.ScanResultField(1)
-Check("T4-10f 읽기 실패 길도 Keep (새 필드 기본 0)", !f2.ok && FlowScan.kept.res.ok == 0 && f2.loading == 0 && f2.saveOn == 0)
+Check("T4-10f 읽기 실패 길도 Keep (새 필드 기본 0)", !f2.ok && FlowScan.kept.res.ok == 0 && f2.loading == 0 && f2.saveOn == 0 && f2.loadingInfo == "")
+; 7.2.1 (2026-10-27): 로딩 후보 정보 loadingInfo = '가로x세로@창 기준 x,y 클래스(캐시 값만, 앞 30자 / 못 읽으면 -)' ' / '로 최대 4개 - 로그용
+Check("T4-10g loadingInfo 모양 (클래스 캐시 못 읽음 = '-')", f.loadingInfo == "29x17@958,532 -", f.loadingInfo)
+FakeCP(cls, el, pid, &v) {   ; 클래스(30012)만 캐시에 있는 것처럼 (FE.Cls)
+    v := (pid == 30012 && el.HasOwnProp("Cls")) ? el.Cls : ""
+    return (pid == 30012)
+}
+origCP := UIAHelper.GetOwnPropDesc("CachedProp")
+UIAHelper.DefineProp("CachedProp", { Call: FakeCP })
+lds := []
+Loop 5
+    lds.Push(FE("", 50017, 900 + A_Index, 500, 20, 20, false, (A_Index == 1) ? "slds-spinner_container slds-is-relative forceInlineSpinner" : "s" A_Index))
+NextScan := FS(lds)
+f := FlowScan.ScanResultField(1)
+UIAHelper.DefineProp("CachedProp", origCP)
+Check("T4-10h loadingInfo 최대 4개 · 클래스 30자에서 자름 · 개수는 5", f.loading == 5 && StrSplit(f.loadingInfo, " / ").Length == 4
+    && InStr(f.loadingInfo, "20x20@901,500 slds-spinner_container slds-is…(") && InStr(f.loadingInfo, "20x20@904,500 s4") && !InStr(f.loadingInfo, "905,500"), f.loadingInfo)
+s := KF("ScanResultField", { loading: 5, loadingInfo: f.loadingInfo })
+Check("T4-10i 해석 줄: loadingInfo는 허용 키 (20자에서 자르지 않음)", InStr(s, "loadingInfo '20x20@901,500 slds-spinner_container") && InStr(s, "20x20@904,500 s4'"), s)
+; 7.2.1 점검 R3: 후보 4개가 가장 길 때(하나 약 53자 + 구분 = 약 221자)도 잘리지 않음 (260자까지)
+li4 := ""
+Loop 4
+    li4 .= ((A_Index > 1) ? " / " : "") "80x60@1920,108" A_Index " slds-spinner_container slds-is…(57자)"
+s := KF("ScanResultField", { loadingInfo: li4 })
+Check("T4-10j 긴 후보 4개 (" StrLen(li4) "자)도 끝까지", StrLen(li4) > 200 && InStr(s, "loadingInfo '" li4 "'"), s)
+; 7.2.1 점검 R2: 기억한 창이 없어져 창 위치를 못 읽어도 위치 객체 요약이 오류 없이 나옴 (창 기준 0으로)
+FlowScan.Keep("ScanResultField", { combo: { x: 10, y: 20, w: 300, h: 30, value: "기타_기타", off: false } }), FlowScan.kept.hwnd := 0x7FFFFFF0
+s := "오류"
+try s := JoinL(FlowScan.StopFacts())
+Check("T4-10k 없는 창 + 위치 객체 = 오류 없이 창 기준 0", InStr(s, "combo 있음(화면 안 10,20 300x30, 값 '기타_기타')"), s)
+FlowScan.kept := 0
 
 ; ==========================================================
 ; 2026-10-26 (B3) 결정 읽기 요약 FlowScan.Facts / StopFacts - 허용 안 된 글자는 '(n자)'만, 원래 글자는 어디에도 없음

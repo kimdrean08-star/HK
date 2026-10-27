@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.2.0"
+global ScriptVersion        := "7.2.1"
 global HKLibWant            := "7.2.0"
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -539,7 +539,7 @@ static treeMixed    := false
 static treeScrolled := false
 static recModalSeen := false
 static kept := 0
-static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo"])
+static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"])
 static Keep(name, res, extra := 0) {
 snap := this.Snap(name, res)
 if (IsObject(extra) && IsObject(snap) && !(snap is Array))
@@ -592,7 +592,10 @@ if !IsObject(k)
 return []
 wx := 0, wy := 0
 if (k.hwnd)
-try WinGetPos(&wx, &wy, , , "ahk_id " k.hwnd)
+try {
+WinGetPos(&fpx, &fpy, , , "ahk_id " k.hwnd)
+wx := fpx, wy := fpy
+}
 parts := [], res := k.res
 if (res is Array)
 parts.Push("결과 " res.Length "개")
@@ -605,7 +608,7 @@ for key, v in res.OwnProps() {
 if (v is Number)
 parts.Push(key " " v)
 else if (v is String)
-parts.Push(key " '" this.FactClip(v) "'")
+parts.Push(key " '" this.FactClip(v, (key = "loadingInfo") ? 260 : 20) "'")
 else if (v is Array)
 parts.Push(key " " v.Length "개")
 else if v.HasOwnProp("_len")
@@ -630,7 +633,7 @@ lines[lines.Length] .= " · " last
 }
 return lines
 }
-static FactClip(v) => (StrLen(v) > 20) ? SubStr(v, 1, 20) "…" : v
+static FactClip(v, lim := 20) => (StrLen(v) > lim) ? SubStr(v, 1, lim) "…" : v
 static FactRect(key, v, wx, wy) {
 s := key " 있음(" (v.HasOwnProp("off") ? (v.off ? "화면 밖 " : "화면 안 ") : "") (v.x - wx) "," (v.y - wy) " " v.w "x" v.h
 for pr in [["enabled", "사용"], ["selected", "선택"], ["expanded", "펼침"], ["hasText", "글 있음"]] {
@@ -965,7 +968,7 @@ return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen }
 }
 static ScanResultField(hwnd, optName := "", wantExpand := false) {
 res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
-, loading: 0, saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
+, loading: 0, loadingInfo: "", saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
 sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032, 50017), "처리결과")
 if !sc.ok
 return this.Keep("ScanResultField", res)
@@ -979,8 +982,21 @@ res.recModal := true
 continue
 }
 if (ct == 50017) {
-if this.IsLoadingEl(el)
+if this.IsLoadingEl(el) {
 res.loading++
+if (res.loading <= 4) {
+if (res.loading == 1) {
+lwx := 0, lwy := 0
+try {
+WinGetPos(&lpx, &lpy, , , "ahk_id " hwnd)
+lwx := lpx, lwy := lpy
+}
+}
+lr := el.Rect
+res.loadingInfo .= ((res.loading > 1) ? " / " : "") lr.w "x" lr.h "@" (lr.x - lwx) "," (lr.y - lwy) " "
+. (UIAHelper.CachedProp(el, 30012, &lcls) ? UIAHelper.ClipText(lcls, 30) : "-")
+}
+}
 continue
 }
 name := Trim(el.Name)
@@ -4489,7 +4505,8 @@ if (s.ambiguous != "")
 return Block("처리결과 칸이 여럿(" s.ambiguous ")")
 }
 Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
-. " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
+. " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) ((OptGet(s, "loadingInfo", "") != "") ? " (" s.loadingInfo ")" : "")
+. " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
 if F3ResultKept(s.combo.value, target)
 want := s.combo.value
 else {
@@ -4511,10 +4528,10 @@ return { act: "handled" }
 if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)
 return Block("값이 안 바뀜")
 }
-if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0) || s.loading)) {
+if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0))) {
 t0 := A_TickCount
 WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
-|| (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0 && !s.loading))), WaitMs(3000), 100)
+|| (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0))), WaitMs(3000), 100)
 waitedMs := A_TickCount - t0
 Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
 . " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
@@ -4532,40 +4549,47 @@ return Block("기다리는 사이 처리결과 값이 바뀜")
 waitedMs := -1
 if (s.recModal)
 return F3RecStop("저장 전")
-if (s.pairs != 1 || !s.save || s.save.enabled == 0 || s.loading)
+if (s.pairs != 1 || !s.save || s.save.enabled == 0)
 return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" ((waitedMs >= 0) ? " (" waitedMs " ms 기다림)" : "")
-: (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : (s.save.enabled == 0) ? "[저장] 사용 불가" : "로딩이 끝나지 않음")
+: (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
+loadBase := OptGet(s, "loading", 0)
+baseInfo := OptGet(s, "loadingInfo", "")
 BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"
 if !SafeClick(s.save, 60)
 return { act: "handled" }
 BgStopNote := ""
-sawLoading := false, how := ""
+sawLoading := false, how := "", growInfo := ""
 SaveConfirmed() {
 s := FlowScan.ScanResultField(hwnd)
 if (!s.ok)
 return 0
-if (s.loading) {
+if (!s.combo && s.row && s.rowValue == want) {
+how := "보기 값"
+return 1
+}
+if (s.loading > loadBase) {
+if (!sawLoading)
+growInfo := OptGet(s, "loadingInfo", "")
 sawLoading := true
 return 0
 }
 if (sawLoading) {
+if (!s.row && !s.combo)
+return 0
 if ((s.row && s.rowValue != want) || (s.combo && s.combo.value != want))
 return 0
 how := "로딩 끝"
 return 1
 }
-if (!s.combo && s.row && s.rowValue == want) {
-how := "보기 값"
-return 1
-}
 return 0
 }
+InfoTail() => ((baseInfo != "") ? " / 기준 때 [" baseInfo "]" : "") ((growInfo != "") ? " / 늘어난 때 [" growInfo "]" : "")
 t0 := A_TickCount
 if WaitUntil(SaveConfirmed, WaitMs(10000), 100) {
-Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms)")
+Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms / 로딩 기준 " loadBase InfoTail() ")")
 return { act: "ok", warn: "" }
 }
-Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "봤음" : "못 봄") ")")
+Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "늘어난 것 봤음" : "늘어난 것 못 봄") " / 로딩 기준 " loadBase InfoTail() ")")
 return { act: "unconf"
 , warn: "`n⚠️ 처리결과 [저장]을 눌렀지만 저장이 확인되지 않았습니다. 화면에서 처리결과를 확인해 주세요."
 , rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint, facts: F3Facts(hwnd) } }
@@ -5235,9 +5259,9 @@ this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCo
 : this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
 ld := r.HasOwnProp("loading") ? r.loading : 0
 this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs > 1) ? this.Bad("화면 안 짝 " r.pairs "개")
-: (r.pairs == 1 && !ld && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개")
-: this.Ask("화면 안 짝 " r.pairs "개 · 로딩 " ld "개 - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
-, !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)"))
+: (r.pairs == 1 && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개 · 지금 화면 로딩 " ld "개 (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음)")
+: this.Ask("화면 안 짝 " r.pairs "개" ((r.pairs == 1) ? " · [저장] 사용 불가" : "") " - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
+, !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩이 누르기 직전보다 늘었다 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)"))
 }
 }
 sd := m.send

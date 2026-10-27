@@ -86,7 +86,7 @@ OnError(HandleGlobalError)
 ;    -> 이 파일을 고친 뒤 개발 PC에서 배포본_만들기.ps1로 다시 만듦 (배포본은 직접 고치지 않음)
 ;  - v7 (2026-10-24, design_split 3장): 이 실행 파일의 판 ScriptVersion + 이 파일이 원하는 라이브러리 판 HKLibWant
 ;    (라이브러리를 고치면 라이브러리 HKLibVersion과 이 HKLibWant를 함께 올림 - 다르면 아래 [판 확인]이 시작하지 않고 안내)
-global ScriptVersion        := "7.2.0"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
+global ScriptVersion        := "7.2.1"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
 global HKLibWant            := "7.2.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
@@ -969,8 +969,9 @@ class FlowScan {
     ;  · ScanCsmsPhoneSearch: comboVal = 연락처 종류 콤보 값('계약자연락처'·'실사용자연락처' - 고정 낱말) / 전화번호 칸 값은 결과에 없음
     ;  · ScanInlineSubFields: subCombo의 값 = 구독여부 콤보 값('Y'·'--없음--') / 계약번호 칸 값은 결과에 없음
     ;  · ScanResultField    : rowValue·row·combo의 값 = 처리결과 목록 값(6371 규칙 - 로그에도 남김) / ambiguous = '줄 2개' 같은 코드 낱말
+    ;                         / loadingInfo = 로딩 후보 '가로x세로@x,y 클래스' (7.2.1 - 위치·CSS 클래스만, 고객 정보 없음 - 길어서 260자까지)
     ;  · 나머지 함수: 글자 값 없음 또는 허용 안 함 (ScanSendMessageTab 제목 칸 text = 발송 제목, ScanDrawerTreeColumn 행 이름 = 목록 항목 -> 적지 않음)
-    static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo"])
+    static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"])
     ;  - extra (선택): 결과 객체 밖의 판정 값(숫자)을 함께 기억 - 예: { recModalSeen } (점검 D3 2026-10-26: F2 추천 창 가림 멈춤 RecModalBlocks는
     ;    결과가 아니라 이 클래스의 recModalSeen으로 판정 -> ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry가 Keep 앞에서 정한 값을 같이 남김)
     static Keep(name, res, extra := 0) {
@@ -1030,9 +1031,12 @@ class FlowScan {
     static Facts(k) {
         if !IsObject(k)
             return []
-        wx := 0, wy := 0
+        wx := 0, wy := 0   ; (창이 닫혔으면 0 - WinGetPos가 실패하면 출력 변수를 비우므로 따로 받아 넣음, 7.2.1)
         if (k.hwnd)
-            try WinGetPos(&wx, &wy, , , "ahk_id " k.hwnd)
+            try {
+                WinGetPos(&fpx, &fpy, , , "ahk_id " k.hwnd)
+                wx := fpx, wy := fpy
+            }
         parts := [], res := k.res
         if (res is Array)
             parts.Push("결과 " res.Length "개")
@@ -1045,7 +1049,7 @@ class FlowScan {
                 if (v is Number)
                     parts.Push(key " " v)
                 else if (v is String)
-                    parts.Push(key " '" this.FactClip(v) "'")
+                    parts.Push(key " '" this.FactClip(v, (key = "loadingInfo") ? 260 : 20) "'")   ; loadingInfo는 후보 4개(하나 약 53자 + 구분)가 잘리지 않게 260자까지 (7.2.1 점검 R3)
                 else if (v is Array)
                     parts.Push(key " " v.Length "개")
                 else if v.HasOwnProp("_len")
@@ -1070,7 +1074,7 @@ class FlowScan {
         }
         return lines
     }
-    static FactClip(v) => (StrLen(v) > 20) ? SubStr(v, 1, 20) "…" : v
+    static FactClip(v, lim := 20) => (StrLen(v) > lim) ? SubStr(v, 1, lim) "…" : v
     static FactRect(key, v, wx, wy) {
         s := key " 있음(" (v.HasOwnProp("off") ? (v.off ? "화면 밖 " : "화면 안 ") : "") (v.x - wx) "," (v.y - wy) " " v.w "x" v.h
         for pr in [["enabled", "사용"], ["selected", "선택"], ["expanded", "펼침"], ["hasText", "글 있음"]] {
@@ -1576,9 +1580,11 @@ class FlowScan {
     ;    · saveOn/saveOff/saveZero · cancelOn/cancelOff/cancelZero: [저장]·[취소] 단추를 화면 안(크기 있음)·화면 밖·크기 0으로 나눠 센 수
     ;      (화면 밖·크기 0은 캐시 값만 - 실시간 읽기를 늘리지 않음 / 판정(pairs·save·cancel·save.enabled)은 지금처럼 화면 안·크기 있는 것만)
     ;    · combo.enabled: 콤보 사용 가능 (로그용 - 판정에 쓰지 않음, 콤보 1개만 실시간)
+    ;    · loadingInfo: 로딩 후보마다 '가로x세로@x,y 클래스(앞 30자)'를 ' / '로 이은 글 (최대 4개 - 7.2.1 로그용, 판정에 쓰지 않음)
+    ;      (위치는 창 기준 / 클래스는 캐시 값만 - 실시간 읽기를 늘리지 않음, 못 읽으면 '-' / 다음에 로딩 판정을 정확히 하려고 남김 - 고객 정보 없음)
     static ScanResultField(hwnd, optName := "", wantExpand := false) {
         res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
-               , loading: 0, saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
+               , loading: 0, loadingInfo: "", saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
         sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032, 50017), "처리결과")
         if !sc.ok
             return this.Keep("ScanResultField", res)
@@ -1592,8 +1598,21 @@ class FlowScan {
                 continue
             }
             if (ct == 50017) {                                   ; 로딩 표시 후보 (role=status)
-                if this.IsLoadingEl(el)
+                if this.IsLoadingEl(el) {
                     res.loading++
+                    if (res.loading <= 4) {                      ; 로그용 후보 정보 (7.2.1 - 최대 4개)
+                        if (res.loading == 1) {                  ; 창 위치는 후보가 있을 때만 1번
+                            lwx := 0, lwy := 0                   ; (못 읽으면 0 - WinGetPos가 실패하면 출력 변수를 비우므로 따로 받아 넣음)
+                            try {
+                                WinGetPos(&lpx, &lpy, , , "ahk_id " hwnd)
+                                lwx := lpx, lwy := lpy
+                            }
+                        }
+                        lr := el.Rect
+                        res.loadingInfo .= ((res.loading > 1) ? " / " : "") lr.w "x" lr.h "@" (lr.x - lwx) "," (lr.y - lwy) " "
+                            . (UIAHelper.CachedProp(el, 30012, &lcls) ? UIAHelper.ClipText(lcls, 30) : "-")
+                    }
+                }
                 continue
             }
             name := Trim(el.Name)
@@ -1660,6 +1679,9 @@ class FlowScan {
     ;    / 같은 화면의 다른 50017(평소 0x0, 하나는 1103,1937 230x41 화면 밖)은 셈하지 않음
     ;  - 판정: 종류 50017 · 이름 빈 글 · 화면 안 · 크기 있음 · 너비 80 이하·높이 60 이하
     ;    (크기 상한 80x60은 짐작 - 실측 29x17과 화면 밖 230x41 사이에서 고름 / 캐시 값만이라 실시간 읽기 없음)
+    ;  - [7.2.1 업무 PC 사실] (7.2.0 오류 파일 2026-10-27 09:21 - 처리결과 편집 화면): 이 판정에 맞는 작은 빈 이름 50017이 로딩이 없어도 늘 2개 떠 있음
+    ;    (50017 16개 중 화면 안 8개) -> '개수 > 0 = 로딩'은 틀림 / 개수의 절대값은 쓰지 않고, [저장] 누르기 직전 개수를 기준으로 '늘었다가 줄면' 저장 신호
+    ;    (F3SetResult 4) - 후보 정보는 res.loadingInfo로 로그에 남김 - 판정을 더 좁힐 자료)
     static IsLoadingEl(el) {
         if (el.CT != 50017 || Trim(el.Name) != "" || el.Off)
             return false
@@ -6573,7 +6595,8 @@ F3ApplyRecommend(hwnd) {
 ;      (편집 모드가 열린 채 발송업무로 넘어가지 않게 - '이미 끝난 일'에 편집 모드가 열려 있다고 적음)
 ;  - [#148] 추천 창이 보이면(처음이든 중간이든) 더 누르지 않고 멈춤 ([저장]은 누르지 않음)
 ;  - [#145·#150 두기] [저장] 앞: 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / 사용 가능 · 뒤: 편집 칸 닫힘 + 보기 값 (다시 안 누름)
-;    (2026-10-26 사용자 결정: 앞 - 짝이 없거나 로딩이 보이면 3초 x 대기배율까지 기다림·로딩 없음도 조건 / 뒤 - '로딩이 나타났다 사라짐'도 저장 확인 신호, 한도 10초)
+;    (2026-10-26 사용자 결정: 앞 - 짝이 없거나 [저장] 사용 불가면 3초 x 대기배율까지 기다림 / 뒤 - 로딩 신호도 저장 확인 신호, 한도 10초)
+;    (7.2.1 사용자 선택 2026-10-27: 로딩은 [저장] 앞 조건이 아님 - 편집 화면에 늘 떠 있는 작은 50017 2개 / 뒤 - 누르기 직전 개수보다 늘었다가 줄면 '로딩 끝')
 ;    / 칸·항목이 여럿이면 누르지 않음 (FlowScan.ScanResultField·OnePick)
 ;  - 반환 act: "ok" 계속 / "off" 건너뜀(설정 비움) / "warn" 경고만 들고 계속 / "unconf" [저장]을 눌렀지만 확인 안 됨(계속, rec = 기록)
 ;              / "stop" 멈춤 / "handled" 누르기를 못 해 멈춤 길이 이미 정리함
@@ -6639,8 +6662,10 @@ F3SetResult(hwnd) {
     ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
     ;  - [진단 줄] 2026-10-26 (업무 PC 7.1.5 멈춤 - 편집 칸이 처음 보인 읽기에 [저장] 짝이 없었음): 판정에 쓴 읽기의 보기 값·콤보 값·콤보 사용가능·짝·로딩
     ;    (값은 처리결과 목록 값이라 남겨도 됨 - 위 6371 규칙, 20자에서 자름)
+    ;    (7.2.1: 로딩 개수 뒤 괄호에 후보 정보 loadingInfo - '가로x세로@창 기준 x,y 클래스' / 판정에는 쓰지 않음)
     Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
-        . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
+        . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) ((OptGet(s, "loadingInfo", "") != "") ? " (" s.loadingInfo ")" : "")
+        . " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
     if F3ResultKept(s.combo.value, target)
         want := s.combo.value
     else {
@@ -6664,18 +6689,21 @@ F3SetResult(hwnd) {
         ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
     }
 
-    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로) / 로딩 없음
+    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
     ;  - [저장이 나타날 때까지] 2026-10-26 (사용자 결정 - 업무 PC 7.1.5: 연필 뒤 콤보가 처음 보인 읽기에서 바로 판정해 편집 아래 [취소]·[저장]이
     ;    아직 안 그려진 채 '못 찾음'으로 멈춤 / 처음부터 편집 모드였던 F3는 같은 경주로 경고만 하고 저장 없이 발송으로 넘어감)
-    ;    -> 짝이 없거나·[저장] 사용 불가거나·로딩이 보이면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있고 로딩이 없으면 읽기를 늘리지 않음)
-    ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능·로딩 없음)
-    ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능·로딩 없음)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
+    ;    -> 짝이 없거나 [저장] 사용 불가면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있으면 읽기를 늘리지 않음)
+    ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능)
+    ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
     ;       (콤보가 한 번 안 잡히거나 둘로 잡힌 읽기로는 끝내지 않음 - 편집 폼을 그리는 사이 콤보가 다시 그려져도 3초를 다 봄
     ;        / 끝까지 그대로면 아래 순서대로 '편집 칸이 닫힘'·'칸이 여럿'으로 막힘)
-    if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0) || s.loading)) {
+    ;  - [7.2.1 로딩은 [저장] 앞 조건이 아님] (사용자 선택 2026-10-27 - 업무 PC 7.2.0: 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개를 로딩으로 보아
+    ;    3초 동안 '로딩 2'로 기다리다 '로딩이 끝나지 않음'으로 멈춤 - '기타_기타 선택한 뒤에 저장을 못 누름')
+    ;    -> 기다림 시작·끝 조건과 막기에서 로딩을 뺌 / 누르기 직전 읽기의 로딩 개수를 기준(loadBase)으로 기억 -> 아래 4) 저장 확인에 씀
+    if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0))) {
         t0 := A_TickCount
         WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
-                        || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0 && !s.loading))), WaitMs(3000), 100)
+                        || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0))), WaitMs(3000), 100)
         waitedMs := A_TickCount - t0
         Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
             . " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
@@ -6693,50 +6721,62 @@ F3SetResult(hwnd) {
         waitedMs := -1
     if (s.recModal)
         return F3RecStop("저장 전")
-    if (s.pairs != 1 || !s.save || s.save.enabled == 0 || s.loading)
+    if (s.pairs != 1 || !s.save || s.save.enabled == 0)
         return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" ((waitedMs >= 0) ? " (" waitedMs " ms 기다림)" : "")
-                   : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : (s.save.enabled == 0) ? "[저장] 사용 불가" : "로딩이 끝나지 않음")
+                   : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
+    loadBase := OptGet(s, "loading", 0)   ; 7.2.1: 누르기 직전 로딩 개수 (늘 떠 있는 것 포함 - 업무 PC 편집 화면 2개)
+    baseInfo := OptGet(s, "loadingInfo", "")   ; 그 읽기의 후보 정보 (진단 줄과 다른 읽기일 수 있음 - 저장 확인 줄에 남김, 7.2.1 점검 F3)
     BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"   ; c156: [저장] 앞 메모는 남김
     if !SafeClick(s.save, 60)
         return { act: "handled" }
     BgStopNote := ""
 
     ; 4) 저장 확인 (최대 10초 x 대기배율 - 신호가 오면 바로 진행) - 안 되면 다시 누르지 않음 (사용자 선택: 안내만 하고 계속)
-    ;  - 신호 두 가지 (2026-10-26 사용자 결정 - 누른 뒤 [취소]·[저장]이 꼭 사라지지는 않을 수 있음):
-    ;    · '로딩 끝': 누른 뒤 로딩 표시가 나타났다가 사라짐 (같은 가운데 로딩 요소 - FlowScan.IsLoadingEl)
-    ;      위 3)이 로딩이 없을 때만 누르므로 누른 뒤 보인 로딩은 이 [저장] 때문임
+    ;  - 신호 두 가지 (2026-10-26 사용자 결정 - 누른 뒤 [취소]·[저장]이 꼭 사라지지는 않을 수 있음 / 7.2.1 사용자 선택 2026-10-27 '저장 뒤 늘었다 줄면'):
+    ;    · '보기 값': 편집 칸이 닫히고 보기 줄 값이 그 항목 - 로딩 개수와 상관없이 먼저 확인
+    ;    · '로딩 끝': 누른 뒤 로딩 개수가 누르기 직전(loadBase)보다 늘었다가 기준 이하로 돌아옴 (같은 가운데 로딩 요소 - FlowScan.IsLoadingEl)
+    ;      누르기 직전보다 늘어난 것만 이 [저장] 때문으로 봄 (7.2.1 - 업무 PC 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개가 있어 개수 절대값은 못 씀)
+    ;      / 그 읽기에서 보기 줄이나 콤보가 하나라도 읽혀야 함 (7.2.1 점검 R1 - 둘 다 없으면 폼을 다시 그리는 중일 수 있어 계속 기다림)
     ;      / 그래도 보기 줄이 있는데 값이 그 항목이 아니거나, 콤보가 있는데 값이 그 항목이 아니면 확인으로 보지 않음
-    ;    · '보기 값': 편집 칸이 닫히고 보기 줄 값이 그 항목 (예전 신호 - 로딩을 못 봤어도)
     ;  - 위험 (사용자 결정으로 받아들임): 저장이 실패해도(필수 칸 오류 등) 로딩은 나타났다 사라짐 -> 위 값 확인이 막지 못하는 화면이면 '확인'으로 봄
     ;    (예전에도 F3는 확인 안 됨(unconf)이어도 발송업무를 계속했음 - 달라지는 것은 끝 안내의 '확인 안 됨' 경고가 빠질 수 있다는 것)
+    ;    / 저장 로딩과 같은 때에 늘 떠 있던 후보가 하나 사라지면 늘어난 것을 못 볼 수 있음 -> '보기 값'이 없으면 확인 안 됨(unconf)으로 남음
+    ;  - 남은 위험 (7.2.1 점검 F1·F2 - 업무 PC 로그로 본 뒤 정함): 늘 떠 있는 후보가 깜빡이거나(2->3->2) 기준 읽기가 덜 그려진 순간이면(기준 1)
+    ;    저장 로딩 없이도 거짓 '로딩 끝'이 될 수 있음 -> 저장 확인 줄의 '기준 때'·'늘어난 때' 후보 정보(위치·크기·클래스)로 가려 봄
     ;  - 한도 5초 -> 10초 (2026-10-26 - 로딩이 길 때 / 신호가 오면 바로 진행하므로 평소 시간은 같음)
-    sawLoading := false, how := ""
+    sawLoading := false, how := "", growInfo := ""
     SaveConfirmed() {
         s := FlowScan.ScanResultField(hwnd)
         if (!s.ok)
             return 0
-        if (s.loading) {
+        if (!s.combo && s.row && s.rowValue == want) {
+            how := "보기 값"
+            return 1
+        }
+        if (s.loading > loadBase) {
+            if (!sawLoading)
+                growInfo := OptGet(s, "loadingInfo", "")   ; 늘어난 것을 처음 본 읽기의 후보 정보 (7.2.1 점검 F3·R4 - 저장 로딩이었는지 가림)
             sawLoading := true
             return 0
         }
         if (sawLoading) {
+            if (!s.row && !s.combo)                     ; 줄·콤보가 둘 다 안 읽힌 읽기는 인정하지 않음 (점검 R1)
+                return 0
             if ((s.row && s.rowValue != want) || (s.combo && s.combo.value != want))
                 return 0
             how := "로딩 끝"
             return 1
         }
-        if (!s.combo && s.row && s.rowValue == want) {
-            how := "보기 값"
-            return 1
-        }
         return 0
     }
+    ; 저장 확인·확인 안 됨 줄 끝의 후보 정보 (고객 정보 없음 - 위치·크기·클래스 / 없으면 붙이지 않음)
+    InfoTail() => ((baseInfo != "") ? " / 기준 때 [" baseInfo "]" : "") ((growInfo != "") ? " / 늘어난 때 [" growInfo "]" : "")
     t0 := A_TickCount
     if WaitUntil(SaveConfirmed, WaitMs(10000), 100) {
-        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms)")
+        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms / 로딩 기준 " loadBase InfoTail() ")")
         return { act: "ok", warn: "" }
     }
-    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "봤음" : "못 봄") ")")
+    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "늘어난 것 봤음" : "늘어난 것 못 봄") " / 로딩 기준 " loadBase InfoTail() ")")
     return { act: "unconf"
            , warn: "`n⚠️ 처리결과 [저장]을 눌렀지만 저장이 확인되지 않았습니다. 화면에서 처리결과를 확인해 주세요."
            , rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint, facts: F3Facts(hwnd) } }
@@ -7541,13 +7581,15 @@ class Diag {
                 else
                     this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
                         : this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
-                ; 2026-10-26 (점검 F2): 실제 F3SetResult와 같게 - 짝 0·[저장] 사용 불가·로딩이면 3초 x 대기배율 기다린 뒤 누름 (짝 2개 이상만 바로 멈춤)
-                ;  / 누른 뒤 확인 = 로딩이 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)
+                ; 2026-10-26 (점검 F2): 실제 F3SetResult와 같게 - 짝 0·[저장] 사용 불가면 3초 x 대기배율 기다린 뒤 누름 (짝 2개 이상만 바로 멈춤)
+                ;  / 7.2.1 (2026-10-27): 로딩은 [저장] 앞 조건이 아님 (편집 화면에 늘 떠 있는 작은 50017 2개) - 지금 화면 개수는 참고로만 적음
+                ;    (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음 - 점검 G2 / 짝 1인데 기다리면 이유([저장] 사용 불가)를 적음 - 점검 R6)
+                ;  / 누른 뒤 확인 = 로딩이 누르기 직전보다 늘었다가 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)
                 ld := r.HasOwnProp("loading") ? r.loading : 0
                 this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs > 1) ? this.Bad("화면 안 짝 " r.pairs "개")
-                        : (r.pairs == 1 && !ld && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개")
-                        : this.Ask("화면 안 짝 " r.pairs "개 · 로딩 " ld "개 - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
-                    , !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩 나타났다 사라짐 또는 편집 칸 닫힘·보기 값 (10초)"))
+                        : (r.pairs == 1 && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개 · 지금 화면 로딩 " ld "개 (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음)")
+                        : this.Ask("화면 안 짝 " r.pairs "개" ((r.pairs == 1) ? " · [저장] 사용 불가" : "") " - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
+                    , !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩이 누르기 직전보다 늘었다 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)"))
             }
         }
         sd := m.send
