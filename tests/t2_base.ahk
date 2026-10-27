@@ -223,8 +223,9 @@ Check("실행 중 아님 -> false", SafeClick(el) == false)
 ; 4) 시작 등록 안내 (design_base 7.2 T4)
 Calls := []
 FakeMissing := "메인 상담창 / 소프트폰"
-r := StartupWindowRegistration("🛑 [비상 중지] 다시 시작`n")
-Check("빠짐 -> true + 접두 + 타이머", r == true && RegGuide.active && InStr(Calls[1], "Tip:🛑 [비상 중지] 다시 시작`n📌 [창 등록 필요] 메인 상담창 / 소프트폰"))
+r := StartupWindowRegistration("🛑 비상 중지 - 다시 시작 (로그 확인) · ")   ; 7.4.0 툴팁 간소화: 시작 코드가 넘기는 접두와 같은 꼴
+Check("빠짐 -> true + 접두 + 타이머", r == true && RegGuide.active && InStr(Calls[1], "Tip:🛑 비상 중지 - 다시 시작 (로그 확인) · 📌 창 등록 필요: 메인 상담창 / 소프트폰 - 크롬 창 클릭"))
+Check("7.4.0 등록 안내 한 줄", !InStr(Calls[1], "`n"))
 SetTimer(RegGuideTick, 0)
 FakeMissing := ""
 Check("다 있음 -> false", StartupWindowRegistration() == false)

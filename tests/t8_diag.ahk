@@ -181,10 +181,16 @@ Base() {
     Diag.maxMs := 10000, Diag.cmpMs := 1000
 }
 LastTip() => G.tips.Length ? G.tips[G.tips.Length] : ""
-DiagText() {                                     ; 마지막 툴팁의 '(기록: 점검_….log)' 파일 글 (없으면 "")
-    if !RegExMatch(LastTip(), "기록: (점검_\S+\.log)", &mm)
-        return ""
-    return FileExist(LogDir "\" mm[1]) ? FileRead(LogDir "\" mm[1], "UTF-8") : ""
+DiagFile() {                                     ; 마지막 'DIAG' 로그 줄의 '| 기록 점검_….log' 파일 이름 (7.4.0: 툴팁에는 파일 이름이 없음)
+    f := ""
+    for l in G.logs
+        if (InStr(l, "DIAG ") && RegExMatch(l, "\| 기록 (점검_\S+\.log)", &mm))
+            f := mm[1]
+    return f
+}
+DiagText() {                                     ; 그 점검 파일 글 (없으면 "")
+    f := DiagFile()
+    return (f != "" && FileExist(LogDir "\" f)) ? FileRead(LogDir "\" f, "UTF-8") : ""
 }
 HasLog(sub) {
     for l in G.logs
@@ -229,11 +235,11 @@ DiagLines() {                                    ; 지금 Diag 기록 줄 (Start
 Base()
 IsMacroRunning := true
 Diag.Start()
-Check("A-1 다른 작업 중이면 시작 안 함", InStr(LastTip(), "시작하지 않았습니다") && G.begins == 0)
+Check("A-1 다른 작업 중이면 시작 안 함 (7.4.0 한 줄)", LastTip() == "⏳ [점검] 다른 작업·창이 열려 있어 시작 안 함" && G.begins == 0)
 Base()
 PopupManager.IsOpen := true
 Diag.Start()
-Check("A-2 팝업 열림이면 시작 안 함", InStr(LastTip(), "시작하지 않았습니다") && G.begins == 0 && !FileExist(LogDir "\점검_*.log"))
+Check("A-2 팝업 열림이면 시작 안 함", InStr(LastTip(), "다른 작업·창이 열려 있어 시작 안 함") && G.begins == 0 && !FileExist(LogDir "\점검_*.log"))
 
 ; 3차 점검 T2: 직전 고객 재확인·콜대기·미룬 통화·팝업 작업(Busy) 중에는 시작 안 함
 for x in ["재확인", "콜대기", "미룬 통화", "팝업 Busy"] {
@@ -245,7 +251,7 @@ for x in ["재확인", "콜대기", "미룬 통화", "팝업 Busy"] {
         case "팝업 Busy": PopupManager.Busy := true
     }
     Diag.Start()
-    Check("A-3 " x " 중이면 시작 안 함", G.begins == 0 && InStr(LastTip(), (x == "팝업 Busy") ? "시작하지 않았습니다" : "재확인·콜대기 중에는 점검하지 않습니다"))
+    Check("A-3 " x " 중이면 시작 안 함", G.begins == 0 && InStr(LastTip(), (x == "팝업 Busy") ? "다른 작업·창이 열려 있어 시작 안 함" : "⏳ [점검] 재확인·콜대기 중 - 시작 안 함"))
 }
 ; ---------- B) 보통 화면 (소프트폰 · 상담 1번 탭 · 메모장 · 서랍 제품검색 · 처리결과 보기 · 발송업무 · 크롬 편집칸 커서) ----------
 Base()
@@ -253,7 +259,7 @@ Diag.Start()
 t := DiagText()
 Check("B-1 파일·실행 표시", t != "" && G.begins == 1 && G.ends.Length == 1 && G.ends[1] == "완료" && !IsMacroRunning)
 Check("B-2 요약 (단계 34개 봄 · 메인 가능 27 · 서브 2 · 돌려 5 · 볼 것 없음 16 - 7.0.3: F2a-2 서랍 접기 뺌 · 7.1.0: E0-1 시간 한도 판정 뺌)", InStr(t, "# 요약: 단계 34개 봄 · 메인 가능 27 · 서브 필요 후보 2 · 돌려 봐야 앎 5 · 볼 것 없음 16")
-    && InStr(LastTip(), "[점검 끝] 단계 34개 봄"), LineOf(t, "# 요약"))
+    && LastTip() == "🔎 [점검] 끝 - 단계 34개 (로그 확인)", LineOf(t, "# 요약") " / " LastTip())   ; 7.4.0 툴팁 한 줄 (요약 전체는 파일·DIAG 줄)
 Check("B-3 F1 소프트폰", InStr(t, "[메인 가능] F1-1 소프트폰 읽기 | 찾기 이름 있는 요소 2개 (등록 안 됨 - 제목으로 찾음)")
     && InStr(t, "[메인 가능] F1-2 업무예약 체크 칸 | 찾기 1개 · 누르기 이미 켜짐 - 누르지 않음 · 확인 체크 상태 1 읽힘")
     && InStr(t, "[메인 가능] F1-3 콜대기 단추 | 찾기 1개 · 누르기 Invoke") && InStr(t, "[메인 가능] F1-4 통화 표지·상태 글자 | 찾기 소프트폰 표지 보임 · 누르기 - · 확인 통화중 아님 / 상태 글자 '대기'"))
@@ -280,8 +286,9 @@ Check("B-14 개인정보: 고객 이름·번호·값 없음", !InStr(t, "홍길�
 Check("B-15 누르지 않음: ClickElement는 dry만, 누르기·키·창·스크롤 가짜 0번 (7.0.3: F2a-2 접기 누르기 계획 1번 줄어 8번)", G.clickCalls >= 8 && G.realClicks == 0 && G.forbidden == 0, G.clickCalls " / " G.realClicks " / " G.forbidden)
 Check("B-16 줄 머리 규칙 (판정 4가지 + 단계 번호)", CheckHeads(t))
 Check("B-17 로그 한 줄·스위치 되돌림", HasLog("DIAG 점검 모드 단계 34개 봄") && !UIAHelper.stateCacheOK)
-RegExMatch(LastTip(), "기록: (점검_\S+\.log)", &fm)
-Check("B-18 DIAG 줄의 점검 파일 이름이 가려지지 않음 (T6)", IsObject(fm) && HasLog("| 기록 " fm[1]) && InStr(fm[1], FormatTime(, "yyyyMMdd")))
+fmName := DiagFile()
+Check("B-18 DIAG 줄의 점검 파일 이름이 가려지지 않음 (T6)", fmName != "" && HasLog("| 기록 " fmName) && InStr(fmName, FormatTime(, "yyyyMMdd")))
+Check("B-18b 7.4.0 툴팁에 점검 파일 이름 없음", fmName != "" && !InStr(LastTip(), fmName))
 ; 스캔 비용 비교 (최적화 묶음 11): 줄마다 개수·판정 / 5개 미만이면 단추 확인 포함 표시 / 3번 가운데 (ms 값은 재 보지 않음)
 Check("B-19 E0-6 이름 조건 비교 = 메인 (빠짐 0)", InStr(t, "#   E0-6~10 스캔 비용 비교 (최적화 실측): 같은 루트를 번갈아 3번까지 재어 가운데 ms")
     && RegExMatch(t, "\[메인 가능\] E0-6 이름 조건 비교 \(F1-1\) \| 찾기 - · 누르기 - · 확인 지금 6개 \d+ms / 낱말 조건 3개 \d+ms \(5개 미만 - 단추 확인 1번 포함\) / 판정에 쓰는 요소 3개 · 빠짐 0 \(렌더 창 · 3번 가운데\) - 결과 같음"), LineOf(t, "[메인 가능] E0-6"))

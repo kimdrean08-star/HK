@@ -21,7 +21,7 @@
 ;    / 아래 전역에 실행 파일에서 'global 이름 := 값'을 다시 쓰지 않음 (오류 없이 나중 값이 조용히 이김 - 개발 PC 시험 2026-10-23 t12)
 ;  - 단축키·#HotIf·타이머 시작 코드를 두지 않음 (맨 위 실행 코드는 판·인코딩 점검·전역 초기값·GroupAdd뿐)
 ; ==========================================================
-global HKLibVersion := "7.2.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
+global HKLibVersion := "7.4.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일도 따로 점검 (두 파일은 따로 저장되므로 - 원자료 notes base) ----------
 ;  - ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패 -> 원인을 알리고 끝냄 (실행 파일의 판 확인보다 먼저 돎)
@@ -54,7 +54,7 @@ global RunLogDrop          := 0                      ; 한도(400줄)를 넘어 
 global RunLogName          := ""                     ; RunLog를 모은 작업 이름 (BeginMacro) - 작업 밖 기록이면 오류 파일에 '앞 작업 [이름]의 로그'로 표시 (점검 X6·A4·B1 2026-10-24)
 global StopRecorded        := false                  ; 이번 작업에서 STOP·ERR 기록(오류 파일)을 했는지 (BeginMacro에서 false - WARN은 켜지 않음)
 global StopRecordedFor     := ""                     ; 그 기록을 한 작업 이름 (실행 중 작업 또는 run 이름) - 같은 이름일 때만 두 번째 파일을 안 씀 (점검 A4 2026-10-24)
-global LastStopFile        := ""                     ; 마지막으로 쓴 오류 파일 이름 (비상 중지 뒤 새로 시작한 툴팁·전역 오류 안내용)
+global LastStopFile        := ""                     ; 마지막으로 쓴 오류 파일 이름 (비상 중지 뒤 새로 시작한 툴팁·전역 오류 안내에 '(로그 확인)'을 붙일지 - 7.4.0부터 이름은 화면에 안 냄)
 ; F2 계약번호 확인창(MsgBox)·설정 안내 확인창 표시 중 플래그 (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과 - CanStartMacro·전역 오류가 봄)
 global IsConfirming        := false
 global LastPasteTick       := 0                      ; 마지막 붙여넣기(^v)를 보낸 시각 - ^v 직후 비상 중지면 크롬·메모장이 클립보드를 읽을 때까지 복원을 잠시 미룸 (w23)
@@ -210,10 +210,17 @@ WaitMs(ms) {
 ;   2. 오류 파일    logs\오류_YYYYMMDD_HHMMSS_v버전.log (같은 초에 둘이면 _2) - EndMacro 전 (작업 이름·로그 모음이 남아 있을 때)
 ;   3. 흐름 정리    opt.cleanup (흐름이 넘긴 함수 - 클립보드 되돌리기 등. 멈춤 도우미는 클립보드를 직접 만지지 않음)
 ;   4. 실행 결과    EndMacro("중단 - 이유")
-;   5. 안내         툴팁(기본) 또는 안내창(box) - 끝에 "(기록: 오류_….log)"
+;   5. 안내         툴팁(기본) 또는 안내창(box)
 ;   (reload 멈춤 = SafeClick 실패·포커스 잃음: 1·2 -> 안내창 -> EmergencyStopMacro(이유)가 클립보드·RUN 줄·새로고침)
 ;  - 이유·단계·이미 끝난 일은 코드에 적은 고정 문구만 (고객 이름·전화번호·계약번호·입력값 금지)
-;  - 화면 안내 문구(opt.tip)는 로그·오류 파일에 절대 쓰지 않음 (안내에는 번호·제품 이름이 들어갈 수 있음)
+;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27 - '어차피 로그로 볼 것이니 짧게'):
+;    · 툴팁은 늘 한 줄 '⚠️ [작업] 멈춤 (로그 확인)' (작업 = MacroShortName 짧은 이름) - 이유·할 일·오류 파일 이름은 로그·오류 파일에만
+;      (7.4.0 점검: 결과가 '완료…'면 '✅ [작업] 완료 - 낱말 (로그 확인)' / 로그 끄기면 '(로그 확인)' 대신 ': 이유' 40자)
+;    · 할 일(opt.todo)은 STOP 줄 뒤 'TODO [작업] 할 일' 한 줄 + 오류 파일 머리 '할 일:' 줄 (7.4.0 점검 - '로그 확인'을 보면 할 일까지 보이게)
+;    · 안내창은 두 줄: '[작업] 이유' + 할 일 한 줄 (opt.todo / 없으면 이미 끝난 일)
+;      / reload는 둘째 줄 = 이미 끝난 일(없으면 할 일), '확인 = 다시 시작'은 창 제목 끝 (7.4.0 점검)
+;      - 오류 파일 이름 줄은 넣지 않음 / 할 일에는 고객 정보를 넣지 않음 (붙일 줄은 호출부가 클립보드에 두고 '클립보드에 있음')
+;    · 예전 화면 안내 문구 opt.tip은 뺌 (호출부도 넘기지 않음)
 ;  - [옵션] 로그 = 끄기면 오류 파일도 쓰지 않음
 ; ==========================================================
 OptGet(opt, k, d := "") => (IsObject(opt) && opt.HasOwnProp(k)) ? opt.%k% : d
@@ -235,10 +242,22 @@ CanStartMacro(quiet := false) {
     global IsMacroRunning, IsConfirming
     if (IsMacroRunning || IsConfirming) {
         if (!quiet)
-            Tip("⏳ 다른 자동화가 진행 중입니다. 완료 후 다시 시도해주세요.", 1500)
+            Tip("⏳ 다른 작업 진행 중 - 끝난 뒤 다시", 1500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return false
     }
     return true
+}
+
+; [작업 짧은 이름] 7.4.0 툴팁 간소화 (사용자 2026-10-27) - 툴팁·안내창의 '[작업]' 자리에 쓰는 짧은 이름 표 (로그·오류 파일은 긴 이름 그대로)
+;  - name: 작업 이름 (BeginMacro 이름 또는 StopMacro opt.run) - 앞부분이 표의 왼쪽 글과 같으면 오른쪽 짧은 이름
+;  - 표에 없으면 첫 낱말 / 빈 이름(작업 밖)은 'HK'
+MacroShortName(name) {
+    static table := [["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["상담결과 추천", "추천"]
+        , ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"], ["점검", "점검"]]
+    for pair in table
+        if (SubStr(name, 1, StrLen(pair[1])) = pair[1])
+            return pair[2]
+    return (Trim(name) != "") ? StrSplit(Trim(name), " ")[1] : "HK"
 }
 
 ; [작업 시작] keepRunLog = true: 앞 작업의 로그 모음을 이어 씀 (F2 2부 - 1부 기록이 2부 오류 파일에 남게 / '이미 끝난 일'은 새로)
@@ -288,6 +307,7 @@ EndMacro(result := "") {
     MacroName      := ""
     MacroStep      := ""
     BgStopNote     := ""
+    LogRelease()   ; 7.4.0 (사용자 2026-10-27): 작업이 끝나면 로그 파일을 닫아 둠 - 메모장으로 열 수 있게 (결과 줄을 쓴 뒤)
 }
 
 ; 경과 ms 표기: 1,000,000ms(약 16.7분) 이상이면 초 단위 (7자리 숫자는 Log의 MaskDigits가 전화번호처럼 가려 읽을 수 없게 됨)
@@ -343,8 +363,10 @@ HandleGlobalError(thrown, mode) {
     } else
         msgPart := String(thrown)
     file := ""
+    who := "HK"
+    try who := MacroShortName(MacroName)   ; 7.4.0 툴팁 간소화: 안내의 짧은 작업 이름 (아래 EndMacro가 이름을 지우기 전에)
     try file := StopRecord("오류: " msgPart ((where != "") ? " | " where : ""), { kind: "ERR", extra: ["오류 방식: " mode, "호출 경로: " ((stk != "") ? stk : "-")] })
-    if (file == "" && StopRecorded)        ; 이번 작업에서 이미 기록한 파일 (안내에 그 이름)
+    if (file == "" && StopRecorded)        ; 이번 작업에서 이미 기록한 파일 (기록이 있으면 안내)
         try file := LastStopFile
     if (mode != "Return") {
         try EndMacro("중단 - 오류" ((where != "") ? " (" where ")" : ""))
@@ -352,8 +374,10 @@ HandleGlobalError(thrown, mode) {
         MacroName      := ""
         IsConfirming   := false
     }
+    try LogRelease()                       ; 7.4.0 (사용자 2026-10-27): 오류 창이 떠 있는 동안에도 로그 파일을 메모장으로 열 수 있게 (계속 가능 오류면 다음 Log가 다시 엶)
+    ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '⚠️ [작업] 멈춤 (로그 확인)' - 오류 파일 이름은 로그·오류 파일에만 (예전 '(기록: 파일)' 8초)
     if (file != "")
-        try Tip(((mode != "Return") ? "⚠️ 오류로 멈췄습니다." : "⚠️ 오류가 났습니다.") " (기록: " file ")", 8000)
+        try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류") " (로그 확인)", 5000)
     return false
 }
 
@@ -364,22 +388,42 @@ HandleGlobalError(thrown, mode) {
 ; ==========================================================
 ; [단계별 실행 로그] 실환경 오동작 원인 파악용 (어느 단계에서 무엇을 찾았고 얼마나 걸렸는지)
 ;  - 개인정보 보호: 7자리 이상 숫자(전화번호/계약번호)는 가운데를 *** 로 가림, 고객명은 기록하지 않음
-;  - 파일은 날짜별로 한 번만 열어 두고 이어서 기록 (줄마다 열고 닫으면 보안 프로그램 검사로 느려질 수 있음)
+;  - 작업 중에는 파일을 열어 둔 채 이어서 기록 (줄마다 열고 닫으면 보안 프로그램 검사로 느려질 수 있음 - 7.4.0부터 작업 밖은 아래처럼 닫음)
 ;  - 파일 이름: auto_날짜_v버전.log (버전별로 나눔 - 2026-10-22 사용자 요청 / 보관 기간 정리는 CleanupOldLogs)
 ;  - v7 (2026-10-23, 명세 2장 1): 작업 중(IsMacroRunning)에 쓴 줄은 메모리 모음(RunLog)에도 넣음 -> 멈추면 오류 파일에 그 작업의 로그를 그대로 씀
 ;    · rawTail: 가리지 않고 그대로 붙일 꼬리 (코드가 만든 오류 파일 이름만 - 이름 안 날짜 8자리가 MaskDigits에 가려지지 않게)
+;  - 7.4.0 (사용자 2026-10-27): 작업 밖에서는 로그 파일을 닫아 둠 - 메모장으로 열 수 있게
+;    (업무 PC: 열어 둔 채면 메모장이 '열 수 있는 권한이 없습니다' - 개발 PC 시험: 읽기 공유만 허용해 여는 프로그램이 막힘)
+;    · 작업 중(IsMacroRunning)에는 지금처럼 열어 둔 채 씀 / 작업 밖 줄(감시 타이머·시작 로그 등)은 쓰고 바로 닫음
+;    · 작업이 끝나면 EndMacro가 결과 줄 뒤에 닫음 (LogRelease) / 닫기 실패는 조용히 넘기고 다음 Log가 다시 엶
 ; ==========================================================
 Log(msg, rawTail := "") {
-    global LogEnabled, LogDir, ScriptVersion, IsMacroRunning
-    static f := 0, fDay := ""
+    global LogEnabled, IsMacroRunning
     if (!LogEnabled)
         return
     line := FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / ")) rawTail
     if (IsMacroRunning)
         RunLogAdd(line)
+    LogToFile(line)
+    if (!IsMacroRunning)                            ; 7.4.0: 작업 밖 줄은 쓰고 바로 닫음
+        LogRelease()
+}
+
+; [로그 파일 쓰기·닫기] Log·LogRelease만 부름 - 열어 둔 파일(f)을 이 함수 안에만 둠
+;  - release = true: 닫기만 (열려 있지 않으면 아무것도 안 함 / 실패는 조용히)
+;  - 날짜가 바뀌면 새 파일로 다시 엶 / 쓴 뒤 f.Handle로 내부 버퍼를 바로 OS로 넘김 (지금 그대로)
+LogToFile(line, release := false) {
+    global LogDir, ScriptVersion
+    static f := 0, fDay := ""
+    if (release) {
+        if (f)
+            try f.Close()
+        f := 0
+        return
+    }
     try {
         day := FormatTime(, "yyyyMMdd")
-        if (!f || day != fDay) {                    ; 첫 기록이거나 날짜가 바뀌면 새로 엶
+        if (!f || day != fDay) {                    ; 첫 기록·닫은 뒤이거나 날짜가 바뀌면 새로 엶
             try f.Close()
             f := 0
             if !DirExist(LogDir)
@@ -394,6 +438,9 @@ Log(msg, rawTail := "") {
         f := 0                                      ; 실패하면 다음 호출에서 다시 엶
     }
 }
+
+; [로그 파일 닫기] 7.4.0 (사용자 2026-10-27): 작업 밖에서는 닫아 둠 - 메모장으로 열 수 있게 (다음 Log가 다시 엶)
+LogRelease() => LogToFile("", true)
 
 ; 메모리 모음에만 한 줄 (전체 로그 파일에는 쓰지 않음 - 단계 표시 'STEP' 줄)
 RunLogOnly(msg) {
@@ -488,6 +535,8 @@ WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
         head.Push("단계: " ((step != "") ? step : "-"))
         head.Push("이유: " reason)
         head.Push("이미 끝난 일: " ((done != "") ? done : "-"))
+        if ((todo := OptGet(opt, "todo", "")) != "")   ; 7.4.0 점검 (사용자 2026-10-27): 툴팁에서 뺀 '직접 할 일' (고정 낱말·설정 값만)
+            head.Push("할 일: " todo)
         head.Push("창: " WinInfoText(hwnd))
         for x in OptGet(opt, "extra", [])
             head.Push(x)
@@ -581,6 +630,7 @@ ErrDecisionLines(hwnd) {
 ;                       + 이유 문구의 '…'·[…] 안 라벨 이름을 저절로 더함 (UIAHelper.WantFromText)
 ;                   / facts: { lines, tick } - 판단한 순간에 받아 둔 결정 읽기 줄 (ErrDecisionLines 결과 - 있으면 기록 때 다시 만들지 않음, 점검 D2 2026-10-26)
 ;                   / hwnd(머리 '창' 줄 - 기본 els.hwnd 또는 앞 창) / extra: [머리에 덧붙일 줄…] / run: 실행 중 작업이 없을 때 쓸 작업 이름
+;                   / todo (7.4.0 점검): 사용자가 직접 할 일 - STOP 줄 뒤 'TODO [짧은 이름] …' 한 줄 + 오류 파일 머리 '할 일:' 줄
 ;  - 이번 작업에서 이미 STOP·ERR 기록을 했으면(StopRecorded) 새 파일 없이 줄만 (전역 오류 뒤 finally·안내창 중 비상 중지가 두 번 쓰지 않게)
 ;    실행 중 작업도 run도 없으면(작업 밖 타이머 오류 등) 늘 새 파일
 ;    점검 A4 (2026-10-24): '같은 작업'은 기록한 작업 이름(StopRecordedFor)이 같을 때만 - 앞 작업·다른 타이머의 기록 표시 때문에 새 기록이 빠지지 않게
@@ -594,6 +644,10 @@ StopRecord(reason, opt := 0) {
     file := (LogEnabled && !again) ? ErrorFileName() : ""
     Log(Format("{:-4} ", kind) "[" ((runName != "") ? runName : "작업 없음") "] | " ((step != "") ? step : "-") " | " reason " | " ((done != "") ? done : "-")
         , (file != "") ? " | 기록 " file : again ? " | (기록은 앞 오류 파일)" : "")
+    ; [할 일 줄] 7.4.0 점검 (사용자 2026-10-27 - 툴팁은 짧게 두고 빠진 '직접 할 일'은 로그·오류 파일로): STOP 줄 바로 뒤 'TODO [짧은 이름] 할 일'
+    ;  - opt.todo (호출부가 넘긴 고정 낱말·설정 값만 - 고객 정보 금지) / 없으면 줄 없음 / 오류 파일 머리에도 '할 일:' 줄 (WriteErrorFile)
+    if ((todo := OptGet(opt, "todo", "")) != "")
+        Log("TODO [" MacroShortName(runName) "] " todo)
     if (kind != "WARN")
         StopRecorded := true, StopRecordedFor := runName
     if (file != "") {
@@ -607,8 +661,9 @@ StopRecord(reason, opt := 0) {
     return file
 }
 
-; [멈춤 공통 도우미] 로그 한 줄 -> 오류 파일 -> 흐름 정리(cleanup) -> 실행 결과(EndMacro) -> 안내 (끝에 오류 파일 이름)
-;  opt (모두 선택): StopRecord의 것 + { tip: 화면 안내 문구(기본 '⚠️ ' 이유) / ms: 툴팁 시간(기본 4000) / box: 안내창으로 / boxTitle
+; [멈춤 공통 도우미] 로그 한 줄 -> 오류 파일 -> 흐름 정리(cleanup) -> 실행 결과(EndMacro) -> 안내 (7.4.0: 툴팁 한 줄 / 안내창 두 줄)
+;  opt (모두 선택): StopRecord의 것(todo 포함 - TODO 로그 줄) + { ms: 툴팁 시간(기본 4000, 6초까지) / box: 안내창으로 / boxTitle
+;                   / todo: 안내창 둘째 줄 짧은 할 일 (7.4.0) / tipWord: 결과가 '완료…'일 때 완료 툴팁 짧은 낱말 (7.4.0 점검)
 ;                   / result: EndMacro 결과(기본 '중단 - ' 이유) / cleanup: 정리 함수 / reload: 안내창 뒤 비상 중지(새로고침) }
 ;  - 실행 중이 아니고 opt.run도 없으면 아무것도 안 함 (Esc·전역 오류 등으로 이미 멈춤) -> ""
 ;  - 반환: 오류 파일 이름 ("" = 못 씀) - 흐름은 'return StopMacro(…)'로 바로 끝냄
@@ -623,8 +678,9 @@ StopRecord(reason, opt := 0) {
 ;       (예전: 기록만 하고 돌아가 그 작업의 실행 표시가 켜진 채 남아 F키가 모두 막혔음)
 ;    / 같은 static을 쓰므로 안쪽 멈춤이 끝나면 앞 멈춤의 상태(busy·작업 기준)를 되돌림
 StopMacro(reason, opt := 0) {
-    global IsMacroRunning, IsConfirming, MacroStartTick
+    global IsMacroRunning, IsConfirming, MacroStartTick, MacroName, BgStopNote, LogEnabled
     static busy := false, busyTick := -1
+    Cut40(s) => (StrLen(s) > 40) ? SubStr(s, 1, 39) "…" : s   ; 로그 끄기 툴팁 줄 자르기 (7.4.0 점검)
     if (!IsMacroRunning && OptGet(opt, "run", "") == "")
         return ""
     if (busy && !(IsMacroRunning && MacroStartTick != busyTick)) {   ; 같은 작업의 멈춤 처리 중 다시 들어옴 -> 기록만 (A3)
@@ -636,14 +692,38 @@ StopMacro(reason, opt := 0) {
     busy := true, busyTick := IsMacroRunning ? MacroStartTick : -1
     try {
         runTick := IsMacroRunning ? -1 : MacroStartTick   ; 작업 밖 멈춤: 기록 뒤 다른 작업이 시작됐는지 볼 기준 (B1)
+        ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 짧은 작업 이름·이미 끝난 일은 EndMacro가 지우기 전에 (StopRecord와 같은 기본값)
+        who := MacroShortName((MacroName != "") ? MacroName : OptGet(opt, "run", ""))
+        done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
         file := StopRecord(reason, opt)
-        tail := (file != "") ? "(기록: " file ")" : ""
-        msgText := OptGet(opt, "tip", "⚠️ " reason)   ; (지역 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
+        ; 툴팁 한 줄 (지역 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
+        ;  - 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 결과(opt.result)가 '완료…'인 멈춤(F1 업무.txt 기록은 끝나고 CSMS만 실패 등)은
+        ;    완료 꼴 '✅ [작업] 완료 - 짧은 낱말 (로그 확인)' (짧은 낱말 = opt.tipWord, 호출부가 넘김) - '멈춤'을 보고 F1을 다시 눌러 같은 줄을 또 적지 않게
+        ;  - 7.4.0 점검 lib-1: [옵션] 로그 = 끄기(LogEnabled 거짓 - 볼 로그가 없음)면 '(로그 확인)' 대신 이유 한 줄(40자까지) '⚠️ [작업] 멈춤: 이유'
+        ;    + 점검 fix-2: 로그 끄기 툴팁만 둘째 줄에 할 일(opt.todo - 없으면 이미 끝난 일, 40자까지) - 로그·오류 파일이 없어 그 둘이 어디에도 안 남으므로
+        ;      (로그가 켜져 있으면 지금처럼 한 줄 - 할 일·끝난 일은 TODO·STOP 줄)
+        tw := OptGet(opt, "tipWord", "")
+        if (SubStr(OptGet(opt, "result", ""), 1, 2) == "완료")
+            tipText := "✅ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")
+        else
+            tipText := "⚠️ [" who "] 멈춤" (LogEnabled ? " (로그 확인)" : ": " Cut40(reason))
+        if (!LogEnabled) {
+            tipLine2 := OptGet(opt, "todo", "")
+            if (tipLine2 == "")
+                tipLine2 := done
+            if (tipLine2 != "")
+                tipText .= "`n" Cut40(tipLine2)
+        }
+        boxLine := "[" who "] " reason                ; 안내창 첫 줄 = 이유 (고정 문구 - 고객 정보 없음)
         if OptGet(opt, "reload", false) {
             ; 되돌릴 수 없는 멈춤(백그라운드 클릭 실패·포커스 잃음): 실행 표시를 켠 채 안내창 -> 확인 뒤 비상 중지(클립보드 복원·새로고침)
             ;  (안내창이 떠 있는 동안 Esc·F12도 비상 중지 - 기록은 StopRecorded라 다시 쓰지 않음)
+            ;  7.4.0 점검 (사용자 2026-10-27): 둘째 줄 = 이미 끝난 일(예: F2 '[저장] 이미 누름 - 다시 저장하지 마세요'), 없으면 할 일(opt.todo)
+            ;   / '확인 = 다시 시작'은 창 제목 끝에 (예: '작업 멈춤 - 확인 = 다시 시작') - 오류 파일 이름은 로그·오류 파일에
             ToolTip()
-            MsgBox(msgText "`n`n" ((tail != "") ? tail "`n" : "") "확인을 누르면 스크립트가 다시 시작됩니다.", OptGet(opt, "boxTitle", "작업 멈춤"), "Icon! 0x40000")
+            LogRelease()                        ; 7.4.0 (사용자 2026-10-27): 안내창이 떠 있는 동안 로그 파일을 메모장으로 열 수 있게 (실행 중 표시는 켠 채 - 다음 Log가 다시 엶)
+            line2 := (done != "") ? done : OptGet(opt, "todo", "")
+            MsgBox(boxLine ((line2 != "") ? "`n" line2 : ""), OptGet(opt, "boxTitle", "작업 멈춤") " - 확인 = 다시 시작", "Icon! 0x40000")
             EmergencyStopMacro(reason)          ; 실행 파일 약속 함수 - 새로고침하므로 돌아오지 않음
             return file
         }
@@ -663,10 +743,11 @@ StopMacro(reason, opt := 0) {
         if OptGet(opt, "box", false) {
             HideTip()
             IsConfirming := true                ; 안내창 동안 F1~F4 시작 막음, Esc는 안내창 닫기로만
-            try MsgBox(msgText ((tail != "") ? "`n`n" tail : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
+            todo := OptGet(opt, "todo", done)   ; 7.4.0: 둘째 줄 = 짧은 할 일 (없으면 이미 끝난 일, 둘 다 없으면 한 줄)
+            try MsgBox(boxLine ((todo != "") ? "`n" todo : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
             finally IsConfirming := false
         } else
-            Tip(msgText ((tail != "") ? "`n" tail : ""), OptGet(opt, "ms", 4000))
+            Tip(tipText, Min(OptGet(opt, "ms", 4000), 6000))
         return file
     } finally {
         busy := prevBusy, busyTick := prevTick
@@ -760,7 +841,7 @@ RestoreClipOrWarn(clipAll, clipText) {
     if SafeRestoreClipboard(clipAll, clipText)
         return true
     Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
-    Tip("⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요.", 3000)
+    Tip("⚠️ 클립보드 못 되돌림 - 붙여넣기 전 확인", 3000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
     return false
 }
 
@@ -1172,30 +1253,26 @@ TargetPoint(t, &x, &y) {
 
 ; [검증 단계] 백그라운드 클릭을 못 했을 때: 안내창 후 비상 중지 (클립보드 복원 + 리로드)
 ;  - 마우스 클릭으로 대신하지 않음 (업무 PC에서 백그라운드 클릭이 모든 단계에서 되는지 확인하기 위함 - 2026-10-22 사용자 요청)
-;  - v7 (2026-10-23, 결정 c21 빼기 + 명세 2장 1): 안내창은 2~3줄(단계·이유·이미 끝난 일 + 기록 파일 이름)
-;    -> 좌표·F2 단계 목록·'알려 주시면 고치겠습니다'는 뺌 (오류 파일에 작업 로그·누르려던 요소 정보가 남음)
-;    · '이미 끝난 일'은 흐름이 BgStopNote에 넣음 (F2 '[저장] 이미 누름 - 다시 저장하지 마세요'·F1 '업무.txt 기록 끝남' 등)
+;  - v7 (2026-10-23, 결정 c21 빼기 + 명세 2장 1): 좌표·F2 단계 목록·'알려 주시면 고치겠습니다'는 뺌 (오류 파일에 작업 로그·누르려던 요소 정보가 남음)
+;    · '이미 끝난 일'은 흐름이 BgStopNote에 넣음 (F2 '[저장] 이미 누름 - 다시 저장하지 마세요'·F1 '업무.txt 기록 끝남' 등) -> STOP 줄·오류 파일에 남음
 ;  - target: 누르려던 스캔 결과 영역 (오류 파일 '멈춘 순간 요소 정보'에 그 요소 - els.targets)
+;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내창은 멈춤 도우미가 '[작업] 이유' + 이미 끝난 일(BgStopNote) 두 줄, 제목 끝 '확인 = 다시 시작' (단계는 로그·오류 파일에)
 StopForBgClickFail(target, why) {
-    global MacroStep, BgStopNote
     StopMacro("누르지 못함 - " why
-        , { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }
-          , tip: "⚠️ 화면 요소를 누르지 못해 작업을 멈췄습니다." ((MacroStep != "") ? "`n단계: " MacroStep : "") "`n이유: " why
-               . ((BgStopNote != "") ? "`n`nℹ️ " BgStopNote : "") })
+        , { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }, todo: "화면 확인 뒤 남은 일은 직접" })
 }
 
 ; 클릭 앞뒤로 다른 창이 앞에 있을 때: 그 창에 입력이 들어가지 않도록 안내창 후 비상 중지 (클립보드 복원 + 리로드)
 ;  - 기록에는 그 창의 프로그램/종류만 (창 제목은 고객 정보가 있을 수 있어 남기지 않음 - v6 그대로)
 ;  - beforeClick = true: 누르기 전에 이미 크롬이 아닌 창이 앞에 있음 (백그라운드 클릭 전 확인 - SafeClick)
-;  - v7 (2026-10-23, 결정 c20 두기 + 명세 2장 1): 멈춤 한 길(StopMacro reload)로 - 안내창 문구는 짧게 + 기록 파일 이름
+;  - v7 (2026-10-23, 결정 c20 두기 + 명세 2장 1): 멈춤 한 길(StopMacro reload)로
+;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내창은 '[작업] 이유(앞 창 프로그램)' + 이미 끝난 일(없으면 할 일 '그 창을 옮기거나 닫은 뒤 다시') 두 줄,
+;    제목 끝 '확인 = 다시 시작' (멈춤 도우미 - 7.4.0 점검)
 StopForFocusLost(nowHwnd, beforeClick := false) {
-    global BgStopNote
     info := "알 수 없음"
     try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
     StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
-        , { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd
-          , tip: "⚠️ " (beforeClick ? "누르기 전에" : "누른 뒤") " 다른 창(" info ")이 앞에 있어 작업을 멈췄습니다.`n그 창을 옮기거나 닫은 뒤 다시 실행해 주세요."
-               . ((BgStopNote != "") ? "`n`nℹ️ " BgStopNote : "") })
+        , { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
 }
 
 ; ##########################################################

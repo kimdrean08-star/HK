@@ -291,23 +291,32 @@ Check("평소 -> 2부 실행", Part2Called, 1)
 SymptomMenuCancel()
 Check("취소 -> 클립보드 되돌림", Step3Restored, 1)
 Check("취소 -> 1부 결과 지움", Step3Context.HasOwnProp("chromeHwnd"), 0)
-Check("취소 안내 (F2ProgText 없음)", InStr(TipLines[TipLines.Length], "증상과 [저장]은 직접") > 0, 1)
+Check("취소 안내 (F2ProgText 없음)", InStr(TipLines[TipLines.Length], "증상·[저장]은 직접") > 0, 1)
+Check("7.4.0 취소 안내 한 줄", TipLines[TipLines.Length], "❌ [F2] 증상 선택 취소 - 증상·[저장]은 직접")
 
 ; ---------- 6) F4 멈춤 쪽 (w27·#73) ----------
 Out("6) StopWorkPaste / WaitWorkFocus")
 FakeRestoreOk := false
 Step4ClipBakText := "원래", PrevHwnd := 0
-StopWorkPaste("이력셋", "붙여넣기 반영 확인", "붙여넣기 확인 안 됨", "붙여넣기 키(^v)는 보냄", "⚠️ 안내")
+LogLines := []
+StopWorkPaste("붙여넣기 반영 확인", "붙여넣기 확인 안 됨", "붙여넣기 키(^v)는 보냄", "칸 먼저 확인")   ; 7.4.0: 안내 문구(notice)·what 인자를 뺌 / 점검: 할 일(todo)
 Check("StopMacro 1번", StopCalls.Length, 1)
 Check("이유", StopCalls[1].reason, "붙여넣기 확인 안 됨")
 Check("단계", StopCalls[1].opt.step, "붙여넣기 반영 확인")
 Check("이미 끝난 일", StopCalls[1].opt.done, "붙여넣기 키(^v)는 보냄")
-Check("클립보드 못 되돌림 안내 덧붙임 (tip)", InStr(StopCalls[1].opt.tip, "되돌리지 못했습니다") > 0, 1)
+clipLogN := 0
+for l in LogLines
+    clipLogN += InStr(l, "CLIP 원래 클립보드 복원 실패") ? 1 : 0
+Check("7.4.0 클립보드 못 되돌림 -> CLIP 로그 1줄·화면 안내 문구 없음 (멈춤 툴팁 한 줄)", clipLogN "|" StopCalls[1].opt.HasOwnProp("tip"), "1|0")
+Check("7.4.0 점검 wrap-2: 할 일(TODO 로그)에 클립보드 못 되돌림 덧붙임", StopCalls[1].opt.todo, "칸 먼저 확인 / 원래 클립보드 못 되돌림 - 붙여넣기 전 클립보드 확인")
 Check("요소 정보 = 커서 요소", StopCalls[1].opt.els.focus, 1)
 Check("백업 비움", Step4ClipBakText, "")
 FakeRestoreOk := true
-StopWorkPaste("변수", "작업 창 확인", "작업 창이 앞에 없음(앞 창 모름)", "", "⚠️ 안내2")
-Check("복원 성공 -> 안내 그대로", StopCalls[2].opt.tip, "⚠️ 안내2")
+StopWorkPaste("작업 창 확인", "작업 창이 앞에 없음(앞 창 모름)", "", "붙일 칸을 클릭한 뒤 F4로 다시")
+Check("복원 성공 -> 안내 문구 없음·할 일 그대로", StopCalls[2].opt.HasOwnProp("tip") "|" StopCalls[2].opt.todo, "0|붙일 칸을 클릭한 뒤 F4로 다시")
+; 7.4.0 점검 sweep-4: 실제 호출부의 할 일 글 (붙여넣기 확인 안 됨 = 칸에 이미 들어갔는지 먼저)
+srcPaste := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
+Check("sweep-4 '붙여넣기 확인 안 됨' 할 일 글이 실행 파일에 있음", InStr(srcPaste, "`"칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 F4로 다시)`"") ? 1 : 0, 1)
 IsMacroRunning := true
 t0 := A_TickCount
 Check("없는 창 -> 신호 없음 -1", WaitWorkFocus(0), -1)
@@ -389,7 +398,7 @@ Check("  '생년월일' 고르면 생년월일을 붙임 (VarPick birth)", Paste
 Pasted := [], Absorbed := [], TipLines := []
 CurrentBirthDate := ""
 VarPick("birth")
-Check("VarPick birth 빈 값 -> 붙이지 않고 안내", Pasted.Length "|" (Absorbed.Length ? Absorbed[1] : "") "|" (TipLines.Length ? TipLines[1] : ""), "0|빈 변수 안내|⚠️ 저장된 변수 값이 없습니다.")
+Check("VarPick birth 빈 값 -> 붙이지 않고 안내", Pasted.Length "|" (Absorbed.Length ? Absorbed[1] : "") "|" (TipLines.Length ? TipLines[1] : ""), "0|빈 변수 안내|⚠️ [변수] 값 없음")   ; 7.4.0 툴팁 간소화
 Pasted := []
 VarPick("no")
 Check("옛 'no'(계약번호)는 붙이지 않음 (팝업 줄이 없어짐)", Pasted.Length, 0)

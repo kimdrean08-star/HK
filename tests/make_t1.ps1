@@ -5,8 +5,8 @@ $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'
 $ex = Join-Path $W 'tools\extract_blocks.ps1'
 $sets = @(
-    @{ out = 't1_blocks.ahk'; fake = $true; names = @('Tip', 'HideTip', 'WaitUntil', 'StepWaitLog', 'WaitStableRect', 'CanStartMacro', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'ErrStackBrief',
-        'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'CleanupOldLogs', 'WaitMs', 'OptGet', 'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'global:StopFactsFn', 'StopRecord', 'StopMacro',
+    @{ out = 't1_blocks.ahk'; fake = $true; names = @('Tip', 'HideTip', 'WaitUntil', 'StepWaitLog', 'WaitStableRect', 'CanStartMacro', 'MacroShortName', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'ErrStackBrief',
+        'Log', 'LogToFile', 'LogRelease', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'CleanupOldLogs', 'WaitMs', 'OptGet', 'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'global:StopFactsFn', 'StopRecord', 'StopMacro',
         'StopForBgClickFail', 'StopForFocusLost', 'HandleGlobalError',   # WaitOrStop은 최적화 ENG-7로 뺌
         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.decTag', 'UIAHelper.decTick', 'UIAHelper.decLen', 'UIAHelper.decHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq', 'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.DumpTargets', 'UIAHelper.DumpByType', 'UIAHelper.WantFromText', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
     @{ out = 't1o_blocks.ahk'; fake = $false; names = @('OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions') },

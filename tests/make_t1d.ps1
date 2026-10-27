@@ -4,7 +4,7 @@ $W = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'
 $out = Join-Path $PSScriptRoot 't1d_blocks.ahk'
-$names = 'Tip', 'HideTip', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'Log', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'OptGet',
+$names = 'Tip', 'HideTip', 'MacroShortName', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'Log', 'LogToFile', 'LogRelease', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'OptGet',
          'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'global:StopFactsFn', 'StopRecord', 'StopMacro',
          'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.decTag', 'UIAHelper.decTick', 'UIAHelper.decLen', 'UIAHelper.decHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq',
          'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.DumpTargets', 'UIAHelper.DumpByType', 'UIAHelper.DumpShort', 'UIAHelper.OffWhere', 'UIAHelper.WantFromText', 'UIAHelper.ElLine', 'UIAHelper.PatternList', 'UIAHelper.ParentChain',

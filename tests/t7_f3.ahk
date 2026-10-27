@@ -228,7 +228,7 @@ StopMacro(reason, opt := 0) {
     if (!IsMacroRunning && OptGet(opt, "run", "") == "")
         return ""
     els := OptGet(opt, "els", 0)
-    G.halt.Push({ stage: OptGet(opt, "step", ""), why: reason, done: OptGet(opt, "done", ""), tail: OptGet(opt, "tip", ""), hasHint: IsObject(els), els: els })
+    G.halt.Push({ stage: OptGet(opt, "step", ""), why: reason, done: OptGet(opt, "done", ""), tail: OptGet(opt, "tip", ""), todo: OptGet(opt, "todo", ""), hasHint: IsObject(els), els: els })
     if (IsMacroRunning)
         EndMacro(OptGet(opt, "result", "중단 - " reason))
     return "오류_test.log"
@@ -275,7 +275,7 @@ TestSetResult() {
     Check("T2 이미 그 값", r.act == "ok" && G.clicks.Length == 0)
     ResetMock(), G.RQ := [RF({ ok: false })]
     r := F3SetResult(1)
-    Check("T3 읽기 실패 = 경고", r.act == "warn" && G.clicks.Length == 0 && InStr(r.warn, "화면 읽기 실패"))
+    Check("T3 읽기 실패 = 경고", r.act == "warn" && G.clicks.Length == 0 && r.warn == "처리결과 못 바꿈" && HasLog("처리결과 못 바꿈 -> 발송업무 계속: 화면 읽기 실패"))   ; 7.4.0: 경고 글은 짧게, 이유는 로그
     ResetMock(), G.RQ := [RF({ recModal: true })]
     r := F3SetResult(1)
     Check("T4 처음 추천 창 = 멈춤", r.act == "stop" && r.done == "" && G.clicks.Length == 0)
@@ -349,7 +349,7 @@ TestSetResult() {
     Check("T21b 편집 모드 '기타_…' [저장] 뒤 값이 다름 = 확인 안 됨 (다시 안 누름)", r.act == "unconf" && Joined(G.clicks) == "save")
     ResetMock(), G.RQ := [RF({ combo: C("기타_부재"), pairs: 0 })]
     r := F3SetResult(1)
-    Check("T21c 편집 모드 '기타_…' + 짝 없음 = 경고에 그 값", r.act == "warn" && G.clicks.Length == 0 && InStr(r.warn, "'기타_부재'로 저장하지 못했습니다"))
+    Check("T21c 편집 모드 '기타_…' + 짝 없음 = 경고에 그 값", r.act == "warn" && G.clicks.Length == 0 && r.warn == "처리결과 못 바꿈" && HasLog("처리결과 못 바꿈 -> 발송업무 계속"))   ; 7.4.0: 경고 글은 짧게 (그 값은 안내에 안 씀)
     ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk(), Saved()]
     r := F3SetResult(1)
     Check("T22 '응대중' = 지금처럼 바꿈", r.act == "ok" && Joined(G.clicks) == "pencil,combo,opt,save")
@@ -363,7 +363,7 @@ TestSetResult() {
     for v in ["--없음--", "", "재통화", "응대중"] {   ; 바꾸러 감 (연필 없어 경고 = 건너뛰지 않음)
         ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: v })]
         r := F3SetResult(1)
-        Check("T25b '" v "' = 바꾸러 감 (연필 없어 경고)", r.act == "warn" && InStr(r.warn, "칸 못 찾음"))
+        Check("T25b '" v "' = 바꾸러 감 (연필 없어 경고)", r.act == "warn" && r.warn == "처리결과 못 바꿈" && HasLog("칸 못 찾음"))   ; 7.4.0
     }
     ResetMock(), G.RQ := [RF({ combo: C("재통화"), pairs: 1, save: Sv() }), Pick(), ValOk(), Saved()]
     r := F3SetResult(1)
@@ -454,10 +454,10 @@ TestSetResult() {
     Check("F3c 기다림이 짝 2개로 끝남 = 바로 멈춤 (더 안 읽음)", r.act == "stop" && InStr(r.why, "짝이 2개") && Joined(G.clicks) == "pencil" && G.rCount == 3)
     ResetMock(), G.RQ := [EdNoPair("기타_부재"), EdPair("재통화")]
     r := F3SetResult(1)
-    Check("F3d 처음부터 편집(아무것도 안 누름) + 기다린 뒤 값 바뀜 = 경고로 계속", r.act == "warn" && InStr(r.warn, "기다리는 사이 처리결과 값이 바뀜") && G.clicks.Length == 0)
+    Check("F3d 처음부터 편집(아무것도 안 누름) + 기다린 뒤 값 바뀜 = 경고로 계속", r.act == "warn" && r.warn == "처리결과 못 바꿈" && HasLog("기다리는 사이 처리결과 값이 바뀜") && G.clicks.Length == 0)
     ResetMock(), G.RQ := [EdNoPair("기타_부재"), RF({ row: E("row"), rowValue: "응대중" })]
     r := F3SetResult(1)
-    Check("F3e 처음부터 편집 + 기다린 뒤 칸 닫힘 = 경고로 계속 (시간 초과 뒤)", r.act == "warn" && InStr(r.warn, "편집 칸이 닫힘") && G.clicks.Length == 0 && G.rCount >= 4)
+    Check("F3e 처음부터 편집 + 기다린 뒤 칸 닫힘 = 경고로 계속 (시간 초과 뒤)", r.act == "warn" && r.warn == "처리결과 못 바꿈" && HasLog("편집 칸이 닫힘") && G.clicks.Length == 0 && G.rCount >= 4)
     ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), RF({ ok: false })]
     r := F3SetResult(1)
     Check("F3f 기다림 마지막 읽기 실패 = '화면 읽기 실패'로 멈춤", r.act == "stop" && InStr(r.why, "화면 읽기 실패") && Joined(G.clicks) == "pencil")
@@ -631,12 +631,12 @@ TestE2E() {
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()]
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E1 [F1] 완료", Joined(G.ends) == "완료" && InStr(LastTip(), "완료!") && G.restores == 1 && G.sends.Length == 2 && G.sendTexts == 1 && G.pastes == 1 && G.halt.Length == 0)
+    Check("E1 [F1] 완료", Joined(G.ends) == "완료" && LastTip() == "✅ [F3] 완료" && G.restores == 1 && G.sends.Length == 2 && G.sendTexts == 1 && G.pastes == 1 && G.halt.Length == 0)
     Check("E1b 붙여넣기 인자 (100, 빈 칸 확인함 - B5 / 7.1.0 preRead 뺌)", G.pasteArgs == "100,1")
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)
-    Check("E2 [F3] 보내기 + 변수삭제", Joined(G.ends) == "완료" && G.resets == 1 && InStr(LastTip(), "보내기") && InStr(LastTip(), "변수삭제"))
+    Check("E2 [F3] 보내기 + 변수삭제", Joined(G.ends) == "완료" && G.resets == 1 && LastTip() == "✅ [F3] 완료 - 보내기·변수삭제")
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.FQ := [0]
     ExecuteStep4_SendMessage(false, false, false)
@@ -652,11 +652,11 @@ TestE2E() {
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.PR := 0
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E5 [F1] 붙여넣기 확인 안 됨 = 멈춤 (Q8)", G.halt.Length == 1 && InStr(G.halt[1].why, "붙여넣기 확인 안 됨") && Joined(G.ends) == "중단 - 내용 붙여넣기 확인 안 됨")
+    Check("E5 [F1] 붙여넣기 확인 안 됨 = 멈춤 (Q8)", G.halt.Length == 1 && InStr(G.halt[1].why, "붙여넣기 확인 안 됨") && G.halt[1].todo == "" && Joined(G.ends) == "중단 - 내용 붙여넣기 확인 안 됨")
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.PR := -1
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E6 [F1] 붙여넣기 -1 = 완료(확인 안 됨)", Joined(G.ends) == "완료(확인 안 됨)" && G.recs.Length == 1 && Joined(G.recKinds) == "WARN" && InStr(LastTip(), "확인하지 못했습니다"))
+    Check("E6 [F1] 붙여넣기 -1 = 완료(확인 안 됨)", Joined(G.ends) == "완료(확인 안 됨)" && G.recs.Length == 1 && Joined(G.recKinds) == "WARN" && LastTip() == "⚠️ [F3] 내용 확인 안 됨 - 화면 확인")
     Check("E6b 점검 D2: 붙여넣기 -1 WARN 기록에 받아 둔 결정 읽기 줄", G.recFacts.Length == 1 && IsObject(G.recFacts[1]) && InStr(G.recFacts[1].lines[1], "가짜 결정 줄"))
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.PR := -1
@@ -670,16 +670,17 @@ TestE2E() {
     ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk()], G.SQ := [Both()], G.BQ := [OkScan()]
     ExecuteStep4_SendMessage(true, true, true)
     Check("E9 처리결과·보내기 둘 다 확인 안 됨", Joined(G.ends) == "완료(확인 안 됨)" && G.recs.Length == 2 && G.resets == 0 && Joined(G.recKinds) == "WARN,WARN"
-        && InStr(LastTip(), "'보내기'를 눌렀지만") && InStr(LastTip(), "처리결과 [저장]") && InStr(LastTip(), "오류_test.log"))
+        && LastTip() == "⚠️ [F3] 보내기 확인 안 됨 - 화면 확인 · 처리결과 저장 확인 안 됨" && !InStr(LastTip(), "오류_test.log"))   ; 7.4.0 한 줄·기록 파일 이름 없음
     Check("E9b 점검 D2: 처리결과 기록은 발송 단계 전에 받아 둔 줄(b0) / 보내기 기록은 보낸 뒤 줄", G.recFacts.Length == 2 && IsObject(G.recFacts[1]) && IsObject(G.recFacts[2])
         && InStr(G.recFacts[1].lines[1], " b0") && !InStr(G.recFacts[2].lines[1], " b0"))
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.restoreOk := false
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E10a 클립보드 복원 실패 안내(완료)", InStr(LastTip(), "클립보드") && HasLog("CLIP"))
+    Check("E10a 클립보드 복원 실패 안내(완료)", LastTip() == "✅ [F3] 완료 · 클립보드 확인" && HasLog("CLIP"))
     ResetMock(), G.RQ := ResOK(), G.SQ := [SM({ recModal: true })], G.restoreOk := false
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E10b 클립보드 복원 실패 안내(멈춤)", G.halt.Length == 1 && InStr(G.halt[1].tail, "클립보드"))
+    Check("E10b 클립보드 복원 실패(멈춤) = CLIP 로그만 (7.4.0: 멈춤 안내는 툴팁 한 줄 - tip 인자 없음)", G.halt.Length == 1 && G.halt[1].tail == "" && HasLog("CLIP")
+        && G.halt[1].todo == "원래 클립보드 못 되돌림 - 붙여넣기 전 클립보드 확인")   ; 7.4.0 점검 wrap-2: 할 일(TODO 로그)
 
     ResetMock(), G.throwAt := "result"   ; 7.1.4: 처리결과는 [F3]·[F4]만 -> [F3]로
     try ExecuteStep4_SendMessage(false, true, true)
@@ -728,7 +729,7 @@ TestE2E() {
 
     ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: "응대중" })], G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)
-    Check("E16 처리결과 칸 못 찾음 = 경고 들고 완료", Joined(G.ends) == "완료" && InStr(LastTip(), "처리결과를 '기타_기타'로 저장하지 못했습니다"))
+    Check("E16 처리결과 칸 못 찾음 = 경고 들고 완료", Joined(G.ends) == "완료" && LastTip() == "✅ [F3] 완료 - 보내기·변수삭제 · 처리결과 못 바꿈")
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.clipOk := false
     ExecuteStep4_SendMessage(false, false, false)
@@ -738,7 +739,7 @@ TestE2E() {
     ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk()], G.SQ := [Both()], G.FQ := [0]
     ExecuteStep4_SendMessage(false, true, true)
     Check("E18 C2 처리결과 확인 안 됨 뒤 제목 D1 멈춤 -> '이미 끝난 일'에 [저장] 누름", G.halt.Length == 1 && G.halt[1].stage == "제목 입력"
-        && InStr(G.halt[1].done, "처리결과 - [저장] 누름 -> 저장 확인 안 됨") && InStr(G.halt[1].done, "1번 누름") && InStr(G.halt[1].tail, "1번 누름") && G.recs.Length == 0)
+        && InStr(G.halt[1].done, "처리결과 - [저장] 누름 -> 저장 확인 안 됨") && InStr(G.halt[1].done, "1번 누름") && G.halt[1].tail == "" && G.recs.Length == 0)   ; 7.4.0: 화면 안내 문구 없음 ('이미 끝난 일'은 STOP 줄·오류 파일)
     ResetMock(), G.RQ := [View(), EditM(), Pick(), ValOk()], G.SQ := [SM({})]
     ExecuteStep4_SendMessage(false, true, true)
     Check("E18b C2 처리결과 확인 안 됨 뒤 칸 못 찾음 멈춤 -> '이미 끝난 일'에 [저장] 누름", G.halt.Length == 1 && G.halt[1].stage == "발송업무" && InStr(G.halt[1].done, "[저장] 누름 -> 저장 확인 안 됨"))

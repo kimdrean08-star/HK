@@ -8,7 +8,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", WaitScale := 1.0, BgStopNote := ""
 global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
-global Shown := [], MsgHook := 0, HookFile := ""
+global Shown := [], MsgHook := 0, HookFile := "", LastBoxTitle := ""
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 FakeToolTip(t := "", *) {
     global Shown
@@ -16,8 +16,8 @@ FakeToolTip(t := "", *) {
         Shown.Push(t), P("   [툴팁] " StrReplace(t, "`n", " / "))
 }
 FakeMsgBox(t := "", title := "", *) {
-    global Shown, IsConfirming
-    Shown.Push(t)
+    global Shown, IsConfirming, LastBoxTitle
+    Shown.Push(t), LastBoxTitle := title
     P("   [안내창 '" title "' IsConfirming=" IsConfirming "] " StrReplace(t, "`n", " / "))
     global MsgHook
     if IsObject(MsgHook) {   ; 안내창이 떠 있는 동안 끼어든 스레드 흉내 (점검 A3)
@@ -38,7 +38,7 @@ CleanUpFn() {
     global cleanN
     cleanN += 1
 }
-Check(name, ok) => P((ok ? "통과 " : "실패 ") name)
+Check(name, ok, info := "") => P((ok ? "통과 " : "실패 ") name ((!ok && info != "") ? " | " info : ""))   ; (7.4.0 점검: 실패 때 받은 값)
 ErrFiles() {
     s := []
     Loop Files LogDir "\오류_*.log"
@@ -75,7 +75,9 @@ f3 := StopMacro("구독계약번호 칸 커서 확인 안 됨", { tip: "⚠️ �
 P("3) StopMacro -> " f3 " / 실행 중=" IsMacroRunning " / StopRecorded=" StopRecorded " / cleanup " cleanN "번")
 Check("멈춤 뒤 실행 표시 꺼짐", IsMacroRunning == false)
 Check("cleanup 1번", cleanN == 1)
-Check("안내 끝에 기록 파일", InStr(Shown[Shown.Length], "(기록: " f3 ")") > 0)
+; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 멈춤 툴팁은 한 줄 '⚠️ [작업] 멈춤 (로그 확인)' - 넘긴 tip 글·오류 파일 이름은 화면에 없음
+Check("7.4.0 멈춤 툴팁 한 줄 '⚠️ [F2] 멈춤 (로그 확인)'", Shown[Shown.Length] == "⚠️ [F2] 멈춤 (로그 확인)")
+Check("7.4.0 툴팁에 오류 파일 이름·넘긴 tip 글 없음", !InStr(Shown[Shown.Length], f3) && !InStr(Shown[Shown.Length], "87654321") && !InStr(Shown[Shown.Length], "`n"))
 EndMacro("중단 - finally 두 번째 (기록 안 돼야 함)")
 lg := AutoLog()
 Check("RUN 중단 줄 1번", CountIn(lg, "RUN  [F2 상담입력 1부] 중단 - 구독계약번호 칸 커서 확인 안 됨") == 1)
@@ -106,19 +108,63 @@ Check("두 번째 STOP 파일 없음", a != "" && b == "" && InStr(AutoLog(), "�
 EndMacro("완료")
 BeginMacro("F1 고객정보 추출")
 EndMacro("완료")
-c := StopMacro("업무.txt 기록 실패", { run: "F1 고객정보 추출", box: true, tip: "⚠️ 업무.txt에 01098765432 기록 실패", boxTitle: "F1 멈춤" })
+c := StopMacro("업무.txt 기록 실패", { run: "F1 고객정보 추출", box: true, tip: "⚠️ 업무.txt에 01098765432 기록 실패", boxTitle: "F1 멈춤", todo: "클립보드에 있음 - 맨 위에 Ctrl+V" })
 cb := (c != "") ? FileRead(LogDir "\" c, "UTF-8") : ""
 Check("run 이름 기록", InStr(cb, "작업: F1 고객정보 추출 (작업이 끝난 뒤 기록)") > 0)
 Check("안내창 뒤 IsConfirming 꺼짐", IsConfirming == false)
 Check("안내창 번호는 파일에 없음", !InStr(cb, "01098765432") && !InStr(cb, "010***32"))
+; 7.4.0: 안내창은 두 줄 '[작업] 이유' + 할 일 (오류 파일 이름·넘긴 tip 글 없음)
+Check("7.4.0 안내창 두 줄 '[F1] 이유' + 할 일", Shown[Shown.Length] == "[F1] 업무.txt 기록 실패`n클립보드에 있음 - 맨 위에 Ctrl+V")
+Check("7.4.0 안내창에 오류 파일 이름·번호 없음", !InStr(Shown[Shown.Length], c) && !InStr(Shown[Shown.Length], "기록:") && !InStr(Shown[Shown.Length], "01098765432"))
 d := StopMacro("한 번 더", { run: "F1 고객정보 추출" })
 Check("run 길도 같은 작업 두 번째는 파일 없음", d == "")
+; 할 일이 없으면 둘째 줄 = 이미 끝난 일 / 둘 다 없으면 한 줄
+BeginMacro("F1 고객정보 추출")
+StopMacro("상담 크롬 창을 찾지 못함", { box: true, done: "아무것도 하지 않았습니다" })
+Check("7.4.0 할 일 없으면 둘째 줄 = 이미 끝난 일", Shown[Shown.Length] == "[F1] 상담 크롬 창을 찾지 못함`n아무것도 하지 않았습니다")
+BeginMacro("상담결과 추천 선택")
+StopMacro("추천 창 없음", { box: true })
+Check("7.4.0 할 일·끝난 일 없으면 한 줄", Shown[Shown.Length] == "[추천] 추천 창 없음")
+; 짧은 이름 표 (MacroShortName)
+shortOk := true, shortGot := ""
+for pair in [["F1 업무예약·콜대기", "F1"], ["F1 고객정보 추출", "F1"], ["F1 직전 고객 화면 재확인", "F1"], ["F2 상담입력 1부", "F2"], ["F2 상담입력 2부", "F2"]
+        , ["F3 발송업무", "F3"], ["상담결과 추천 선택", "추천"], ["이력셋 붙여넣기", "이력셋"], ["변수 붙여넣기", "변수"], ["변수삭제", "변수"]
+        , ["빈 변수 안내", "변수"], ["점검 모드", "점검"], ["F4 시험", "F4"], ["한도 시험", "한도"], ["", "HK"]] {
+    g := MacroShortName(pair[1]), shortGot .= pair[1] "=" g " / "
+    if (g !== pair[2])
+        shortOk := false
+}
+P("   짧은 이름: " shortGot)
+Check("7.4.0 작업 짧은 이름 표", shortOk)
+; 7.4.0 점검 (사용자 2026-10-27): 할 일(opt.todo)은 STOP 줄 바로 뒤 'TODO [짧은 이름] 할 일' + 오류 파일 머리 '할 일:' / 툴팁은 그대로 한 줄
+BeginMacro("F2 상담입력 2부")
+SetStep("증상 검색")
+td := StopMacro("증상 Search 칸 못 찾음 시험", { todo: "증상 선택과 [저장]은 직접" })
+lgT := AutoLog(), stopAt := InStr(lgT, "STOP [F2 상담입력 2부] | 증상 검색 | 증상 Search 칸 못 찾음 시험")
+nextLine := stopAt ? SubStr(lgT, InStr(lgT, "`n", , stopAt) + 1) : ""
+nextLine := SubStr(nextLine, 1, InStr(nextLine, "`n") ? InStr(nextLine, "`n") - 1 : StrLen(nextLine))
+Check("7.4.0 점검 TODO 줄이 STOP 줄 바로 뒤 (시각 + 'TODO [F2] …')", stopAt && RegExMatch(nextLine, "^\d\d:\d\d:\d\d\.\d{3}  TODO \[F2\] 증상 선택과 \[저장\]은 직접\r?$"), nextLine)
+tdBody := (td != "") ? FileRead(LogDir "\" td, "UTF-8") : ""
+Check("7.4.0 점검 오류 파일 머리 '할 일:' 줄 (이미 끝난 일 다음)", InStr(tdBody, "이미 끝난 일: -`n할 일: 증상 선택과 [저장]은 직접`n창: ") > 0)
+Check("7.4.0 점검 할 일이 있어도 툴팁은 한 줄 그대로", Shown[Shown.Length] == "⚠️ [F2] 멈춤 (로그 확인)", Shown[Shown.Length])
+BeginMacro("F3 발송업무")
+StopMacro("할 일 없는 멈춤")
+Check("7.4.0 점검 할 일이 없으면 TODO 줄 없음", !InStr(AutoLog(), "TODO [F3]"))
+; 7.4.0 점검 lib-2·tips-3: 결과가 '완료…'인 멈춤 = 완료 꼴 툴팁 (짧은 낱말 = opt.tipWord)
+BeginMacro("F1 고객정보 추출")
+StopMacro("CSMS 입력칸 못 찾음 시험", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함", todo: "CSMS 조회는 직접" })
+Check("7.4.0 점검 완료 꼴 툴팁 '✅ [F1] 완료 - CSMS 못 함 (로그 확인)'", Shown[Shown.Length] == "✅ [F1] 완료 - CSMS 못 함 (로그 확인)", Shown[Shown.Length])
+Check("  RUN 줄은 넘긴 결과 그대로", InStr(AutoLog(), "RUN  [F1 고객정보 추출] 완료(CSMS 조회 못 함)") > 0)
+BeginMacro("F1 고객정보 추출")
+StopMacro("낱말 없는 완료 멈춤", { result: "완료(시험)" })
+Check("  낱말 없으면 '✅ [F1] 완료 (로그 확인)'", Shown[Shown.Length] == "✅ [F1] 완료 (로그 확인)", Shown[Shown.Length])
 
 ; 6) 전역 오류 (실행 중 -> 표시 꺼짐 / Return -> 그대로)
 BeginMacro("F3 발송업무")
 SetStep("제목 입력")
 r := HandleGlobalError(Error("시험 오류"), "Exit")
 Check("전역 오류 반환 false·실행 표시 꺼짐", r == false && IsMacroRunning == false && MacroName == "")
+Check("7.4.0 전역 오류 툴팁 한 줄 '⚠️ [F3] 멈춤 (로그 확인)'", Shown[Shown.Length] == "⚠️ [F3] 멈춤 (로그 확인)")
 eb := FileRead(LogDir "\" LastStopFile, "UTF-8")
 Check("ERR 파일 머리", InStr(eb, "HK 오류 기록") && InStr(eb, "오류 방식: Exit") && InStr(eb, "호출 경로: ") && InStr(eb, "단계: 제목 입력"))
 Check("RUN 중단 - 오류 줄", RegExMatch(AutoLog(), "RUN  \[F3 발송업무\] 중단 - 오류 \(\S+ \d+줄\)"))
@@ -137,6 +183,25 @@ BeginMacro("F4 시험")
 n2 := ErrFiles().Length
 z := StopMacro("로그 꺼짐 멈춤")
 Check("로그 꺼짐 -> 파일 없음", z == "" && ErrFiles().Length == n2)
+; 7.4.0 점검 lib-1: 볼 로그가 없으면 '(로그 확인)' 대신 이유 한 줄 (40자까지)
+Check("7.4.0 점검 로그 꺼짐 툴팁 '⚠️ [F4] 멈춤: 이유'", Shown[Shown.Length] == "⚠️ [F4] 멈춤: 로그 꺼짐 멈춤", Shown[Shown.Length])
+BeginMacro("F2 상담입력 1부")
+StopMacro("가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하")   ; 42자
+Check("  40자 넘으면 39자 + '…'", Shown[Shown.Length] == "⚠️ [F2] 멈춤: 가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카…", Shown[Shown.Length])
+BeginMacro("F1 고객정보 추출")
+StopMacro("CSMS 못 함 (로그 꺼짐)", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함" })
+Check("  로그 꺼짐 + 완료 꼴은 '(로그 확인)' 없이", Shown[Shown.Length] == "✅ [F1] 완료 - CSMS 못 함", Shown[Shown.Length])
+; 7.4.0 점검 fix-2: 로그 꺼짐 툴팁만 둘째 줄에 할 일(없으면 이미 끝난 일, 40자까지)
+BeginMacro("변수 붙여넣기")
+StopMacro("붙여넣기 확인 안 됨", { done: "붙여넣기 키(^v)는 보냄", todo: "칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 F4로 다시)" })
+Check("  fix-2 로그 꺼짐: 둘째 줄 = 할 일 (40자까지)", Shown[Shown.Length] == "⚠️ [변수] 멈춤: 붙여넣기 확인 안 됨`n칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 F4로 다…", Shown[Shown.Length])
+BeginMacro("F3 발송업무")
+BgStopNote := "제목은 입력됐습니다 (내용은 아직)"
+StopMacro("'내용' 칸 커서 확인 안 됨")
+Check("  fix-2 로그 꺼짐: 할 일 없으면 둘째 줄 = 이미 끝난 일", Shown[Shown.Length] == "⚠️ [F3] 멈춤: '내용' 칸 커서 확인 안 됨`n제목은 입력됐습니다 (내용은 아직)", Shown[Shown.Length])
+BeginMacro("F1 고객정보 추출")
+StopMacro("CSMS 못 함 (로그 꺼짐 2)", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함", todo: "CSMS 조회는 직접" })
+Check("  fix-2 로그 꺼짐 + 완료 꼴도 둘째 줄 할 일", Shown[Shown.Length] == "✅ [F1] 완료 - CSMS 못 함`nCSMS 조회는 직접", Shown[Shown.Length])
 LogEnabled := true
 
 ; 8) reload 길 (SafeClick 실패·포커스 잃음)
@@ -145,11 +210,17 @@ SetStep("증상 선택")
 BgStopNote := "서랍 [저장]은 이미 눌렀습니다. 다시 저장하지 마세요."
 StopForBgClickFail({ cx: 10, cy: 20 }, "찾아 둔 요소가 없음")
 Check("reload 길: 실행 표시 켠 채 비상 중지로", IsMacroRunning == true && StopRecorded == true)
-Check("reload 안내창에 이미 끝난 일·기록", InStr(Shown[Shown.Length], "다시 저장하지 마세요") && InStr(Shown[Shown.Length], "(기록: ") && InStr(Shown[Shown.Length], "단계: 증상 선택"))
+; 7.4.0 점검 (사용자 2026-10-27): reload 안내창 = '[작업] 이유' + 이미 끝난 일(없으면 할 일) 두 줄, '확인 = 다시 시작'은 창 제목 끝
+Check("7.4.0 점검 reload 안내창 둘째 줄 = 이미 끝난 일", Shown[Shown.Length] == "[F2] 누르지 못함 - 찾아 둔 요소가 없음`n서랍 [저장]은 이미 눌렀습니다. 다시 저장하지 마세요.", Shown[Shown.Length])
+Check("7.4.0 점검 reload 안내창 제목 '… - 확인 = 다시 시작'", LastBoxTitle == "작업 멈춤 - 확인 = 다시 시작", LastBoxTitle)
+Check("7.4.0 reload 이미 끝난 일은 오류 파일에도", InStr(FileRead(LogDir "\" LastStopFile, "UTF-8"), "이미 끝난 일: 서랍 [저장]은 이미 눌렀습니다. 다시 저장하지 마세요.") > 0)
 EndMacro("")
 BeginMacro("F3 발송업무")
 StopForFocusLost(0, true)
 Check("포커스 잃음 기록", InStr(AutoLog(), "포커스 잃음(클릭 전) - 앞 창 알 수 없음") > 0)
+Check("7.4.0 점검 포커스 잃음 안내창: 이미 끝난 일 없음 -> 둘째 줄 = 할 일", Shown[Shown.Length] == "[F3] 포커스 잃음(클릭 전) - 앞 창 알 수 없음`n그 창을 옮기거나 닫은 뒤 다시 실행", Shown[Shown.Length])
+Check("7.4.0 점검 포커스 잃음 제목", LastBoxTitle == "작업 창 포커스 잃음 - 확인 = 다시 시작", LastBoxTitle)
+Check("7.4.0 점검 reload 길도 TODO 로그 줄", InStr(AutoLog(), "TODO [F3] 그 창을 옮기거나 닫은 뒤 다시 실행") > 0)
 EndMacro("")
 
 ; 9) keepRunLog: 2부가 1부 모음을 이어 씀
@@ -292,9 +363,10 @@ r1Els := {}
 r1Els.DefineProp("hwnd", { get: R1Getter })
 Shown := []
 StopRecorded := false   ; 실제 StalePhoneRecheckTick처럼 (작업 없는 타이머 - 앞 15) 절 기록 표시를 비움)
+Sleep(40)   ; (7.4.0 점검 때 본 흔들림: 끼어든 BeginMacro가 앞 작업과 같은 A_TickCount 칸(약 16ms)이면 B1이 '다른 작업'을 못 가림 - 실제로는 사람 손이라 닿지 않는 간격)
 r1Outer := StopMacro("재확인 10초 동안 화면이 직전 고객 번호 그대로", { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", tip: "재확인 멈춤 안내", els: r1Els })
 Check("R1 끼어든 작업 멈춤 뒤 실행 표시 꺼짐·새 작업 가능", IsMacroRunning == false && MacroName == "" && CanStartMacro(true))
-Check("R1 끼어든 작업 안내 1번 (재확인 안내는 생략 - 덮지 않음)", Shown.Length == 1 && InStr(Shown[1], "F3 멈춤 안내"))
+Check("R1 끼어든 작업 안내 1번 (재확인 안내는 생략 - 덮지 않음)", Shown.Length == 1 && Shown[1] == "⚠️ [F3] 멈춤 (로그 확인)")
 lg := AutoLog()
 Check("R1 끼어든 작업 RUN 중단 줄", InStr(lg, "RUN  [F3 발송업무] 중단 - 내용 붙여넣기 확인 안 됨") && InStr(lg, "STOP 안내 생략 (기록하는 사이 다른 작업이 돎"))
 Check("R2 두 기록이 서로 다른 오류 파일", R1Inner != "" && r1Outer != "" && R1Inner != r1Outer && FileExist(LogDir "\" R1Inner) && FileExist(LogDir "\" r1Outer))
@@ -315,7 +387,45 @@ r1bEls.DefineProp("hwnd", { get: R1bGetter })
 Shown := []
 BeginMacro("F2 상담입력 1부")
 StopMacro("계약번호 못 찾음", { tip: "F2 멈춤 안내", els: r1bEls })
-Check("A3 같은 작업 처리 중 끼어든 멈춤은 기록(STOP 줄)만 - 바깥 작업은 끝까지 정리·안내 1번", InStr(AutoLog(), "타이머 멈춤(작업 중)") && Shown.Length == 1 && InStr(Shown[1], "F2 멈춤 안내") && IsMacroRunning == false)
+Check("A3 같은 작업 처리 중 끼어든 멈춤은 기록(STOP 줄)만 - 바깥 작업은 끝까지 정리·안내 1번", InStr(AutoLog(), "타이머 멈춤(작업 중)") && Shown.Length == 1 && Shown[1] == "⚠️ [F2] 멈춤 (로그 확인)" && IsMacroRunning == false)
+; 17) 7.4.0 (사용자 2026-10-27): 작업 밖에서는 로그 파일을 닫아 둠 - 메모장으로 열 수 있게
+;  - 메모장처럼 '읽기 공유만 허용'(r-wd)으로 열어 봄: 우리 쓰기 핸들이 열려 있으면 열리지 않음
+CanOpenReadShare() {
+    try {
+        g := FileOpen(LogDir "\auto_" FormatTime(, "yyyyMMdd") "_v" ScriptVersion ".log", "r-wd")
+        if !IsObject(g)
+            return false
+        g.Close()
+        return true
+    } catch
+        return false
+}
+global BoxReadable := ""
+BoxReadHook() {
+    global BoxReadable
+    BoxReadable := CanOpenReadShare()
+}
+Log("작업 밖 줄 (로그 닫기 시험)")
+Check("7.4.0 작업 밖 Log 뒤 -> 로그 파일 닫힘 (읽기 공유만으로 열림)", CanOpenReadShare())
+BeginMacro("F3 발송업무")
+Check("7.4.0 작업 중(BeginMacro 뒤) -> 열어 둔 채 (읽기 공유만으로 안 열림)", !CanOpenReadShare())
+Log("작업 중 줄 (로그 닫기 시험)")
+Check("  작업 중 Log 뒤에도 열어 둔 채", !CanOpenReadShare())
+EndMacro("완료")
+Check("7.4.0 EndMacro 뒤 -> 닫힘 + 결과 줄은 쓴 뒤", CanOpenReadShare() && InStr(AutoLog(), "작업 중 줄 (로그 닫기 시험)") && RegExMatch(AutoLog(), "RUN  \[F3 발송업무\] 완료 \(\d+ms\)\r?\n?$"))
+Log("다시 쓰기 (닫은 뒤)")
+Check("  닫은 뒤 다음 Log가 다시 열어 씀 (그리고 다시 닫음)", InStr(AutoLog(), "다시 쓰기 (닫은 뒤)") && CanOpenReadShare())
+BeginMacro("F2 상담입력 2부")
+MsgHook := BoxReadHook
+StopForBgClickFail({ cx: 1, cy: 1 }, "로그 닫기 시험")
+Check("7.4.0 reload 안내창이 떠 있는 동안 로그 파일 닫힘 (실행 표시는 켠 채)", BoxReadable == true && IsMacroRunning == true)
+EndMacro("")
+BeginMacro("F3 발송업무")
+Log("계속 가능 오류 앞 줄")
+HandleGlobalError(Error("계속 가능 오류 (로그 닫기 시험)"), "Return")
+Check("7.4.0 전역 오류(계속 가능) 뒤 로그 파일 닫힘·실행 표시 유지", CanOpenReadShare() && IsMacroRunning == true)
+EndMacro("완료")
+
 P("---- 오류 파일 목록 ----")
 for x in ErrFiles()
     P("   " x)

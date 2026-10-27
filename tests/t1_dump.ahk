@@ -85,12 +85,12 @@ HookB1() {
 Tips := []
 HookOnce := HookB1
 f := StopMacro("재확인 10초 동안 화면이 직전 고객 번호 그대로", { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "업무.txt에 기록하지 않았습니다"
-    , els: { hwnd: 0, targets: [{ ref: el }] }, tip: "⚠️ 기록하지 않았습니다" })
+    , els: { hwnd: 0, targets: [{ ref: el }] } })
 Check("B1 기록은 남음", f != "" && FileExist(LogDir "\" f))
 Check("B1 그 사이 다른 작업이 돌면 안내 생략", Tips.Length == 0 && InStr(AutoLog(), "STOP 안내 생략 (기록하는 사이 다른 작업이 돎"))
 Tips := []
-f2 := StopMacro("재확인 끝 (끼어듦 없음)", { run: "F1 직전 고객 화면 재확인", tip: "⚠️ 기록하지 않았습니다" })
-Check("B1 끼어듦이 없으면 안내", Tips.Length == 1 && InStr(Tips[1], "기록하지 않았습니다"))
+f2 := StopMacro("재확인 끝 (끼어듦 없음)", { run: "F1 직전 고객 화면 재확인" })
+Check("B1 끼어듦이 없으면 안내 (7.4.0 한 줄 '⚠️ [F1] 멈춤 (로그 확인)')", Tips.Length == 1 && Tips[1] == "⚠️ [F1] 멈춤 (로그 확인)")
 ; 7) 2차 점검 R2: DumpEls는 들어올 때의 한도를 끝에서 되돌림 (바깥 DumpEls 안에서 끼어든 기록이 바깥 한도를 0으로 만들지 않게)
 UIAHelper.dumpUntil := A_TickCount + 60000
 keep := UIAHelper.dumpUntil

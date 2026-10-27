@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-global HKLibVersion := "7.2.0"
+global HKLibVersion := "7.4.0"
 if (Ord("한") != 0xD55C) {
 SplitPath(A_LineFile, &hkLibFile)
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -113,10 +113,18 @@ CanStartMacro(quiet := false) {
 global IsMacroRunning, IsConfirming
 if (IsMacroRunning || IsConfirming) {
 if (!quiet)
-Tip("⏳ 다른 자동화가 진행 중입니다. 완료 후 다시 시도해주세요.", 1500)
+Tip("⏳ 다른 작업 진행 중 - 끝난 뒤 다시", 1500)
 return false
 }
 return true
+}
+MacroShortName(name) {
+static table := [["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["상담결과 추천", "추천"]
+, ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"], ["점검", "점검"]]
+for pair in table
+if (SubStr(name, 1, StrLen(pair[1])) = pair[1])
+return pair[2]
+return (Trim(name) != "") ? StrSplit(Trim(name), " ")[1] : "HK"
 }
 BeginMacro(name, keepRunLog := false) {
 global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote, StopRecorded, StopRecordedFor, RunLog, RunLogDrop, RunLogName, LastStopFile
@@ -150,6 +158,7 @@ IsMacroRunning := false
 MacroName      := ""
 MacroStep      := ""
 BgStopNote     := ""
+LogRelease()
 }
 FmtMs(ms) {
 return (ms >= 1000000) ? Round(ms / 1000) "초" : ms "ms"
@@ -181,6 +190,8 @@ try stk := ErrStackBrief(thrown.Stack, 6)
 } else
 msgPart := String(thrown)
 file := ""
+who := "HK"
+try who := MacroShortName(MacroName)
 try file := StopRecord("오류: " msgPart ((where != "") ? " | " where : ""), { kind: "ERR", extra: ["오류 방식: " mode, "호출 경로: " ((stk != "") ? stk : "-")] })
 if (file == "" && StopRecorded)
 try file := LastStopFile
@@ -190,18 +201,31 @@ IsMacroRunning := false
 MacroName      := ""
 IsConfirming   := false
 }
+try LogRelease()
 if (file != "")
-try Tip(((mode != "Return") ? "⚠️ 오류로 멈췄습니다." : "⚠️ 오류가 났습니다.") " (기록: " file ")", 8000)
+try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류") " (로그 확인)", 5000)
 return false
 }
 Log(msg, rawTail := "") {
-global LogEnabled, LogDir, ScriptVersion, IsMacroRunning
-static f := 0, fDay := ""
+global LogEnabled, IsMacroRunning
 if (!LogEnabled)
 return
 line := FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / ")) rawTail
 if (IsMacroRunning)
 RunLogAdd(line)
+LogToFile(line)
+if (!IsMacroRunning)
+LogRelease()
+}
+LogToFile(line, release := false) {
+global LogDir, ScriptVersion
+static f := 0, fDay := ""
+if (release) {
+if (f)
+try f.Close()
+f := 0
+return
+}
 try {
 day := FormatTime(, "yyyyMMdd")
 if (!f || day != fDay) {
@@ -219,6 +243,7 @@ h := f.Handle
 f := 0
 }
 }
+LogRelease() => LogToFile("", true)
 RunLogOnly(msg) {
 global LogEnabled, IsMacroRunning
 if (LogEnabled && IsMacroRunning)
@@ -286,6 +311,8 @@ head.Push("작업: " ((MacroName != "") ? MacroName " (시작 뒤 " FmtMs(A_Tick
 head.Push("단계: " ((step != "") ? step : "-"))
 head.Push("이유: " reason)
 head.Push("이미 끝난 일: " ((done != "") ? done : "-"))
+if ((todo := OptGet(opt, "todo", "")) != "")
+head.Push("할 일: " todo)
 head.Push("창: " WinInfoText(hwnd))
 for x in OptGet(opt, "extra", [])
 head.Push(x)
@@ -368,6 +395,8 @@ again := (kind != "WARN" && StopRecorded && runName != "" && runName == StopReco
 file := (LogEnabled && !again) ? ErrorFileName() : ""
 Log(Format("{:-4} ", kind) "[" ((runName != "") ? runName : "작업 없음") "] | " ((step != "") ? step : "-") " | " reason " | " ((done != "") ? done : "-")
 , (file != "") ? " | 기록 " file : again ? " | (기록은 앞 오류 파일)" : "")
+if ((todo := OptGet(opt, "todo", "")) != "")
+Log("TODO [" MacroShortName(runName) "] " todo)
 if (kind != "WARN")
 StopRecorded := true, StopRecordedFor := runName
 if (file != "") {
@@ -381,8 +410,9 @@ file := ""
 return file
 }
 StopMacro(reason, opt := 0) {
-global IsMacroRunning, IsConfirming, MacroStartTick
+global IsMacroRunning, IsConfirming, MacroStartTick, MacroName, BgStopNote, LogEnabled
 static busy := false, busyTick := -1
+Cut40(s) => (StrLen(s) > 40) ? SubStr(s, 1, 39) "…" : s
 if (!IsMacroRunning && OptGet(opt, "run", "") == "")
 return ""
 if (busy && !(IsMacroRunning && MacroStartTick != busyTick)) {
@@ -394,12 +424,27 @@ prevBusy := busy, prevTick := busyTick
 busy := true, busyTick := IsMacroRunning ? MacroStartTick : -1
 try {
 runTick := IsMacroRunning ? -1 : MacroStartTick
+who := MacroShortName((MacroName != "") ? MacroName : OptGet(opt, "run", ""))
+done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
 file := StopRecord(reason, opt)
-tail := (file != "") ? "(기록: " file ")" : ""
-msgText := OptGet(opt, "tip", "⚠️ " reason)
+tw := OptGet(opt, "tipWord", "")
+if (SubStr(OptGet(opt, "result", ""), 1, 2) == "완료")
+tipText := "✅ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")
+else
+tipText := "⚠️ [" who "] 멈춤" (LogEnabled ? " (로그 확인)" : ": " Cut40(reason))
+if (!LogEnabled) {
+tipLine2 := OptGet(opt, "todo", "")
+if (tipLine2 == "")
+tipLine2 := done
+if (tipLine2 != "")
+tipText .= "`n" Cut40(tipLine2)
+}
+boxLine := "[" who "] " reason
 if OptGet(opt, "reload", false) {
 ToolTip()
-MsgBox(msgText "`n`n" ((tail != "") ? tail "`n" : "") "확인을 누르면 스크립트가 다시 시작됩니다.", OptGet(opt, "boxTitle", "작업 멈춤"), "Icon! 0x40000")
+LogRelease()
+line2 := (done != "") ? done : OptGet(opt, "todo", "")
+MsgBox(boxLine ((line2 != "") ? "`n" line2 : ""), OptGet(opt, "boxTitle", "작업 멈춤") " - 확인 = 다시 시작", "Icon! 0x40000")
 EmergencyStopMacro(reason)
 return file
 }
@@ -415,10 +460,11 @@ EndMacro(OptGet(opt, "result", "중단 - " reason))
 if OptGet(opt, "box", false) {
 HideTip()
 IsConfirming := true
-try MsgBox(msgText ((tail != "") ? "`n`n" tail : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
+todo := OptGet(opt, "todo", done)
+try MsgBox(boxLine ((todo != "") ? "`n" todo : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
 finally IsConfirming := false
 } else
-Tip(msgText ((tail != "") ? "`n" tail : ""), OptGet(opt, "ms", 4000))
+Tip(tipText, Min(OptGet(opt, "ms", 4000), 6000))
 return file
 } finally {
 busy := prevBusy, busyTick := prevTick
@@ -480,7 +526,7 @@ RestoreClipOrWarn(clipAll, clipText) {
 if SafeRestoreClipboard(clipAll, clipText)
 return true
 Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
-Tip("⚠️ 원래 클립보드를 되돌리지 못했습니다. 다음 붙여넣기 내용을 확인해주세요.", 3000)
+Tip("⚠️ 클립보드 못 되돌림 - 붙여넣기 전 확인", 3000)
 return false
 }
 PasteAndConfirm(text, minWaitMs := 350, knownEmpty := false, _old := 0) {
@@ -744,20 +790,14 @@ x := t.HasOwnProp("cx") ? t.cx : 0
 y := t.HasOwnProp("cy") ? t.cy : 0
 }
 StopForBgClickFail(target, why) {
-global MacroStep, BgStopNote
 StopMacro("누르지 못함 - " why
-, { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }
-, tip: "⚠️ 화면 요소를 누르지 못해 작업을 멈췄습니다." ((MacroStep != "") ? "`n단계: " MacroStep : "") "`n이유: " why
-. ((BgStopNote != "") ? "`n`nℹ️ " BgStopNote : "") })
+, { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }, todo: "화면 확인 뒤 남은 일은 직접" })
 }
 StopForFocusLost(nowHwnd, beforeClick := false) {
-global BgStopNote
 info := "알 수 없음"
 try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
 StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
-, { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd
-, tip: "⚠️ " (beforeClick ? "누르기 전에" : "누른 뒤") " 다른 창(" info ")이 앞에 있어 작업을 멈췄습니다.`n그 창을 옮기거나 닫은 뒤 다시 실행해 주세요."
-. ((BgStopNote != "") ? "`n`nℹ️ " BgStopNote : "") })
+, { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
 }
 LogOnce(text) {
 static done := Map()

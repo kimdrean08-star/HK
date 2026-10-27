@@ -102,7 +102,8 @@ StopMacro(reason, opt := 0) {
     if (!IsMacroRunning && OptGet(opt, "run", "") == "")
         return ""
     els := OptGet(opt, "els", 0)
-    Stops.Push({ reason: reason, step: MacroStep, done: BgStopNote, tip: OptGet(opt, "tip", ""), cts: IsObject(els) ? els.cts : -9, focus: IsObject(els) ? els.focus : false })
+    ; (7.4.0 점검: todo = 로그 'TODO' 줄로 남길 할 일 - F2Stop·RecStop이 넘김)
+    Stops.Push({ reason: reason, step: MacroStep, done: BgStopNote, tip: OptGet(opt, "tip", ""), todo: OptGet(opt, "todo", ""), cts: IsObject(els) ? els.cts : -9, focus: IsObject(els) ? els.focus : false })
     c := OptGet(opt, "cleanup", 0)
     if IsObject(c)
         c.Call()
@@ -329,7 +330,7 @@ ResetAll() {
     PopupManager.Close()
     FakeScan.Reset()
 }
-LastStop() => Stops.Length ? Stops[Stops.Length] : { reason: "", step: "", done: "", tip: "", cts: 0, focus: false }
+LastStop() => Stops.Length ? Stops[Stops.Length] : { reason: "", step: "", done: "", tip: "", todo: "", cts: 0, focus: false }
 LastRun() => Runs.Length ? Runs[Runs.Length] : ""
 CountLog(s) {   ; 7.3.0 점검 fix-2: 그 글이 든 로그 줄 수
     global Logs
@@ -395,7 +396,7 @@ Part1Like() {
     try {
         F2Step("제품 검색")
         FakeScan.recModalSeen := true
-        if RecModalBlocks("제품 검색", false)
+        if RecModalBlocks("제품 검색")
             return
         Out("  (여기 오면 안 됨)")
     } finally {
@@ -410,6 +411,7 @@ Part1Like()
 Sleep(80)
 Ck("T10 추천 창 멈춤 -> 정리 뒤 추천 메뉴 1번 (w141)", Stops.Length == 1 && LastStop().step == "제품 검색" && InStr(LastStop().reason, "추천 창") && Restores == 2 && MenuShown == 1 && LastStop().cts[1] == 50032
     , Stops.Length " / " LastStop().reason " / 복원 " Restores " / 메뉴 " MenuShown)
+Ck("7.4.0 점검 tips-1: 1부 추천 창 가림 할 일(TODO) = 'F2 다시'", LastStop().todo == "추천 메뉴(F1~F4)로 추천 창 처리 뒤 F2 다시", LastStop().todo)
 Part1Missed() {
     global IsMacroRunning
     try {
@@ -423,7 +425,7 @@ Part1Missed() {
 }
 StartUnit()
 Part1Missed()
-Ck("T11 놓친 return -> '안내 없이 끝남' 기록", Stops.Length == 1 && LastStop().reason == "안내 없이 끝남" && !IsMacroRunning && LastStop().tip == "⚠️ 안내 없이 끝남")
+Ck("T11 놓친 return -> '안내 없이 끝남' 기록 (7.4.0: 안내 문구 tip 없음 - 툴팁 한 줄은 멈춤 도우미)", Stops.Length == 1 && LastStop().reason == "안내 없이 끝남" && !IsMacroRunning && LastStop().tip == "" && LastStop().todo == "")
 StartUnit(), F2Step("저장 확인"), BgStopNote := "서랍 [저장]은 이미 눌렀습니다. 다시 저장하지 마세요."
 F2Stop("x")
 Ck("T12 [저장] 뒤 '이미 끝난 일' 전달 (#103)", InStr(LastStop().done, "다시 저장하지 마세요") && LastStop().step == "저장 확인")
@@ -524,6 +526,7 @@ StopRecommendWatcher()
 st := LastStop()
 Ck("D5-3 계속 행 있음 -> 멈춤·서랍 그대로·감시 켬", InStr(st.reason, "[저장] 뒤 저장 반영 확인 안 됨") && InStr(st.done, "눌렀지만") && st.step == "저장 확인" && CountTag("util") == 1 && CountTag("save") == 1 && watchOn && MenuShown == 0 && InStr(LastRun(), "중단 - [저장] 뒤")
     , st.reason " / " st.done " / 접기 " CountTag("util"))
+Ck("7.4.0 점검 tips-1: [저장] 뒤 확인 안 됨 할 일(TODO)", st.todo == "저장됐는지 화면 확인 (안 됐으면 [저장] 직접 - 서랍은 그대로)", st.todo)
 Ck("D5-3b 요소 정보 종류 [50024, 50000]", IsObject(st.cts) && st.cts.Length == 2 && st.cts[1] == 50024)
 ; D5-4 확인 + 추천 창 = 완료·메뉴 1번·감시 안 켬·접기 생략
 Setup2([[], [], []], 1)
@@ -545,6 +548,7 @@ FakeScan.modalFn := () => (CountTag("symprow") >= 1 && CountTag("save") == 0) ? 
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
 Ck("N1 [저장] 클릭 전 추천 창 -> MarkRecModal 1번·저장 안 누름·추천 창 멈춤", FakeScan.markN == 1 && CountTag("save") == 0 && Stops.Length >= 1 && InStr(LastStop().reason, "추천 창"), "mark " FakeScan.markN " / save " CountTag("save") " / " (Stops.Length ? LastStop().reason : "-"))
+Ck("7.4.0 점검 tips-1: 2부 추천 창 가림 할 일(TODO) = 증상·[저장]은 직접", LastStop().todo == "추천 메뉴(F1~F4)로 추천 창 처리 뒤 증상·[저장]은 직접", LastStop().todo)
 ; D3 증상 행 선택 상태 못 읽음 -> [저장] 전 멈춤
 Setup2([[]], 0, true, [Row("S", -1)])
 ProcessStep3_Part2_Symptom(Symp)
@@ -560,7 +564,7 @@ Ck("D2 행 이름 바뀜 -> [저장] 전 멈춤", LastStop().reason == "증상 �
 Setup2([[], [], []], 0, false)
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
-Ck("Q11 AI 추천 못 찾음 -> 완료 + 안내 한 줄", LastRun() == "완료" && HasTip("AI 추천 단추를 못 찾아 누르지 않았습니다") && CountTag("ai") == 0)
+Ck("Q11 AI 추천 못 찾음 -> 완료 + 안내 한 줄 (7.4.0 '✅ [F2] 완료 - AI 추천은 직접')", LastRun() == "완료" && Tips.Length && Tips[Tips.Length] == "✅ [F2] 완료 - AI 추천은 직접" && CountTag("ai") == 0, Tips.Length ? Tips[Tips.Length] : "")
 ; D1 2부 Search 칸 커서 판정 불가 -> 키 없이 멈춤
 Setup2([[]])
 FocusOverride := "none"
@@ -568,12 +572,14 @@ ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
 st := LastStop()
 Ck("D1 2부 Search 커서 판정 불가 -> 멈춤 (키 0개·focus 정보)", st.reason == "증상 Search 칸 커서 확인 안 됨 (판정 불가)" && st.focus && Sent.Length == 0, st.reason " / 키 " Sent.Length)
+Ck("7.4.0 점검 tips-1: 2부 [저장] 전 멈춤 할 일(TODO) 기본값", st.todo == "증상 선택과 [저장]은 직접", st.todo)
 ; 점검 X1: '증상검색' 탭이 이미 선택(1)이면 누르지 않고 전환 확인 -> 진행 / 판정 불가(-1)면 지금처럼 누름
 Setup2([[], [], []])
 TabSelFixed := 1
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
 Ck("X1 2부 '증상검색' 탭 이미 선택 -> 누르지 않고 완료", LastRun() == "완료" && CountTag("symp") == 0 && HasLog("'증상검색' 탭이 이미 선택됨") && CountTag("save") == 1, LastRun() " / 탭 누름 " CountTag("symp"))
+Ck("7.4.0 F2 완료 툴팁 한 줄 (제품·증상 이름 없음)", Tips.Length && Tips[Tips.Length] == "✅ [F2] 완료", Tips.Length ? Tips[Tips.Length] : "")
 Setup2([[], [], []])
 TabSelFixed := -1
 ProcessStep3_Part2_Symptom(Symp)
@@ -615,6 +621,7 @@ Ck("(a1) 체크·무상 1·커서 1 -> 이력셋 팝업", HistShown == 1 && Last
 SetupRec(0)
 ProcessRecommendSelect(1)
 Ck("(a2) 무상 선택 0 -> 멈춤 (팝업 없음)", HistShown == 0 && LastStop().reason == "'무상' 선택 확인 안 됨 (선택 상태 0)" && CountTag("body") == 0, LastStop().reason)
+Ck("7.4.0 점검 tips-1: 추천 멈춤 할 일(TODO)", LastStop().todo == "추천 창에서 '무상' 확인 뒤 처리내용 입력, 이력셋은 F4", LastStop().todo)
 SetupRec(-1)
 ProcessRecommendSelect(4)
 Ck("(a3) 무상 선택 -1 -> 멈춤 (#121 확인될 때만)", HistShown == 0 && LastStop().reason == "'무상' 선택 확인 안 됨 (선택 상태 -1)", LastStop().reason)
@@ -627,9 +634,9 @@ ProcessRecommendSelect(4)
 Ck("(a5) 처리내용 커서 판정 불가 -> 멈춤", HistShown == 0 && LastStop().reason == "처리내용 커서 확인 안 됨 (판정 불가) - 이력셋 팝업 안 띄움", LastStop().reason)
 SetupRec(1, "처리내용", false)
 ProcessRecommendSelect(4)
-Ck("(a6) 무상 라디오 없음 -> '완료(무상 못 찾음)' + 팝업 + 안내", HistShown == 1 && LastRun() == "완료(무상 못 찾음)" && HasTip("'무상' 단추를 찾지 못해"))
-Ck("(a6b) 점검 C3: 무상 못 찾음 -> WARN 기록 1개(라디오·그룹 요소) + 안내에 기록 이름 / 멈춤 없음", Recs.Length == 1 && Recs[1].kind == "WARN" && Recs[1].reason == "'무상' 라디오 못 찾음 - 누르지 않음"
-    && Recs[1].cts[1] == 50013 && HasTip("(기록: 오류_시험.log)") && Stops.Length == 0)
+Ck("(a6) 무상 라디오 없음 -> '완료(무상 못 찾음)' + 팝업 + 안내 (7.4.0 한 줄)", HistShown == 1 && LastRun() == "완료(무상 못 찾음)" && Tips.Length && Tips[Tips.Length] == "⚠️ [추천] '무상' 못 찾음 - 직접 선택")
+Ck("(a6b) 점검 C3: 무상 못 찾음 -> WARN 기록 1개(라디오·그룹 요소) / 7.4.0 안내에 기록 이름 없음 / 멈춤 없음", Recs.Length == 1 && Recs[1].kind == "WARN" && Recs[1].reason == "'무상' 라디오 못 찾음 - 누르지 않음"
+    && Recs[1].cts[1] == 50013 && !HasTip("오류_시험.log") && Stops.Length == 0)
 SetupRec(1)
 ProcessRecommendSelect(4)
 Ck("(a6c) 무상 있음 -> WARN 기록 없음", Recs.Length == 0 && HistShown == 1)
@@ -649,7 +656,7 @@ SetupRec(1)
 FakeScan.applyFn := NoDlg
 ProcessRecommendSelect(2)
 Ck("(a8b) 추천 창 없음 + [F2] -> 메뉴만 닫고 툴팁 (이력셋·오류 파일 없음)", HistShown == 0 && Stops.Length == 0 && Recs.Length == 0 && Clicks.Length == 0
-    && LastRun() == "완료(추천 창 없음 - 메뉴만 닫음)" && HasTip("추천 메뉴만 닫았습니다") && HasLog("REC  추천 창 없음 -> [F2] 추천 메뉴만 닫음 (멈추지 않음)"), LastRun())
+    && LastRun() == "완료(추천 창 없음 - 메뉴만 닫음)" && HasTip("ℹ️ [추천] 추천 창 없음 - 메뉴만 닫음") && HasLog("REC  추천 창 없음 -> [F2] 추천 메뉴만 닫음 (멈추지 않음)"), LastRun())
 Ck("(a8b2) 점검 sweep-1: [F1]~[F3]은 작업 중인 채로 고른 키를 뗄 때까지 기다린 뒤 끝냄 / [F4]는 기다리지 않음 (팝업 HeldKeys)", KeysUpCalls.Length == 1 && KeysUpCalls[1] == 1, KeysUpCalls.Length)
 SetupRec(1)
 FakeScan.applyFn := NoDlg
@@ -850,12 +857,13 @@ Ck("(c) #106 셀·클립보드·업무.txt 모두 없음 -> 멈춤 (이전 값 �
 ResetAll()
 CurrentContractNo := "23456789", CopyQ := [""], FakeClipboard := ""
 ProcessStep3_Salesforce()
-Ck("(c2) 기억된 계약번호가 있어도 못 찾으면 멈춤 (#106)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && ActivateN == 0)
+Ck("(c2) 기억된 계약번호가 있어도 못 찾으면 멈춤 (#106)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && ActivateN == 0 && LastStop().todo == "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")
 ; D4 매핑에 없는 제품군 -> 창을 건드리기 전에 멈춤
 Setup1()
 CopyQ := ["23456789", "공기청정기"]
 ProcessStep3_Salesforce()
-Ck("D4 매핑 없는 제품군 -> 상담 창 건드리기 전 멈춤", LastStop().reason == "제품매핑에 없는 제품군" && ActivateN == 0 && Clicks.Length == 0 && InStr(LastStop().tip, "공기청정기"), LastStop().reason)
+Ck("D4 매핑 없는 제품군 -> 상담 창 건드리기 전 멈춤 (7.4.0: 안내 문구 tip 없음)", LastStop().reason == "제품매핑에 없는 제품군" && ActivateN == 0 && Clicks.Length == 0 && LastStop().tip == "", LastStop().reason)
+Ck("7.4.0 점검 wrap-3·fix-1: D4 할 일(TODO)은 고치는 법만 - 제품군 원문(셀 글)은 넣지 않음 (HUD에서 확인)", LastStop().todo == "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 HUD에서 확인" && !InStr(LastStop().todo, "공기청정기"), LastStop().todo)
 Ck("G3 D4로 멈춰도 이번 계약번호·제품군 저장 + HUD 갱신 (D4 판정 앞)", SaveN == 1 && HudN == 1 && SavedNo == "23456789" && SavedProd == "공기청정기", "저장 " SaveN " / HUD " HudN)
 Setup1()
 CopyQ := ["23456789", "12345"]
@@ -998,7 +1006,8 @@ Setup1()
 SettingsFile := A_ScriptDir "\없는_설정_파일_시험.txt", ProductMap := Map()
 ProcessStep3_Salesforce()
 st := LastStop()
-Ck("C4 설정 파일 없음 + 제품군 있음 -> D4 '설정 파일 없음' 멈춤", st.reason == "제품매핑에 없는 제품군 (설정 파일 없음)" && InStr(st.tip, "HK_설정.txt 설정 파일이 없어") && ActivateN == 0 && Clicks.Length == 0, st.reason)
+Ck("C4 설정 파일 없음 + 제품군 있음 -> D4 '설정 파일 없음' 멈춤", st.reason == "제품매핑에 없는 제품군 (설정 파일 없음)" && st.tip == "" && ActivateN == 0 && Clicks.Length == 0, st.reason)
+Ck("  점검 fix-1: '설정 파일 없음' 할 일도 고정 문구 (제품군 원문 없음)", st.todo == "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 HUD에서 확인", st.todo)
 Setup1()
 CopyQ := [""], FakeClipboard := "23456789"
 ProcessStep3_Salesforce()
