@@ -364,7 +364,7 @@ TestSetResult() {
         r := F3SetResult(1)
         Check("T25 '" v "' = 그대로 두고 건너뜀", r.act == "ok" && G.clicks.Length == 0)
     }
-    for v in ["--없음--", "", "재통화", "응대중"] {   ; 바꾸러 감 (연필 없어 경고 = 건너뛰지 않음)
+    for v in ["--없음--", "", "재통화", "응대중", "독촉"] {   ; 바꾸러 감 (연필 없어 경고 = 건너뛰지 않음) / '독촉'은 사용자 2026-10-27
         ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: v })]
         r := F3SetResult(1)
         Check("T25b '" v "' = 바꾸러 감 (연필 없어 경고)", r.act == "warn" && r.warn == "처리결과 못 바꿈" && HasLog("칸 못 찾음"))   ; 7.4.0
@@ -372,6 +372,15 @@ TestSetResult() {
     ResetMock(), G.RQ := [RF({ combo: C("재통화"), pairs: 1, save: Sv() }), RF({ combo: C("재통화"), pairs: 1, save: Sv() }), Pick(), ValOk(), Saved()]
     r := F3SetResult(1)
     Check("T25d 편집 모드 '재통화' = [옵션] 항목으로 바꾸고 저장", r.act == "ok" && Joined(G.clicks) == "combo,opt,save" && HasLog("'재통화' -> '기타_기타' 저장 확인"))
+    ; 사용자 2026-10-27: '독촉'도 바꿀 값 - 보기 줄 '독촉' -> 연필·콤보·항목·[저장] / 편집 모드 콤보 '독촉'은 목록 이름이라 3초 기다리지 않고 바로 바꿈
+    EdDok := RF({ combo: C("독촉"), pairs: 1, save: Sv() })
+    ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: "독촉", pencil: E("pencil") }), EdDok, EdDok, Pick(), ValOk(), Saved()]
+    r := F3SetResult(1)
+    Check("T25e 보기 '독촉' = 기타_기타로 바꾸고 저장", r.act == "ok" && Joined(G.clicks) == "pencil,combo,opt,save" && HasLog("'독촉' -> '기타_기타' 저장 확인"))
+    ResetMock(), G.RQ := [RF({ combo: C("독촉"), pairs: 1, save: Sv() }), RF({ combo: C("독촉"), pairs: 1, save: Sv() }), Pick(), ValOk(), Saved()]
+    r := F3SetResult(1)
+    Check("T25f 편집 모드 '독촉' = [옵션] 항목으로 바꾸고 저장 (목록 밖 값으로 막지 않음)", r.act == "ok" && Joined(G.clicks) == "combo,opt,save"
+        && HasLog("'독촉' -> '기타_기타' 저장 확인") && !HasLog("목록 밖 값"))
     ResetMock(), G.RQ := [ValOk("완료"), ValOk("완료"), Saved("완료")]
     r := F3SetResult(1)
     Check("T25c 편집 모드 '완료' 골라져 있음 = 바꾸지 않고 [저장]만", r.act == "ok" && Joined(G.clicks) == "save" && HasLog("-> '완료' 저장 확인"))

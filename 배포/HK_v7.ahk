@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.4.1"
+global ScriptVersion        := "7.4.2"
 global HKLibWant            := "7.4.0"
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -4894,9 +4894,9 @@ return F3Stop("추천 창 적용", "'적용'을 눌렀지만 추천 창이 닫�
 Log("F3   추천 창 '적용' -> 닫힘 확인 (" (A_TickCount - t0) "ms)")
 return { act: "ok" }
 }
-F3ResultKept(v, target) => (v == target || !(v == "" || v == "--없음--" || v == "재통화" || v == "응대중"))
+F3ResultKept(v, target) => (v == target || !(v == "" || v == "--없음--" || v == "재통화" || v == "응대중" || v == "독촉"))
 F3ResultKnown(v, target) {
-static names := ["", "--없음--", "완료", "재통화", "수리접수", "응대중", "기타_기타", "기타_부재", "기타_기접수", "기타_고객직접해결/타사"]
+static names := ["", "--없음--", "완료", "재통화", "수리접수", "응대중", "독촉", "기타_기타", "기타_부재", "기타_기접수", "기타_고객직접해결/타사"]
 if (v == target)
 return true
 for n in names
