@@ -7,7 +7,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SoftReservePlan', 'RecheckDone', 'For
          'ExtractCustomerInfo', 'ProcessFirstChromeData', 'CallWaitEsc', 'IsEscDoublePress', 'CallWaitTipText', 'CallWaitCancelStep',
          'WatchSoftphoneCall', 'StalePhoneRecheckTick', 'StopStalePhoneRecheck', 'StartStalePhoneRecheck',
          'CsmsSearchPhone', 'CsmsKeyPick', 'FocusCheck', 'WaitFocus', 'WinTitleChanged',   # WinTitleChanged: 최적화 F1-3 (CSMS 탭에서 ^1 뒤 제목 바뀜) / CsmsKeyPick: 7.0.3 연락처 종류 키보드 한 길 시험
-         'CsmsKindAndSearch', 'CsmsWaitResult', 'CsmsKindMode', 'CsmsResultCounts', 'CsmsSecondLine', 'CsmsPreRead',   # 7.3.0 F1 CSMS 결과 기다림·실사용자 다시 조회·둘째 줄 글·조회 전 읽기
+         'CsmsKindAndSearch', 'CsmsWaitResult', 'CsmsKindMode', 'CsmsResultCounts', 'CsmsNoteLines', 'CsmsPreRead',   # 7.3.0 F1 CSMS 결과 기다림·실사용자 다시 조회·둘째 줄 글·조회 전 읽기
          'WriteNotepadSecondLine', 'NoteNormLines', 'NoteSecondPasted'                                   # 7.3.0 업무.txt 둘째 줄 (메모장 메시지·본문 읽기는 가짜)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }

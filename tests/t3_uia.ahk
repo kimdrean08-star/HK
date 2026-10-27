@@ -675,8 +675,9 @@ CsmsScreen(opt := 0) {   ; opt: { birth1, birth2, birth3, group, noCust, noCon, 
     if (O("noCon", false))
         a.Push(FE("조회결과가 없습니다", 50029, 50, 690, 850, 150, false, "rg-nodata"))
     else if (!O("noContract", false)) {
-        a.Push(DC("25000001", 50, 700, 150, 40), DC("010-9999-0000", 400, 700, 120), DC("", 520, 700, 120), DC("서울 A동", 640, 700, 260), DC("101호", 640, 720, 260))
-        a.Push(DC("25000002", 50, 740, 150, 40), DC("010-1111-2222", 400, 740, 120), DC("부산 B동", 640, 740, 260), DC("", 640, 760, 260))
+        ; 7.3.1: 업무 PC 실측처럼 계약마다 두 줄에 같은 '주소' 칸이 하나씩 (창 기준 y 694·732)
+        a.Push(DC("25000001", 50, 700, 150, 40), DC("010-9999-0000", 400, 700, 120), DC("", 520, 700, 120), DC("서울 A동", 640, 700, 260), DC("서울 A동", 640, 720, 260))
+        a.Push(DC("25000002", 50, 740, 150, 40), DC("010-1111-2222", 400, 740, 120), DC("부산 B동", 640, 740, 260), DC("부산 B동", 640, 760, 260))
     }
     return a
 }
@@ -685,8 +686,8 @@ c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
 Check("CS-1 계약자: 묶음 번호 일치 + 이름 칸 -> 결과 있음", c.ok && c.found && !c.none && c.groupHit && !c.contractHit && c.contractReady, c.found " " c.groupHit)
 Check("CS-2 이름 칸은 고객 목록 3개만 (같은 x의 계약번호 칸은 아님 - 바로 위 머리글)", c.nameCellN == 3 && c.custRowN == 3, c.nameCellN "/" c.custRowN)
 Check("CS-3 생년월일 빈 줄 건너뜀 -> 둘째 줄 / '숫자8-숫자1' -> 8자리", c.name == "이나" && c.birth == "19900101", c.name "/" c.birth)
-Check("CS-4 계약자 = 맨 위 계약 (계약번호 칸 2줄 범위 안 주소 칸을 이음)", c.addr == "서울 A동 101호", c.addr)
-Check("CS-5 결정 읽기: 고객 글자는 길이만 (허용 목록 없음)", FlowScan.kept.name == "ScanCsmsResult" && FlowScan.kept.res.name._len == 2 && FlowScan.kept.res.addr._len == StrLen("서울 A동 101호")
+Check("CS-4 계약자 = 맨 위 계약의 맨 위 '주소' 칸 하나 (같은 주소 칸 2개 -> 한 번만, 7.3.1)", c.addr == "서울 A동", c.addr)
+Check("CS-5 결정 읽기: 고객 글자는 길이만 (허용 목록 없음)", FlowScan.kept.name == "ScanCsmsResult" && FlowScan.kept.res.name._len == 2 && FlowScan.kept.res.addr._len == StrLen("서울 A동")
     && FlowScan.kept.res.birth._len == 8 && FlowScan.kept.res.found == 1 && !FlowScan.FactsAllow.Has("ScanCsmsResult"))
 s := JoinL(FlowScan.StopFacts())
 Check("CS-5b 해석 줄에 이름·생년월일·주소 없음 (글자 수만)", InStr(s, "name (2자)") && !InStr(s, "이나") && !InStr(s, "19900101") && !InStr(s, "서울") && InStr(s, "nameCellN 3"), s)
@@ -771,6 +772,25 @@ for el in ov2
 NextScan := FS(ov2)
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
 Check("CS-19b 같은 x·너비 머리글이 없으면 가운데 x를 품은 바로 위 머리글 (예전 규칙)", c.found && c.nameCellN == 3, c.nameCellN)
+; 7.3.1 (사용자 2026-10-27): 주소는 칸 하나만 - 실사용자 = 번호가 맞은 칸과 같은 줄 / 없으면 그 계약의 맨 위 / 계약자 = 맨 위 계약의 맨 위 (빈 칸 건너뜀)
+AddrScreen(line1Phone, line1Addr, line2Phone, line2Addr, top1 := "서울 A동", top2 := "서울 A동", grp := "휴대폰번호 010-5555-6666") {
+    a := CsmsScreen({ group: grp, noContract: true })
+    a.Push(DC("25000001", 50, 700, 150, 40), DC("010-9999-0000", 400, 700, 120), DC(top1, 640, 700, 260), DC(top2, 640, 720, 260))
+    a.Push(DC("25000002", 50, 740, 150, 40), DC(line1Phone, 400, 740, 120), DC(line1Addr, 640, 740, 260), DC(line2Phone, 400, 760, 120), DC(line2Addr, 640, 760, 260))
+    return a
+}
+NextScan := FS(AddrScreen("010-2222-3333", "부산 B동", "010-1111-2222", "부산 C동"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CS-20 실사용자: 번호가 둘째 줄에서 맞음 -> 그 줄의 주소 하나", c.found && c.addr == "부산 C동", c.addr)
+NextScan := FS(AddrScreen("010-1111-2222", "", "", "부산 B동"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CS-20b 번호 줄의 주소 칸이 빔 -> 그 계약의 맨 위(비지 않은) 주소", c.found && c.addr == "부산 B동", c.addr)
+NextScan := FS(AddrScreen("010-1111-2222", "부산 B동", "", "부산 B동"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CS-20c 같은 계약 두 줄에 같은 주소 -> 한 번만", c.addr == "부산 B동", c.addr)
+NextScan := FS(AddrScreen("010-7777-8888", "부산 B동", "", "부산 B동", "", "서울 A동", "휴대폰번호 010-1111-2222"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CS-20d 계약자: 맨 위 계약 첫 줄 주소가 빔 -> 그 계약의 둘째 줄 주소 하나", c.found && c.groupHit && c.addr == "서울 A동", c.addr)
 FlowScan.kept := 0
 
 Out("t3_uia: 통과 " PassN " / 실패 " FailN)

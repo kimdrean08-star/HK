@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.3.0"
+global ScriptVersion        := "7.3.1"
 global HKLibWant            := "7.2.0"
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -1013,8 +1013,17 @@ break
 if (pick)
 res.name := pick.name, res.birth := this.CsmsBirth(pick.birth)
 useHit := (hitCell && (mode == "실사용자" || !res.groupHit))
-blk := 0
+Overlap(ca, cb) => (ca.y < cb.y + cb.h - 2 && ca.y + ca.h > cb.y + 2)
+TopAddrIn(bk) {
+topA := 0
+for ac in addrCells
+if (ac.t != "" && Overlap(ac, bk) && (!topA || ac.y < topA.y))
+topA := ac
+return topA
+}
+blk := 0, pickA := 0
 if (useHit) {
+pickA := TopAddrIn(hitCell)
 blk := hitCell
 for c in noCells
 if (hitCell.cy >= c.y && hitCell.cy <= c.y + c.h) {
@@ -1026,17 +1035,9 @@ for c in (noCells.Length ? noCells : addrCells)
 if (!blk || c.y < blk.y)
 blk := c
 }
-if (blk) {
-parts := []
-for c in addrCells
-if (c.t != "" && c.y < blk.y + blk.h - 2 && c.y + c.h > blk.y + 2)
-parts.Push(c)
-UIAHelper.SortByY(parts)
-s := ""
-for c in parts
-s .= ((s != "") ? " " : "") c.t
-res.addr := s
-}
+if (!pickA && blk)
+pickA := TopAddrIn(blk)
+res.addr := pickA ? pickA.t : ""
 return this.Keep("ScanCsmsResult", res)
 }
 static CsmsBirth(v) {
@@ -3199,24 +3200,24 @@ second := ""
 if (CsmsLookupOn && cState == "found") {
 CurrentBirthDate := csms.birth
 SaveSessionState()
-BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째 줄은 직접 확인해 주세요"
-second := CsmsSecondLine(csms.name, csms.kind, csms.addr)
-SetStep("업무.txt 둘째 줄")
+BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째·셋째 줄은 직접 확인해 주세요"
+second := CsmsNoteLines(csms.name, csms.kind, csms.addr)
+SetStep("업무.txt 둘째·셋째 줄")
 sent2 := false
 noteErr2 := WriteNotepadSecondLine(pasteResult, second, &sent2)
 if (noteErr2 == "" || !sent2)
 A_Clipboard := phoneNum
 if (noteErr2 != "") {
-StopMacro(noteErr2, { box: true, boxTitle: sent2 ? "업무.txt 둘째 줄 확인 필요" : "업무.txt 둘째 줄 넣기 실패"
-, result: sent2 ? "완료(업무.txt 둘째 줄 확인 안 됨)" : "완료(업무.txt 둘째 줄 못 넣음)"
-, done: "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다" (sent2 ? " / 둘째 줄 붙여넣기(Ctrl+V)는 보냈습니다" : " / 둘째 줄은 넣지 않았습니다")
+StopMacro(noteErr2, { box: true, boxTitle: sent2 ? "업무.txt 둘째·셋째 줄 확인 필요" : "업무.txt 둘째·셋째 줄 넣기 실패"
+, result: sent2 ? "완료(업무.txt 둘째·셋째 줄 확인 안 됨)" : "완료(업무.txt 둘째·셋째 줄 못 넣음)"
+, done: "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다" (sent2 ? " / 둘째·셋째 줄 붙여넣기(Ctrl+V)는 보냈습니다" : " / 둘째·셋째 줄은 넣지 않았습니다")
 , tip: noteErr2 "`n`n" (sent2
-? "업무.txt 둘째 줄을 확인해 주세요. 없으면 첫 줄 끝에서 Ctrl+V (줄바꿈 + 둘째 줄이 클립보드에 있습니다)."
-: "업무.txt 첫 줄 아래에 직접 적어 주세요 (전화번호는 클립보드에 있습니다).") "`n`n둘째 줄: " second })
+? "업무.txt 둘째·셋째 줄을 확인해 주세요. 없으면 첫 줄 끝에서 Ctrl+V (줄바꿈 + 둘째·셋째 줄이 클립보드에 있습니다)."
+: "업무.txt 첫 줄 아래에 직접 적어 주세요 (전화번호는 클립보드에 있습니다).") "`n`n넣을 줄:`n" second })
 return
 }
 if !ActivateWin(targetHwnd)
-Log("F1   업무.txt 둘째 줄 뒤 상담 크롬 창을 앞으로 가져오지 못함")
+Log("F1   업무.txt 둘째·셋째 줄 뒤 상담 크롬 창을 앞으로 가져오지 못함")
 }
 if (!CsmsLookupOn) {
 runResult := "완료"
@@ -3226,7 +3227,7 @@ runResult := "완료(CSMS 연락처 종류 못 바꿈)"
 Tip("✅ [F1 완료] " pasteResult " / CSMS 조회" ((cState == "none") ? " - 결과 없음" : "") ((second != "") ? "`n" second : "") "`n⚠️ " csmsNote, 4000)
 } else if (cState == "none") {
 runResult := "완료(CSMS 결과 없음)"
-Tip("✅ [F1 완료] " pasteResult "`nCSMS 조회 결과 없음" ((IsObject(csms) && csms.again) ? " (계약자·실사용자 모두)" : "") " - 둘째 줄 없음", 3000)
+Tip("✅ [F1 완료] " pasteResult "`nCSMS 조회 결과 없음" ((IsObject(csms) && csms.again) ? " (계약자·실사용자 모두)" : "") " - 둘째·셋째 줄 없음", 3000)
 } else {
 runResult := "완료"
 Tip("✅ [F1 완료] " pasteResult " / CSMS 조회" ((second != "") ? "`n" second : ""), 2500)
@@ -3272,7 +3273,7 @@ kindVal := "", pre := 0, preSig := 0
 if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, pair, "계약자연락처", false, IsCsmsTab, &note, &kindVal, &pre, &preSig)) != "")
 return r
 out.pressed := true
-BgStopNote := "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+BgStopNote := "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
 mode := CsmsKindMode(kindVal)
 SetStep("CSMS 결과 기다림")
 w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
@@ -3284,14 +3285,14 @@ if (w.state == "none" && kindVal == "계약자연락처") {
 Log("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
 SetStep("CSMS 실사용자 다시 조회")
 out.again := true
-BgStopNote := "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+BgStopNote := "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
 s := 0
 if !WaitUntil(() => (IsCsmsTab() && (s := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s : 0, WaitMs(1500), 100)
 return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
 note2 := ""
 if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, s, "실사용자연락처", true, IsCsmsTab, &note2, &kindVal, &pre, &preSig)) != "")
 return (r == "중지됨") ? r : "'계약자연락처' 결과 없음 -> 다시 조회 못 함: " r
-BgStopNote := "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+BgStopNote := "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
 mode := "실사용자"
 SetStep("CSMS 실사용자 결과 기다림")
 w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
@@ -3573,9 +3574,10 @@ if (!IsMacroRunning)
 return "기록 도중 중지되어 업무.txt 기록을 확인하지 못했습니다."
 return "업무.txt 맨 윗줄에 기록된 것을 확인하지 못했습니다."
 }
-CsmsSecondLine(name, kind, addr) {
+CsmsNoteLines(name, kind, addr) {
 One(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
-return One(name) ", " kind ", " One(addr)
+nm := One(name), ad := One(addr)
+return ((nm != "") ? nm " " kind : kind) ((ad != "") ? "`r`n" ad : "")
 }
 WriteNotepadSecondLine(first, second, &pasteSent := false) {
 global IsMacroRunning, LastPasteTick
@@ -3584,9 +3586,9 @@ noteHwnd := GetWorkNotepadHwnd()
 if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))
 Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
 if (!noteHwnd)
-return "업무.txt 메모장을 찾지 못해 둘째 줄을 넣지 않았습니다."
+return "업무.txt 메모장을 찾지 못해 둘째·셋째 줄을 넣지 않았습니다."
 if !ActivateWin(noteHwnd, 2)
-return "업무.txt 메모장을 앞으로 가져오지 못해 둘째 줄을 넣지 않았습니다."
+return "업무.txt 메모장을 앞으로 가져오지 못해 둘째·셋째 줄을 넣지 않았습니다."
 Sleep(80)
 eb := NoteEditCtl(noteHwnd)
 ctl := 0
@@ -3601,19 +3603,19 @@ break
 }
 }
 if (!ctl)
-return "업무.txt 본문에 커서를 넣지 못해 둘째 줄을 넣지 않았습니다."
+return "업무.txt 본문에 커서를 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
 before := ""
 try before := ControlGetText(ctl, "ahk_id " noteHwnd)
 catch
-return "업무.txt 본문을 읽을 수 없어 둘째 줄을 넣지 않았습니다."
+return "업무.txt 본문을 읽을 수 없어 둘째·셋째 줄을 넣지 않았습니다."
 norm := NoteNormLines(before)
 pos := StrLen(first)
 if (SubStr(norm, 1, pos + 1) !== first "`n")
-return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째 줄을 넣지 않았습니다."
+return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다."
 A_Clipboard := ""
 A_Clipboard := "`r`n" second
 if !ClipWait(1)
-return "클립보드에 둘째 줄을 넣지 못해 둘째 줄을 넣지 않았습니다."
+return "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
 Sleep(30)
 sel := -1
 try {
@@ -3622,10 +3624,10 @@ sel := SendMessage(0x00B0, 0, 0, ctl, "ahk_id " noteHwnd)
 }
 if (sel < 0 || (sel & 0xFFFF) != pos || ((sel >> 16) & 0xFFFF) != pos) {
 Log("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " pos "자 / 읽은 자리 " ((sel < 0) ? "없음" : (sel & 0xFFFF) "~" ((sel >> 16) & 0xFFFF)) ")")
-return "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다."
+return "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
 }
 if !WinActive("ahk_id " noteHwnd)
-return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 둘째 줄을 넣지 않았습니다."
+return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 둘째·셋째 줄을 넣지 않았습니다."
 SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
 want := SubStr(norm, 1, pos) "`n" NoteNormLines(second) SubStr(norm, pos + 1)
 if WaitUntil(() => NoteSecondPasted(ctl, noteHwnd, want), WaitMs(1500), 30) {
@@ -3633,8 +3635,8 @@ LastPasteTick := 0
 return ""
 }
 if (!IsMacroRunning)
-return "기록 도중 중지되어 업무.txt 둘째 줄을 확인하지 못했습니다."
-return "업무.txt 둘째 줄이 들어간 것을 확인하지 못했습니다."
+return "기록 도중 중지되어 업무.txt 둘째·셋째 줄을 확인하지 못했습니다."
+return "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다."
 }
 NoteNormLines(s) => StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
 NoteSecondPasted(ctl, hwnd, want) {

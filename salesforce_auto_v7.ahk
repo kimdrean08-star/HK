@@ -88,7 +88,8 @@ OnError(HandleGlobalError)
 ;    (라이브러리를 고치면 라이브러리 HKLibVersion과 이 HKLibWant를 함께 올림 - 다르면 아래 [판 확인]이 시작하지 않고 안내)
 ;  - 7.3.0 (사용자 2026-10-27): 실행 파일만 올림 (F1 CSMS 결과 기다림·실사용자 다시 조회·업무.txt 둘째 줄 / F4 변수 '생년월일' / 추천 메뉴 고침) - 라이브러리는 7.2.0 그대로
 ;    + 7.2.1(F3 처리결과 로딩 판정 고침 - 다른 세션 브랜치 fix/7.2.1-loading a7babd6)을 합침 (사용자 결정 2026-10-27: 합친 뒤 배포본 한 번)
-global ScriptVersion        := "7.3.0"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
+;  - 7.3.1 (사용자 2026-10-27): 실행 파일만 (업무 PC 7.3.0 결과 - 주소가 두 번 들어감 -> 주소 칸 하나만 / 둘째 줄 '이름 종류' + 셋째 줄 주소, 쉼표 없음)
+global ScriptVersion        := "7.3.1"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
 global HKLibWant            := "7.2.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
@@ -1461,8 +1462,9 @@ class FlowScan {
     ;    · name : 고객 목록 '구독고객명' - 위에서부터 '생년월일/사업자번호' 칸이 비지 않은 첫 줄 (모두 비면 맨 위 줄 - 늘 고객 목록, 실사용자로 조회해도)
     ;    · birth: 그 줄의 '생년월일/사업자번호' (CsmsBirth - '숫자8-숫자1'이면 8자리만, 사업자번호 등은 그대로 / 모두 비면 빈 값)
     ;    · addr : 계약 목록 '주소' - 실사용자 조회 = 번호가 맞는 계약, 계약자 조회 = 맨 위 계약
-    ;             (계약 = '계약번호' 칸(계약마다 2줄 높이 - 실측)의 세로 범위, 그 안에 걸친 '주소' 칸을 위에서부터 빈칸으로 이음
-    ;              / '계약번호' 칸을 못 찾으면 번호 칸(실사용자)·맨 위 '주소' 칸(계약자)의 세로 범위 - 짐작: 주소 칸 모양은 업무 PC 실측 전)
+    ;             (7.3.1 (사용자 2026-10-27): '주소' 칸 하나만 - 계약마다 두 줄에 같은 주소 칸이 하나씩 있음(업무 PC 7.3.0 결과 - 이으면 두 번 들어감)
+    ;              · 실사용자: 번호가 맞은 칸과 같은 줄(세로 겹침)의 '주소' 칸, 없으면 그 계약 블록('계약번호' 칸 2줄 높이 범위)의 맨 위 '주소' 칸
+    ;              · 계약자: 맨 위 계약 블록의 맨 위 '주소' 칸 / '계약번호' 칸을 못 찾으면 맨 위 '주소' 칸 / 빈 칸은 건너뜀)
     ;  - 반환 { ok(읽기 성공), found, none, contractReady, groupHit, contractHit, 개수들(hdrN·custHdr·userGrp·nameCellN·custRowN·contractCellN·addrCellN·noResN·noResCust), name, birth, addr }
     ;  - 칸이 수백 개라 감싸개(ref)는 쥐지 않고 위치·글자만 베낌
     static ScanCsmsResult(chromeHwnd, phone, mode := "", &sig := 0) {
@@ -1597,9 +1599,22 @@ class FlowScan {
         if (pick)
             res.name := pick.name, res.birth := this.CsmsBirth(pick.birth)
         ; [주소] 실사용자 조회(번호로 찾음) = 번호 칸이 든 계약 / 그 밖 = 맨 위 계약
+        ;  7.3.1 (사용자 2026-10-27): '주소' 칸 하나만 씀 - 업무 PC 7.3.0에서 계약마다 두 줄에 같은 주소 칸이 하나씩 있어(창 기준 y 694·732)
+        ;   블록 안 칸을 이으면 '주소 주소'로 두 번 들어감
+        ;   · 실사용자 조회: 번호가 맞은 칸과 같은 줄(세로 겹침)의 '주소' 칸 / 없으면 그 계약 블록의 맨 위 '주소' 칸
+        ;   · 계약자 조회: 맨 위 계약 블록의 맨 위 '주소' 칸 / 빈 칸은 건너뜀
         useHit := (hitCell && (mode == "실사용자" || !res.groupHit))
-        blk := 0
+        Overlap(ca, cb) => (ca.y < cb.y + cb.h - 2 && ca.y + ca.h > cb.y + 2)   ; 세로로 겹침 (2px 여유)
+        TopAddrIn(bk) {                                     ; 그 범위에 걸친 비지 않은 '주소' 칸 가운데 맨 위 것 (없으면 0)
+            topA := 0
+            for ac in addrCells
+                if (ac.t != "" && Overlap(ac, bk) && (!topA || ac.y < topA.y))
+                    topA := ac
+            return topA
+        }
+        blk := 0, pickA := 0
         if (useHit) {
+            pickA := TopAddrIn(hitCell)                     ; 번호 칸과 같은 줄
             blk := hitCell
             for c in noCells
                 if (hitCell.cy >= c.y && hitCell.cy <= c.y + c.h) {
@@ -1611,17 +1626,9 @@ class FlowScan {
                 if (!blk || c.y < blk.y)
                     blk := c
         }
-        if (blk) {
-            parts := []
-            for c in addrCells
-                if (c.t != "" && c.y < blk.y + blk.h - 2 && c.y + c.h > blk.y + 2)
-                    parts.Push(c)
-            UIAHelper.SortByY(parts)
-            s := ""
-            for c in parts
-                s .= ((s != "") ? " " : "") c.t
-            res.addr := s
-        }
+        if (!pickA && blk)
+            pickA := TopAddrIn(blk)
+        res.addr := pickA ? pickA.t : ""
         return this.Keep("ScanCsmsResult", res)
     }
     ; 생년월일 모양 (ScanCsmsResult): '숫자8-숫자1'이면 앞 8자리만 / 그 밖(사업자번호 등)은 그대로 (앞뒤 빈칸만 뺌) - 7.3.0 (사용자 2026-10-26)
@@ -4499,9 +4506,9 @@ ForgetPrevContract() {
 ;  - [옵션] CSMS조회 = 끄기 (Q3 답 (가)): 2번 탭으로 옮기기까지 하고 조회만 건너뜀
 ;  - 멈춤은 모두 StopMacro 한 길 (design_f1 4장 표) / CSMS 부분 실패는 업무.txt 기록이 끝났으므로 결과 '완료(CSMS 조회 못 함)' + 오류 파일
 ;  - 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): CSMS '조회' 뒤 결과를 기다림(최대 5초 x 대기배율) -> 계약자로 없으면 실사용자로 한 번 더
-;    -> 결과가 있으면 업무.txt 첫 줄 밑에 둘째 줄('이름, 계약자|실사용자, 주소' - WriteNotepadSecondLine) + 생년월일 변수(CurrentBirthDate)
-;    -> 끝나면 클립보드는 인입번호, 상담 크롬 창(CSMS 탭)을 앞으로 / 결과 없음이면 둘째 줄 없이 완료 안내
-;    · '조회'를 누른 뒤 결과를 못 가리면 결과 '완료(CSMS 결과 확인 못 함)' + 오류 파일 / 둘째 줄을 못 넣으면 '완료(업무.txt 둘째 줄 …)' + 안내창(둘째 줄 글을 보여 줌)
+;    -> 결과가 있으면 업무.txt 첫 줄 밑에 둘째 줄 '이름 계약자|실사용자' + 셋째 줄 주소 (7.3.1 - 주소가 빈 값이면 둘째 줄만, CsmsNoteLines·WriteNotepadSecondLine) + 생년월일 변수(CurrentBirthDate)
+;    -> 끝나면 클립보드는 인입번호, 상담 크롬 창(CSMS 탭)을 앞으로 / 결과 없음이면 둘째·셋째 줄 없이 완료 안내
+;    · '조회'를 누른 뒤 결과를 못 가리면 결과 '완료(CSMS 결과 확인 못 함)' + 오류 파일 / 둘째·셋째 줄을 못 넣으면 '완료(업무.txt 둘째·셋째 줄 …)' + 안내창(둘째·셋째 줄 글을 보여 줌)
 ;    · [옵션] CSMS조회 = 끄기면 새 동작 없음
 ; ==========================================================
 ;  - fast: 빠른 모드(새 통화 - 통화 연결 자동 감지·콜대기 중 F1) = 직전 고객 번호(IsOldCustomerPhone)는 받지 않음 (c97)
@@ -4718,32 +4725,33 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             StopMacro(csmsErr, opt)
             return
         }
-        ; [CSMS 결과 -> 업무.txt 둘째 줄·생년월일] 7.3.0 (사용자 2026-10-27)
-        ;  - 결과 있음: 생년월일 변수 저장 -> 업무.txt 메모장으로 가서 첫 줄 밑에 둘째 줄 -> 클립보드는 인입번호 -> 상담 크롬 창(CSMS 탭)을 앞으로
-        ;  - 결과 없음: 둘째 줄 없이 완료 안내 (크롬 창이 그대로 앞)
+        ; [CSMS 결과 -> 업무.txt 둘째·셋째 줄·생년월일] 7.3.0 (사용자 2026-10-27)
+        ;  - 결과 있음: 생년월일 변수 저장 -> 업무.txt 메모장으로 가서 첫 줄 밑에 둘째·셋째 줄 -> 클립보드는 인입번호 -> 상담 크롬 창(CSMS 탭)을 앞으로
+        ;  - 결과 없음: 둘째·셋째 줄 없이 완료 안내 (크롬 창이 그대로 앞)
+        ;  - 7.3.1 (사용자 2026-10-27): 둘째 줄 '이름 종류' + 셋째 줄 주소 (second는 두 줄일 수 있음 - 안내창·툴팁도 그대로 두(세) 줄로 보임)
         cState := IsObject(csms) ? csms.state : ""
         second := ""
         if (CsmsLookupOn && cState == "found") {
             CurrentBirthDate := csms.birth
             SaveSessionState()
-            BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째 줄은 직접 확인해 주세요"   ; (점검 f1note-4 - 고객 정보 없음)
-            second := CsmsSecondLine(csms.name, csms.kind, csms.addr)
-            SetStep("업무.txt 둘째 줄")
+            BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째·셋째 줄은 직접 확인해 주세요"   ; (점검 f1note-4 - 고객 정보 없음)
+            second := CsmsNoteLines(csms.name, csms.kind, csms.addr)
+            SetStep("업무.txt 둘째·셋째 줄")
             sent2 := false
             noteErr2 := WriteNotepadSecondLine(pasteResult, second, &sent2)
             if (noteErr2 == "" || !sent2)
-                A_Clipboard := phoneNum   ; 지금 규칙: 끝나면 클립보드는 인입번호 (^v를 보냈는데 확인 안 됨이면 '줄바꿈 + 둘째 줄' 그대로 - 늦게 붙어도 올바른 줄)
+                A_Clipboard := phoneNum   ; 지금 규칙: 끝나면 클립보드는 인입번호 (^v를 보냈는데 확인 안 됨이면 '줄바꿈 + 둘째·셋째 줄' 그대로 - 늦게 붙어도 올바른 줄)
             if (noteErr2 != "") {
-                StopMacro(noteErr2, { box: true, boxTitle: sent2 ? "업무.txt 둘째 줄 확인 필요" : "업무.txt 둘째 줄 넣기 실패"
-                    , result: sent2 ? "완료(업무.txt 둘째 줄 확인 안 됨)" : "완료(업무.txt 둘째 줄 못 넣음)"
-                    , done: "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다" (sent2 ? " / 둘째 줄 붙여넣기(Ctrl+V)는 보냈습니다" : " / 둘째 줄은 넣지 않았습니다")
+                StopMacro(noteErr2, { box: true, boxTitle: sent2 ? "업무.txt 둘째·셋째 줄 확인 필요" : "업무.txt 둘째·셋째 줄 넣기 실패"
+                    , result: sent2 ? "완료(업무.txt 둘째·셋째 줄 확인 안 됨)" : "완료(업무.txt 둘째·셋째 줄 못 넣음)"
+                    , done: "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다" (sent2 ? " / 둘째·셋째 줄 붙여넣기(Ctrl+V)는 보냈습니다" : " / 둘째·셋째 줄은 넣지 않았습니다")
                     , tip: noteErr2 "`n`n" (sent2
-                        ? "업무.txt 둘째 줄을 확인해 주세요. 없으면 첫 줄 끝에서 Ctrl+V (줄바꿈 + 둘째 줄이 클립보드에 있습니다)."
-                        : "업무.txt 첫 줄 아래에 직접 적어 주세요 (전화번호는 클립보드에 있습니다).") "`n`n둘째 줄: " second })
+                        ? "업무.txt 둘째·셋째 줄을 확인해 주세요. 없으면 첫 줄 끝에서 Ctrl+V (줄바꿈 + 둘째·셋째 줄이 클립보드에 있습니다)."
+                        : "업무.txt 첫 줄 아래에 직접 적어 주세요 (전화번호는 클립보드에 있습니다).") "`n`n넣을 줄:`n" second })
                 return
             }
             if !ActivateWin(targetHwnd)
-                Log("F1   업무.txt 둘째 줄 뒤 상담 크롬 창을 앞으로 가져오지 못함")
+                Log("F1   업무.txt 둘째·셋째 줄 뒤 상담 크롬 창을 앞으로 가져오지 못함")
         }
         if (!CsmsLookupOn) {
             runResult := "완료"
@@ -4754,7 +4762,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             Tip("✅ [F1 완료] " pasteResult " / CSMS 조회" ((cState == "none") ? " - 결과 없음" : "") ((second != "") ? "`n" second : "") "`n⚠️ " csmsNote, 4000)
         } else if (cState == "none") {
             runResult := "완료(CSMS 결과 없음)"
-            Tip("✅ [F1 완료] " pasteResult "`nCSMS 조회 결과 없음" ((IsObject(csms) && csms.again) ? " (계약자·실사용자 모두)" : "") " - 둘째 줄 없음", 3000)
+            Tip("✅ [F1 완료] " pasteResult "`nCSMS 조회 결과 없음" ((IsObject(csms) && csms.again) ? " (계약자·실사용자 모두)" : "") " - 둘째·셋째 줄 없음", 3000)
         } else {
             runResult := "완료"
             Tip("✅ [F1 완료] " pasteResult " / CSMS 조회" ((second != "") ? "`n" second : ""), 2500)
@@ -4785,7 +4793,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;    · 다시 조회는 한 번만, 첫 조회 때 실제 콤보 값이 '계약자연락처'일 때만 (못 바꿔 다른 종류로 조회했으면 다시 하지 않음)
 ;    · 결과를 끝내 못 가리면 이유를 돌려줌 -> 호출부가 '완료(CSMS 결과 확인 못 함)' + 오류 파일 (업무.txt 첫 줄은 이미 끝남)
 ;  - out (7.3.0): { pressed('조회'를 눌렀는지), again(실사용자로 다시 조회했는지), state('found'·'none' - 반환 ""일 때), kind('계약자'·'실사용자'), name, birth, addr }
-;    (name·birth·addr는 고객 정보 - 호출부가 업무.txt 둘째 줄·생년월일 변수에만 씀, 로그에는 글자 수만)
+;    (name·birth·addr는 고객 정보 - 호출부가 업무.txt 둘째·셋째 줄·생년월일 변수에만 씀, 로그에는 글자 수만)
 ; ==========================================================
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     global IsMacroRunning, BgStopNote
@@ -4833,8 +4841,8 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, pair, "계약자연락처", false, IsCsmsTab, &note, &kindVal, &pre, &preSig)) != "")
         return r
     out.pressed := true
-    ; [이미 끝난 일] 7.3.0 점검 f1note-4: '조회'를 누른 뒤 멈추면 남은 일은 결과 확인과 둘째 줄 (고객 정보 없음)
-    BgStopNote := "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+    ; [이미 끝난 일] 7.3.0 점검 f1note-4: '조회'를 누른 뒤 멈추면 남은 일은 결과 확인과 둘째·셋째 줄 (고객 정보 없음)
+    BgStopNote := "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
     ; [결과 기다림] 7.3.0 (사용자 2026-10-27): 결과 있음·없음이 보일 때까지 최대 5초 x 대기배율 (조회 전 화면이 이미 '결과 없음'이면 1.5초 x 대기배율 더 지켜봄)
     ;  - 점검 csms-1: 조회 전과 화면이 달라진 뒤에만 결과를 받음 (CsmsWaitResult - 앞 고객 이름·주소를 읽지 않게)
     mode := CsmsKindMode(kindVal)
@@ -4846,19 +4854,19 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         return "'조회' 뒤 결과 있음·없음을 가리지 못함 (" CsmsResultCounts(w.res) ")"
     ; [실사용자 다시 조회] 7.3.0 (사용자 2026-10-26 설계): '계약자연락처'로 결과 없음 -> 연락처 종류만 '실사용자연락처'로 바꿔 한 번 더
     ;  - 입력칸 번호는 남음 (사용자 확인) -> 숫자가 인입번호와 같으면 바로 '조회', 다르면 다시 입력 (CsmsKindAndSearch again)
-    ;  - 다시 결과 없음이면 둘째 줄 없이 완료 (호출부 안내)
+    ;  - 다시 결과 없음이면 둘째·셋째 줄 없이 완료 (호출부 안내)
     if (w.state == "none" && kindVal == "계약자연락처") {
         Log("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
         SetStep("CSMS 실사용자 다시 조회")
         out.again := true
-        BgStopNote := "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+        BgStopNote := "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
         s := 0
         if !WaitUntil(() => (IsCsmsTab() && (s := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s : 0, WaitMs(1500), 100)
             return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
         note2 := ""
         if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, s, "실사용자연락처", true, IsCsmsTab, &note2, &kindVal, &pre, &preSig)) != "")
             return (r == "중지됨") ? r : "'계약자연락처' 결과 없음 -> 다시 조회 못 함: " r
-        BgStopNote := "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+        BgStopNote := "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
         mode := "실사용자"
         SetStep("CSMS 실사용자 결과 기다림")
         w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
@@ -4869,7 +4877,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     }
     out.state := w.state
     if (w.state == "found") {
-        ; 가운데 낱말 = 결과가 나온 조회의 연락처 종류 (콤보 값을 몰랐으면 번호가 보인 곳 - 오른쪽 묶음이면 계약자)
+        ; 둘째 줄 종류 낱말 = 결과가 나온 조회의 연락처 종류 (콤보 값을 몰랐으면 번호가 보인 곳 - 오른쪽 묶음이면 계약자)
         out.kind := (mode != "") ? mode : (w.res.groupHit ? "계약자" : "실사용자")
         out.name := w.res.name, out.birth := w.res.birth, out.addr := w.addrOk ? w.res.addr : ""
         if (!w.addrOk)   ; 점검 csms-1: 한도 안에 계약 목록이 조회 전과 달라지지 않음 -> 앞 고객 주소를 넣지 않게 빈 값
@@ -4962,7 +4970,7 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
 ;    · 연락처 종류를 못 바꾸면 조회하지 않고 이유를 돌려줌 (첫 조회의 '그래도 조회'는 하지 않음 - 같은 종류로 다시 조회해도 소용없음)
 ;    · 입력칸 값(숫자만)이 인입번호와 같으면 칸을 누르거나 입력하지 않고 바로 '조회' (종류를 바꿔도 번호는 남음 - 사용자 확인 2026-10-26)
 ;      다르면 첫 조회와 같은 길 (칸 누름 -> 커서 확인(D1) -> ^a·입력 -> 값 확인)
-;  - kindVal: '조회'를 누를 때의 연락처 종류 콤보 값 (호출부가 결과 확인 길·둘째 줄 가운데 낱말을 정함)
+;  - kindVal: '조회'를 누를 때의 연락처 종류 콤보 값 (호출부가 결과 확인 길·둘째 줄 종류 낱말을 정함)
 ;  - pre·preSig: '조회'를 누르기 바로 전 결과 읽기(ScanCsmsResult)와 그 서명 - CsmsWaitResult가 조회 전 화면과 비교 (서명은 메모리만)
 ;    (점검 csms-5: 입력·값 확인 뒤 '조회' 바로 앞에서 읽음 - 입력 단계에서 멈출 때 오류 파일 결정 읽기가 관계없는 표 읽기가 되지 않게, 조회 전 상태도 정확히)
 ;  - 반환·note: CsmsSearchPhone과 같음 ("" = '조회' 누름 / 그 밖 = 이유)
@@ -5254,22 +5262,29 @@ WriteToNotepad(phone, name, ars, &pasteSent := false) {
     return "업무.txt 맨 윗줄에 기록된 것을 확인하지 못했습니다."   ; c91 ③: 한 번 더 확인·문구 나누기 없음
 }
 
-; [업무.txt 둘째 줄 글] 7.3.0 (사용자 2026-10-26): '이름, 계약자, 주소' 또는 '이름, 실사용자, 주소' (전화번호·생년월일은 쓰지 않음)
-;  - kind: 결과가 나온 조회의 연락처 종류 ('계약자' / '실사용자') / 값 안 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로 (한 줄이 깨지지 않게)
-;  - 빈 값도 자리는 그대로 둠 (예: 주소를 못 읽으면 '이름, 계약자, ')
-CsmsSecondLine(name, kind, addr) {
+; [업무.txt 둘째·셋째 줄 글] 7.3.1 (사용자 2026-10-27): 둘째 줄 = '이름 계약자' 또는 '이름 실사용자' / 셋째 줄 = 주소 (쉼표 없음 - 가독성)
+;  - 7.3.0은 한 줄 '이름, 계약자, 주소'였음 -> 업무 PC에서 주소를 셋째 줄로 (사용자 요청)
+;  - kind: 결과가 나온 조회의 연락처 종류 ('계약자' / '실사용자') / 전화번호·생년월일은 쓰지 않음
+;  - 값 안 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로 (한 줄이 깨지지 않게)
+;  - 주소가 빈 값이면 셋째 줄을 넣지 않음 (빈 줄을 만들지 않음 - 7.3.1 개발 결정) / 이름이 빈 값이면 둘째 줄은 종류만
+;  - 반환: 첫 줄 뒤에 붙일 글 (줄 사이는 `r`n, 끝 줄바꿈 없음 - WriteNotepadSecondLine이 앞에 `r`n을 붙임)
+CsmsNoteLines(name, kind, addr) {
     One(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
-    return One(name) ", " kind ", " One(addr)
+    nm := One(name), ad := One(addr)
+    return ((nm != "") ? nm " " kind : kind) ((ad != "") ? "`r`n" ad : "")
 }
 
 ; ==========================================================
-; [업무.txt 둘째 줄] 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 2): F1이 방금 넣은 맨 윗줄(first) 바로 밑에 CSMS 결과 한 줄(second)
+; [업무.txt 둘째·셋째 줄] 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 2): F1이 방금 넣은 맨 윗줄(first) 바로 밑에 CSMS 결과 줄(second)
+;  - 7.3.1 (사용자 2026-10-27): second는 두 줄일 수 있음 (둘째 줄 '이름 종류' + 셋째 줄 주소 - CsmsNoteLines) -> 첫 줄 끝에 '`r`n둘째`r`n셋째'를 한 번에 붙이고
+;    다시 읽어 '첫 줄 + 둘째(·셋째) 줄 + 나머지 그대로'인지 확인 (첫 줄 확인·EM_SETSEL/EM_GETSEL 확인·클립보드 안착은 7.3.0 그대로)
+;    / 업무 PC 7.3.0에서 신형 메모장도 EM_SETSEL로 첫 줄 끝에 넣기가 됨 (사용자 2026-10-27)
 ;  - 읽는 곳·쓰는 곳: 업무.txt 메모장 본문 (창·본문 칸 찾기·커서 넣기는 WriteToNotepad와 같음 - 새로 열지는 않음: 첫 줄을 넣은 창이 있어야 함)
 ;  - 본문 첫 줄이 방금 넣은 첫 줄과 같을 때만 넣음 (그 사이 사용자가 고쳤거나 다른 문서면 넣지 않음)
 ;  - 커서 자리: 자동 줄 바꿈이 켜져 있으면 {Down}·{End}가 화면 줄로 움직여 믿을 수 없음
 ;    -> 본문 칸에 EM_SETSEL(첫 줄 글자 수, 같은 값)로 커서를 첫 줄 끝에 두고, EM_GETSEL로 그 자리인지 확인된 때만 붙여넣기
 ;       (글자 위치로 움직이므로 줄 바꿈 모양과 상관없음 / 확인이 안 되면 키를 보내지 않고 멈춤 - 짐작: 신형 메모장(RichEditD2DPT)도 두 메시지를 받는지는 업무 PC 확인 전)
-;  - 붙여넣기: 클립보드 = 줄바꿈 + 둘째 줄 -> ^v -> 본문을 다시 읽어 '첫 줄 + 둘째 줄 + 나머지 그대로'인지 확인 (1.5초 x 대기배율, 30ms 이상 간격)
+;  - 붙여넣기: 클립보드 = 줄바꿈 + 둘째(·셋째) 줄 -> ^v -> 본문을 다시 읽어 '첫 줄 + 둘째(·셋째) 줄 + 나머지 그대로'인지 확인 (1.5초 x 대기배율, 30ms 이상 간격)
 ;    (줄바꿈 표현(\r\n·\r)은 읽은 두 글을 같은 꼴로 바꿔 비교 - NoteNormLines)
 ;  - 반환: "" = 넣고 확인함 / 그 밖 = 멈출 이유 (고정 문구 - 고객 정보 없음)
 ;  - pasteSent: ^v를 보냈는지 (보냈으면 호출부는 클립보드를 그대로 둠 - 메모장이 늦게 붙여도 올바른 줄, WriteToNotepad와 같음)
@@ -5281,9 +5296,9 @@ WriteNotepadSecondLine(first, second, &pasteSent := false) {
     if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))
         Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
     if (!noteHwnd)
-        return "업무.txt 메모장을 찾지 못해 둘째 줄을 넣지 않았습니다."
+        return "업무.txt 메모장을 찾지 못해 둘째·셋째 줄을 넣지 않았습니다."
     if !ActivateWin(noteHwnd, 2)
-        return "업무.txt 메모장을 앞으로 가져오지 못해 둘째 줄을 넣지 않았습니다."
+        return "업무.txt 메모장을 앞으로 가져오지 못해 둘째·셋째 줄을 넣지 않았습니다."
     Sleep(80)
     ; [본문 포커스] WriteToNotepad와 같음 (메뉴 모드 취소 -> 본문 컨트롤에 포커스 -> 확인)
     eb := NoteEditCtl(noteHwnd)
@@ -5299,21 +5314,21 @@ WriteNotepadSecondLine(first, second, &pasteSent := false) {
         }
     }
     if (!ctl)
-        return "업무.txt 본문에 커서를 넣지 못해 둘째 줄을 넣지 않았습니다."
+        return "업무.txt 본문에 커서를 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
     ; [첫 줄 확인] 방금 넣은 줄이 맨 위에 그대로 있을 때만 (대소문자까지 같게 - !==)
     before := ""
     try before := ControlGetText(ctl, "ahk_id " noteHwnd)
     catch
-        return "업무.txt 본문을 읽을 수 없어 둘째 줄을 넣지 않았습니다."
+        return "업무.txt 본문을 읽을 수 없어 둘째·셋째 줄을 넣지 않았습니다."
     norm := NoteNormLines(before)
     pos := StrLen(first)
     if (SubStr(norm, 1, pos + 1) !== first "`n")
-        return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째 줄을 넣지 않았습니다."
+        return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다."
     ; [클립보드 안착] 점검 f1note-2: 비우기 -> 넣기 -> 들어간 것을 확인(ClipWait 1초)한 뒤 짧은 쉼 / 확인이 안 되면 붙이지 않음 (앞 클립보드를 붙이지 않게)
     A_Clipboard := ""
     A_Clipboard := "`r`n" second   ; 줄바꿈까지 한 번에 붙여넣기 (Enter를 따로 보내지 않음)
     if !ClipWait(1)
-        return "클립보드에 둘째 줄을 넣지 못해 둘째 줄을 넣지 않았습니다."
+        return "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
     Sleep(30)
     ; [커서 자리] EM_SETSEL(첫 줄 끝) -> EM_GETSEL(낮은 16비트 = 시작, 높은 16비트 = 끝 / 위치가 65535를 넘으면 -1)로 확인 - 붙이기 바로 전
     sel := -1
@@ -5323,11 +5338,11 @@ WriteNotepadSecondLine(first, second, &pasteSent := false) {
     }
     if (sel < 0 || (sel & 0xFFFF) != pos || ((sel >> 16) & 0xFFFF) != pos) {
         Log("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " pos "자 / 읽은 자리 " ((sel < 0) ? "없음" : (sel & 0xFFFF) "~" ((sel >> 16) & 0xFFFF)) ")")
-        return "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다."
+        return "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
     }
     ; [키 입력 직전 앞 창 확인] c91 ①과 같음 (다른 창에 입력하지 않음)
     if !WinActive("ahk_id " noteHwnd)
-        return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 둘째 줄을 넣지 않았습니다."
+        return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 둘째·셋째 줄을 넣지 않았습니다."
     SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
     want := SubStr(norm, 1, pos) "`n" NoteNormLines(second) SubStr(norm, pos + 1)
     if WaitUntil(() => NoteSecondPasted(ctl, noteHwnd, want), WaitMs(1500), 30) {
@@ -5335,8 +5350,8 @@ WriteNotepadSecondLine(first, second, &pasteSent := false) {
         return ""
     }
     if (!IsMacroRunning)
-        return "기록 도중 중지되어 업무.txt 둘째 줄을 확인하지 못했습니다."
-    return "업무.txt 둘째 줄이 들어간 것을 확인하지 못했습니다."
+        return "기록 도중 중지되어 업무.txt 둘째·셋째 줄을 확인하지 못했습니다."
+    return "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다."
 }
 
 ; 줄바꿈 표현을 '\n' 하나로 (\r\n·\r -> \n) - 붙이기 전·뒤 본문을 같은 꼴로 비교 (7.3.0)

@@ -826,7 +826,7 @@ Check("조회 전 읽기 끝내 실패 -> 로그 한 줄 + 결과는 받음", (k
 ; 점검 f1note-4: '조회'를 누른 뒤의 '이미 끝난 일' (단계마다 - 고객 정보 없음)
 BgStopNote := ""
 k := KindRun("계약자연락처", 0, false, true, Always("other"))
-Check("조회 뒤 결과 못 가림 -> 이미 끝난 일 '조회는 끝 - 결과 확인·둘째 줄은 직접'", BgStopNote, "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)")
+Check("조회 뒤 결과 못 가림 -> 이미 끝난 일 '조회는 끝 - 결과 확인·둘째 줄은 직접'", BgStopNote, "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)")
 k := KindRun("계약자연락처", 0, true, true, Always("none"))
 Check("실사용자 다시 조회 중 멈춤 -> '실사용자연락처 조회·결과 확인과 둘째 줄은 직접'", InStr(BgStopNote, "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회") ? 1 : 0, 1)
 k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
@@ -835,13 +835,13 @@ Check("  이미 끝난 일에 고객 정보 없음", InStr(BgStopNote, "0101") +
 FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, FocusCt := 50004, FocusVal := ""
 
 Out("15) WriteNotepadSecondLine - 업무.txt 둘째 줄 (7.3.0, 메모장 메시지·본문 흉내 - 개발 PC 메모장에 보내지 않음)")
-global First1 := "01011112222 가 렌탈", Second1 := "홍길동, 계약자, 서울 A동"
-NoteCase(text, aSel := "", aSelOk := true, aPaste := true, aHwnd := 5) {   ; (인자 이름은 전역과 겹치지 않게 - 대소문자 무시)
+global First1 := "01011112222 가 렌탈", Second1 := "홍길동 계약자`r`n서울 A동"   ; 7.3.1: 둘째 줄 '이름 종류' + 셋째 줄 주소
+NoteCase(text, aSel := "", aSelOk := true, aPaste := true, aHwnd := 5, aLines := "") {   ; (인자 이름은 전역과 겹치지 않게 - 대소문자 무시) / aLines: 붙일 줄 (""이면 Second1)
     global NoteText, NoteSel, SelRet, SelOk, NotePasteOn, NoteMsgs, NoteHwndRet, Sent, Logs, FakeClipboard, IsMacroRunning, LastPasteTick, ActivateRet
     NoteText := text, NoteSel := -1, SelRet := aSel, SelOk := aSelOk, NotePasteOn := aPaste, NoteMsgs := [], NoteHwndRet := aHwnd
     Sent := [], Logs := [], FakeClipboard := "01011112222", IsMacroRunning := true, LastPasteTick := 0, ActivateRet := true
     ps := false
-    e := WriteNotepadSecondLine(First1, Second1, &ps)
+    e := WriteNotepadSecondLine(First1, (aLines != "") ? aLines : Second1, &ps)
     IsMacroRunning := false
     return { e: e, sent: ps, v: HasSent("^v"), text: NoteText, clip: FakeClipboard, msgs: JoinArr(NoteMsgs) }
 }
@@ -850,16 +850,22 @@ Check("넣고 확인 -> '' / ^v 1번", n.e "|" n.sent "|" n.v, "|1|1")
 Check("  본문 = 첫 줄 + 둘째 줄 + 나머지 그대로", n.text == First1 "`r`n" Second1 "`r`n예전 줄`r`n" ? 1 : 0, 1)
 Check("  EM_SETSEL(첫 줄 끝) -> EM_GETSEL 확인 뒤 붙임", InStr(n.msgs, "0xB1 0xB0") ? 1 : 0, 1)
 Check("  클립보드 = 줄바꿈 + 둘째 줄 (호출부가 인입번호로 되돌림) / LastPasteTick 비움", (n.clip == "`r`n" Second1 && LastPasteTick == 0) ? 1 : 0, 1)
+noteLn := StrSplit(NoteNormLines(n.text), "`n")
+Check("  7.3.1 세 줄: 1 첫 줄 / 2 '이름 종류' / 3 주소 / 4 예전 줄 (한 번에 붙임)", noteLn[1] "|" noteLn[2] "|" noteLn[3] "|" noteLn[4] "|" (Sent.Length), First1 "|홍길동 계약자|서울 A동|예전 줄|1")
+n := NoteCase(First1 "`r`n예전 줄`r`n", "", true, true, 5, "홍길동 계약자")
+Check("  주소 없음 -> 두 줄만 (빈 셋째 줄 없음)", (n.e == "" && n.text == First1 "`r`n홍길동 계약자`r`n예전 줄`r`n") ? 1 : 0, 1)
+NoteText := First1 "`r`n홍길동 계약자`r`n예전 줄`r`n"
+Check("  다시 읽기 확인은 세 줄 모두 (셋째 줄이 빠지면 확인 안 됨)", NoteSecondPasted(77, 5, First1 "`n홍길동 계약자`n서울 A동`n예전 줄`n") ? 1 : 0, 0)
 n := NoteCase(First1 "`r`n예전 줄`r`n", 5)
-Check("커서 자리 확인 안 됨 -> 붙이지 않음", n.e "|" n.sent "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다.|0|0")
+Check("커서 자리 확인 안 됨 -> 붙이지 않음", n.e "|" n.sent "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다.|0|0")
 Check("  로그 (글자 수·자리만)", LogHas("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " StrLen(First1) "자 / 읽은 자리 5~0)"), 1)
 Check("  본문 그대로", n.text == First1 "`r`n예전 줄`r`n" ? 1 : 0, 1)
 n := NoteCase(First1 "`r`n예전 줄`r`n", "", false)
-Check("EM_SETSEL을 안 받음(커서 그대로 -1) -> 붙이지 않음", n.e "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다.|0")
+Check("EM_SETSEL을 안 받음(커서 그대로 -1) -> 붙이지 않음", n.e "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다.|0")
 n := NoteCase(First1 "`r`n예전 줄`r`n", -1)
 Check("EM_GETSEL -1 (자리 65535 넘음) -> 붙이지 않음", n.v, 0)
 n := NoteCase("다른 줄`r`n" First1 "`r`n")
-Check("첫 줄이 방금 넣은 줄이 아님 -> 넣지 않음 (키 없음)", n.e "|" n.v "|" n.msgs, "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째 줄을 넣지 않았습니다.|0|0x1F")
+Check("첫 줄이 방금 넣은 줄이 아님 -> 넣지 않음 (키 없음)", n.e "|" n.v "|" n.msgs, "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다.|0|0x1F")
 n := NoteCase(First1 " 덧붙임`r`n")
 Check("첫 줄 뒤에 글이 더 있음 -> 넣지 않음", n.v, 0)
 n := NoteCase(First1 "`r예전 줄`r")
@@ -867,34 +873,35 @@ Check("줄바꿈이 \r 하나인 본문도 같은 꼴로 비교 -> ''", n.e "|" 
 n := NoteCase(First1 "`r`n")
 Check("본문이 첫 줄뿐 -> 둘째 줄 넣음", (n.e == "" && n.text == First1 "`r`n" Second1 "`r`n") ? 1 : 0, 1)
 n := NoteCase(First1 "`r`n예전 줄`r`n", "", true, false)
-Check("^v 반영 안 됨 -> 확인 못 함 (pasteSent 1)", n.e "|" n.sent, "업무.txt 둘째 줄이 들어간 것을 확인하지 못했습니다.|1")
+Check("^v 반영 안 됨 -> 확인 못 함 (pasteSent 1)", n.e "|" n.sent, "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다.|1")
 n := NoteCase(First1 "`r`n", "", true, true, 0)
-Check("업무.txt 메모장 없음 -> 넣지 않음 (새로 열지 않음)", n.e "|" n.v, "업무.txt 메모장을 찾지 못해 둘째 줄을 넣지 않았습니다.|0")
+Check("업무.txt 메모장 없음 -> 넣지 않음 (새로 열지 않음)", n.e "|" n.v, "업무.txt 메모장을 찾지 못해 둘째·셋째 줄을 넣지 않았습니다.|0")
 ClipWaitRet := false
 n := NoteCase(First1 "`r`n예전 줄`r`n")
 ClipWaitRet := true
-Check("클립보드에 둘째 줄이 안 들어감(ClipWait 실패) -> 커서 메시지·^v 없이 멈춤 (점검 f1note-2)", n.e "|" n.v "|" n.msgs, "클립보드에 둘째 줄을 넣지 못해 둘째 줄을 넣지 않았습니다.|0|0x1F")
+Check("클립보드에 둘째 줄이 안 들어감(ClipWait 실패) -> 커서 메시지·^v 없이 멈춤 (점검 f1note-2)", n.e "|" n.v "|" n.msgs, "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다.|0|0x1F")
 n := NoteCase(First1 "`r`n예전 줄`r`n")
 Check("  클립보드는 비운 뒤 넣음 (넣고 확인 뒤 붙임)", (n.e == "" && n.clip == "`r`n" Second1) ? 1 : 0, 1)
 Check("f1note-3 확인: 붙인 뒤 첫 줄까지 글자 그대로 비교 (첫 줄이 바뀌면 확인 안 됨)", NoteSecondPasted(77, 5, "다른 첫 줄`n" Second1 "`n예전 줄`n") ? 1 : 0, 0)
 Check("로그에 둘째 줄 글 없음", LogHas("홍길동") + LogHas("서울"), 0)
 
-Out("16) CsmsSecondLine · ExtractCustomerInfo CSMS 결과 -> 둘째 줄·생년월일 (7.3.0)")
-Check("둘째 줄 모양", CsmsSecondLine("홍길동", "계약자", "서울 A동 101호"), "홍길동, 계약자, 서울 A동 101호")
-Check("  줄바꿈·탭·빈칸 여럿 -> 빈칸 하나", CsmsSecondLine(" 홍길동 ", "실사용자", "서울`r`n  A동`t101호"), "홍길동, 실사용자, 서울 A동 101호")
-Check("  빈 주소도 자리는 그대로", CsmsSecondLine("홍길동", "계약자", ""), "홍길동, 계약자, ")
+Out("16) CsmsNoteLines · ExtractCustomerInfo CSMS 결과 -> 둘째·셋째 줄·생년월일 (7.3.0 / 7.3.1 둘째 줄 '이름 종류' + 셋째 줄 주소)")
+Check("둘째·셋째 줄 모양 (쉼표 없음)", CsmsNoteLines("홍길동", "계약자", "서울 A동 101호"), "홍길동 계약자`r`n서울 A동 101호")
+Check("  줄바꿈·탭·빈칸 여럿 -> 빈칸 하나 (각 줄 안)", CsmsNoteLines(" 홍길동 ", "실사용자", "서울`r`n  A동`t101호"), "홍길동 실사용자`r`n서울 A동 101호")
+Check("  주소 빈 값 -> 둘째 줄만 (빈 셋째 줄 안 만듦)", CsmsNoteLines("홍길동", "계약자", " "), "홍길동 계약자")
+Check("  이름 빈 값 -> 둘째 줄은 종류만", CsmsNoteLines("", "실사용자", "서울 A동"), "실사용자`r`n서울 A동")
 FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
 FoundOut(kind := "계약자") => { pressed: true, again: (kind == "실사용자"), state: "found", kind: kind, name: "홍길동", birth: "19900101", addr: "서울 A동" }
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := FoundOut()
 ExtractCustomerInfo(false)
-Check("결과 있음 -> 둘째 줄 넣기 1번 (첫 줄 = 방금 기록한 줄)", SecondCalls "|" (SecondArgs.Length ? SecondArgs[1] "|" SecondArgs[2] : ""), "1|01011112222 가 렌탈|홍길동, 계약자, 서울 A동")
+Check("결과 있음 -> 둘째·셋째 줄 넣기 1번 (첫 줄 = 방금 기록한 줄)", SecondCalls "|" (SecondArgs.Length ? SecondArgs[1] "|" SecondArgs[2] : ""), "1|01011112222 가 렌탈|홍길동 계약자`r`n서울 A동")
 Check("  생년월일 변수", CurrentBirthDate, "19900101")
 Check("  끝나면 클립보드 = 인입번호", FakeClipboard, "01011112222")
 Check("  결과 완료 + 상담 창 앞으로 (^2 전 1번 + 끝 1번)", (Runs.Length ? Runs[1] : "") "|" ActN, "완료|2")
-Check("  안내에 둘째 줄", (Tips.Length && InStr(Tips[Tips.Length].msg, "홍길동, 계약자")) ? 1 : 0, 1)
+Check("  안내에 둘째·셋째 줄", (Tips.Length && InStr(Tips[Tips.Length].msg, "홍길동 계약자`r`n서울 A동")) ? 1 : 0, 1)
 Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101") + LogHas("서울"), 0)
-Check("  CSMS를 부를 때 이미 끝난 일은 'CSMS 조회만 직접' (그 뒤 둘째 줄 단계로 바뀜)", (InStr(NoteAtCsms, "CSMS 조회만 직접") && BgStopNote == "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째 줄은 직접 확인해 주세요") ? 1 : 0, 1)
+Check("  CSMS를 부를 때 이미 끝난 일은 'CSMS 조회만 직접' (그 뒤 둘째 줄 단계로 바뀜)", (InStr(NoteAtCsms, "CSMS 조회만 직접") && BgStopNote == "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째·셋째 줄은 직접 확인해 주세요") ? 1 : 0, 1)
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "" }
 ExtractCustomerInfo(false)
@@ -903,17 +910,21 @@ Check("  안내 '계약자·실사용자 모두'", (Tips.Length && InStr(Tips[Ti
 Check("  새 통화 -> 옛 생년월일 지움 (ForgetPrevContract)", CurrentBirthDate, "")
 Check("  클립보드 = 인입번호 / 상담 창 앞으로는 ^2 전 1번만", FakeClipboard "|" ActN, "01011112222|1")
 Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := FoundOut("실사용자"), SecondRet := "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째 줄을 넣지 않았습니다."
+CsmsOutRet := FoundOut("실사용자"), SecondRet := "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
 ExtractCustomerInfo(false)
 st := Stops.Length ? Stops[1] : { reason: "", opt: { box: false, tip: "" } }
-Check("둘째 줄 못 넣음 -> 안내창 멈춤·결과", (st.opt.box ? (Runs.Length ? Runs[1] : "") : ""), "완료(업무.txt 둘째 줄 못 넣음)")
-Check("  안내에 둘째 줄 글 / 이유에는 없음", (InStr(st.opt.tip, "둘째 줄: 홍길동, 실사용자, 서울 A동") && !InStr(st.reason, "홍길동")) ? 1 : 0, 1)
+Check("둘째 줄 못 넣음 -> 안내창 멈춤·결과", (st.opt.box ? (Runs.Length ? Runs[1] : "") : ""), "완료(업무.txt 둘째·셋째 줄 못 넣음)")
+Check("  안내창에 넣을 두(세) 줄 글 / 이유에는 없음", (InStr(st.opt.tip, "넣을 줄:`n홍길동 실사용자`r`n서울 A동") && !InStr(st.reason, "홍길동")) ? 1 : 0, 1)
 Check("  클립보드 = 인입번호 (^v 전) / 생년월일은 저장됨", FakeClipboard "|" CurrentBirthDate, "01011112222|19900101")
 Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := FoundOut(), SecondRet := "업무.txt 둘째 줄이 들어간 것을 확인하지 못했습니다.", SecondSent := true
+CsmsOutRet := FoundOut(), SecondRet := "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다.", SecondSent := true
 ExtractCustomerInfo(false)
-Check("^v 뒤 확인 안 됨 -> 클립보드 그대로 (줄바꿈 + 둘째 줄)", (FakeClipboard == "`r`n홍길동, 계약자, 서울 A동") ? 1 : 0, 1)
-Check("  결과·제목", (Runs.Length ? Runs[1] : "") "|" (Stops.Length ? Stops[1].opt.boxTitle : ""), "완료(업무.txt 둘째 줄 확인 안 됨)|업무.txt 둘째 줄 확인 필요")
+Check("^v 뒤 확인 안 됨 -> 클립보드 그대로 (줄바꿈 + 둘째·셋째 줄)", (FakeClipboard == "`r`n홍길동 계약자`r`n서울 A동") ? 1 : 0, 1)
+Check("  결과·제목", (Runs.Length ? Runs[1] : "") "|" (Stops.Length ? Stops[1].opt.boxTitle : ""), "완료(업무.txt 둘째·셋째 줄 확인 안 됨)|업무.txt 둘째·셋째 줄 확인 필요")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsOutRet := { pressed: true, again: false, state: "found", kind: "계약자", name: "홍길동", birth: "19900101", addr: "" }
+ExtractCustomerInfo(false)
+Check("7.3.1: 주소 빈 값 -> 둘째 줄만 넣음", (SecondArgs.Length ? SecondArgs[2] : "") "|" (Runs.Length ? Runs[1] : ""), "홍길동 계약자|완료")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsRet := "'조회' 뒤 결과 있음·없음을 가리지 못함 (머리글 0개)"
 CsmsOutRet := { pressed: true, again: false, state: "", kind: "", name: "", birth: "", addr: "", stage: "조회 뒤 단계 문구" }
