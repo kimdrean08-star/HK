@@ -57,10 +57,18 @@ Check '③ #Include 2줄 -> exit 1·안 만듦' ($a3.code -eq 1 -and $a3.out.Con
 # ④ 전역 겹침 -> 멈춤
 $r4 = NewRoot 'r4'
 $e4 = Join-Path $r4 'salesforce_auto_v7.ahk'
-$t4 = [IO.File]::ReadAllText($e4, $enc).Replace("global HudIniFile ", "global LogDir := A_ScriptDir `"\logs`"`nglobal HudIniFile ")
+# (7.5.0: LogDir는 실행 파일로 옮겨 라이브러리에 남는 WaitScale로 겹침을 만듦)
+$t4 = [IO.File]::ReadAllText($e4, $enc).Replace("global HudIniFile ", "global WaitScale := 1.0`nglobal HudIniFile ")
 [IO.File]::WriteAllText($e4, $t4, $enc)
 $a4 = Run @('-Root', $r4)
-Check '④ 전역 겹침 -> exit 1·LogDir 이름' ($a4.code -eq 1 -and $a4.out.Contains('LogDir') -and -not (Test-Path (Join-Path $r4 '배포\HK_v7.ahk'))) $a4.out
+Check '④ 전역 겹침 -> exit 1·WaitScale 이름' ($a4.code -eq 1 -and $a4.out.Contains('WaitScale') -and -not (Test-Path (Join-Path $r4 '배포\HK_v7.ahk'))) $a4.out
+# ④-2 한 파일 안 전역 두 번 -> 멈춤 (7.5.0 점검 gap1: 실행 파일로 옮긴 전역을 같은 파일에서 다시 선언)
+$r4b = NewRoot 'r4b'
+$e4b = Join-Path $r4b 'salesforce_auto_v7.ahk'
+$t4b = [IO.File]::ReadAllText($e4b, $enc).Replace("global HudIniFile ", "global StopFactsFn := 0`nglobal HudIniFile ")
+[IO.File]::WriteAllText($e4b, $t4b, $enc)
+$a4b = Run @('-Root', $r4b)
+Check '④-2 한 파일 안 전역 두 번 -> exit 1·StopFactsFn 이름' ($a4b.code -eq 1 -and $a4b.out.Contains('StopFactsFn') -and $a4b.out.Contains('두 번') -and -not (Test-Path (Join-Path $r4b '배포\HK_v7.ahk'))) $a4b.out
 # 판 다름 -> 멈춤
 $r5 = NewRoot 'r5'
 $l5 = Join-Path $r5 'hk_lib_v7.ahk'

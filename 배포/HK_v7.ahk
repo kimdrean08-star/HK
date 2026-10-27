@@ -12,8 +12,21 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.4.2"
-global HKLibWant            := "7.4.0"
+global ScriptVersion        := "7.5.0"
+global HKLibWant            := "7.5.0"
+global LogDir              := A_ScriptDir "\logs"
+global LogEnabled          := true
+global MacroStartTick      := 0
+global BgStopNote          := ""
+global RunLog              := []
+global RunLogDrop          := 0
+global RunLogName          := ""
+global StopRecorded        := false
+global StopRecordedFor     := ""
+global LastStopFile        := ""
+global IsConfirming        := false
+global TipSeq              := 0
+global StopFactsFn         := 0
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
 . A_ScriptName "`n"
@@ -425,6 +438,393 @@ return
 }
 pend[k] := A_TickCount
 PopupManager.HandleKey(k)
+}
+Tip(msg, ms := 2000) {
+global TipSeq
+TipSeq += 1
+ToolTip(msg)
+SetTimer(HideTip, (ms > 0) ? -ms : 0)
+}
+HideTip() => ToolTip()
+CanStartMacro(quiet := false) {
+global IsMacroRunning, IsConfirming
+if (IsMacroRunning || IsConfirming) {
+if (!quiet)
+Tip("⏳ 다른 작업 진행 중 - 끝난 뒤 다시", 1500)
+return false
+}
+return true
+}
+MacroShortName(name) {
+static table := [["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["상담결과 추천", "추천"]
+, ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"], ["점검", "점검"]]
+for pair in table
+if (SubStr(name, 1, StrLen(pair[1])) = pair[1])
+return pair[2]
+return (Trim(name) != "") ? StrSplit(Trim(name), " ")[1] : "HK"
+}
+BeginMacro(name, keepRunLog := false) {
+global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote, StopRecorded, StopRecordedFor, RunLog, RunLogDrop, RunLogName, LastStopFile
+IsMacroRunning := true
+MacroName      := name
+MacroStartTick := A_TickCount
+MacroStep      := ""
+StopRecorded   := false, StopRecordedFor := ""
+BgStopNote     := ""
+LastStopFile   := ""
+RunLogName     := name
+if (!keepRunLog)
+RunLog := [], RunLogDrop := 0
+Log("RUN  [" name "] 시작")
+LoadOptions()
+}
+SetStep(name) {
+global MacroStep
+MacroStep := name
+RunLogOnly("STEP " name)
+}
+LogRunEnd(result := "") {
+global IsMacroRunning, MacroName, MacroStartTick
+if (IsMacroRunning && MacroName != "")
+try Log("RUN  [" MacroName "] " (result != "" ? result : "종료") " (" FmtMs(A_TickCount - MacroStartTick) ")")
+}
+EndMacro(result := "") {
+global IsMacroRunning, MacroName, MacroStep, BgStopNote
+LogRunEnd(result)
+IsMacroRunning := false
+MacroName      := ""
+MacroStep      := ""
+BgStopNote     := ""
+LogRelease()
+}
+FmtMs(ms) {
+return (ms >= 1000000) ? Round(ms / 1000) "초" : ms "ms"
+}
+ErrStackBrief(stack, maxLines := 4) {
+out := ""
+for line in StrSplit(stack, "`n", "`r") {
+if (A_Index > maxLines)
+break
+if RegExMatch(line, "^.*?\((\d+)\) : \[([^\]]*)\]", &m)
+out .= (out != "" ? " < " : "") "[" (m[2] != "" ? m[2] : "-") "] (" m[1] ")"
+}
+return out
+}
+HandleGlobalError(thrown, mode) {
+global IsMacroRunning, IsConfirming, MacroName, StopRecorded, LastStopFile
+ToolTip()
+msgPart := "", where := "", stk := ""
+if IsObject(thrown) {
+try {
+fn := ""
+try SplitPath(thrown.File, &fn)
+where := fn " " thrown.Line "줄"
+msgPart := thrown.Message " | " thrown.What
+} catch
+msgPart := "(오류 객체 아님: " Type(thrown) ")"
+if HasProp(thrown, "Stack")
+try stk := ErrStackBrief(thrown.Stack, 6)
+} else
+msgPart := String(thrown)
+file := ""
+who := "HK"
+try who := MacroShortName(MacroName)
+try file := StopRecord("오류: " msgPart ((where != "") ? " | " where : ""), { kind: "ERR", extra: ["오류 방식: " mode, "호출 경로: " ((stk != "") ? stk : "-")] })
+if (file == "" && StopRecorded)
+try file := LastStopFile
+if (mode != "Return") {
+try EndMacro("중단 - 오류" ((where != "") ? " (" where ")" : ""))
+IsMacroRunning := false
+MacroName      := ""
+IsConfirming   := false
+}
+try LogRelease()
+if (file != "")
+try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류") " (로그 확인)", 5000)
+return false
+}
+Log(msg, rawTail := "") {
+global LogEnabled, IsMacroRunning
+if (!LogEnabled)
+return
+line := FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / ")) rawTail
+if (IsMacroRunning)
+RunLogAdd(line)
+LogToFile(line)
+if (!IsMacroRunning)
+LogRelease()
+}
+LogToFile(line, release := false) {
+global LogDir, ScriptVersion
+static f := 0, fDay := ""
+if (release) {
+if (f)
+try f.Close()
+f := 0
+return
+}
+try {
+day := FormatTime(, "yyyyMMdd")
+if (!f || day != fDay) {
+try f.Close()
+f := 0
+if !DirExist(LogDir)
+DirCreate(LogDir)
+f := FileOpen(LogDir "\auto_" day "_v" ScriptVersion ".log", "a", "UTF-8")
+fDay := day
+}
+f.Seek(0, 2)
+f.Write(line "`n")
+h := f.Handle
+} catch {
+f := 0
+}
+}
+LogRelease() => LogToFile("", true)
+RunLogOnly(msg) {
+global LogEnabled, IsMacroRunning
+if (LogEnabled && IsMacroRunning)
+RunLogAdd(FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(msg))
+}
+RunLogAdd(line) {
+global RunLog, RunLogDrop
+static maxLines := 400
+buf := RunLog
+buf.Push(line)
+if (buf.Length > maxLines) {
+buf.RemoveAt(1)
+RunLogDrop++
+}
+}
+CleanupOldLogs(keepDays := 14) {
+global LogDir
+if !DirExist(LogDir)
+return
+limit := DateAdd(A_Now, -keepDays, "Days")
+for pat in ["auto_*.log", "오류_*.log", "점검_*.log"] {
+Loop Files LogDir "\" pat {
+if (A_LoopFileTimeModified < limit)
+try FileDelete(A_LoopFileFullPath)
+}
+}
+}
+ErrorFileName() {
+global LogDir, ScriptVersion
+static taken := Map()
+base := "오류_" FormatTime(, "yyyyMMdd_HHmmss") "_v" ScriptVersion
+name := base ".log", n := 1
+while (taken.Has(name) || FileExist(LogDir "\" name))
+n++, name := base "_" n ".log"
+taken[name] := true
+return name
+}
+WinInfoText(hwnd) {
+s := "창 정보 없음", dpi := 0
+if (hwnd) {
+try {
+WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
+s := WinGetProcessName("ahk_id " hwnd) " " w "x" h " (" x "," y ")" ((WinGetMinMax("ahk_id " hwnd) == -1) ? " 최소화" : "")
+}
+try dpi := DllCall("GetDpiForWindow", "Ptr", hwnd, "UInt")
+}
+return s " / 창 DPI " (dpi ? dpi : "-") " / 시스템 DPI " A_ScreenDPI " / 화면 " A_ScreenWidth "x" A_ScreenHeight
+}
+WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
+global LogDir, ScriptVersion, HKLibVersion, MacroName, MacroStartTick, RunLog, RunLogDrop, RunLogName
+try {
+if !DirExist(LogDir)
+DirCreate(LogDir)
+els  := OptGet(opt, "els", 0)
+hwnd := OptGet(opt, "hwnd", (IsObject(els) && els.HasOwnProp("hwnd") && els.hwnd) ? els.hwnd : WinExist("A"))
+head := []
+head.Push("HK " ((kind == "WARN") ? "확인 안 됨" : (kind == "ERR") ? "오류" : "멈춤") " 기록 - 고객 이름·전화번호·계약번호·입력값은 넣지 않음 (7자리 이상 숫자는 가림)")
+head.Push("판: HK " ScriptVersion " / HK_lib " HKLibVersion " / AutoHotkey " A_AhkVersion)
+head.Push("시각: " FormatTime(, "yyyy-MM-dd HH:mm:ss") "." Format("{:03}", A_MSec))
+head.Push("작업: " ((MacroName != "") ? MacroName " (시작 뒤 " FmtMs(A_TickCount - MacroStartTick) ")" : (runName != "") ? runName " (작업이 끝난 뒤 기록)" : "(실행 중인 작업 없음)"))
+head.Push("단계: " ((step != "") ? step : "-"))
+head.Push("이유: " reason)
+head.Push("이미 끝난 일: " ((done != "") ? done : "-"))
+if ((todo := OptGet(opt, "todo", "")) != "")
+head.Push("할 일: " todo)
+head.Push("창: " WinInfoText(hwnd))
+for x in OptGet(opt, "extra", [])
+head.Push(x)
+out := ""
+for ln in head
+out .= MaskDigits(ln) "`n"
+decTick := 0
+try decTick := UIAHelper.decTick
+facts := OptGet(opt, "facts", 0)
+hasFacts := (IsObject(facts) && facts.HasOwnProp("lines"))
+factsTick := hasFacts ? OptGet(facts, "tick", A_TickCount) : 0
+out .= hasFacts ? "`n---- 결정 읽기 (판단한 순간에 받아 둔 줄 - 이 기록 " FmtMs(A_TickCount - factsTick) " 전) ----`n"
+: "`n---- 결정 읽기 (멈추기로 판단할 때 본 화면 = 마지막 화면 읽기) ----`n"
+try {
+if (hasFacts) {
+for ln in facts.lines
+out .= MaskDigits(ln) "`n"
+} else
+for ln in ErrDecisionLines(hwnd)
+out .= MaskDigits(ln) "`n"
+} catch
+out .= "(결정 읽기를 적지 못함)`n"
+buf := RunLog
+cnt := buf.Length "줄" (RunLogDrop ? ", 앞 " RunLogDrop "줄은 한도로 뺌" : "")
+if (MacroName != "")
+out .= "`n---- 이번 작업 로그 (" cnt ") ----`n"
+else if (runName != "" && runName == RunLogName)
+out .= "`n---- 이번 작업 로그 (" cnt " - 작업이 끝난 뒤 기록) ----`n"
+else if (buf.Length)
+out .= "`n---- 앞 작업 [" ((RunLogName != "") ? RunLogName : "-") "]의 로그 (" cnt " - 이 기록은 작업 밖에서 남김: 같은 일이 아닐 수 있음) ----`n"
+else
+out .= "`n---- 이번 작업 로그 없음 (작업 밖 기록) ----`n"
+for ln in buf
+out .= ln "`n"
+if IsObject(els) {
+out .= "`n---- 멈춘 순간 요소 정보 (기록 때 다시 읽음" (hasFacts ? " - 판단 뒤 " FmtMs(A_TickCount - factsTick) : decTick ? " - 마지막 화면 읽기 뒤 " FmtMs(A_TickCount - decTick) : "") ") ----`n"
+lines := ["(요소 정보를 읽지 못함)"]
+try lines := UIAHelper.DumpEls(els, reason)
+for ln in lines
+out .= ln "`n"
+} else
+out .= "`n---- 멈춘 순간 요소 정보 ----`n(이 멈춤은 요소 정보를 넘기지 않음)`n"
+f := FileOpen(LogDir "\" name, "w", "UTF-8")
+f.Write(out)
+f.Close()
+return true
+} catch {
+return false
+}
+}
+ErrDecisionLines(hwnd) {
+global StopFactsFn, MacroName, MacroStartTick
+lines := []
+try {
+lt := UIAHelper.decTick
+if (lt)
+lines.Push("마지막 화면 읽기: 이름표 " UIAHelper.decTag " / " ((UIAHelper.decLen < 0) ? "읽기 실패" : "받은 " UIAHelper.decLen "개")
+. " / 멈추기 " FmtMs(A_TickCount - lt) " 전" ((MacroName != "" && lt < MacroStartTick) ? " (이번 작업 전 읽기)" : "")
+. " / 창 " ((UIAHelper.decHwnd == hwnd) ? "같음" : "다름"))
+else
+lines.Push("마지막 화면 읽기: 없음 (이 실행에서 화면을 읽지 않음)")
+} catch as e
+lines.Push("마지막 화면 읽기: 적지 못함 (" Type(e) ")")
+if IsObject(StopFactsFn) {
+try {
+r := StopFactsFn.Call()
+for ln in (IsObject(r) ? r : [r])
+if (ln != "")
+lines.Push(ln)
+} catch as e
+lines.Push("(흐름 해석 줄을 만들지 못함 - " Type(e) ")")
+}
+return lines
+}
+StopRecord(reason, opt := 0) {
+global MacroName, MacroStep, BgStopNote, LogEnabled, StopRecorded, StopRecordedFor, LastStopFile
+kind := OptGet(opt, "kind", "STOP"), step := OptGet(opt, "step", (MacroName != "") ? MacroStep : ""), done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
+runName := (MacroName != "") ? MacroName : OptGet(opt, "run", "")
+again := (kind != "WARN" && StopRecorded && runName != "" && runName == StopRecordedFor)
+file := (LogEnabled && !again) ? ErrorFileName() : ""
+Log(Format("{:-4} ", kind) "[" ((runName != "") ? runName : "작업 없음") "] | " ((step != "") ? step : "-") " | " reason " | " ((done != "") ? done : "-")
+, (file != "") ? " | 기록 " file : again ? " | (기록은 앞 오류 파일)" : "")
+if ((todo := OptGet(opt, "todo", "")) != "")
+Log("TODO [" MacroShortName(runName) "] " todo)
+if (kind != "WARN")
+StopRecorded := true, StopRecordedFor := runName
+if (file != "") {
+if WriteErrorFile(file, kind, reason, step, done, runName, opt)
+LastStopFile := file
+else {
+Log("STOP 오류 파일을 쓰지 못함")
+file := ""
+}
+}
+return file
+}
+StopMacro(reason, opt := 0) {
+global IsMacroRunning, IsConfirming, MacroStartTick, MacroName, BgStopNote, LogEnabled
+static busy := false, busyTick := -1
+Cut40(s) => (StrLen(s) > 40) ? SubStr(s, 1, 39) "…" : s
+if (!IsMacroRunning && OptGet(opt, "run", "") == "")
+return ""
+if (busy && !(IsMacroRunning && MacroStartTick != busyTick)) {
+file := ""
+try file := StopRecord(reason, opt)
+return file
+}
+prevBusy := busy, prevTick := busyTick
+busy := true, busyTick := IsMacroRunning ? MacroStartTick : -1
+try {
+runTick := IsMacroRunning ? -1 : MacroStartTick
+who := MacroShortName((MacroName != "") ? MacroName : OptGet(opt, "run", ""))
+done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
+file := StopRecord(reason, opt)
+tw := OptGet(opt, "tipWord", "")
+if (SubStr(OptGet(opt, "result", ""), 1, 2) == "완료")
+tipText := "✅ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")
+else
+tipText := "⚠️ [" who "] 멈춤" (LogEnabled ? " (로그 확인)" : ": " Cut40(reason))
+if (!LogEnabled) {
+tipLine2 := OptGet(opt, "todo", "")
+if (tipLine2 == "")
+tipLine2 := done
+if (tipLine2 != "")
+tipText .= "`n" Cut40(tipLine2)
+}
+boxLine := "[" who "] " reason
+if OptGet(opt, "reload", false) {
+ToolTip()
+LogRelease()
+line2 := (done != "") ? done : OptGet(opt, "todo", "")
+MsgBox(boxLine ((line2 != "") ? "`n" line2 : ""), OptGet(opt, "boxTitle", "작업 멈춤") " - 확인 = 다시 시작", "Icon! 0x40000")
+EmergencyStopMacro(reason)
+return file
+}
+cleanup := OptGet(opt, "cleanup", 0)
+if IsObject(cleanup)
+try cleanup.Call()
+if (runTick != -1 && MacroStartTick != runTick) {
+Log("STOP 안내 생략 (기록하는 사이 다른 작업이 돎 - 그 작업 안내를 덮지 않음): " reason)
+return file
+}
+if (IsMacroRunning)
+EndMacro(OptGet(opt, "result", "중단 - " reason))
+if OptGet(opt, "box", false) {
+HideTip()
+IsConfirming := true
+todo := OptGet(opt, "todo", done)
+try MsgBox(boxLine ((todo != "") ? "`n" todo : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
+finally IsConfirming := false
+} else
+Tip(tipText, Min(OptGet(opt, "ms", 4000), 6000))
+return file
+} finally {
+busy := prevBusy, busyTick := prevTick
+}
+}
+RestoreClipOrWarn(clipAll, clipText) {
+if SafeRestoreClipboard(clipAll, clipText)
+return true
+Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
+Tip("⚠️ 클립보드 못 되돌림 - 붙여넣기 전 확인", 3000)
+return false
+}
+WaitSelectKeysUp() {
+Loop 12 {
+if GetKeyState("F" A_Index, "P")
+KeyWait("F" A_Index, "T1")
+}
+}
+StopForBgClickFail(target, why) {
+StopMacro("누르지 못함 - " why
+, { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }, todo: "화면 확인 뒤 남은 일은 직접" })
+}
+StopForFocusLost(nowHwnd, beforeClick := false) {
+info := "알 수 없음"
+try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
+StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
+, { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
 }
 RestoreStep3Clipboard() {
 global Step3ClipBak, Step3ClipBakAll
@@ -5169,1035 +5569,4 @@ return { act: "sent" }
 }
 Log("F3   보내기 뒤 발송 확인 안 됨 (다시 누르지 않음)")
 return { act: "unconf", rec: { stage: "보내기", why: "보내기 누름 -> 제목·내용 칸 비워짐 확인 안 됨", done: "보내기 1번 누름(다시 누르지 않음), 변수삭제 안 함", hint: hint, facts: F3Facts(hwnd) } }
-}
-^!F9:: Diag.Start()
-class Diag {
-static maxMs := 10000
-static lines := [], heads := [], cnt := Map(), t0 := 0, seenN := 0, hidN := 0, hid := ""
-static focus := { el: 0, rc: 0, role: "-", info: "" }
-static StateKeys := ["선택", "체크", "펼침", "aria", "사용가능", "종합"]
-static Start() {
-global IsMacroRunning, IsConfirming, ScriptVersion, HKLibVersion, WaitScale, StaleRecheck, IsWaitingCall, CallDeferPending
-if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy) {
-Tip("⏳ [점검] 다른 작업·창이 열려 있어 시작 안 함", 2000)
-return
-}
-if (StaleRecheck.active || IsWaitingCall || CallDeferPending) {
-Tip("⏳ [점검] 재확인·콜대기 중 - 시작 안 함", 3000)
-return
-}
-BeginMacro("점검 모드")
-this.lines := [], this.heads := [], this.cnt := Map(), this.t0 := A_TickCount, this.seenN := 0, this.hidN := 0, this.hid := ""
-this.focus := { el: 0, rc: 0, role: "-", info: "" }
-try {
-Tip("🔎 [점검] 화면 읽는 중... (Esc: 중지)", 0)
-this.Head("HK 점검 모드 - 단계별 전제 점검 (Ctrl+Alt+F9) / 읽기만 함 (누르지 않음) / 고객 이름·전화번호·값은 넣지 않음 (7자리 이상 숫자는 가림)")
-this.Head("판: HK " ScriptVersion " / HK_lib " HKLibVersion " / AutoHotkey " A_AhkVersion " / 시각 " FormatTime(, "yyyy-MM-dd HH:mm:ss"))
-this.Head("화면 " A_ScreenWidth "x" A_ScreenHeight " / 시스템 DPI " A_ScreenDPI " / 대기배율 " WaitScale " / 상태 캐시 스위치 " (UIAHelper.stateCacheOK ? "켜짐" : "꺼짐"))
-this.Head("줄: [메인 가능] / [서브 필요 후보] -> 막힌 전제 / [돌려 봐야 앎] -> 화면만으로 모르는 전제 / [읽기 실패] - 각 줄 '찾기 · 누르기 · 확인'")
-this.Now()
-} catch as e {
-this.Add("읽기 실패", "점검", "-", "점검 중 오류로 여기서 그만둠 (" Type(e) ((e is Error) ? " / " e.What " / " e.Line "줄" : "") ")")
-}
-this.EndFlow()
-file := this.Write()
-sum := this.Summary()
-try Log("DIAG 점검 모드 " sum " (" FmtMs(A_TickCount - this.t0) ")", (file != "") ? " | 기록 " file : " | 기록 파일 못 씀")
-if (IsMacroRunning)
-EndMacro("완료")
-Tip((file != "") ? "🔎 [점검] 끝 - 단계 " this.seenN "개 (로그 확인)" : "⚠️ [점검] 끝 - 기록 파일 못 씀 (logs 폴더 확인)", 5000)
-}
-static Head(text) => this.heads.Push(MaskDigits("# " text))
-static Note(text) => this.lines.Push(MaskDigits("#   " text))
-static Add(kind, id, name, text) {
-this.cnt[kind] := (this.cnt.Has(kind) ? this.cnt[kind] : 0) + 1
-this.lines.Push(MaskDigits("[" kind "] " id " " name " | " text))
-}
-static N(kind) => this.cnt.Has(kind) ? this.cnt[kind] : 0
-static Summary() => "단계 " this.seenN "개 봄 · 메인 가능 " this.N("메인 가능") " · 서브 필요 후보 " this.N("서브 필요 후보") " · 돌려 봐야 앎 " this.N("돌려 봐야 앎")
-. (this.N("읽기 실패") ? " · 읽기 실패 " this.N("읽기 실패") : "") " · 볼 것 없음 " this.hidN
-static Write() {
-global LogDir, ScriptVersion
-try {
-if !DirExist(LogDir)
-DirCreate(LogDir)
-base := "점검_" FormatTime(, "yyyyMMdd_HHmmss") "_v" ScriptVersion
-name := base ".log", k := 1
-while FileExist(LogDir "\" name)
-k++, name := base "_" k ".log"
-out := ""
-for s in this.heads
-out .= s "`n"
-out .= "# 요약: " this.Summary() " (" FmtMs(A_TickCount - this.t0) ")`n`n"
-for s in this.lines
-out .= s "`n"
-f := FileOpen(LogDir "\" name, "w", "UTF-8")
-f.Write(out)
-f.Close()
-return name
-}
-return ""
-}
-static Over(id, name) {
-if (A_TickCount - this.t0 < this.maxMs)
-return false
-this.Add("읽기 실패", id, name, "시간 한도 " this.maxMs "ms를 넘어 건너뜀 (응답이 느린 창 - 다시 점검)")
-return true
-}
-static Ms() {
-static f := 0
-if (!f)
-DllCall("QueryPerformanceFrequency", "Int64*", &f)
-c := 0
-DllCall("QueryPerformanceCounter", "Int64*", &c)
-return c * 1000 / f
-}
-static Ok(t) => { st: 1, txt: t }
-static Bad(t) => { st: 0, txt: t }
-static Ask(t) => { st: 2, txt: t }
-static NA(t := "-") => { st: -1, txt: t }
-static Step(id, name, f, p, c) {
-this.seenN++
-bad := "", ask := ""
-for x in [["찾기", f], ["누르기", p], ["확인", c]] {
-if (x[2].st == 0)
-bad .= ((bad != "") ? "·" : "") x[1]
-else if (x[2].st == 2)
-ask .= ((ask != "") ? "·" : "") x[1]
-}
-txt := "찾기 " f.txt " · 누르기 " p.txt " · 확인 " c.txt
-if (bad != "")
-this.Add("서브 필요 후보", id, name, txt " -> " bad)
-else if (ask != "")
-this.Add("돌려 봐야 앎", id, name, txt " -> " ask)
-else
-this.Add("메인 가능", id, name, txt)
-}
-static Hide(id, name) {
-this.hidN += InStr(id, "~") ? this.Span(id) : 1
-this.hid .= ((this.hid != "") ? " · " : "") id " " name
-}
-static Span(id) => RegExMatch(id, "-(\d+)~(\d+)$", &mm) ? mm[2] - mm[1] + 1 : 1
-static Flow(name) {
-this.EndFlow()
-this.lines.Push("# ── " name)
-}
-static EndFlow() {
-if (this.hid != "")
-this.lines.Push("#   볼 것 없음: " this.hid)
-this.hid := ""
-}
-static Press(rc) {
-if (!rc)
-return this.NA()
-why := "", x := 0, y := 0
-TargetPoint(rc, &x, &y)
-how := UIAHelper.ClickElement(rc.ref, x, y, &why, true)
-return (how != "") ? this.Ok(how) : this.Bad("누를 동작 없음 (" why ")")
-}
-static Cursor(want, wantCt, rc) {
-f := this.focus
-if (!rc)
-return this.NA()
-if (!f.el || !f.rc)
-return this.Bad("커서 요소를 읽지 못함 (" f.info ")")
-r := f.rc
-if !(r.cx >= rc.x - 2 && r.cx <= rc.x + rc.w + 2 && r.cy >= rc.y - 2 && r.cy <= rc.y + rc.h + 2)
-return this.Ask("커서 판정 (칸을 눌러 커서를 넣고 다시)")
-inf := ""
-k := FocusCheck(want, wantCt, &inf)
-return (k == 1) ? this.Ok("커서 판정 1") : this.Bad("커서 판정 " k " (" inf " / 역할 " f.role " / 기대 이름 '" want "'" (wantCt ? " + 종류 " wantCt : "") ")")
-}
-static CursorValue(rc) {
-f := this.focus
-if (!rc || !f.rc || !(f.rc.cx >= rc.x - 2 && f.rc.cx <= rc.x + rc.w + 2 && f.rc.cy >= rc.y - 2 && f.rc.cy <= rc.y + rc.h + 2))
-return this.NA("(커서를 넣으면 칸 값 읽힘 확인)")
-v := ""
-return ChromeFocusValue(&v) ? this.Ok("커서 칸 값 읽힘 (값은 안 적음)") : this.Bad("커서 칸 값을 못 읽음 - 붙여넣기 확인 못 함")
-}
-static SelOf(rc) => (IsObject(rc) && rc.HasOwnProp("selected")) ? rc.selected : UIAHelper.GetSelectedState(rc.ref)
-static Count(m, name, ct, onScreen := true) => m.cnt.Has(name "|" ct) ? m.cnt[name "|" ct][onScreen ? 1 : 2] : 0
-static MainBad(m, id, name) {
-if !(m.hwnd && m.n <= 0)
-return false
-this.Add("읽기 실패", id, name, "상담 창을 못 읽음 (" this.WinState(m.hwnd) ")")
-return true
-}
-static WinState(hwnd) {
-mm := 0
-try mm := WinGetMinMax("ahk_id " hwnd)
-if (mm == -1)
-return "최소화 - 웹 화면을 못 읽음"
-cov := this.Covered(hwnd)
-return "보임" ((cov >= 0) ? " · 위 창에 가려진 넓이 약 " cov "%" ((cov >= 95) ? " - 완전히 가려짐" : "") : "")
-}
-static Now() {
-rd := this.Ready()
-this.ReadFocus()
-main := GetTargetChromeHwnd(), soft := GetSoftphoneChromeHwnd()
-m := this.ReadMain(main)
-s := this.ReadSoft(soft)
-nt := this.ReadNote()
-this.F1(m, s, nt)
-this.F2a(m)
-this.F2b(m)
-this.Rec(m)
-this.F3(m)
-this.F4()
-this.E0(rd, m, s)
-}
-static Ready() {
-global LogDir
-rd := { uia: UIAHelper.Init() ? true : false, cond: false, cr: false, log: false }
-rd.cond := rd.uia && UIAHelper.CondCT(50000) && UIAHelper.CondNameNotEmpty()
-rd.cr := rd.uia && UIAHelper.CacheReq("base") && UIAHelper.CacheReq("state") && UIAHelper.CacheReq("dump")
-try {
-if !DirExist(LogDir)
-DirCreate(LogDir)
-probe := LogDir "\점검_쓰기확인.tmp"
-FileOpen(probe, "w").Close()
-FileDelete(probe)
-rd.log := true
-}
-return rd
-}
-static ReadFocus() {
-f := { el: 0, rc: 0, role: "-", info: "" }
-inf := ""
-FocusCheck("", 0, &inf)
-f.info := inf
-if (f.el := UIAHelper.Focused()) {
-try f.rc := UIAHelper.GetRect(f.el)
-if UIAHelper.LiveProp(f.el, 30101, &rv)
-f.role := UIAHelper.ClipText(rv, 30)
-}
-this.focus := f
-}
-static ReadMain(hwnd) {
-global F3ResultTarget
-m := { hwnd: hwnd, n: -1, cnt: Map(), phoneOn: 0, phoneOff: 0, info: 0, entry: 0, drawer: 0, inline: 0, modalOpen: -1, modal: 0
-, result: 0, send: 0, csms: 0, rows: Map() }
-if (!hwnd)
-return m
-sc := UIAHelper.Scan(hwnd, UIAHelper.CondNameNotEmpty(), "점검")
-m.n := sc.n
-want := this.CountNames()
-for el in sc {
-nm := Trim(el.Name)
-if want.Has(nm) {
-key := nm "|" el.CT, c := m.cnt.Has(key) ? m.cnt[key] : [0, 0]
-c[el.Off ? 2 : 1]++, m.cnt[key] := c
-} else if (InStr(nm, "인입번호") && RegExMatch(nm, "인입번호\s*[:：]?\s*[0-9\-]{7,}")) {
-if (el.Off)
-m.phoneOff++
-else
-m.phoneOn++
-}
-}
-sc := 0
-if (m.n <= 0 || this.Over("F1", "상담 창 화면 읽기"))
-return m
-rect := GetWinRect(hwnd)
-r := FlowScan.ExtractCustomerInfo(hwnd)
-m.info := { phone: (r.phone != ""), name: (r.name != ""), nameSrc: r.nameSrc }
-r := 0
-m.entry := FlowScan.ScanF2Entry(hwnd, rect[2] + 190, rect[4] - 100)
-if this.Over("F2", "검색 도구 서랍")
-return m
-wr := (rect[3] - rect[1]) / ScreenRef.WinW
-aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr)), y1: rect[2] + 190, y2: rect[2] + 610 }
-m.drawer := FlowScan.ScanSearchToolDrawer(hwnd, "prodTab", aiRgn)
-if (m.drawer.sympTab)
-m.drawer.sympTab.selected := UIAHelper.GetSelectedState(m.drawer.sympTab.ref)
-if ((m.entry.pencil || m.entry.pencilHidden) && !this.Over("F2a", "구독여부 편집 칸"))
-m.inline := FlowScan.ScanInlineSubFields(hwnd, rect[2] + 190, rect[4])
-if this.Over("R", "상담 결과 추천 창")
-return m
-m.modalOpen := FlowScan.IsRecommendModalOpen(hwnd)
-if (m.modalOpen == 1) {
-m.modal := FlowScan.ScanRecommendModal(hwnd)
-for rc in m.modal.rowCells
-rc.chk := rc.off ? -9 : UIAHelper.InnerCheckState(rc)
-}
-if this.Over("F3", "처리결과 칸")
-return m
-m.result := FlowScan.ScanResultField(hwnd, Trim(F3ResultTarget), true)
-if this.Over("F3", "발송업무 탭")
-return m
-m.send := FlowScan.ScanSendMessageTab(hwnd, rect[2] + 200, rect[2] + 185, true)
-if (m.send.sendTab)
-m.send.sendTab.selected := UIAHelper.GetSelectedState(m.send.sendTab.ref)
-if this.Over("F1", "CSMS")
-return m
-m.csms := FlowScan.ScanCsmsPhoneSearch(hwnd)
-d := m.drawer
-if (d.isSearchOpen && d.searchInput) {
-for col in [2, 3] {
-if this.Over("F2", "서랍 목록 " col "열")
-break
-items := FlowScan.ScanDrawerTreeColumn(hwnd, col, d.searchInput.x, d.searchInput.y + 25, -1)
-m.rows[col] := { ok: FlowScan.lastScanOk, items: items, mixed: FlowScan.treeMixed, scrolled: FlowScan.treeScrolled }
-}
-}
-return m
-}
-static CountNames() {
-static w := 0
-if (!w) {
-w := Map()
-for s in ["구독여부", "Y", "Search", "저장", "제목", "내용", "입력하세요.", "조회", "고객 통합 관리"]
-w[s] := true
-}
-return w
-}
-static ReadSoft(hwnd) {
-s := { hwnd: hwnd, n: -1, chk: 0, chkN: 0, txt: false, btn: 0, btnN: 0, mark: false, state: -1, plan: "", call: -1, status: "" }
-if (!hwnd || this.Over("F1", "소프트폰"))
-return s
-sc := UIAHelper.Scan(hwnd, UIAHelper.CondNameNotEmpty(), "점검소프트폰")
-s.n := sc.n
-for el in sc {
-name := el.Name
-if InStr(name, "업무예약") {
-s.mark := true
-ct := el.CT
-if (ct == 50002) {
-s.chkN++
-if (!s.chk)
-s.chk := el.Rect
-} else if (ct == 50020)
-s.txt := true
-} else if InStr(name, "콜대기") {
-s.mark := true
-if (el.CT == 50000) {
-s.btnN++
-if (!s.btn)
-s.btn := el.Rect
-}
-}
-}
-sc := 0
-if (s.chk)
-s.state := UIAHelper.GetToggleState(s.chk.ref, true)
-s.plan := SoftReservePlan(s.chk ? true : false, s.txt, s.state)
-st := ""
-s.call := FlowScan.IsSoftphoneInCall(hwnd, &st), s.status := st
-return s
-}
-static ReadNote() {
-global WorkFileName, WorkFileNameNoExt
-nt := { hwnd: GetWorkNotepadHwnd(), back: 0, ctl: 0, textOk: false }
-if (!nt.hwnd) {
-nameRx := "^[*●•]?\s*(?:\Q" WorkFileName "\E(?:$|\.\s|[\s,:;•●*(\-])|\Q" WorkFileNameNoExt "\E(?:$|\.\s))"
-for nh in WinGetList("ahk_exe notepad.exe") {
-if this.Over("F1", "메모장 탭")
-break
-sc := UIAHelper.Scan(nh, UIAHelper.CondCT(50019), "점검메모장")
-for el in sc
-if (el.CT == 50019 && RegExMatch(Trim(el.Name), nameRx))
-nt.back++
-}
-return nt
-}
-nt.ctl := NoteEditCtl(nt.hwnd)
-for ctrl in NoteBodyIds(nt.ctl) {
-try {
-ControlGetText(ctrl, "ahk_id " nt.hwnd)
-nt.textOk := true
-break
-}
-}
-return nt
-}
-static F1(m, s, nt) {
-global SoftphoneChromeHwnd
-this.Flow("F1 고객정보 추출 (소프트폰 · 상담 1번 탭 · 업무.txt · CSMS)")
-if (!s.hwnd)
-this.Hide("F1-1~4", "소프트폰 (창 없음)")
-else {
-this.Step("F1-1", "소프트폰 읽기", (s.n > 0) ? this.Ok("이름 있는 요소 " s.n "개" ((s.hwnd == SoftphoneChromeHwnd) ? "" : " (등록 안 됨 - 제목으로 찾음)"))
-: this.Bad("못 읽음 (" this.WinState(s.hwnd) ")"), this.NA(), this.NA())
-if (s.n > 0) {
-this.Step("F1-2", "업무예약 체크 칸", !s.chk ? this.Bad(s.txt ? "체크 칸 없음 - 글자만 보임" : "못 찾음") : this.Ok((s.chkN > 1) ? "첫 것 (" s.chkN "개)" : "1개")
-, !s.chk ? this.NA() : (s.state == 1) ? this.NA("이미 켜짐 - 누르지 않음") : this.Press(s.chk)
-, !s.chk ? this.NA() : (s.state == -1 || s.state == 2) ? this.Bad("체크 상태 판정 불가 (" s.state ")") : this.Ok("체크 상태 " s.state " 읽힘"))
-this.Step("F1-3", "콜대기 단추", !s.btn ? this.Bad("못 찾음") : this.Ok((s.btnN > 1) ? "첫 것 (" s.btnN "개)" : "1개"), this.Press(s.btn)
-, (s.call == -1) ? this.Bad("통화 감시 신호 판정 불가") : this.Ok("통화 감시 신호 읽힘 (F1-4)"))
-this.Step("F1-4", "통화 표지·상태 글자", s.mark ? this.Ok("소프트폰 표지 보임") : this.Bad("소프트폰 표지(업무예약·콜대기) 없음 - 상태 글자를 안 읽음")
-, this.NA(), (s.call == -1) ? this.Bad("판정 불가 (-1)")
-: this.Ok(((s.call == 1) ? "통화중" : "통화중 아님") " / 상태 글자 " ((s.status != "") ? "'" s.status "'" : "없음·애매함")))
-} else
-this.Hide("F1-2~4", "소프트폰 단계 (창을 못 읽음)")
-}
-mb := this.MainBad(m, "F1-5~11", "상담 1번 탭·CSMS")
-if (!mb && !m.hwnd)
-this.Hide("F1-5~11", "상담 1번 탭·CSMS (상담 창 없음)")
-else if (!mb) {
-i := m.info
-if !(i && (m.phoneOn + m.phoneOff || i.phone || i.name))
-this.Hide("F1-5~6", "상담 1번 탭 (인입번호·고객명이 보이지 않음)")
-else {
-this.Step("F1-5", "인입번호", (m.phoneOn == 1) ? this.Ok("화면 안 1개") : (m.phoneOn > 1) ? this.Ok("화면 안 " m.phoneOn "개 (첫 것)")
-: (m.phoneOff) ? this.Bad("화면 밖에만 " m.phoneOff "개 (c37 - 화면 안 값만 씀)") : this.Bad("못 찾음"), this.NA()
-, i.phone ? this.Ok("v7 F1 읽기 읽힘 (번호는 안 적음)") : this.Bad("v7 F1 읽기 못 읽음"))
-this.Step("F1-6", "고객명", (i.nameSrc == "인사말") ? this.Ok("1순위 인사말") : (i.nameSrc != "") ? this.Bad("1순위 인사말 없음 - 2순위 '" i.nameSrc "'로 읽힘")
-: this.Bad("못 찾음 (인사말·선택된 탭·화면 안 제목 모두 없음)"), this.NA(), this.NA("(이름은 안 적음)"))
-}
-c := m.csms
-if !(c && (c.input || c.tab || c.button || c.combo))
-this.Hide("F1-8~11", "CSMS (2번 탭이 앞이 아님)")
-}
-if (!nt.hwnd && !nt.back)
-this.Hide("F1-7", "업무.txt 메모장 (열려 있지 않음 - F1이 새로 엶)")
-else
-this.Step("F1-7", "업무.txt 메모장 본문", nt.hwnd ? this.Ok("제목으로 찾음") : this.Bad("탭 메모장 뒤 탭에만 있음 (" nt.back "개) - 탭 선택(대체 길)")
-, !nt.hwnd ? this.NA() : nt.ctl ? this.Ok("본문 컨트롤 찾음") : this.Bad("보이는 본문 컨트롤 못 찾음")
-, !nt.hwnd ? this.NA() : nt.textOk ? this.Ok("본문 읽힘 (글은 안 적음)") : this.Bad("본문을 못 읽음 - 기록 확인 못 함"))
-c := m.csms
-if (m.hwnd && m.n > 0 && c && (c.input || c.tab || c.button || c.combo)) {
-tabN := this.Count(m, "고객 통합 관리", 50019)
-this.Step("F1-8", "CSMS 하단 탭", c.tab ? this.Ok((tabN > 1) ? "가장 아래 것 (" tabN "개)" : "1개") : this.Bad("못 찾음")
-, !c.tab ? this.NA() : (c.tabSel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(c.tab)
-, !c.tab ? this.NA() : (c.tabSel == -1) ? this.Bad("선택 상태 판정 불가 (-1)") : this.Ok("선택 상태 " c.tabSel " 읽힘"))
-if (!c.combo)
-this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Bad("입력칸을 못 골라 콤보를 정하지 않음" (c.HasOwnProp("pairN") ? " (콤보가 붙은 입력칸 " c.pairN "개 · '연락처' 값 " c.contactN "개 · 값 못 읽음 " c.unreadN "개)" : "")), this.NA(), this.NA())
-else if (c.comboVal == "계약자연락처")
-this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.NA("이미 '계약자연락처' - 누르지 않음"), this.Ok("콤보 값 읽힘"))
-else if !this.Over("F1-9", "연락처 종류 콤보·'계약자연락처'") {
-lo := FlowScan.ScanCsmsListOption(m.hwnd, "계약자연락처", c.combo)
-this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.Press(c.combo)
-, lo.any ? ((lo.n == 1) ? this.Ok("목록 열림 - '계약자연락처' 1개") : this.Bad("목록 열림 - '계약자연락처' " lo.n "개"))
-: this.Ask("목록을 연 뒤 '계약자연락처' 1개인지 (목록을 연 채 다시)"))
-}
-this.Step("F1-10", "CSMS 입력칸 (커서)", c.input ? this.Ok("연락처 종류 칸이 붙은 입력칸·조회 짝 1개")
-: this.Bad("연락처 종류 칸이 붙은 입력칸·조회 짝이 정확히 1개가 아님 - 화면 안 '입력하세요.' " this.Count(m, "입력하세요.", 50004) " · '조회' " this.Count(m, "조회", 50000))
-, this.Cursor("입력하세요.", 0, c.input), this.CursorValue(c.input))
-this.Step("F1-11", "'조회' 단추", c.button ? this.Ok("1개 (짝)") : this.Bad("입력칸을 못 골라 정하지 않음"), this.Press(c.button), this.NA())
-}
-}
-static F2a(m) {
-this.Flow("F2 1부 (구독여부·계약번호 · 서랍 제품검색)")
-if this.MainBad(m, "F2a", "상담 화면")
-return
-if (!m.hwnd || !m.entry) {
-this.Hide("F2a-1", "F2 1부 (상담 창 없음·못 읽음)"), this.Hide("F2a-3~10", "F2 1부 (상담 창 없음·못 읽음)")
-return
-}
-e := m.entry, d := m.drawer, il := m.inline
-onPage := (e.pencil || e.pencilHidden)
-editing := (e.pencil && e.pencil.alreadyEditing) || (il && (il.subCombo || il.contractEdit))
-if (!onPage)
-this.Hide("F2a-1", "연필 (고객상담 화면 아님)")
-else {
-this.Step("F2a-1", "'구독여부 편집' 연필", e.pencil ? this.Ok(e.pencil.alreadyEditing ? "이미 편집 모드 (계약번호 칸)" : "1개") : this.Bad("기준 범위 밖 - 맨 위로 스크롤(대체 길)")
-, !e.pencil ? this.NA() : e.pencil.alreadyEditing ? this.NA("이미 편집 - 누르지 않음") : this.Press(e.pencil)
-, editing ? this.Ok("편집 칸 보임") : this.Ask("누른 뒤 편집 칸이 열리는지 (편집 모드를 연 채 다시)"))
-}
-if (!editing)
-this.Hide("F2a-3~5", "구독여부 콤보·'Y'·계약번호 칸 (편집 모드 아님)")
-else {
-sc := il ? il.subCombo : 0
-this.Step("F2a-3", "구독여부 콤보", sc ? this.Ok((this.Count(m, "구독여부", 50003) + this.Count(m, "구독여부", 50000) > 1) ? "범위 안 첫 것" : "1개") : this.Bad("못 찾음 (계약번호 칸만 보임)")
-, !sc ? this.NA() : (sc.value == "Y") ? this.NA("이미 'Y' - 누르지 않음") : this.Press(sc)
-, !sc ? this.NA() : (sc.value != "") ? this.Ok("값 " UIAHelper.NameShown(sc.value) " 읽힘") : this.Bad("값을 못 읽음"))
-if (sc && sc.value == "Y")
-this.Step("F2a-4", "'Y' 항목", this.Ok("이미 'Y'"), this.NA("누르지 않음"), this.Ok("콤보 값 'Y'"))
-else {
-yOn := this.Count(m, "Y", 50007), yo := il ? (il.yOption ? il.yOption : il.yListOpt) : 0
-f := (il && il.yOption) ? this.Ok("화면 안 1개") : (yOn > 1) ? this.Bad("화면 안 " yOn "개 - 여럿 (c43)")
-: (il && il.yListOpt) ? this.Bad("목록 안 화면 밖 'Y' (6.2.0 대체 길)") : this.Ask("목록을 연 뒤 'Y' 1개인지 (목록을 연 채 다시)")
-this.Step("F2a-4", "'Y' 항목", f, this.Press(yo), sc ? this.Ok("콤보 값 읽힘 (누른 뒤 'Y'를 값으로 확인)") : this.Bad("콤보를 못 찾아 값 확인 못 함"))
-}
-ce := (il && il.contractEdit) ? il.contractEdit : (e.pencil && e.pencil.alreadyEditing) ? e.pencil.contractEdit : 0
-hp := false
-if (ce)
-UIAHelper.GetValue(ce.ref, &hp)
-this.Step("F2a-5", "구독계약번호 칸 (커서)", ce ? this.Ok("1개") : (il && il.hidden) ? this.Bad("범위 밖 - 맨 위로 스크롤(대체 길)") : this.Bad("못 찾음")
-, this.Cursor("구독계약번호", 0, ce), !ce ? this.NA() : hp ? this.Ok("칸 값 읽힘 (값은 안 적음)") : this.Bad("값 패턴 없음 - 입력 확인 못 함"))
-}
-if (!onPage && !(d && d.isSearchOpen))
-this.Hide("F2a-6", "서랍 열기 (고객상담 화면 아님)")
-else if (d && d.isSearchOpen)
-this.Step("F2a-6", "서랍 열기", this.Ok("이미 열림"), this.NA("누르지 않음"), this.Ok("탭 보임"))
-else
-this.Step("F2a-6", "서랍 열기", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn)
-, this.Ask("누른 뒤 서랍(제품검색 탭)이 열리는지"))
-if !(d && d.isSearchOpen) {
-this.Hide("F2a-7~10", "제품검색 탭·Search·목록 (서랍 닫힘)")
-return
-}
-this.TabStep("F2a-7", "'제품검색' 탭", d.prodTab)
-if (this.ActiveTab(m) != "prod") {
-this.Hide("F2a-8~10", "제품 Search·목록 (서랍이 증상검색 탭)")
-return
-}
-this.Step("F2a-8", "제품 Search 칸 (커서)", d.searchInput ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 'Search' " this.Count(m, "Search", 50004))
-, this.Cursor("Search", 50004, d.searchInput), this.NA("(검색 뒤 목록 행 = F2a-9)"))
-this.RowsStep("F2a-9", "제품(중) 목록 행 (선택 상태)", m.rows.Has(2) ? m.rows[2] : 0)
-this.RowsStep("F2a-10", "제품(소) 목록 행 (선택 상태)", m.rows.Has(3) ? m.rows[3] : 0)
-}
-static ActiveTab(m) {
-d := m.drawer
-if (d.prodTab && this.SelOf(d.prodTab) == 1)
-return "prod"
-if (d.sympTab && this.SelOf(d.sympTab) == 1)
-return "symp"
-return (m.rows.Has(2) && m.rows[2].items.Length) ? "prod" : "symp"
-}
-static TabStep(id, name, tab) {
-if (!tab)
-return this.Step(id, name, this.Bad("못 찾음"), this.NA(), this.NA())
-sel := this.SelOf(tab)
-this.Step(id, name, this.Ok("1개"), (sel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(tab)
-, (sel != -1) ? this.Ok("선택 상태 " sel " 읽힘") : this.Bad("선택 상태 -1 - 350ms 뒤 화면으로 대신 확인(서브)"))
-}
-static RowsStep(id, name, r) {
-if (!r)
-return this.Step(id, name, this.Bad("목록을 읽지 못함 (시간 한도 등)"), this.NA(), this.NA())
-if (!r.ok || r.mixed || r.scrolled)
-return this.Step(id, name, this.Bad(!r.ok ? "목록 화면 읽기 실패" : r.mixed ? "열 범위에 다른 열 행이 섞임 (크롬 확대?)" : "스크롤돼 위 행이 가려짐"), this.NA(), this.NA())
-if (!r.items.Length)
-return this.Step(id, name, this.Ask("행 없음 (검색·고른 화면에서 다시)"), this.NA(), this.NA())
-n1 := 0, n0 := 0, nN := 0
-for x in r.items
-(x.selected == 1) ? n1++ : (x.selected == 0) ? n0++ : nN++
-this.Step(id, name, this.Ok("행 " r.items.Length "개"), this.Press(r.items[1])
-, (nN == r.items.Length) ? this.Bad("선택 상태 -1뿐 (선택이 UIA에 안 나옴)") : this.Ok("선택 1 " n1 " · 0 " n0 " · -1 " nN))
-}
-static F2b(m) {
-this.Flow("F2 2부 (AI 추천 · 서랍 증상검색 · [저장])")
-if this.MainBad(m, "F2b", "상담 화면")
-return
-if (!m.hwnd || !m.entry) {
-this.Hide("F2b-1~7", "F2 2부 (상담 창 없음·못 읽음)")
-return
-}
-e := m.entry, d := m.drawer
-if !(e.pencil || e.pencilHidden || (d && (d.aiBtn || d.aiOutside)))
-this.Hide("F2b-1", "'AI 추천' (고객상담 화면 아님)")
-else
-this.Step("F2b-1", "'AI 추천' 단추", d.aiBtn ? this.Ok("영역 안 1개" (d.aiOutside ? " (영역 밖 " d.aiOutside "개)" : ""))
-: d.aiOutside ? this.Bad("영역 밖에만 " d.aiOutside "개 - 맨 위로 스크롤(대체 길)") : this.Bad("못 찾음"), this.Press(d.aiBtn), this.NA("(추천 창은 감시가 봄)"))
-if !(d && d.isSearchOpen) {
-this.Hide("F2b-2~7", "증상검색·[저장] (서랍 닫힘)")
-return
-}
-this.TabStep("F2b-2", "'증상검색' 탭", d.sympTab)
-symp := (this.ActiveTab(m) == "symp")
-if (!symp)
-this.Hide("F2b-3~4", "증상 Search·증상 행 (서랍이 제품검색 탭)")
-else {
-this.Step("F2b-3", "증상 Search 칸 (커서)", d.searchInput ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 'Search' " this.Count(m, "Search", 50004))
-, this.Cursor("Search", 50004, d.searchInput), this.NA("(검색 뒤 증상 행 = F2b-4)"))
-this.RowsStep("F2b-4", "증상 행 (선택 상태 - D3)", m.rows.Has(3) ? m.rows[3] : 0)
-}
-this.Step("F2b-5", "서랍 [저장]", d.saveBtn ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 '저장' " this.Count(m, "저장", 50000))
-, this.Press(d.saveBtn), this.NA("(저장 확인 = F2b-6)"))
-r := m.rows.Has(3) ? m.rows[3] : 0
-this.Step("F2b-6", "저장 확인 신호 (D5)", this.NA(), this.NA()
-, (r && r.ok && !r.mixed && !r.scrolled) ? this.Ask("저장 뒤 2초 안 3열 목록 비워짐·시간 (WAIT 줄·uia_test Ctrl+Shift+F10)") : this.Bad("3열 목록을 못 읽음 - 신호를 볼 수 없음"))
-this.Step("F2b-7", "서랍 접기", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn), this.Ok("서랍 열림 판정 읽힘"))
-}
-static Rec(m) {
-this.Flow("추천 선택 (상담 결과 추천 창)")
-if this.MainBad(m, "R", "상담 결과 추천 창")
-return
-md := m.modal
-if (m.modalOpen != 1) {
-this.Hide("R-1~4", "추천 창 (떠 있지 않음)")
-return
-}
-this.Step("R-1", "추천 창 열림 판정", (md && md.isOpen) ? this.Ok("가벼운 판정 1 · 칸 판정 1") : this.Bad("가벼운 판정 1 / 칸 판정 0 (라디오 그룹 위 '처리내용' 칸 없음)"), this.NA(), this.NA())
-if !(md && md.isOpen)
-return this.Hide("R-2~4", "추천 창 칸 (칸 판정 0)")
-vis := [], nN := 0, s := ""
-for i, rc in md.rowCells {
-if (rc.off)
-continue
-vis.Push(rc), nN += (rc.chk == -1)
-s .= ((s != "") ? " · " : "") i "번 " rc.chk
-}
-this.Step("R-2", "유형 체크 칸", vis.Length ? this.Ok("보이는 행 " vis.Length "개" ((md.rowCells.Length > vis.Length) ? " (가려진 행 " md.rowCells.Length - vis.Length ")" : "")) : this.Bad("못 찾음")
-, vis.Length ? this.Press(vis[1]) : this.NA(), !vis.Length ? this.NA() : (nN == vis.Length) ? this.Bad("체크 상태 -1뿐") : this.Ok("체크 상태 읽힘 (" s ")"))
-fr := md.freeRadio
-this.Step("R-3", "'무상' 라디오 (#121)", fr ? this.Ok("유/무상 그룹 안 1개") : this.Bad("못 찾음"), !fr ? this.NA() : (fr.selected == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(fr)
-, !fr ? this.NA() : (fr.selected != -1) ? this.Ok("선택 상태 " fr.selected " 읽힘") : this.Bad("선택 상태 -1 (선택 확인 못 함)"))
-this.Step("R-4", "'처리내용' 칸 (커서)", md.bodyEdit ? this.Ok("1개") : this.Bad("못 찾음"), this.Cursor("처리내용", 0, md.bodyEdit), this.NA("(이력셋 붙여넣기 = F4-1)"))
-}
-static F3(m) {
-global F3ResultTarget
-this.Flow("F3 처리결과 · 발송업무")
-if this.MainBad(m, "F3", "상담 화면")
-return
-r := m.result, target := Trim(F3ResultTarget)
-if !(r && r.ok && (r.row || r.pencil || r.combo || r.ambiguous != ""))
-this.Hide("F3-1~4", "처리결과 (칸이 화면에 없음)")
-else if (target == "")
-this.Step("F3-1", "처리결과 보기 줄·연필", this.NA("[옵션] 처리결과 비어 있음 - 단계 건너뜀"), this.NA(), this.NA())
-else {
-if (r.combo)
-this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("편집 모드 (콤보 보임)"), this.NA("연필 누르지 않음"), this.Ok("콤보 보임"))
-else if (r.row && F3ResultKept(r.rowValue, target))
-this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("줄 1개"), this.NA("이미 " UIAHelper.NameShown(r.rowValue) " - 건너뜀"), this.Ok("보기 값 읽힘"))
-else
-this.Step("F3-1", "처리결과 보기 줄·연필", (r.ambiguous != "") ? this.Bad("여럿 (" r.ambiguous ")") : (r.row && r.pencil) ? this.Ok("줄·연필 1개씩")
-: this.Bad(r.row ? "연필 못 찾음" : "줄 못 찾음"), this.Press(r.pencil), this.Ask("누른 뒤 콤보가 열리는지 (편집 모드를 연 채 다시)"))
-if (!r.combo)
-this.Hide("F3-2~4", "처리결과 콤보·항목·짝 (편집 모드 아님)")
-else {
-cb := r.combo
-kept := F3ResultKept(cb.value, target)
-this.Step("F3-2", "처리결과 콤보", this.Ok("1개"), kept ? this.NA("이미 " UIAHelper.NameShown(cb.value) " - 누르지 않음") : this.Press(cb)
-, (cb.expanded != -1) ? this.Ok("펼침 " cb.expanded " · 값 " UIAHelper.NameShown(cb.value) " 읽힘") : this.Bad("펼침 상태 판정 불가 (-1)"))
-if (kept)
-this.Step("F3-3", "[옵션] 처리결과 항목", this.Ok("이미 골라져 있음"), this.NA("누르지 않음"), this.Ok("콤보 값"))
-else
-this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
-: this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
-ld := r.HasOwnProp("loading") ? r.loading : 0
-this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs > 1) ? this.Bad("화면 안 짝 " r.pairs "개")
-: (r.pairs == 1 && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개 · 지금 화면 로딩 " ld "개 (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음)")
-: this.Ask("화면 안 짝 " r.pairs "개" ((r.pairs == 1) ? " · [저장] 사용 불가" : "") " - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
-, !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩이 누르기 직전보다 늘었다 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)"))
-}
-}
-sd := m.send
-if !(sd && (sd.sendTab || sd.titleEdit || sd.bodyEdit)) {
-this.Hide("F3-5~8", "발송업무 (탭·칸이 화면에 없음)")
-return
-}
-this.Step("F3-5", "'발송업무' 탭", sd.sendTab ? this.Ok("1개") : this.Bad("탭이 기준 위로 밀림 - 스크롤 요청(대체 길 #164)")
-, sd.titleEdit ? this.NA("제목 칸이 보여 누르지 않음") : this.Press(sd.sendTab), sd.titleEdit ? this.Ok("패널 안 제목 칸 보임") : this.Ask("누른 뒤 제목 칸이 보이는지"))
-for x in [["F3-6", "제목", sd.titleEdit], ["F3-7", "내용", sd.bodyEdit]]
-this.Step(x[1], x[2] " 칸 (커서)", x[3] ? this.Ok("패널 안 1개")
-: this.Bad("패널 안 화면 안에 없음 (화면 안 " this.Count(m, x[2], 50004) " · 밖 " this.Count(m, x[2], 50004, false) ") - 스크롤 요청(대체 길 #164)")
-, this.Cursor(x[2], 50004, x[3]), !x[3] ? this.NA() : x[3].HasOwnProp("hasText") ? this.Ok("칸 값 읽힘 (값은 안 적음)") : this.Bad("칸 값을 못 읽음"))
-if !(sd.titleEdit || sd.bodyEdit)
-this.Hide("F3-8", "'보내기' (패널이 안 보임)")
-else
-this.Step("F3-8", "'보내기' 단추", (sd.sendBtnCount == 1) ? this.Ok("패널 안 1개") : this.Bad("패널 안 " sd.sendBtnCount "개 (정확히 1개일 때만 누름)"), this.Press(sd.sendBtn)
-, !sd.sendBtn ? this.NA() : (sd.sendBtn.enabled == -1) ? this.Bad("사용 가능 판정 불가") : this.Ask("보낸 뒤 두 칸 비워짐 (6초)"))
-}
-static F4() {
-this.Flow("F4 이력셋·변수 붙여넣기")
-fa := WinActive("A"), proc := ""
-try proc := WinGetProcessName("ahk_id " fa)
-if (proc == "") {
-this.Step("F4-1", "붙일 창 커서", this.Bad("앞 창을 못 읽음"), this.NA(), this.NA())
-return
-}
-if IsBrowserExe(proc)
-c := ChromeEditFocused() ? this.Ok("크롬 편집칸 (50004)") : this.Bad("커서 요소가 편집칸이 아님 - 1초 기다린 뒤 그냥 진행")
-else if (proc = "notepad.exe")
-c := NotepadBodyFocused(fa) ? this.Ok("메모장 본문") : this.Bad("메모장 커서가 본문이 아님 - 1초 기다린 뒤 그냥 진행")
-else
-c := this.Bad("신호 없는 창 - 150ms 고정 대기")
-this.Step("F4-1", "붙일 창 커서", this.Ok("앞 창 " proc), this.NA(), c)
-}
-static E0(rd, m, s := 0) {
-global ScriptVersion, HKLibVersion, HKLibWant
-this.Flow("엔진 E0")
-bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청")
-this.Step("E0-1", "화면 읽기 준비 (c33)", this.NA(), this.NA(), (bad == "") ? this.Ok("UIA·조건 필터·캐시 요청 3종 됨 (호출 시간 한도는 쓰지 않음 - 7.1.0 결정)") : this.Bad("안 됨:" bad))
-if (!m.hwnd || m.n <= 0)
-this.Hide("E0-2", "렌더 창 vs 웹 문서 (상담 창을 못 읽음)")
-else
-this.RenderVsDoc(m)
-if (!m.rows.Count)
-this.Hide("E0-3", "상태 캐시 비교 (서랍 목록 없음)")
-else
-this.CacheCmp(m)
-this.Step("E0-4", "logs 폴더 쓰기", this.NA(), this.NA(), rd.log ? this.Ok("됨") : this.Bad("안 됨 - 오류 파일·점검 파일·WAIT 줄을 못 남김"))
-this.Step("E0-5", "라이브러리 판", this.NA(), this.NA(), (HKLibVersion == HKLibWant) ? this.Ok("HK " ScriptVersion " · lib " HKLibVersion) : this.Bad("lib " HKLibVersion " (원하는 판 " HKLibWant ")"))
-this.Cost(m, s)
-}
-static RenderVsDoc(m) {
-id := "E0-2", nm := "렌더 창 vs 웹 문서 (c31)"
-if this.Over(id, nm)
-return
-render := UIAHelper.WakeChromeAccessibility(m.hwnd), top := UIAHelper.TopOf(m.hwnd)
-if (!render || render == top)
-return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창(Chrome_RenderWidgetHostHWND)이 없음 - 크롬 창 자체를 읽음"))
-rRoot := UIAHelper.ElementFromHandle(render), doc := UIAHelper.TopDocOf(top)
-if (!rRoot)
-return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창 루트를 못 받음"))
-parts := "", same := true, renderEmpty := true
-for x in [["F2시작", [50000, 50004, 50019, 50032]], ["목록", [50024, 50032]], ["처리결과", [50007, 50000, 50003, 50032, 50017]]] {
-if this.Over(id, nm " " x[1])
-return
-cond := UIAHelper.CondCT(x[2]*)
-a := this.Keys(rRoot, cond, &na, &ta), nb := 0, tb := 0, k := 0
-if (doc) {
-b := this.Keys(doc, cond, &nb, &tb)
-for key in b
-if a.Has(key)
-k++
-}
-same := same && doc && (na == nb && k == nb)
-renderEmpty := renderEmpty && (na == 0)
-parts .= ((parts != "") ? " / " : "") x[1] " 렌더 " na "개 " ta "ms · 문서 " (doc ? nb "개 " tb "ms · 같은 짝 " k : "못 찾음")
-}
-this.Note("E0-2 " parts)
-this.Step(id, nm, this.NA(), this.NA(), renderEmpty ? this.Bad("렌더 창이 비어 웹 문서(서브)로만 읽힘") : this.Ok("렌더 창(메인)으로 읽힘" (same ? " · 문서와 같음" : " · 문서와 다름")))
-}
-static Keys(root, cond, &n, &ms) {
-t := this.Ms()
-arr := UIAHelper.FindAllElements(root, cond)
-n := UIAHelper.ArrLen(arr), ms := Round(this.Ms() - t)
-k := Map()
-for el in UIAScan(0, arr, n) {
-r := el.Rect
-k[el.CT "|" r.x "," r.y "," r.w "," r.h] := true
-}
-return k
-}
-static CacheCmp(m) {
-id := "E0-3", nm := "상태 캐시 비교 (①)"
-if this.Over(id, nm)
-return
-n := 0, miss := 0, diff := 0, per := "", perM := Map(), prev := UIAHelper.stateCacheOK
-try {
-UIAHelper.stateCacheOK := true
-sc := UIAHelper.Scan(m.hwnd, UIAHelper.CondCT(50024, 50032), "점검캐시", "state")
-for el in sc {
-if (el.CT != 50024)
-continue
-n++
-if !this.CacheGot(el)
-miss++
-lv := UIAEl.Borrow(el.Ptr)
-c := this.States(el), l := this.States(lv)
-for i, k in this.StateKeys
-if (c[i] !== l[i])
-diff++, perM[k] := (perM.Has(k) ? perM[k] : 0) + 1
-}
-sc := 0
-} finally {
-UIAHelper.stateCacheOK := prev
-}
-for k, v in perM
-per .= ((per != "") ? " · " : "") k " " v
-if (!n)
-return this.Step(id, nm, this.NA(), this.NA(), this.Ask("비교할 행 없음 (목록을 띄우고 다시)"))
-this.Step(id, nm, this.NA(), this.NA(), (!diff && !miss) ? this.Ok("행 " n "개 다름 0 - stateCacheOK 켜도 됨")
-: this.Bad("행 " n "개 다름 " diff ((per != "") ? " (" per ")" : "") " · 캐시 못 받음 " miss " - 실시간 유지"))
-}
-static States(el) => [UIAHelper.GetIsSelected(el), UIAHelper.GetToggleState(el), UIAHelper.GetExpandState(el), UIAHelper.GetAria(el), UIAHelper.GetEnabled(el), UIAHelper.GetSelectedState(el)]
-static CacheGot(el) {
-for pid in [30036, 30041, 30028, 30102, 30010]
-if !UIAHelper.CachedProp(el, pid, &v)
-return false
-return true
-}
-static reps := 3, cmpMs := 1000, raceN := 0
-static F1Words   := ["인입번호", "ARS", "고객님", "콜센터"]
-static SoftWords := ["통화중", "전화끊기", "업무예약", "대기", "후처리"]
-static Cost(m, s) {
-keep := this.maxMs
-if (A_TickCount - this.t0 < keep)
-this.maxMs := Max(keep, (A_TickCount - this.t0) + this.costMs)
-try this.CostRun(m, s)
-finally this.maxMs := keep
-}
-static costMs := 6000
-static CostRun(m, s) {
-softOk := IsObject(s) && s.hwnd && s.n > 0
-if ((m.hwnd && m.n > 0) || softOk)
-this.Note("E0-6~10 스캔 비용 비교 (최적화 실측): 같은 루트를 번갈아 " this.reps "번까지 재어 가운데 ms · ms = 받기 + 5개 미만이면 단추 확인 1번 (Scan과 같음) · 요소 개수만 적음")
-if (!m.hwnd || m.n <= 0)
-this.Hide("E0-6~9", "스캔 비용 비교 (상담 창을 못 읽음)")
-else if this.Over("E0-6~9", "스캔 비용 비교")
-root := 0
-else if !(root := this.RootOf(m.hwnd, &where))
-this.Add("읽기 실패", "E0-6~9", "스캔 비용 비교", "상담 창 스캔 루트를 못 받음")
-else {
-this.NameCmp("E0-6", "이름 조건 비교 (F1-1)", root, where, this.F1Words, true)
-this.InlineCmp(root, where)
-this.DrawerCmp(m, root, where)
-}
-root := 0
-if (!softOk)
-this.Hide("E0-10", "소프트폰 이름 조건 비교 (소프트폰 창 없음·못 읽음)")
-else if this.Over("E0-10", "소프트폰 이름 조건 비교")
-root := 0
-else if !(root := this.RootOf(s.hwnd, &where))
-this.Add("읽기 실패", "E0-10", "소프트폰 이름 조건 비교", "소프트폰 스캔 루트를 못 받음")
-else
-this.NameCmp("E0-10", "소프트폰 이름 조건 비교 (F1-1)", root, where, this.SoftWords, false)
-}
-static NameCmp(id, nm, root, where, words, light) {
-if this.Over(id, nm) {
-if (light)
-this.Over("E0-7", "가벼운 캐시 (ENG-6)")
-return
-}
-cur := UIAHelper.CondNameNotEmpty(), wc := this.WordCond(words*), cr := light ? this.LightReq() : 0
-vs := [{ root: root, cond: cur, cr: 0 }]
-if (wc)
-vs.Push({ root: root, cond: wc, cr: 0 })
-if (cr)
-vs.Push({ root: root, cond: cur, cr: cr })
-r := this.Race(vs)
-a := r[1], b := wc ? r[2] : 0, l := cr ? r[r.Length] : 0
-tail := " (" where " · " this.RepTxt() ")"
-if (a.n < 0)
-c := this.Bad("지금 조건으로 못 읽음" tail)
-else if (!wc)
-c := this.Bad(this.Fmt("지금", a) " / 낱말 조건을 못 만듦 (Windows 10 1809 전) - 지금 조건 유지" tail)
-else if (b.n < 0)
-c := this.Bad(this.Fmt("지금", a) " / 낱말 조건으로 못 읽음" tail)
-else {
-use := 0, miss := 0, need := Map(), got := Map()
-for el in UIAScan(0, a.arr, a.n)
-if this.HasWord(el.Name, words)
-k := this.ElKey(el), need[k] := (need.Has(k) ? need[k] : 0) + 1, use++
-for el in UIAScan(0, b.arr, b.n)
-k := this.ElKey(el), got[k] := (got.Has(k) ? got[k] : 0) + 1
-for k, v in need
-miss += Max(0, v - (got.Has(k) ? got[k] : 0))
-need := 0, got := 0
-txt := this.Fmt("지금", a) " / " this.Fmt("낱말 조건", b) " / 판정에 쓰는 요소 " use "개 · 빠짐 " miss tail
-c := miss ? this.Bad(txt " - 빠지는 요소가 있음 (지금 조건 유지)")
-: !use ? this.Ask(txt " - 판정 낱말이 든 요소 0개 (고객 화면을 띄우고 다시)")
-: this.Ok(txt " - 결과 같음 (낱말 조건 써도 됨)")
-}
-this.Step(id, nm, this.NA(), this.NA(), c)
-if (!light)
-return
-if (a.n < 0)
-c := this.Bad("지금 조건으로 못 읽음" tail)
-else if (!cr)
-c := this.Bad("가벼운 캐시 요청을 못 만듦 - 지금 캐시 유지" tail)
-else {
-txt := "이름 있는 요소: 지금 캐시(이름·종류·클래스·화면밖·영역) " a.n "개 " a.ms "ms / 가벼운 캐시(이름·종류·화면밖) " l.n "개 " l.ms "ms" tail
-c := (l.n < 0) ? this.Bad("가벼운 캐시로 못 읽음" tail)
-: (l.n != a.n) ? this.Ask(txt " - 개수 다름 (화면이 바뀜 - 다시)")
-: this.Ok(txt)
-}
-this.Step("E0-7", "가벼운 캐시 (ENG-6)", this.NA(), this.NA(), c)
-}
-static InlineCmp(root, where) {
-id := "E0-8", nm := "편집칸 조건 50007 빼기 (F2-2)"
-if this.Over(id, nm)
-return
-c1 := UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), c2 := UIAHelper.CondCT(50004, 50000, 50003, 50032)
-if (!c1 || !c2)
-return this.Step(id, nm, this.NA(), this.NA(), this.Bad("조건을 못 만듦"))
-r := this.Race([{ root: root, cond: c1, cr: 0 }, { root: root, cond: c2, cr: 0 }])
-a := r[1], b := r[2], tail := " (" where " · " this.RepTxt() ")"
-if (a.n < 0 || b.n < 0)
-return this.Step(id, nm, this.NA(), this.NA(), this.Bad("못 읽음" tail))
-this.Step(id, nm, this.NA(), this.NA(), this.Ok(this.Fmt("지금", a) " / " this.Fmt("50007 뺌", b) " · 빠진 목록 항목 약 " (a.n - b.n) "개" tail))
-}
-static DrawerCmp(m, root, where) {
-id := "E0-9", nm := "서랍 안에서 찾기 (ENG-2)"
-d := m.drawer
-if !(IsObject(d) && d.isSearchOpen)
-return this.Hide(id, "서랍 안에서 찾기 (서랍이 닫힘)")
-if this.Over(id, nm)
-return
-anchor := d.prodTab ? d.prodTab : d.sympTab
-dlg := 0, dr := 0
-arr := UIAHelper.FindAllElements(root, UIAHelper.CondCT(50032))
-if (!arr)
-return this.Step(id, nm, this.NA(), this.NA(), this.Bad("서랍 창(50032) 찾기 스캔을 못 읽음 (다시 점검)"))
-for el in UIAScan(0, arr, UIAHelper.ArrLen(arr)) {
-if (el.CT != 50032 || Trim(el.Name) != "검색 도구")
-continue
-rc := el.Rect
-if (rc.w > 0 && rc.h > 0 && this.Inside(anchor, rc)) {
-dlg := el, dr := rc
-break
-}
-}
-arr := 0
-if (!dlg)
-return this.Step(id, nm, this.NA(), this.NA(), this.Bad("'검색 도구' 서랍 창(50032)을 못 찾음"))
-cond := UIAHelper.CondCT(50024, 50032)
-r := this.Race([{ root: root, cond: cond, cr: 0 }, { root: dlg, cond: cond, cr: 0 }])
-a := r[1], b := r[2], tail := " (" where " · " this.RepTxt() ")"
-if (a.n < 0 || b.n < 0)
-return this.Step(id, nm, this.NA(), this.NA(), this.Bad("못 읽음" tail))
-inArea := Map(), rowsA := 0, inA := 0, rowsB := 0, k := 0
-for el in UIAScan(0, a.arr, a.n) {
-if (el.CT != 50024)
-continue
-rowsA++, rc := el.Rect
-if this.Inside(rc, dr)
-inA++, key := this.RectKey(rc), inArea[key] := (inArea.Has(key) ? inArea[key] : 0) + 1
-}
-for el in UIAScan(0, b.arr, b.n) {
-if (el.CT != 50024)
-continue
-rowsB++, key := this.RectKey(el.Rect)
-if (inArea.Has(key) && inArea[key] > 0)
-k++, inArea[key] -= 1
-}
-txt := this.Fmt("전체", a) " (목록 행 " rowsA "개 · 서랍 영역 안 " inA "개) / " this.Fmt("서랍 창 아래", b) " (목록 행 " rowsB "개 · 같은 행 " k "개)" tail
-c := !inA ? this.Ask(txt " - 서랍 목록 행 없음 (검색해 목록을 띄우고 다시)")
-: (k == inA) ? this.Ok(txt " - 목록 행이 모두 서랍 창 아래 (추천 창 확인 #45는 따로 필요)")
-: this.Bad(txt " - 서랍 창 아래에 없는 행 " (inA - k) "개 (안에서 찾기 못 씀)")
-this.Step(id, nm, this.NA(), this.NA(), c)
-}
-static Race(vs) {
-out := [], t0 := A_TickCount
-for v in vs
-out.Push({ n: -1, ms: 0, tf: false, arr: 0, all: [] })
-this.raceN := 0
-Loop this.reps {
-if (A_Index > 1 && (A_TickCount - t0 >= this.cmpMs || A_TickCount - this.t0 >= this.maxMs))
-break
-for i, v in vs {
-o := out[i], o.arr := 0
-t := this.Ms()
-arr := v.cr ? this.FindWith(v.root, v.cond, v.cr) : UIAHelper.FindAllElements(v.root, v.cond)
-n := UIAHelper.ArrLen(arr)
-if (arr && n < 5)
-o.tf := true, UIAHelper.TreeFilled(v.root, n, v.cond)
-o.all.Push(this.Ms() - t), o.arr := arr, o.n := arr ? n : -1
-}
-this.raceN := A_Index
-}
-for o in out
-o.ms := Round(this.Mid(o.all))
-return out
-}
-static Mid(list) {
-a := []
-for x in list {
-i := a.Length + 1
-while (i > 1 && a[i - 1] > x)
-i--
-a.InsertAt(i, x)
-}
-return a.Length ? a[(a.Length + 1) // 2] : 0
-}
-static RepTxt() => (this.raceN > 1) ? this.raceN "번 가운데" : "1번"
-static Fmt(label, o) => label " " o.n "개 " o.ms "ms" (o.tf ? " (5개 미만 - 단추 확인 1번 포함)" : "")
-static HasWord(name, words) {
-for w in words
-if InStr(name, w)
-return true
-return false
-}
-static ElKey(el) {
-r := el.Rect
-return el.CT "|" r.x "," r.y "," r.w "," r.h "|" el.Name
-}
-static RectKey(r) => r.x "," r.y "," r.w "," r.h
-static Inside(b, r) => (b.x + b.w / 2 >= r.x - 2 && b.x + b.w / 2 <= r.x + r.w + 2 && b.y + b.h / 2 >= r.y - 2 && b.y + b.h / 2 <= r.y + r.h + 2)
-static RootOf(hwnd, &where) {
-where := ""
-render := UIAHelper.WakeChromeAccessibility(hwnd), top := UIAHelper.TopOf(hwnd)
-if (render && (root := UIAHelper.ElementFromHandle(render)) && (render == top || UIAHelper.HasMatch(root, 4, UIAHelper.CondCT(50000)))) {
-where := (render == top) ? "창" : "렌더 창"
-return root
-}
-if (render && render != top && (doc := UIAHelper.TopDocOf(top))) {
-where := "웹 문서"
-return doc
-}
-return 0
-}
-static WordCond(words*) {
-if !UIAHelper.Init()
-return 0
-cond := 0
-try {
-for w in words {
-c := 0, bstr := DllCall("oleaut32\SysAllocString", "WStr", w, "Ptr")
-try {
-v := Buffer(24, 0), NumPut("UShort", 8, v, 0), NumPut("Ptr", bstr, v, 8)
-if (A_PtrSize = 8)
-ComCall(24, UIAHelper.uia, "Int", 30005, "Ptr", v, "Int", 3, "Ptr*", &c)
-else
-ComCall(24, UIAHelper.uia, "Int", 30005, "Int64", NumGet(v, 0, "Int64"), "Int64", NumGet(v, 8, "Int64"), "Int", 3, "Ptr*", &c)
-} finally {
-DllCall("oleaut32\SysFreeString", "Ptr", bstr)
-}
-if (!c)
-return 0
-c := ComValue(13, c)
-if (!cond) {
-cond := c
-} else {
-o := 0
-ComCall(28, UIAHelper.uia, "Ptr", cond, "Ptr", c, "Ptr*", &o)
-if (!o)
-return 0
-cond := ComValue(13, o)
-}
-}
-} catch {
-return 0
-}
-return cond
-}
-static LightReq() {
-if !UIAHelper.Init()
-return 0
-p := 0
-try ComCall(20, UIAHelper.uia, "Ptr*", &p)
-if (!p)
-return 0
-cr := ComValue(13, p)
-try {
-for pid in [30005, 30003, 30022]
-ComCall(3, cr, "Int", pid)
-} catch {
-return 0
-}
-return cr
-}
-static FindWith(root, cond, cr) {
-p := 0
-if (root && cond && cr)
-try ComCall(8, root, "Int", 4, "Ptr", cond, "Ptr", cr, "Ptr*", &p)
-return p ? ComValue(13, p) : 0
-}
-static Covered(hwnd) {
-try WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
-catch
-return -1
-if (w <= 0 || h <= 0)
-return -1
-above := [], me := DllCall("GetCurrentProcessId")
-for hw in WinGetList() {
-if (hw == hwnd)
-break
-if !this.Blocks(hw, me)
-continue
-try {
-WinGetPos(&x2, &y2, &w2, &h2, "ahk_id " hw)
-above.Push([x2, y2, x2 + w2, y2 + h2])
-}
-}
-hit := 0
-Loop 12 {
-py := y + (A_Index - 0.5) * h / 12
-Loop 20 {
-px := x + (A_Index - 0.5) * w / 20
-for r in above
-if (px >= r[1] && px < r[3] && py >= r[2] && py < r[4]) {
-hit++
-break
-}
-}
-}
-return Round(hit * 100 / 240)
-}
-static Blocks(hw, me) {
-try {
-if (!DllCall("IsWindowVisible", "Ptr", hw) || WinGetMinMax("ahk_id " hw) == -1)
-return false
-if (WinGetExStyle("ahk_id " hw) & 0xA0)
-return false
-if (WinGetPID("ahk_id " hw) == me)
-return false
-cl := 0
-DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hw, "UInt", 14, "UInt*", &cl, "UInt", 4)
-return !cl
-}
-return false
-}
 }

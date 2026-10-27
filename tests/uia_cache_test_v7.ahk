@@ -25,18 +25,20 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 SetTimer(() => (Out("TIMEOUT 100초"), ExitApp(3)), -100000)
 Out(s) => FileAppend(s "`n", "*", "UTF-8")
 
-; 라이브러리 약속 4개 (시험용 빈 것 - tests\lib_stub_test.ahk와 같음)
-global ScriptVersion := "7.0.0"
-EmergencyStopMacro(cause := "") {
+; 라이브러리 약속 4개 (시험용 빈 것 - tests\lib_stub_test.ahk와 같음, 7.5.0 약속)
+;  - Log는 아무것도 안 함 = 실행 로그 파일을 쓰지 않음 (7.4.x까지는 라이브러리 Log + LogEnabled := false)
+;  - Log는 꼭 인자 둘로 (없으면 AutoHotkey 내장 Log로 잡혀 불러오기 오류 - lib_stub_test 설명)
+Log(msg, rawTail := "") {
 }
-LoadOptions() {
+StopForBgClickFail(target, why) {
+}
+StopForFocusLost(nowHwnd, beforeClick := false) {
 }
 class ConfigNotice {
     static AddWarnings(label, warnings) {
     }
 }
 #Include %A_ScriptDir%\..\hk_lib_v7.ahk
-LogEnabled := false              ; 실행 로그 파일을 쓰지 않음
 
 Qpc() {                          ; ms (소수)
     static f := 0

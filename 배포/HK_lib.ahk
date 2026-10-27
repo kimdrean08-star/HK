@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-global HKLibVersion := "7.4.0"
+global HKLibVersion := "7.5.0"
 if (Ord("한") != 0xD55C) {
 SplitPath(A_LineFile, &hkLibFile)
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -7,35 +7,15 @@ MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
 . "Notepad: File > Save As > Encoding = UTF-8", "AutoHotkey", "Iconx 0x40000")
 ExitApp()
 }
-global LogDir              := A_ScriptDir "\logs"
-global LogEnabled          := true
 global IsMacroRunning      := false
 global MacroName           := ""
-global MacroStartTick      := 0
-global BgStopNote          := ""
 global MacroStep           := ""
-global RunLog              := []
-global RunLogDrop          := 0
-global RunLogName          := ""
-global StopRecorded        := false
-global StopRecordedFor     := ""
-global LastStopFile        := ""
-global IsConfirming        := false
 global LastPasteTick       := 0
-global TipSeq              := 0
 global TargetChromeHwnd    := 0
 global SoftphoneChromeHwnd := 0
 global WaitScale           := 1.0
 global StepLogOn           := true
-global StopFactsFn         := 0
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
-Tip(msg, ms := 2000) {
-global TipSeq
-TipSeq += 1
-ToolTip(msg)
-SetTimer(HideTip, (ms > 0) ? -ms : 0)
-}
-HideTip() => ToolTip()
 KStr(hex) {
 s := ""
 Loop StrLen(hex) // 4
@@ -109,366 +89,9 @@ global WaitScale
 return Round(ms * WaitScale)
 }
 OptGet(opt, k, d := "") => (IsObject(opt) && opt.HasOwnProp(k)) ? opt.%k% : d
-CanStartMacro(quiet := false) {
-global IsMacroRunning, IsConfirming
-if (IsMacroRunning || IsConfirming) {
-if (!quiet)
-Tip("⏳ 다른 작업 진행 중 - 끝난 뒤 다시", 1500)
-return false
-}
-return true
-}
-MacroShortName(name) {
-static table := [["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["상담결과 추천", "추천"]
-, ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"], ["점검", "점검"]]
-for pair in table
-if (SubStr(name, 1, StrLen(pair[1])) = pair[1])
-return pair[2]
-return (Trim(name) != "") ? StrSplit(Trim(name), " ")[1] : "HK"
-}
-BeginMacro(name, keepRunLog := false) {
-global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote, StopRecorded, StopRecordedFor, RunLog, RunLogDrop, RunLogName, LastStopFile
-IsMacroRunning := true
-MacroName      := name
-MacroStartTick := A_TickCount
-MacroStep      := ""
-StopRecorded   := false, StopRecordedFor := ""
-BgStopNote     := ""
-LastStopFile   := ""
-RunLogName     := name
-if (!keepRunLog)
-RunLog := [], RunLogDrop := 0
-Log("RUN  [" name "] 시작")
-LoadOptions()
-}
-SetStep(name) {
-global MacroStep
-MacroStep := name
-RunLogOnly("STEP " name)
-}
-LogRunEnd(result := "") {
-global IsMacroRunning, MacroName, MacroStartTick
-if (IsMacroRunning && MacroName != "")
-try Log("RUN  [" MacroName "] " (result != "" ? result : "종료") " (" FmtMs(A_TickCount - MacroStartTick) ")")
-}
-EndMacro(result := "") {
-global IsMacroRunning, MacroName, MacroStep, BgStopNote
-LogRunEnd(result)
-IsMacroRunning := false
-MacroName      := ""
-MacroStep      := ""
-BgStopNote     := ""
-LogRelease()
-}
-FmtMs(ms) {
-return (ms >= 1000000) ? Round(ms / 1000) "초" : ms "ms"
-}
-ErrStackBrief(stack, maxLines := 4) {
-out := ""
-for line in StrSplit(stack, "`n", "`r") {
-if (A_Index > maxLines)
-break
-if RegExMatch(line, "^.*?\((\d+)\) : \[([^\]]*)\]", &m)
-out .= (out != "" ? " < " : "") "[" (m[2] != "" ? m[2] : "-") "] (" m[1] ")"
-}
-return out
-}
-HandleGlobalError(thrown, mode) {
-global IsMacroRunning, IsConfirming, MacroName, StopRecorded, LastStopFile
-ToolTip()
-msgPart := "", where := "", stk := ""
-if IsObject(thrown) {
-try {
-fn := ""
-try SplitPath(thrown.File, &fn)
-where := fn " " thrown.Line "줄"
-msgPart := thrown.Message " | " thrown.What
-} catch
-msgPart := "(오류 객체 아님: " Type(thrown) ")"
-if HasProp(thrown, "Stack")
-try stk := ErrStackBrief(thrown.Stack, 6)
-} else
-msgPart := String(thrown)
-file := ""
-who := "HK"
-try who := MacroShortName(MacroName)
-try file := StopRecord("오류: " msgPart ((where != "") ? " | " where : ""), { kind: "ERR", extra: ["오류 방식: " mode, "호출 경로: " ((stk != "") ? stk : "-")] })
-if (file == "" && StopRecorded)
-try file := LastStopFile
-if (mode != "Return") {
-try EndMacro("중단 - 오류" ((where != "") ? " (" where ")" : ""))
-IsMacroRunning := false
-MacroName      := ""
-IsConfirming   := false
-}
-try LogRelease()
-if (file != "")
-try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류") " (로그 확인)", 5000)
-return false
-}
-Log(msg, rawTail := "") {
-global LogEnabled, IsMacroRunning
-if (!LogEnabled)
-return
-line := FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / ")) rawTail
-if (IsMacroRunning)
-RunLogAdd(line)
-LogToFile(line)
-if (!IsMacroRunning)
-LogRelease()
-}
-LogToFile(line, release := false) {
-global LogDir, ScriptVersion
-static f := 0, fDay := ""
-if (release) {
-if (f)
-try f.Close()
-f := 0
-return
-}
-try {
-day := FormatTime(, "yyyyMMdd")
-if (!f || day != fDay) {
-try f.Close()
-f := 0
-if !DirExist(LogDir)
-DirCreate(LogDir)
-f := FileOpen(LogDir "\auto_" day "_v" ScriptVersion ".log", "a", "UTF-8")
-fDay := day
-}
-f.Seek(0, 2)
-f.Write(line "`n")
-h := f.Handle
-} catch {
-f := 0
-}
-}
-LogRelease() => LogToFile("", true)
-RunLogOnly(msg) {
-global LogEnabled, IsMacroRunning
-if (LogEnabled && IsMacroRunning)
-RunLogAdd(FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(msg))
-}
-RunLogAdd(line) {
-global RunLog, RunLogDrop
-static maxLines := 400
-buf := RunLog
-buf.Push(line)
-if (buf.Length > maxLines) {
-buf.RemoveAt(1)
-RunLogDrop++
-}
-}
 MaskDigits(s) {
 s := RegExReplace(s, "(?<!\d)(0\d{1,2})[-. ]\d{3,4}[-. ](\d{4})(?!\d)", "$1-****-$2")
 return RegExReplace(s, "(?<!\d)(\d{3})\d{2,}(\d{2})(?!\d)", "$1***$2")
-}
-CleanupOldLogs(keepDays := 14) {
-global LogDir
-if !DirExist(LogDir)
-return
-limit := DateAdd(A_Now, -keepDays, "Days")
-for pat in ["auto_*.log", "오류_*.log", "점검_*.log"] {
-Loop Files LogDir "\" pat {
-if (A_LoopFileTimeModified < limit)
-try FileDelete(A_LoopFileFullPath)
-}
-}
-}
-ErrorFileName() {
-global LogDir, ScriptVersion
-static taken := Map()
-base := "오류_" FormatTime(, "yyyyMMdd_HHmmss") "_v" ScriptVersion
-name := base ".log", n := 1
-while (taken.Has(name) || FileExist(LogDir "\" name))
-n++, name := base "_" n ".log"
-taken[name] := true
-return name
-}
-WinInfoText(hwnd) {
-s := "창 정보 없음", dpi := 0
-if (hwnd) {
-try {
-WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
-s := WinGetProcessName("ahk_id " hwnd) " " w "x" h " (" x "," y ")" ((WinGetMinMax("ahk_id " hwnd) == -1) ? " 최소화" : "")
-}
-try dpi := DllCall("GetDpiForWindow", "Ptr", hwnd, "UInt")
-}
-return s " / 창 DPI " (dpi ? dpi : "-") " / 시스템 DPI " A_ScreenDPI " / 화면 " A_ScreenWidth "x" A_ScreenHeight
-}
-WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
-global LogDir, ScriptVersion, HKLibVersion, MacroName, MacroStartTick, RunLog, RunLogDrop, RunLogName
-try {
-if !DirExist(LogDir)
-DirCreate(LogDir)
-els  := OptGet(opt, "els", 0)
-hwnd := OptGet(opt, "hwnd", (IsObject(els) && els.HasOwnProp("hwnd") && els.hwnd) ? els.hwnd : WinExist("A"))
-head := []
-head.Push("HK " ((kind == "WARN") ? "확인 안 됨" : (kind == "ERR") ? "오류" : "멈춤") " 기록 - 고객 이름·전화번호·계약번호·입력값은 넣지 않음 (7자리 이상 숫자는 가림)")
-head.Push("판: HK " ScriptVersion " / HK_lib " HKLibVersion " / AutoHotkey " A_AhkVersion)
-head.Push("시각: " FormatTime(, "yyyy-MM-dd HH:mm:ss") "." Format("{:03}", A_MSec))
-head.Push("작업: " ((MacroName != "") ? MacroName " (시작 뒤 " FmtMs(A_TickCount - MacroStartTick) ")" : (runName != "") ? runName " (작업이 끝난 뒤 기록)" : "(실행 중인 작업 없음)"))
-head.Push("단계: " ((step != "") ? step : "-"))
-head.Push("이유: " reason)
-head.Push("이미 끝난 일: " ((done != "") ? done : "-"))
-if ((todo := OptGet(opt, "todo", "")) != "")
-head.Push("할 일: " todo)
-head.Push("창: " WinInfoText(hwnd))
-for x in OptGet(opt, "extra", [])
-head.Push(x)
-out := ""
-for ln in head
-out .= MaskDigits(ln) "`n"
-decTick := 0
-try decTick := UIAHelper.decTick
-facts := OptGet(opt, "facts", 0)
-hasFacts := (IsObject(facts) && facts.HasOwnProp("lines"))
-factsTick := hasFacts ? OptGet(facts, "tick", A_TickCount) : 0
-out .= hasFacts ? "`n---- 결정 읽기 (판단한 순간에 받아 둔 줄 - 이 기록 " FmtMs(A_TickCount - factsTick) " 전) ----`n"
-: "`n---- 결정 읽기 (멈추기로 판단할 때 본 화면 = 마지막 화면 읽기) ----`n"
-try {
-if (hasFacts) {
-for ln in facts.lines
-out .= MaskDigits(ln) "`n"
-} else
-for ln in ErrDecisionLines(hwnd)
-out .= MaskDigits(ln) "`n"
-} catch
-out .= "(결정 읽기를 적지 못함)`n"
-buf := RunLog
-cnt := buf.Length "줄" (RunLogDrop ? ", 앞 " RunLogDrop "줄은 한도로 뺌" : "")
-if (MacroName != "")
-out .= "`n---- 이번 작업 로그 (" cnt ") ----`n"
-else if (runName != "" && runName == RunLogName)
-out .= "`n---- 이번 작업 로그 (" cnt " - 작업이 끝난 뒤 기록) ----`n"
-else if (buf.Length)
-out .= "`n---- 앞 작업 [" ((RunLogName != "") ? RunLogName : "-") "]의 로그 (" cnt " - 이 기록은 작업 밖에서 남김: 같은 일이 아닐 수 있음) ----`n"
-else
-out .= "`n---- 이번 작업 로그 없음 (작업 밖 기록) ----`n"
-for ln in buf
-out .= ln "`n"
-if IsObject(els) {
-out .= "`n---- 멈춘 순간 요소 정보 (기록 때 다시 읽음" (hasFacts ? " - 판단 뒤 " FmtMs(A_TickCount - factsTick) : decTick ? " - 마지막 화면 읽기 뒤 " FmtMs(A_TickCount - decTick) : "") ") ----`n"
-lines := ["(요소 정보를 읽지 못함)"]
-try lines := UIAHelper.DumpEls(els, reason)
-for ln in lines
-out .= ln "`n"
-} else
-out .= "`n---- 멈춘 순간 요소 정보 ----`n(이 멈춤은 요소 정보를 넘기지 않음)`n"
-f := FileOpen(LogDir "\" name, "w", "UTF-8")
-f.Write(out)
-f.Close()
-return true
-} catch {
-return false
-}
-}
-ErrDecisionLines(hwnd) {
-global StopFactsFn, MacroName, MacroStartTick
-lines := []
-try {
-lt := UIAHelper.decTick
-if (lt)
-lines.Push("마지막 화면 읽기: 이름표 " UIAHelper.decTag " / " ((UIAHelper.decLen < 0) ? "읽기 실패" : "받은 " UIAHelper.decLen "개")
-. " / 멈추기 " FmtMs(A_TickCount - lt) " 전" ((MacroName != "" && lt < MacroStartTick) ? " (이번 작업 전 읽기)" : "")
-. " / 창 " ((UIAHelper.decHwnd == hwnd) ? "같음" : "다름"))
-else
-lines.Push("마지막 화면 읽기: 없음 (이 실행에서 화면을 읽지 않음)")
-} catch as e
-lines.Push("마지막 화면 읽기: 적지 못함 (" Type(e) ")")
-if IsObject(StopFactsFn) {
-try {
-r := StopFactsFn.Call()
-for ln in (IsObject(r) ? r : [r])
-if (ln != "")
-lines.Push(ln)
-} catch as e
-lines.Push("(흐름 해석 줄을 만들지 못함 - " Type(e) ")")
-}
-return lines
-}
-StopRecord(reason, opt := 0) {
-global MacroName, MacroStep, BgStopNote, LogEnabled, StopRecorded, StopRecordedFor, LastStopFile
-kind := OptGet(opt, "kind", "STOP"), step := OptGet(opt, "step", (MacroName != "") ? MacroStep : ""), done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
-runName := (MacroName != "") ? MacroName : OptGet(opt, "run", "")
-again := (kind != "WARN" && StopRecorded && runName != "" && runName == StopRecordedFor)
-file := (LogEnabled && !again) ? ErrorFileName() : ""
-Log(Format("{:-4} ", kind) "[" ((runName != "") ? runName : "작업 없음") "] | " ((step != "") ? step : "-") " | " reason " | " ((done != "") ? done : "-")
-, (file != "") ? " | 기록 " file : again ? " | (기록은 앞 오류 파일)" : "")
-if ((todo := OptGet(opt, "todo", "")) != "")
-Log("TODO [" MacroShortName(runName) "] " todo)
-if (kind != "WARN")
-StopRecorded := true, StopRecordedFor := runName
-if (file != "") {
-if WriteErrorFile(file, kind, reason, step, done, runName, opt)
-LastStopFile := file
-else {
-Log("STOP 오류 파일을 쓰지 못함")
-file := ""
-}
-}
-return file
-}
-StopMacro(reason, opt := 0) {
-global IsMacroRunning, IsConfirming, MacroStartTick, MacroName, BgStopNote, LogEnabled
-static busy := false, busyTick := -1
-Cut40(s) => (StrLen(s) > 40) ? SubStr(s, 1, 39) "…" : s
-if (!IsMacroRunning && OptGet(opt, "run", "") == "")
-return ""
-if (busy && !(IsMacroRunning && MacroStartTick != busyTick)) {
-file := ""
-try file := StopRecord(reason, opt)
-return file
-}
-prevBusy := busy, prevTick := busyTick
-busy := true, busyTick := IsMacroRunning ? MacroStartTick : -1
-try {
-runTick := IsMacroRunning ? -1 : MacroStartTick
-who := MacroShortName((MacroName != "") ? MacroName : OptGet(opt, "run", ""))
-done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
-file := StopRecord(reason, opt)
-tw := OptGet(opt, "tipWord", "")
-if (SubStr(OptGet(opt, "result", ""), 1, 2) == "완료")
-tipText := "✅ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")
-else
-tipText := "⚠️ [" who "] 멈춤" (LogEnabled ? " (로그 확인)" : ": " Cut40(reason))
-if (!LogEnabled) {
-tipLine2 := OptGet(opt, "todo", "")
-if (tipLine2 == "")
-tipLine2 := done
-if (tipLine2 != "")
-tipText .= "`n" Cut40(tipLine2)
-}
-boxLine := "[" who "] " reason
-if OptGet(opt, "reload", false) {
-ToolTip()
-LogRelease()
-line2 := (done != "") ? done : OptGet(opt, "todo", "")
-MsgBox(boxLine ((line2 != "") ? "`n" line2 : ""), OptGet(opt, "boxTitle", "작업 멈춤") " - 확인 = 다시 시작", "Icon! 0x40000")
-EmergencyStopMacro(reason)
-return file
-}
-cleanup := OptGet(opt, "cleanup", 0)
-if IsObject(cleanup)
-try cleanup.Call()
-if (runTick != -1 && MacroStartTick != runTick) {
-Log("STOP 안내 생략 (기록하는 사이 다른 작업이 돎 - 그 작업 안내를 덮지 않음): " reason)
-return file
-}
-if (IsMacroRunning)
-EndMacro(OptGet(opt, "result", "중단 - " reason))
-if OptGet(opt, "box", false) {
-HideTip()
-IsConfirming := true
-todo := OptGet(opt, "todo", done)
-try MsgBox(boxLine ((todo != "") ? "`n" todo : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
-finally IsConfirming := false
-} else
-Tip(tipText, Min(OptGet(opt, "ms", 4000), 6000))
-return file
-} finally {
-busy := prevBusy, busyTick := prevTick
-}
 }
 ReleaseModifiers(relMs := 50, alwaysWait := false) {
 touched := false
@@ -522,14 +145,7 @@ Sleep(50)
 }
 return false
 }
-RestoreClipOrWarn(clipAll, clipText) {
-if SafeRestoreClipboard(clipAll, clipText)
-return true
-Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
-Tip("⚠️ 클립보드 못 되돌림 - 붙여넣기 전 확인", 3000)
-return false
-}
-PasteAndConfirm(text, minWaitMs := 350, knownEmpty := false, _old := 0) {
+PasteAndConfirm(text, minWaitMs := 350, knownEmpty := false) {
 global LastPasteTick, IsMacroRunning, StepLogOn
 probe := ""
 for ln in StrSplit(text, "`n", "`r") {
@@ -619,12 +235,6 @@ if WaitUntil(() => ((last := FocusCheck(want, wantCt, &inf)) == 1), WaitMs(timeo
 last := 1
 info := inf
 return last
-}
-WaitSelectKeysUp() {
-Loop 12 {
-if GetKeyState("F" A_Index, "P")
-KeyWait("F" A_Index, "T1")
-}
 }
 IsBrowserExe(name) => (name = "chrome.exe")
 ActivateWin(hwnd, timeout := 1.5) {
@@ -788,16 +398,6 @@ return true
 TargetPoint(t, &x, &y) {
 x := t.HasOwnProp("cx") ? t.cx : 0
 y := t.HasOwnProp("cy") ? t.cy : 0
-}
-StopForBgClickFail(target, why) {
-StopMacro("누르지 못함 - " why
-, { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }, todo: "화면 확인 뒤 남은 일은 직접" })
-}
-StopForFocusLost(nowHwnd, beforeClick := false) {
-info := "알 수 없음"
-try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
-StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
-, { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
 }
 LogOnce(text) {
 static done := Map()
@@ -1440,7 +1040,7 @@ return true
 err := "스크롤 요청 실패"
 return false
 }
-static ClickElement(el, x, y, &why := "", dry := false) {
+static ClickElement(el, x, y, &why := "") {
 static direct := Map(50000, 1, 50002, 1, 50003, 1, 50004, 1, 50005, 1, 50007, 1, 50013, 1, 50019, 1, 50024, 1)
 why := ""
 if (!el || !this.Init()) {
@@ -1454,19 +1054,17 @@ why := "찾아 둔 요소가 화면에서 사라짐 (다시 그려짐)"
 return ""
 }
 if (ct == 50003 && (trig := this.SameSizeInvokeParent(el)) && (pat := this.Pat(trig, 10000))) {
-if (dry)
-return "Invoke(감싼 요소)"
 try {
 ComCall(3, pat)
 return "Invoke"
 }
 }
 if (!direct.Has(ct) && (inner := this.InnerTarget(el, x, y))) {
-how := this.ClickAction(inner, , dry)
+how := this.ClickAction(inner)
 if (how != "")
-return dry ? "안쪽 종류 " inner.CT ": " how : how
+return how
 }
-how := this.ClickAction(el, &w2, dry)
+how := this.ClickAction(el, &w2)
 if (how == "")
 why := (w2 != "") ? w2 : "찾아 둔 요소(종류 " ct ")에 누를 동작이 없음"
 return how
@@ -1517,14 +1115,12 @@ return -1
 ct := inner.CT
 return (ct == 50002 || ct == 50013) ? this.GetSelectedState(inner) : -1
 }
-static ClickAction(el, &why := "", dry := false) {
+static ClickAction(el, &why := "") {
 static items := Map(50007, 1, 50013, 1, 50019, 1, 50024, 1)
 why := ""
 ct := 0
 try ComCall(21, el, "Int*", &ct)
 if (ct == 50004) {
-if (dry)
-return "포커스"
 try {
 ComCall(3, el)
 return "포커스"
@@ -1534,8 +1130,6 @@ return ""
 Call3(id, name) {
 if !(p := UIAHelper.Pat(el, id))
 return ""
-if (dry)
-return name
 try {
 ComCall(3, p)
 return name
@@ -1548,8 +1142,6 @@ if (p := this.Pat(el, 10018)) {
 bstr := 0
 try ComCall(15, p, "Ptr*", &bstr)
 if (this.TakeBStr(bstr) != "") {
-if (dry)
-return "기본동작"
 try {
 ComCall(4, p)
 return "기본동작"
@@ -1563,15 +1155,11 @@ if (p := this.Pat(el, 10005)) {
 st := -1
 try ComCall(5, p, "Int*", &st)
 if (st == 0) {
-if (dry)
-return "Expand"
 try {
 ComCall(3, p)
 return "Expand"
 }
 } else if (st == 1 || st == 2) {
-if (dry)
-return "Collapse"
 try {
 ComCall(4, p)
 return "Collapse"

@@ -4,8 +4,9 @@
 ; ==========================================================
 ; [구성] v7 (2026-10-24, 사용자 결정 2026-10-23) 업무 PC 한 폴더에 세 파일 (각각 전체 복사 -> 붙여넣기)
 ;  - HK.ahk      : 실행 파일 (이 파일) - 단축키·F1~F4 흐름·팝업·HUD·화면별 스캔(FlowScan)·설정 구역별 읽기·업무.txt·계약번호 규칙
+;                  + 화면 글·기록(툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미 - [파트 0], 7.5.0 라이브러리에서 옮김)
 ;                  개발 PC 원본 salesforce_auto_v7.ahk -> 배포본 배포\HK_v7.ahk (주석·빈 줄·들여쓰기를 뺀 것) -> 업무 PC HK.ahk
-;  - HK_lib.ahk  : 라이브러리 - 공통 도우미·멈춤 도우미·화면 읽기 엔진(UIAHelper)·설정 파일 틀 (아래 #Include로 불러옴)
+;  - HK_lib.ahk  : 라이브러리 - 거의 안 고치는 기반 (조건 대기·키/클립보드·붙여넣기 확인·창 도구·SafeClick·화면 읽기 엔진(UIAHelper)·설정 파일 틀) (아래 #Include로 불러옴)
 ;                  개발 PC 원본 hk_lib_v7.ahk -> 배포본 배포\HK_lib.ahk -> 업무 PC HK_lib.ahk
 ;                  ※ 이 파일이 없으면 AutoHotkey가 '#Include file "...\HK_lib.ahk" cannot be opened.' 오류 창을 띄우고 시작하지 않음
 ;  - HK_설정.txt : 설정 (제품매핑/증상목록/이력셋/발송문구/[옵션]) - 사용자가 직접 고침 (코드 업데이트 때 그대로 둠)
@@ -72,7 +73,7 @@ SetControlDelay(10)          ; 크롬 프로세스 메시지 펌프 데드락 �
 SetWinDelay(10)              ; WinActivate 창 전환 메시지 안정화 대기
 
 ; ---------- [전역 오류] ----------
-;  - HandleGlobalError는 라이브러리(L1)에 있음 (함수는 파일을 불러올 때 이미 만들어지므로 #Include보다 위에서 등록해도 됨)
+;  - HandleGlobalError는 이 파일 [파트 0]에 있음 (7.5.0 라이브러리 L1에서 옮김 - 함수는 파일을 불러올 때 이미 만들어지므로 맨 위에서 등록해도 됨)
 ;  - #Include보다 위에서 등록해야 라이브러리 맨 위 코드(전역 초기값·GroupAdd)에서 난 오류도 잡음 (design_split 3장)
 OnError(HandleGlobalError)
 
@@ -93,8 +94,37 @@ OnError(HandleGlobalError)
 ;    멈춤 안내창 '이유 + 할 일' 두 줄 / 로그·오류 파일은 그대로)
 ;  - 7.4.1 (업무 PC 2026-10-27 14:41): 실행 파일만 (F3 처리결과 - 편집 칸 콤보가 준비될 때까지 기다린 뒤 판정 / [저장] 기다림 뒤 값이 바뀌면 콤보를 안 눌렀을 때만 한 번 다시 판정)
 ;    - 라이브러리는 7.4.0 그대로
-global ScriptVersion        := "7.4.2"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
-global HKLibWant            := "7.4.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
+;  - 7.5.0 (사용자 2026-10-27): 실행 파일 + 라이브러리 (동작은 그대로) - 라이브러리의 화면 글·기록(툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)을
+;    이 파일 [파트 0]으로 옮김 (앞으로 그 부분을 고쳐도 HK.ahk만 옮김) + 점검 모드(Ctrl+Alt+F9, 옛 [파트 9])를 뺌
+global ScriptVersion        := "7.5.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+global HKLibWant            := "7.5.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
+
+; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
+;  - #Include보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
+;  - 초기값은 여기서만 (다른 곳은 함수 안 'global 이름'으로 값만 바꿈) / 라이브러리 함수도 쓰는 전역(IsMacroRunning·MacroName·MacroStep 등)은 라이브러리 맨 위
+; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (보관 일수는 실행 파일 LogKeepDays -> CleanupOldLogs 인자 / hud_config.ini [Debug] Log=0·[옵션] 로그 = 끄기로 끔)
+;  - 파일 이름에 버전(ScriptVersion)을 넣음 (2026-10-22 사용자 요청 - 버전별로 로그를 나눠 어느 판의 기록인지 바로 보이게)
+global LogDir              := A_ScriptDir "\logs"   ; A_ScriptDir = 실행 파일 폴더 (#Include한 파일 안에서도 같음)
+global LogEnabled          := true                   ; 실행 파일 시작 코드·ApplyOptions가 hud_config.ini [Debug] Log / [옵션] '로그' 값으로 바꿈
+global MacroStartTick      := 0                      ; 실행 시작 시각 (소요시간 로그용)
+global BgStopNote          := ""                     ; 멈출 때 안내·오류 파일에 덧붙일 '이미 끝난 일' (흐름이 넣음 - 예: F1 업무.txt 기록 끝남 / BeginMacro에서 지움)
+; [멈춤 한 길] v7 (2026-10-23, 명세 2장 1 / design_review 2장 A·B1)
+;  - v6의 '안내창 뒤 비상 중지의 원래 원인' 전역은 결정 c2로 지움 -> StopRecorded가 대신함
+;    (안내창이 떠 있는 동안 Esc·F12로 EmergencyStopMacro가 먼저 불려도 StopRecorded가 참이면 기록을 다시 쓰지 않아 원래 이유가 남음)
+global RunLog              := []                     ; 이번 작업(BeginMacro부터)의 로그 줄 - 가린 뒤 그대로 (오류 파일에 씀, 최대 400줄)
+global RunLogDrop          := 0                      ; 한도(400줄)를 넘어 앞에서 뺀 줄 수
+global RunLogName          := ""                     ; RunLog를 모은 작업 이름 (BeginMacro) - 작업 밖 기록이면 오류 파일에 '앞 작업 [이름]의 로그'로 표시 (점검 X6·A4·B1 2026-10-24)
+global StopRecorded        := false                  ; 이번 작업에서 STOP·ERR 기록(오류 파일)을 했는지 (BeginMacro에서 false - WARN은 켜지 않음)
+global StopRecordedFor     := ""                     ; 그 기록을 한 작업 이름 (실행 중 작업 또는 run 이름) - 같은 이름일 때만 두 번째 파일을 안 씀 (점검 A4 2026-10-24)
+global LastStopFile        := ""                     ; 마지막으로 쓴 오류 파일 이름 (비상 중지 뒤 새로 시작한 툴팁·전역 오류 안내에 '(로그 확인)'을 붙일지 - 7.4.0부터 이름은 화면에 안 냄)
+; F2 계약번호 확인창(MsgBox)·설정 안내 확인창 표시 중 플래그 (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과 - CanStartMacro·전역 오류가 봄)
+global IsConfirming        := false
+global TipSeq              := 0                      ; Tip을 띄울 때마다 +1 (3차 점검 T1 2026-10-24 - 실행 파일 F1이 '내 안내 뒤 다른 안내가 떴는지' 비교용, v6 LastTip 비교 대신)
+; [결정 읽기 훅] 2026-10-26 (사용자 결정: 모든 멈춤 오류 파일에 '멈추기로 판단할 때 본 화면'의 요약 - 자동 동작은 바꾸지 않음)
+;  - 실행 파일이 시작 때 넣는 함수 (인자 없음 -> 줄 배열 또는 글 한 줄) / 0이면 화면 읽기 엔진의 마지막 화면 읽기 줄만 (ErrDecisionLines)
+;  - 7.5.0: 이 전역을 읽는 ErrDecisionLines가 라이브러리에서 이 파일 [파트 0]으로 와서 라이브러리는 이 전역을 읽지 않음
+;    (예전 까닭 '라이브러리 단독 스텁 검사 유지'는 없어짐 - 훅 없이 바로 불러도 되지만 동작 그대로 둠, 정리 후보)
+global StopFactsFn         := 0
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
 ;  (Win10 1809 이하 메모장 기본값 ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패) -> 원인을 알리고 종료
@@ -121,6 +151,8 @@ if (Ord("한") != 0xD55C) {
 ;    · 판끼리 함수가 두 파일 사이로 옮겨짐 -> 불러오기 오류 'This function declaration conflicts with an existing Func.' (여기까지 안 옴)
 ;    · 라이브러리 함수 인자 수가 바뀜 -> 불러오기 오류 'Too many parameters passed to function.' / 'Too few parameters passed to function.' (여기까지 안 옴)
 ;    · 새 함수·전역이 아직 없는 라이브러리 -> 변수 경고 창('This global variable appears to never be assigned a value.')을 닫은 뒤 이 안내가 뜸
+;    · 7.5.0 개발 PC /validate 시험: 7.4.x 실행 파일 + 7.5.0 라이브러리 -> 경고 창(HandleGlobalError) 뒤 'Too many parameters passed to function.'(Log - 내장 Log로 잡힘)
+;      / 7.5.0 실행 파일 + 7.4.0 라이브러리 -> 'This function declaration conflicts with an existing Func.'(Tip) - 둘 다 여기까지 안 옴
 ;    -> 배포 안내는 '두 파일을 모두 저장한 뒤 F12, 영문 오류 창·경고 창이 뜨면 두 파일을 모두 다시 붙임'
 ;    (라이브러리 함수의 이름·인자를 바꿔야 하면 새 이름으로 더하고 옛 모양을 한 판 동안 남기면 한 파일만 바뀐 때도 이 안내까지 옴)
 if (!IsSet(HKLibVersion) || HKLibVersion != HKLibWant) {
@@ -135,17 +167,17 @@ if (!IsSet(HKLibVersion) || HKLibVersion != HKLibWant) {
 ; ---------- [엔진 스위치] (판 확인 뒤 - 라이브러리 엔진의 스위치 값을 이 실행 파일이 정함) ----------
 ;  - 최적화 ENG-7 (2026-10-24): 상태 캐시 스위치(UIA-v2 ① - 서랍 목록 행 선택 상태를 스캔 캐시에서 읽음)는 여기 한 곳에서만 정함 (라이브러리 기본값 false)
 ;    · 켜려면 여기만 true로 -> 실행 파일만 다시 붙이면 됨 (라이브러리·HKLibWant는 그대로)
-;    · ① 상태 캐시 비교 시험(점검 모드 E0-3 또는 tests\uia_cache_test_v7.ahk)이 '다름 0'일 때만 켬
-;    · 점검 모드 E0-3은 비교하는 동안만 켜고 끝나면 이 값으로 되돌림
+;    · ① 상태 캐시 비교 시험(tests\uia_cache_test_v7.ahk - 점검 모드 E0-3은 7.5.0에서 점검 모드와 함께 빠짐)이 '다름 0'일 때만 켬
 UIAHelper.stateCacheOK := false
 ; ---------- [결정 읽기 훅] 2026-10-26 (사용자 결정) - 멈춤 오류 파일 '결정 읽기' 장에 흐름 화면 읽기의 해석 줄 (FlowScan.StopFacts) ----------
-;  - 라이브러리 WriteErrorFile(ErrDecisionLines)이 이 약속 전역의 함수만 부름 (라이브러리는 실행 파일 이름을 모름)
+;  - WriteErrorFile(ErrDecisionLines - 7.5.0부터 이 파일 [파트 0])이 이 전역의 함수만 부름
 StopFactsFn := ObjBindMethod(FlowScan, "StopFacts")
 
 ; ==========================================================
 ; [전역 변수 - 최상단 일괄 선언 (슈퍼글로벌)]
-;  - 라이브러리 함수가 쓰는 전역(IsMacroRunning·MacroName·BgStopNote·IsConfirming·LastPasteTick·TargetChromeHwnd·SoftphoneChromeHwnd·LogDir·LogEnabled·WaitScale 등)은
+;  - 라이브러리 함수가 쓰는 전역(IsMacroRunning·MacroName·MacroStep·LastPasteTick·TargetChromeHwnd·SoftphoneChromeHwnd·WaitScale·StepLogOn)은
 ;    라이브러리 맨 위에서 초기값을 줌 -> 이 파일에서 'global 이름 := 값'으로 다시 쓰지 않음 (함수 안 'global 이름'으로 값만 바꿈)
+;  - [파트 0]이 쓰는 전역(LogDir·LogEnabled·BgStopNote·IsConfirming·TipSeq 등 13개)은 맨 위 [화면 글·기록 전역] (7.5.0 - #Include 위)
 ; ==========================================================
 
 ; 외부 데이터 파일 경로 (Rule 6: 데이터와 로직의 철저한 분리)
@@ -153,7 +185,7 @@ global WorkFilePath         := A_Desktop "\업무.txt"
 global SettingsFile         := A_ScriptDir "\HK_설정.txt"   ; 설정 파일(제품매핑/이력셋/증상목록/발송문구, 일반 텍스트 - #Include 하지 않고 읽기만)
 global HudIniFile           := A_ScriptDir "\hud_config.ini"
 
-; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (14일 보관 / hud_config.ini [Debug] Log=0 으로 끄기 - 로그 폴더·켜기 표시 LogDir·LogEnabled는 라이브러리 전역)
+; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (14일 보관 / hud_config.ini [Debug] Log=0 으로 끄기 - 로그 폴더·켜기 표시 LogDir·LogEnabled는 맨 위 [화면 글·기록 전역] - 7.5.0)
 ;  - 파일 이름에 버전(ScriptVersion)을 넣음 (2026-10-22 사용자 요청 - 버전별로 로그를 나눠 어느 판의 기록인지 바로 보이게)
 ;  - HK_설정.txt [옵션] 구역에 '로그'·'로그보관일' 줄이 있으면 그 값이 우선 (개선사항 2-3 - ApplyOptions)
 global LogEnabledIni        := true   ; hud_config.ini [Debug] Log 값 ([옵션] '로그' 줄이 없을 때 쓰는 값 - 시작할 때 1번 읽음)
@@ -238,7 +270,7 @@ global CallWaitSawWait      := false
 global CallWaitAfterCnt     := 0
 ; [못 찾음 경고가 아직 떠 있는지] 2차 점검 R3·G2 (2026-10-24) - 소프트폰 창을 다시 찾았을 때 콜대기 안내로 되돌릴지 판단 (v6 LastTip 비교 대신)
 ;  - tick: 못 찾음 경고(4초 툴팁)를 띄운 시각 (0 = 되돌릴 기록 없음 - 감시 시작·끝·Esc 안내·되돌림 판단 뒤 비움) / run: 그때의 MacroStartTick (그 뒤 다른 작업이 시작됐는지 비교)
-;  - seq: 경고를 띄운 직후의 라이브러리 TipSeq (3차 점검 T1 - 그 뒤 다른 Tip이 떴는지 비교, 4초 시간 비교 대신)
+;  - seq: 경고를 띄운 직후의 TipSeq ([파트 0] Tip 순번 - 3차 점검 T1 - 그 뒤 다른 Tip이 떴는지 비교, 4초 시간 비교 대신)
 global CallWaitSoftWarn     := { tick: 0, run: 0, seq: 0 }
 ; 통화 연결 감지 후 화면이 아직 직전 고객이거나(kind "samePhone") 인입번호가 아직 안 보일 때(kind "noPhone") 백그라운드 재확인 상태 (약 재확인초 - sec: 시작할 때 담은 [옵션] 재확인초)
 ;  (7.4.0 툴팁 간소화: 화면 안내에 보이던 직전 고객 번호 shownPhone은 뺌 - 안내에 고객 번호를 넣지 않음)
@@ -779,9 +811,624 @@ PopupFKey(k, checkUp := false, releaseUp := false) {
 }
 
 ; ##########################################################
+; ## [파트 0] 화면 글·기록 - 툴팁 · 작업 시작/끝 · 전역 오류 · 실행 로그 · 오류 파일 · 멈춤 도우미 (7.5.0 라이브러리에서 옮김)
+; ##########################################################
+;  - 7.5.0 (사용자 2026-10-27): 자주 고치는 화면 글·기록을 라이브러리 L1·L2(+ L3·L5 일부)에서 이 파일로 옮김
+;    -> 툴팁·멈춤 안내·로그·오류 파일·작업 끝 처리(EndMacro)를 고쳐도 업무 PC에서 HK.ahk 하나만 옮기면 됨
+;    · 동작·문구는 그대로 (옮기기만) / 전역 초기값은 맨 위 [화면 글·기록 전역] (#Include 위)
+;  - 라이브러리가 부르는 약속 이름: Log · StopForBgClickFail · StopForFocusLost (라이브러리 머리 [약속] - 이름·인자를 바꾸면 함께 고침)
+;  - 라이브러리에 남은 기반: KStr · WaitUntil · StepWaitLog · WaitStableRect · WaitMs · OptGet (L1) · MaskDigits (L2) + L3~L7
+
+; (7.5.0 라이브러리 L1에서 옮김 - 툴팁)
+; 툴팁 표시 (단일 타이머 재사용 -> 타이머 누적 방지)
+; ms = 0 이면 자동 숨김 없이 계속 표시 (진행 상황 안내용)
+; -> 이전에 예약된 숨김 타이머를 반드시 취소해 진행 툴팁이 도중에 사라지지 않도록 함
+;  - v7 (2026-10-23, 결정 c11 빼기): 툴팁 문구를 실행 로그에 남기던 'TIP' 줄과 셋째 인자(로그 문구)를 없앰
+;    -> 멈춘 이유는 멈춤 도우미(StopMacro)가 로그 한 줄·오류 파일로 남김 / 완료·진행 안내는 화면에만
+Tip(msg, ms := 2000) {
+    global TipSeq
+    TipSeq += 1   ; 툴팁 순번 (3차 점검 T1 - 모양·동작은 그대로, 순번만 셈)
+    ToolTip(msg)
+    SetTimer(HideTip, (ms > 0) ? -ms : 0)
+}
+
+HideTip() => ToolTip()
+
+; (7.5.0 라이브러리 L1에서 옮김 - 멈춤 한 길 설명 / 옵션 꺼내기 OptGet은 라이브러리 L1에 남음)
+; ==========================================================
+; [멈춤 한 길] v7 (2026-10-23, 명세 2장 1 / design_review 2장 A·B1·B3) - 모든 멈춤이 같은 순서로 끝남
+;   1. 로그 한 줄   STOP [작업] | 단계 | 이유 | 이미 끝난 일 | 기록 오류_….log
+;   2. 오류 파일    logs\오류_YYYYMMDD_HHMMSS_v버전.log (같은 초에 둘이면 _2) - EndMacro 전 (작업 이름·로그 모음이 남아 있을 때)
+;   3. 흐름 정리    opt.cleanup (흐름이 넘긴 함수 - 클립보드 되돌리기 등. 멈춤 도우미는 클립보드를 직접 만지지 않음)
+;   4. 실행 결과    EndMacro("중단 - 이유")
+;   5. 안내         툴팁(기본) 또는 안내창(box)
+;   (reload 멈춤 = SafeClick 실패·포커스 잃음: 1·2 -> 안내창 -> EmergencyStopMacro(이유)가 클립보드·RUN 줄·새로고침)
+;  - 이유·단계·이미 끝난 일은 코드에 적은 고정 문구만 (고객 이름·전화번호·계약번호·입력값 금지)
+;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27 - '어차피 로그로 볼 것이니 짧게'):
+;    · 툴팁은 늘 한 줄 '⚠️ [작업] 멈춤 (로그 확인)' (작업 = MacroShortName 짧은 이름) - 이유·할 일·오류 파일 이름은 로그·오류 파일에만
+;      (7.4.0 점검: 결과가 '완료…'면 '✅ [작업] 완료 - 낱말 (로그 확인)' / 로그 끄기면 '(로그 확인)' 대신 ': 이유' 40자)
+;    · 할 일(opt.todo)은 STOP 줄 뒤 'TODO [작업] 할 일' 한 줄 + 오류 파일 머리 '할 일:' 줄 (7.4.0 점검 - '로그 확인'을 보면 할 일까지 보이게)
+;    · 안내창은 두 줄: '[작업] 이유' + 할 일 한 줄 (opt.todo / 없으면 이미 끝난 일)
+;      / reload는 둘째 줄 = 이미 끝난 일(없으면 할 일), '확인 = 다시 시작'은 창 제목 끝 (7.4.0 점검)
+;      - 오류 파일 이름 줄은 넣지 않음 / 할 일에는 고객 정보를 넣지 않음 (붙일 줄은 호출부가 클립보드에 두고 '클립보드에 있음')
+;    · 예전 화면 안내 문구 opt.tip은 뺌 (호출부도 넘기지 않음)
+;  - [옵션] 로그 = 끄기면 오류 파일도 쓰지 않음
+; ==========================================================
+
+; (7.5.0 라이브러리 L1에서 옮김 - 작업 시작/끝)
+; ==========================================================
+; [매크로 실행 상태 관리] 시작 가능 여부 확인 / 시작 / 단계 / 종료를 한 곳에서 처리
+;  - 실행 플래그(IsMacroRunning)는 이 함수들로만 켜고 끔 (비상 중지·전역 오류 처리 제외)
+;  - 시작/종료와 소요시간을 실행 로그에 기록 / 중간에 멈춘 이유는 멈춤 도우미(StopMacro)가 'STOP' 줄·오류 파일로 남김
+;  - [완료·중단 결과] 개선사항 5번 ② (2026-10-22 사용자 요청: 추천대로) - EndMacro(result)로 호출부가 결과를 직접 넘김
+;    · "완료"             : 맡은 일을 끝까지 함
+;    · "완료(…)"          : 끝까지 했지만 일부를 건너뛰었거나 확인하지 못함 (예: 완료(CSMS 조회 못 함) / 완료(보내기 누름 - 발송 확인 안 됨))
+;    · "중단 - 사유"      : 도중에 멈춤 (남은 일은 직접) - 메모장에서 '중단'으로 검색하면 문제가 된 실행만 골라 볼 수 있음
+;    · "넘김 - …"         : 다른 처리로 넘김 (예: F1 통화 감지 뒤 화면이 아직 직전 고객 -> 백그라운드 재확인)
+;    · "" (결과를 안 넘김) : "종료"
+;    - 사유 문구는 코드에 적은 고정 문구만 (고객 이름·전화번호·계약번호·입력값을 넣지 않음)
+;  - v7 (2026-10-23, 결정 c10 빼기): RUN 줄의 '스캔 n회 합계'와 스캔 종류별 집계 줄을 뺌 -> 'RUN [이름] 결과 (소요)' 한 줄
+; ==========================================================
+CanStartMacro(quiet := false) {
+    global IsMacroRunning, IsConfirming
+    if (IsMacroRunning || IsConfirming) {
+        if (!quiet)
+            Tip("⏳ 다른 작업 진행 중 - 끝난 뒤 다시", 1500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+        return false
+    }
+    return true
+}
+
+; [작업 짧은 이름] 7.4.0 툴팁 간소화 (사용자 2026-10-27) - 툴팁·안내창의 '[작업]' 자리에 쓰는 짧은 이름 표 (로그·오류 파일은 긴 이름 그대로)
+;  - name: 작업 이름 (BeginMacro 이름 또는 StopMacro opt.run) - 앞부분이 표의 왼쪽 글과 같으면 오른쪽 짧은 이름
+;  - 표에 없으면 첫 낱말 / 빈 이름(작업 밖)은 'HK'
+MacroShortName(name) {
+    static table := [["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["상담결과 추천", "추천"]
+        , ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"], ["점검", "점검"]]
+    for pair in table
+        if (SubStr(name, 1, StrLen(pair[1])) = pair[1])
+            return pair[2]
+    return (Trim(name) != "") ? StrSplit(Trim(name), " ")[1] : "HK"
+}
+
+; [작업 시작] keepRunLog = true: 앞 작업의 로그 모음을 이어 씀 (F2 2부 - 1부 기록이 2부 오류 파일에 남게 / '이미 끝난 일'은 새로)
+;  - 단계·멈춤 기록 표시(StopRecorded)·'이미 끝난 일'(BgStopNote)은 작업마다 새로
+;  - [옵션 다시 읽기] 개선사항 2-3 - 작업을 시작할 때마다 HK_설정.txt [옵션]이 바뀌었는지 확인 (LoadOptions - [파트 3])
+;    (바뀌지 않았으면 파일 시각·크기만 보고 끝 - 0ms / 형식 경고 확인창은 작업이 끝난 뒤에 뜸)
+;  - 점검 A4 (2026-10-24): 마지막 오류 파일 이름(LastStopFile)도 작업마다 새로 (이번 작업에서 파일을 못 쓴 채 Esc면 앞 작업 파일 이름을 안내하지 않게)
+BeginMacro(name, keepRunLog := false) {
+    global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote, StopRecorded, StopRecordedFor, RunLog, RunLogDrop, RunLogName, LastStopFile
+    IsMacroRunning := true
+    MacroName      := name
+    MacroStartTick := A_TickCount
+    MacroStep      := ""
+    StopRecorded   := false, StopRecordedFor := ""
+    BgStopNote     := ""
+    LastStopFile   := ""
+    RunLogName     := name
+    if (!keepRunLog)
+        RunLog := [], RunLogDrop := 0
+    Log("RUN  [" name "] 시작")
+    LoadOptions()
+}
+
+; [단계 이름] 멈춤 기록·오류 파일의 '단계' (메모리 모음에만 'STEP 이름' 한 줄 - 전체 로그 파일에는 쓰지 않음)
+SetStep(name) {
+    global MacroStep
+    MacroStep := name
+    RunLogOnly("STEP " name)
+}
+
+; 'RUN [이름] 결과 (소요)' 한 줄 - 실행 중일 때만 (실행 표시는 그대로 - 비상 중지가 새로고침 전에도 씀)
+LogRunEnd(result := "") {
+    global IsMacroRunning, MacroName, MacroStartTick
+    if (IsMacroRunning && MacroName != "")
+        try Log("RUN  [" MacroName "] " (result != "" ? result : "종료") " (" FmtMs(A_TickCount - MacroStartTick) ")")
+}
+
+; result: 완료·중단 결과 (위 [완료·중단 결과] 설명 참고)
+;  - 이미 끝낸 뒤 다시 불리면(멈춤 도우미가 먼저 끝낸 뒤 흐름의 finally가 또 부르는 경로) 아무것도 기록하지 않음 -> 먼저 넘긴 결과가 남음
+;  - v7: 미뤄 둔 세션 상태 기록은 여기서 하지 않음 (결정 c60 - 설정 담당 4단계에서 미루기 자체를 뺌)
+;  - 점검 A4 (2026-10-24): 단계 이름·'이미 끝난 일'도 비움 -> 작업 밖에서 생긴 기록(타이머 오류 등)에 앞 작업의 단계·끝난 일이 지금 일처럼 찍히지 않게
+;    (로그 모음 RunLog는 그대로 둠 - 작업 밖 기록이면 오류 파일이 '앞 작업 [이름]의 로그'로 표시, WriteErrorFile)
+EndMacro(result := "") {
+    global IsMacroRunning, MacroName, MacroStep, BgStopNote
+    LogRunEnd(result)
+    IsMacroRunning := false
+    MacroName      := ""
+    MacroStep      := ""
+    BgStopNote     := ""
+    LogRelease()   ; 7.4.0 (사용자 2026-10-27): 작업이 끝나면 로그 파일을 닫아 둠 - 메모장으로 열 수 있게 (결과 줄을 쓴 뒤)
+}
+
+; 경과 ms 표기: 1,000,000ms(약 16.7분) 이상이면 초 단위 (7자리 숫자는 Log의 MaskDigits가 전화번호처럼 가려 읽을 수 없게 됨)
+;  - 예: 820 -> "820ms" / 1234567 -> "1235초" (계약번호 확인창이 오래 떠 있던 F2 1부 등)
+FmtMs(ms) {
+    return (ms >= 1000000) ? Round(ms / 1000) "초" : ms "ms"
+}
+
+; 오류 스택(thrown.Stack) 앞 maxLines줄에서 '[함수 이름] (줄 번호)'만 뽑아 " < "로 이음 (안쪽 함수부터) - 오류 파일 '호출 경로' 줄용
+;  - AHK v2 스택 한 줄 형식(실측): '파일 경로 (줄) : [함수 이름] 코드 내용' / 맨 끝 '> 스레드 이름' 줄은 형식이 달라 건너뜀
+;  - 파일 경로·코드 내용은 버림 (코드 줄에 값이 들어갈 수 있음) / 최상위 코드는 함수 이름이 비어 '[-]'
+;  - 예: "[Inner] (10) < [K.M] (6) < [Outer] (13) < [-] (15)"
+ErrStackBrief(stack, maxLines := 4) {
+    out := ""
+    for line in StrSplit(stack, "`n", "`r") {
+        if (A_Index > maxLines)
+            break
+        if RegExMatch(line, "^.*?\((\d+)\) : \[([^\]]*)\]", &m)   ; 경로에 괄호가 있어도 첫 '(줄) : [' 에서 끊음
+            out .= (out != "" ? " < " : "") "[" (m[2] != "" ? m[2] : "-") "] (" m[1] ")"
+    }
+    return out
+}
+
+; (7.5.0 라이브러리 L1에서 옮김 - 전역 오류)
+; ==========================================================
+; [전역 에러 트랩 안전장치] (등록은 실행 파일 맨 위 OnError(HandleGlobalError) - #Include보다 위)
+; 예외 발생 시 진행 툴팁 정리, 실행 플래그 해제
+; (try 밖에서 예외가 나도 IsMacroRunning이 true로 고착되어 모든 단축키가 "진행 중"으로 막히는 사고 방지)
+;  - (7.1.0 2026-10-26 - 필요 없는 로직 정리: 마우스 잠금 풀기 BlockInput("MouseMoveOff")를 뺌 - 두 파일 어디서도 마우스를 잠그지 않음, 실행 파일 쪽은 7.0.3에서 뺌)
+;  - v7 (2026-10-23, 결정 c2 빼기 + 명세 2장 1 '멈춤 한 길'): 맥락 문구(작업·F2 단계·경과)를 ERR 줄에 붙이던 것을 빼고
+;    오류 파일(StopRecord kind "ERR")에 작업·단계·이번 작업 로그·호출 경로를 남김 -> ERR 줄은 '오류: 메시지 | What | 파일 n줄'
+;  - AHK는 이 함수를 흐름의 finally보다 먼저 부름 (개발 PC 시험 2026-10-23 core t10) -> 이때 작업 이름·로그 모음이 아직 남아 있음
+;    (흐름의 finally는 그 뒤에 돌아 EndMacro·클립보드 복원이 두 번째 호출이 됨 - EndMacro는 아무것도 안 함)
+;  - 계속 진행 가능한 오류(mode = "Return": 오류창에서 '계속' 선택 시 매크로가 이어서 실행됨)는 실행 표시를 그대로 둠 (v6 그대로)
+;    (표시를 풀면 실행 중인 매크로의 SafeClick만 거부되고 뒤따르는 키 입력은 그대로 나가는 사고 위험)
+;  - 호출 경로: thrown.Stack 앞 6줄에서 '[함수 이름] (줄 번호)'만 (ErrStackBrief - 파일 경로·코드 내용·Extra는 넣지 않음: 값이 들어갈 수 있음)
+;  - 오류 객체가 아닌 객체(Message 등이 없음)를 던졌을 때 메시지 부분을 읽다 실패해 기록이 통째로 빠지지 않도록 따로 처리
+;  - 반환 false: AHK 기본 오류 창은 그대로 (줄 번호 확인용)
+; ==========================================================
+HandleGlobalError(thrown, mode) {
+    global IsMacroRunning, IsConfirming, MacroName, StopRecorded, LastStopFile
+    ToolTip()
+    msgPart := "", where := "", stk := ""
+    if IsObject(thrown) {
+        try {
+            fn := ""
+            try SplitPath(thrown.File, &fn)
+            where := fn " " thrown.Line "줄"
+            msgPart := thrown.Message " | " thrown.What
+        } catch
+            msgPart := "(오류 객체 아님: " Type(thrown) ")"
+        if HasProp(thrown, "Stack")
+            try stk := ErrStackBrief(thrown.Stack, 6)
+    } else
+        msgPart := String(thrown)
+    file := ""
+    who := "HK"
+    try who := MacroShortName(MacroName)   ; 7.4.0 툴팁 간소화: 안내의 짧은 작업 이름 (아래 EndMacro가 이름을 지우기 전에)
+    try file := StopRecord("오류: " msgPart ((where != "") ? " | " where : ""), { kind: "ERR", extra: ["오류 방식: " mode, "호출 경로: " ((stk != "") ? stk : "-")] })
+    if (file == "" && StopRecorded)        ; 이번 작업에서 이미 기록한 파일 (기록이 있으면 안내)
+        try file := LastStopFile
+    if (mode != "Return") {
+        try EndMacro("중단 - 오류" ((where != "") ? " (" where ")" : ""))
+        IsMacroRunning := false            ; EndMacro가 실패해도 실행 표시는 반드시 끔 (v6 그대로)
+        MacroName      := ""
+        IsConfirming   := false
+    }
+    try LogRelease()                       ; 7.4.0 (사용자 2026-10-27): 오류 창이 떠 있는 동안에도 로그 파일을 메모장으로 열 수 있게 (계속 가능 오류면 다음 Log가 다시 엶)
+    ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '⚠️ [작업] 멈춤 (로그 확인)' - 오류 파일 이름은 로그·오류 파일에만 (예전 '(기록: 파일)' 8초)
+    if (file != "")
+        try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류") " (로그 확인)", 5000)
+    return false
+}
+
+; (7.5.0 라이브러리 L2에서 옮김 - 실행 로그 / 고객 정보 가림 MaskDigits는 라이브러리 L2에 남음)
+; ==========================================================
+; [단계별 실행 로그] 실환경 오동작 원인 파악용 (어느 단계에서 무엇을 찾았고 얼마나 걸렸는지)
+;  - 개인정보 보호: 7자리 이상 숫자(전화번호/계약번호)는 가운데를 *** 로 가림, 고객명은 기록하지 않음
+;  - 작업 중에는 파일을 열어 둔 채 이어서 기록 (줄마다 열고 닫으면 보안 프로그램 검사로 느려질 수 있음 - 7.4.0부터 작업 밖은 아래처럼 닫음)
+;  - 파일 이름: auto_날짜_v버전.log (버전별로 나눔 - 2026-10-22 사용자 요청 / 보관 기간 정리는 CleanupOldLogs)
+;  - v7 (2026-10-23, 명세 2장 1): 작업 중(IsMacroRunning)에 쓴 줄은 메모리 모음(RunLog)에도 넣음 -> 멈추면 오류 파일에 그 작업의 로그를 그대로 씀
+;    · rawTail: 가리지 않고 그대로 붙일 꼬리 (코드가 만든 오류 파일 이름만 - 이름 안 날짜 8자리가 MaskDigits에 가려지지 않게)
+;  - 7.4.0 (사용자 2026-10-27): 작업 밖에서는 로그 파일을 닫아 둠 - 메모장으로 열 수 있게
+;    (업무 PC: 열어 둔 채면 메모장이 '열 수 있는 권한이 없습니다' - 개발 PC 시험: 읽기 공유만 허용해 여는 프로그램이 막힘)
+;    · 작업 중(IsMacroRunning)에는 지금처럼 열어 둔 채 씀 / 작업 밖 줄(감시 타이머·시작 로그 등)은 쓰고 바로 닫음
+;    · 작업이 끝나면 EndMacro가 결과 줄 뒤에 닫음 (LogRelease) / 닫기 실패는 조용히 넘기고 다음 Log가 다시 엶
+; ==========================================================
+Log(msg, rawTail := "") {
+    global LogEnabled, IsMacroRunning
+    if (!LogEnabled)
+        return
+    line := FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(StrReplace(StrReplace(msg, "`r"), "`n", " / ")) rawTail
+    if (IsMacroRunning)
+        RunLogAdd(line)
+    LogToFile(line)
+    if (!IsMacroRunning)                            ; 7.4.0: 작업 밖 줄은 쓰고 바로 닫음
+        LogRelease()
+}
+
+; [로그 파일 쓰기·닫기] Log·LogRelease만 부름 - 열어 둔 파일(f)을 이 함수 안에만 둠
+;  - release = true: 닫기만 (열려 있지 않으면 아무것도 안 함 / 실패는 조용히)
+;  - 날짜가 바뀌면 새 파일로 다시 엶 / 쓴 뒤 f.Handle로 내부 버퍼를 바로 OS로 넘김 (지금 그대로)
+LogToFile(line, release := false) {
+    global LogDir, ScriptVersion
+    static f := 0, fDay := ""
+    if (release) {
+        if (f)
+            try f.Close()
+        f := 0
+        return
+    }
+    try {
+        day := FormatTime(, "yyyyMMdd")
+        if (!f || day != fDay) {                    ; 첫 기록·닫은 뒤이거나 날짜가 바뀌면 새로 엶
+            try f.Close()
+            f := 0
+            if !DirExist(LogDir)
+                DirCreate(LogDir)
+            f := FileOpen(LogDir "\auto_" day "_v" ScriptVersion ".log", "a", "UTF-8")
+            fDay := day
+        }
+        f.Seek(0, 2)                                ; 실행 중 파일이 바뀌었어도 항상 끝에 덧붙임
+        f.Write(line "`n")
+        h := f.Handle                               ; 내부 버퍼를 즉시 OS로 넘김 (비정상 종료 시에도 줄 유실 없음)
+    } catch {
+        f := 0                                      ; 실패하면 다음 호출에서 다시 엶
+    }
+}
+
+; [로그 파일 닫기] 7.4.0 (사용자 2026-10-27): 작업 밖에서는 닫아 둠 - 메모장으로 열 수 있게 (다음 Log가 다시 엶)
+LogRelease() => LogToFile("", true)
+
+; 메모리 모음에만 한 줄 (전체 로그 파일에는 쓰지 않음 - 단계 표시 'STEP' 줄)
+RunLogOnly(msg) {
+    global LogEnabled, IsMacroRunning
+    if (LogEnabled && IsMacroRunning)
+        RunLogAdd(FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(msg))
+}
+
+; 메모리 모음에 넣기 (한도 400줄 - 넘으면 앞에서 빼고 RunLogDrop을 셈)
+;  - 배열을 지역으로 받아 둠 (끼어든 BeginMacro가 새 배열로 바꿔도 꺼내기 오류 없음)
+RunLogAdd(line) {
+    global RunLog, RunLogDrop
+    static maxLines := 400
+    buf := RunLog
+    buf.Push(line)
+    if (buf.Length > maxLines) {
+        buf.RemoveAt(1)
+        RunLogDrop++
+    }
+}
+
+; (7.5.0 라이브러리 L2에서 옮김 - 로그 정리·오류 파일·멈춤 도우미)
+; 보관 기간이 지난 로그 파일 정리 (v7: 실행 로그 auto_*.log + 오류 파일 오류_*.log - 같은 보관일, 명세 2장 1)
+CleanupOldLogs(keepDays := 14) {
+    global LogDir
+    if !DirExist(LogDir)
+        return
+    limit := DateAdd(A_Now, -keepDays, "Days")
+    for pat in ["auto_*.log", "오류_*.log", "점검_*.log"] {   ; 점검_: 점검 모드 파일 (3차 점검 T7 - 점검 모드를 빼도 남은 파일이 정리되게 남겨 둠)
+        Loop Files LogDir "\" pat {
+            if (A_LoopFileTimeModified < limit)
+                try FileDelete(A_LoopFileFullPath)
+        }
+    }
+}
+
+; 오류 파일 이름 (같은 초에 이미 있으면 _2, _3…)
+;  - 2차 점검 R2 (2026-10-24): 고른 이름을 이 실행 안에서 바로 예약 (파일은 요소 정보까지 다 모은 뒤에야 만들어지므로,
+;    그 사이 끼어든 다른 기록이 같은 이름을 골라 서로 덮어쓰지 않게 - 디스크에는 아무것도 미리 만들지 않음)
+ErrorFileName() {
+    global LogDir, ScriptVersion
+    static taken := Map()
+    base := "오류_" FormatTime(, "yyyyMMdd_HHmmss") "_v" ScriptVersion
+    name := base ".log", n := 1
+    while (taken.Has(name) || FileExist(LogDir "\" name))
+        n++, name := base "_" n ".log"
+    taken[name] := true
+    return name
+}
+
+; 오류 파일 머리의 '창' 줄 (창 제목은 쓰지 않음 - 고객 정보가 있을 수 있음)
+WinInfoText(hwnd) {
+    s := "창 정보 없음", dpi := 0
+    if (hwnd) {
+        try {
+            WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
+            s := WinGetProcessName("ahk_id " hwnd) " " w "x" h " (" x "," y ")" ((WinGetMinMax("ahk_id " hwnd) == -1) ? " 최소화" : "")
+        }
+        try dpi := DllCall("GetDpiForWindow", "Ptr", hwnd, "UInt")
+    }
+    return s " / 창 DPI " (dpi ? dpi : "-") " / 시스템 DPI " A_ScreenDPI " / 화면 " A_ScreenWidth "x" A_ScreenHeight
+}
+
+; 오류 파일 쓰기 -> 성공 true (머리 + 이번 작업 로그 + 멈춘 순간 요소 정보)
+;  - 머리 줄·요소 줄은 MaskDigits / 로그 모음 줄은 Log가 이미 가렸으므로 다시 가리지 않음 (꼬리의 파일 이름 보존)
+;  - 인코딩: UTF-8 (BOM 있음 - 메모장에서 바로 열림)
+;  - 로그 모음 제목 (점검 X6·A4·B1 2026-10-24): 실행 중 작업 = '이번 작업 로그' / 끝난 같은 작업(run 이름 = 모은 작업) = '이번 작업 로그 (작업이 끝난 뒤 기록)'
+;    / 그 밖(작업 밖 타이머·전역 오류 등) = '앞 작업 [이름]의 로그 (이 기록과 같은 일이 아닐 수 있음)' - 엉뚱한 작업 로그를 이번 일로 읽지 않게
+;  - 2026-10-26 (사용자 결정 - 결정 읽기): 머리 바로 다음에 '결정 읽기' 장 = 멈추기로 판단할 때 본 화면(마지막 화면 읽기)의 요약 (ErrDecisionLines)
+;    -> 아래 '멈춘 순간 요소 정보'는 기록할 때 새로 읽은 화면이라 판단에 쓴 화면과 다를 수 있음 (그 장 제목에 마지막 화면 읽기 뒤 몇 ms인지 적음)
+;  - 요소 정보에 이유 문구를 함께 넘김: 이유의 '…'·[…] 안 글자가 라벨 목록에 정확히 있으면 그 이름을 '찾던 것'으로 셈 (UIAHelper.WantFromText)
+;  - opt.facts가 있으면 결정 읽기 장은 그 줄 (판단한 순간에 받아 둔 것 - 점검 D2: F3 '확인 안 됨' 기록은 발송업무를 마친 뒤 써서 그때의 마지막 읽기는 판단과 다름)
+WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
+    global LogDir, ScriptVersion, HKLibVersion, MacroName, MacroStartTick, RunLog, RunLogDrop, RunLogName
+    try {
+        if !DirExist(LogDir)
+            DirCreate(LogDir)
+        els  := OptGet(opt, "els", 0)
+        hwnd := OptGet(opt, "hwnd", (IsObject(els) && els.HasOwnProp("hwnd") && els.hwnd) ? els.hwnd : WinExist("A"))
+        head := []
+        head.Push("HK " ((kind == "WARN") ? "확인 안 됨" : (kind == "ERR") ? "오류" : "멈춤") " 기록 - 고객 이름·전화번호·계약번호·입력값은 넣지 않음 (7자리 이상 숫자는 가림)")
+        head.Push("판: HK " ScriptVersion " / HK_lib " HKLibVersion " / AutoHotkey " A_AhkVersion)
+        head.Push("시각: " FormatTime(, "yyyy-MM-dd HH:mm:ss") "." Format("{:03}", A_MSec))
+        head.Push("작업: " ((MacroName != "") ? MacroName " (시작 뒤 " FmtMs(A_TickCount - MacroStartTick) ")" : (runName != "") ? runName " (작업이 끝난 뒤 기록)" : "(실행 중인 작업 없음)"))
+        head.Push("단계: " ((step != "") ? step : "-"))
+        head.Push("이유: " reason)
+        head.Push("이미 끝난 일: " ((done != "") ? done : "-"))
+        if ((todo := OptGet(opt, "todo", "")) != "")   ; 7.4.0 점검 (사용자 2026-10-27): 툴팁에서 뺀 '직접 할 일' (고정 낱말·설정 값만)
+            head.Push("할 일: " todo)
+        head.Push("창: " WinInfoText(hwnd))
+        for x in OptGet(opt, "extra", [])
+            head.Push(x)
+        out := ""
+        for ln in head
+            out .= MaskDigits(ln) "`n"
+        decTick := 0    ; 결정 읽기용 마지막 화면 읽기 시각 (요소 정보 장 제목 - 진단 다시 읽기는 이 값을 바꾸지 않음, 점검 G1)
+        try decTick := UIAHelper.decTick
+        ; 점검 D2 (2026-10-26): 판단한 순간에 받아 둔 줄 (예: F3 처리결과 [저장] 확인 안 됨 - 기록은 발송업무를 마친 뒤)
+        ;  - 점검 N2: 받아 둔 줄이면 장 머리를 '판단한 순간에 받아 둔 줄'로, 요소 정보 장 제목은 '판단 뒤 n'으로 (지금의 마지막 화면 읽기와 섞지 않게)
+        facts := OptGet(opt, "facts", 0)
+        hasFacts := (IsObject(facts) && facts.HasOwnProp("lines"))
+        factsTick := hasFacts ? OptGet(facts, "tick", A_TickCount) : 0
+        out .= hasFacts ? "`n---- 결정 읽기 (판단한 순간에 받아 둔 줄 - 이 기록 " FmtMs(A_TickCount - factsTick) " 전) ----`n"
+                        : "`n---- 결정 읽기 (멈추기로 판단할 때 본 화면 = 마지막 화면 읽기) ----`n"
+        try {
+            if (hasFacts) {
+                for ln in facts.lines
+                    out .= MaskDigits(ln) "`n"
+            } else
+                for ln in ErrDecisionLines(hwnd)
+                    out .= MaskDigits(ln) "`n"
+        } catch
+            out .= "(결정 읽기를 적지 못함)`n"
+        buf := RunLog
+        cnt := buf.Length "줄" (RunLogDrop ? ", 앞 " RunLogDrop "줄은 한도로 뺌" : "")
+        if (MacroName != "")
+            out .= "`n---- 이번 작업 로그 (" cnt ") ----`n"
+        else if (runName != "" && runName == RunLogName)
+            out .= "`n---- 이번 작업 로그 (" cnt " - 작업이 끝난 뒤 기록) ----`n"
+        else if (buf.Length)
+            out .= "`n---- 앞 작업 [" ((RunLogName != "") ? RunLogName : "-") "]의 로그 (" cnt " - 이 기록은 작업 밖에서 남김: 같은 일이 아닐 수 있음) ----`n"
+        else
+            out .= "`n---- 이번 작업 로그 없음 (작업 밖 기록) ----`n"
+        for ln in buf
+            out .= ln "`n"
+        if IsObject(els) {
+            out .= "`n---- 멈춘 순간 요소 정보 (기록 때 다시 읽음" (hasFacts ? " - 판단 뒤 " FmtMs(A_TickCount - factsTick) : decTick ? " - 마지막 화면 읽기 뒤 " FmtMs(A_TickCount - decTick) : "") ") ----`n"
+            lines := ["(요소 정보를 읽지 못함)"]
+            try lines := UIAHelper.DumpEls(els, reason)
+            for ln in lines
+                out .= ln "`n"                     ; DumpEls가 가린 줄
+        } else
+            out .= "`n---- 멈춘 순간 요소 정보 ----`n(이 멈춤은 요소 정보를 넘기지 않음)`n"
+        f := FileOpen(LogDir "\" name, "w", "UTF-8")
+        f.Write(out)
+        f.Close()
+        return true
+    } catch {
+        return false
+    }
+}
+
+; [결정 읽기] 오류 파일 '결정 읽기' 장의 줄 (2026-10-26 사용자 결정 - 멈추기로 판단할 때 본 화면 = 마지막 화면 읽기의 요약 / 자동 동작은 바꾸지 않음)
+;  - 엔진 줄: 마지막 화면 읽기(라이브러리 UIAHelper.Scan - 이름표 '진단' 다시 읽기는 빼고)의 이름표·받은 개수(또는 읽기 실패)·멈추기 얼마 전·오류 파일 창과 같은 창인지
+;    (기억한 값만 - 새로 읽지 않음 / 점검 G1: 진단 읽기는 decTag·decTick·decLen·decHwnd를 바꾸지 않음)
+;  - 흐름 줄: 전역 훅 StopFactsFn(시작 코드가 넣음 - 흐름 화면 읽기 결과의 해석)이 있으면 그 줄들 (오류가 나도 기록은 계속 - try)
+;  - 점검 L1·D1 (2026-10-26): 경과 시간은 FmtMs (16분 40초가 넘는 7자리 ms를 MaskDigits가 가려 읽을 수 없게 되던 것)
+;    / 실행 중 작업이 있는데 그 작업 시작(MacroStartTick) 전의 읽기면 '(이번 작업 전 읽기)' - 작업 밖 기록이면 붙이지 않음
+;  - 줄 가리기(MaskDigits)는 부르는 쪽(WriteErrorFile) / 흐름도 판단한 순간의 줄을 받아 두려고 부름 (F3 '확인 안 됨' 기록 - 점검 D2)
+;  - 한계: 마지막 화면 읽기는 모든 읽기가 함께 쓰는 값 - 그 사이 끼어든 감시 타이머의 읽기일 수 있음 (이름표·얼마 전으로 가림)
+ErrDecisionLines(hwnd) {
+    global StopFactsFn, MacroName, MacroStartTick
+    lines := []
+    try {
+        lt := UIAHelper.decTick
+        if (lt)
+            lines.Push("마지막 화면 읽기: 이름표 " UIAHelper.decTag " / " ((UIAHelper.decLen < 0) ? "읽기 실패" : "받은 " UIAHelper.decLen "개")
+                . " / 멈추기 " FmtMs(A_TickCount - lt) " 전" ((MacroName != "" && lt < MacroStartTick) ? " (이번 작업 전 읽기)" : "")
+                . " / 창 " ((UIAHelper.decHwnd == hwnd) ? "같음" : "다름"))
+        else
+            lines.Push("마지막 화면 읽기: 없음 (이 실행에서 화면을 읽지 않음)")
+    } catch as e
+        lines.Push("마지막 화면 읽기: 적지 못함 (" Type(e) ")")
+    if IsObject(StopFactsFn) {
+        try {
+            r := StopFactsFn.Call()
+            for ln in (IsObject(r) ? r : [r])
+                if (ln != "")
+                    lines.Push(ln)
+        } catch as e
+            lines.Push("(흐름 해석 줄을 만들지 못함 - " Type(e) ")")
+    }
+    return lines
+}
+
+; [멈춤 기록] 로그 한 줄 + 오류 파일 (멈추지는 않음) - 반환: 오류 파일 이름 ("" = 쓰지 않음·실패·로그 꺼짐·이번 작업에서 이미 씀)
+;  opt (모두 선택): kind("STOP"|"WARN"|"ERR" - 기본 STOP) / step(기본 MacroStep) / done(기본 BgStopNote)
+;                   / els: { hwnd, cts: [종류…], targets: [rc…], focus, want: [라벨 이름…] } (멈춘 순간 요소 정보)
+;                     · want (2026-10-26): 그 멈춤에서 찾던 화면 라벨 이름 (예: 처리결과 단계 '저장'·'취소') -> 요소 정보 '찾던 것'에 이름마다 개수(0개까지)
+;                       + 이유 문구의 '…'·[…] 안 라벨 이름을 저절로 더함 (UIAHelper.WantFromText)
+;                   / facts: { lines, tick } - 판단한 순간에 받아 둔 결정 읽기 줄 (ErrDecisionLines 결과 - 있으면 기록 때 다시 만들지 않음, 점검 D2 2026-10-26)
+;                   / hwnd(머리 '창' 줄 - 기본 els.hwnd 또는 앞 창) / extra: [머리에 덧붙일 줄…] / run: 실행 중 작업이 없을 때 쓸 작업 이름
+;                   / todo (7.4.0 점검): 사용자가 직접 할 일 - STOP 줄 뒤 'TODO [짧은 이름] …' 한 줄 + 오류 파일 머리 '할 일:' 줄
+;  - 이번 작업에서 이미 STOP·ERR 기록을 했으면(StopRecorded) 새 파일 없이 줄만 (전역 오류 뒤 finally·안내창 중 비상 중지가 두 번 쓰지 않게)
+;    실행 중 작업도 run도 없으면(작업 밖 타이머 오류 등) 늘 새 파일
+;    점검 A4 (2026-10-24): '같은 작업'은 기록한 작업 이름(StopRecordedFor)이 같을 때만 - 앞 작업·다른 타이머의 기록 표시 때문에 새 기록이 빠지지 않게
+;  - WARN('확인 안 됨'으로 끝까지 가는 기록)은 StopRecorded를 켜지 않음
+StopRecord(reason, opt := 0) {
+    global MacroName, MacroStep, BgStopNote, LogEnabled, StopRecorded, StopRecordedFor, LastStopFile
+    ; 단계·이미 끝난 일의 기본값은 실행 중인 작업 것만 (작업 밖 기록이면 opt로 넘긴 값만 - 점검 A4 2026-10-24)
+    kind := OptGet(opt, "kind", "STOP"), step := OptGet(opt, "step", (MacroName != "") ? MacroStep : ""), done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
+    runName := (MacroName != "") ? MacroName : OptGet(opt, "run", "")
+    again := (kind != "WARN" && StopRecorded && runName != "" && runName == StopRecordedFor)
+    file := (LogEnabled && !again) ? ErrorFileName() : ""
+    Log(Format("{:-4} ", kind) "[" ((runName != "") ? runName : "작업 없음") "] | " ((step != "") ? step : "-") " | " reason " | " ((done != "") ? done : "-")
+        , (file != "") ? " | 기록 " file : again ? " | (기록은 앞 오류 파일)" : "")
+    ; [할 일 줄] 7.4.0 점검 (사용자 2026-10-27 - 툴팁은 짧게 두고 빠진 '직접 할 일'은 로그·오류 파일로): STOP 줄 바로 뒤 'TODO [짧은 이름] 할 일'
+    ;  - opt.todo (호출부가 넘긴 고정 낱말·설정 값만 - 고객 정보 금지) / 없으면 줄 없음 / 오류 파일 머리에도 '할 일:' 줄 (WriteErrorFile)
+    if ((todo := OptGet(opt, "todo", "")) != "")
+        Log("TODO [" MacroShortName(runName) "] " todo)
+    if (kind != "WARN")
+        StopRecorded := true, StopRecordedFor := runName
+    if (file != "") {
+        if WriteErrorFile(file, kind, reason, step, done, runName, opt)
+            LastStopFile := file
+        else {
+            Log("STOP 오류 파일을 쓰지 못함")
+            file := ""
+        }
+    }
+    return file
+}
+
+; [멈춤 공통 도우미] 로그 한 줄 -> 오류 파일 -> 흐름 정리(cleanup) -> 실행 결과(EndMacro) -> 안내 (7.4.0: 툴팁 한 줄 / 안내창 두 줄)
+;  opt (모두 선택): StopRecord의 것(todo 포함 - TODO 로그 줄) + { ms: 툴팁 시간(기본 4000, 6초까지) / box: 안내창으로 / boxTitle
+;                   / todo: 안내창 둘째 줄 짧은 할 일 (7.4.0) / tipWord: 결과가 '완료…'일 때 완료 툴팁 짧은 낱말 (7.4.0 점검)
+;                   / result: EndMacro 결과(기본 '중단 - ' 이유) / cleanup: 정리 함수 / reload: 안내창 뒤 비상 중지(새로고침) }
+;  - 실행 중이 아니고 opt.run도 없으면 아무것도 안 함 (Esc·전역 오류 등으로 이미 멈춤) -> ""
+;  - 반환: 오류 파일 이름 ("" = 못 씀) - 흐름은 'return StopMacro(…)'로 바로 끝냄
+;  - 순서는 CLAUDE.md '클립보드 복원 -> EndMacro -> 안내'와 명세 '오류 파일은 EndMacro 전'을 함께 지킴
+;    (안내창이 EndMacro 뒤여야 안내창이 떠 있는 동안 Alt+Q·Esc가 정상 - v6 F1 안내창 경로와 같음)
+;  - 점검 A3 (2026-10-24): 다른 멈춤을 처리하는 중(안내창이 떠 있는 동안 등)에 불리면 안내·정리는 앞 멈춤에 맡기고 기록(로그 한 줄·오류 파일)만 남김
+;    (예전: 조용히 버려 타이머의 멈춤이 기록 없이 사라짐)
+;  - 점검 B1 (2026-10-24): 작업 밖(run) 멈춤은 기록하는 사이에 다른 작업이 시작됐으면 안내 툴팁을 띄우지 않음 (그 작업의 안내를 덮지 않게 - 기록은 남음)
+;  - 2차 점검 R1·G1 (2026-10-24): '기록만' 길(A3)은 앞 멈춤과 **같은 작업**일 때만
+;    (앞 멈춤이 처리 중인 작업, 또는 작업 밖 멈춤끼리 - 안내창 중 타이머·같은 작업 요소 읽기 사이 끼어든 스레드)
+;    -> 앞 멈춤이 작업 밖 기록(재확인 끝 등)을 하는 사이 단축키로 시작된 **다른 작업**의 멈춤은 정리·EndMacro·안내(·reload)를 모두 함
+;       (예전: 기록만 하고 돌아가 그 작업의 실행 표시가 켜진 채 남아 F키가 모두 막혔음)
+;    / 같은 static을 쓰므로 안쪽 멈춤이 끝나면 앞 멈춤의 상태(busy·작업 기준)를 되돌림
+StopMacro(reason, opt := 0) {
+    global IsMacroRunning, IsConfirming, MacroStartTick, MacroName, BgStopNote, LogEnabled
+    static busy := false, busyTick := -1
+    Cut40(s) => (StrLen(s) > 40) ? SubStr(s, 1, 39) "…" : s   ; 로그 끄기 툴팁 줄 자르기 (7.4.0 점검)
+    if (!IsMacroRunning && OptGet(opt, "run", "") == "")
+        return ""
+    if (busy && !(IsMacroRunning && MacroStartTick != busyTick)) {   ; 같은 작업의 멈춤 처리 중 다시 들어옴 -> 기록만 (A3)
+        file := ""
+        try file := StopRecord(reason, opt)
+        return file
+    }
+    prevBusy := busy, prevTick := busyTick                         ; 다른 작업의 멈춤이 끼어든 경우를 위해 앞 상태를 받아 둠
+    busy := true, busyTick := IsMacroRunning ? MacroStartTick : -1
+    try {
+        runTick := IsMacroRunning ? -1 : MacroStartTick   ; 작업 밖 멈춤: 기록 뒤 다른 작업이 시작됐는지 볼 기준 (B1)
+        ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 짧은 작업 이름·이미 끝난 일은 EndMacro가 지우기 전에 (StopRecord와 같은 기본값)
+        who := MacroShortName((MacroName != "") ? MacroName : OptGet(opt, "run", ""))
+        done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
+        file := StopRecord(reason, opt)
+        ; 툴팁 한 줄 (지역 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
+        ;  - 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 결과(opt.result)가 '완료…'인 멈춤(F1 업무.txt 기록은 끝나고 CSMS만 실패 등)은
+        ;    완료 꼴 '✅ [작업] 완료 - 짧은 낱말 (로그 확인)' (짧은 낱말 = opt.tipWord, 호출부가 넘김) - '멈춤'을 보고 F1을 다시 눌러 같은 줄을 또 적지 않게
+        ;  - 7.4.0 점검 lib-1: [옵션] 로그 = 끄기(LogEnabled 거짓 - 볼 로그가 없음)면 '(로그 확인)' 대신 이유 한 줄(40자까지) '⚠️ [작업] 멈춤: 이유'
+        ;    + 점검 fix-2: 로그 끄기 툴팁만 둘째 줄에 할 일(opt.todo - 없으면 이미 끝난 일, 40자까지) - 로그·오류 파일이 없어 그 둘이 어디에도 안 남으므로
+        ;      (로그가 켜져 있으면 지금처럼 한 줄 - 할 일·끝난 일은 TODO·STOP 줄)
+        tw := OptGet(opt, "tipWord", "")
+        if (SubStr(OptGet(opt, "result", ""), 1, 2) == "완료")
+            tipText := "✅ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")
+        else
+            tipText := "⚠️ [" who "] 멈춤" (LogEnabled ? " (로그 확인)" : ": " Cut40(reason))
+        if (!LogEnabled) {
+            tipLine2 := OptGet(opt, "todo", "")
+            if (tipLine2 == "")
+                tipLine2 := done
+            if (tipLine2 != "")
+                tipText .= "`n" Cut40(tipLine2)
+        }
+        boxLine := "[" who "] " reason                ; 안내창 첫 줄 = 이유 (고정 문구 - 고객 정보 없음)
+        if OptGet(opt, "reload", false) {
+            ; 되돌릴 수 없는 멈춤(백그라운드 클릭 실패·포커스 잃음): 실행 표시를 켠 채 안내창 -> 확인 뒤 비상 중지(클립보드 복원·새로고침)
+            ;  (안내창이 떠 있는 동안 Esc·F12도 비상 중지 - 기록은 StopRecorded라 다시 쓰지 않음)
+            ;  7.4.0 점검 (사용자 2026-10-27): 둘째 줄 = 이미 끝난 일(예: F2 '[저장] 이미 누름 - 다시 저장하지 마세요'), 없으면 할 일(opt.todo)
+            ;   / '확인 = 다시 시작'은 창 제목 끝에 (예: '작업 멈춤 - 확인 = 다시 시작') - 오류 파일 이름은 로그·오류 파일에
+            ToolTip()
+            LogRelease()                        ; 7.4.0 (사용자 2026-10-27): 안내창이 떠 있는 동안 로그 파일을 메모장으로 열 수 있게 (실행 중 표시는 켠 채 - 다음 Log가 다시 엶)
+            line2 := (done != "") ? done : OptGet(opt, "todo", "")
+            MsgBox(boxLine ((line2 != "") ? "`n" line2 : ""), OptGet(opt, "boxTitle", "작업 멈춤") " - 확인 = 다시 시작", "Icon! 0x40000")
+            EmergencyStopMacro(reason)          ; 비상 중지 (이 파일 [Esc] 쪽) - 새로고침하므로 돌아오지 않음
+            return file
+        }
+        ; (7.1.0 2026-10-26 - 필요 없는 로직 정리: 정리(cleanup) 앞 '확인 안 된 ^v 직후 0.5초 대기'를 뺌 - cleanup을 넘기는 곳은 F2 멈춤 하나이고 F2는 ^v를 보내지 않음
+        ;  / ^v를 보내는 F1·F3·F4는 cleanup을 넘기지 않음(F3·F4는 스스로 클립보드를 되돌린 뒤 멈춤) / 비상 중지의 같은 대기는 그대로)
+        cleanup := OptGet(opt, "cleanup", 0)
+        if IsObject(cleanup)
+            try cleanup.Call()
+        if (runTick != -1 && MacroStartTick != runTick) {   ; B1: 작업 밖 멈춤을 기록하는 사이에 다른 작업이 돎 -> 안내 생략
+            ; (7.1.0 2026-10-26 - 필요 없는 로직 정리: 2차 점검 R1 '안전망'(멈춤 기록만 남기고 실행 표시가 켜진 작업을 여기서 끝냄)을 뺌
+            ;  - 위 busy 고침으로 끼어든 다른 작업의 멈춤은 스스로 EndMacro까지 하고, AHK는 끼어든 스레드가 끝나야 이 스레드를 이으므로 닿지 않음 / 남아도 Esc로 풀림)
+            Log("STOP 안내 생략 (기록하는 사이 다른 작업이 돎 - 그 작업 안내를 덮지 않음): " reason)
+            return file
+        }
+        if (IsMacroRunning)
+            EndMacro(OptGet(opt, "result", "중단 - " reason))
+        if OptGet(opt, "box", false) {
+            HideTip()
+            IsConfirming := true                ; 안내창 동안 F1~F4 시작 막음, Esc는 안내창 닫기로만
+            todo := OptGet(opt, "todo", done)   ; 7.4.0: 둘째 줄 = 짧은 할 일 (없으면 이미 끝난 일, 둘 다 없으면 한 줄)
+            try MsgBox(boxLine ((todo != "") ? "`n" todo : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
+            finally IsConfirming := false
+        } else
+            Tip(tipText, Min(OptGet(opt, "ms", 4000), 6000))
+        return file
+    } finally {
+        busy := prevBusy, busyTick := prevTick
+    }
+}
+
+; (최적화 ENG-7 2026-10-24: 부르는 곳이 없던 '조건 대기 + 멈춤' 도우미 WaitOrStop을 뺌 - 멈춤은 호출부가 WaitUntil 결과로 StopMacro)
+
+; (7.5.0 라이브러리 L3에서 옮김 - 클립보드 복원 실패 안내)
+; [클립보드 복원 + 실패 안내] 원래 클립보드를 끝내 되돌리지 못하면 로그와 안내를 남김 (조용히 실패하면 다음 붙여넣기에 엉뚱한 내용이 들어감)
+;  - 반환: 복원 성공 true / 실패 false
+;  - (7.1.0 2026-10-26 - 필요 없는 로직 정리: 함께 보여줄 안내 notice·noticeMs 인자를 뺌 - 넘기는 곳이 없어 늘 빈 안내였음, 실패 안내는 3초 그대로)
+RestoreClipOrWarn(clipAll, clipText) {
+    if SafeRestoreClipboard(clipAll, clipText)
+        return true
+    Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
+    Tip("⚠️ 클립보드 못 되돌림 - 붙여넣기 전 확인", 3000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+    return false
+}
+
+; (7.5.0 라이브러리 L3에서 옮김 - 팝업 선택 키 떼기 기다림)
+; 팝업 선택용 F1~F12를 누르고 있으면 뗄 때까지 대기 (최대 1초씩)
+;  - 붙여넣기 스레드가 끝난 뒤에도 키를 계속 누르고 있으면 키 자동 반복이 팝업이 닫힌 상태의 F키 기능(F1 = 고객정보 추출 등)을 실행할 수 있음
+WaitSelectKeysUp() {
+    Loop 12 {
+        if GetKeyState("F" A_Index, "P")
+            KeyWait("F" A_Index, "T1")
+    }
+}
+
+; (7.5.0 라이브러리 L5에서 옮김 - 클릭 멈춤 안내: 라이브러리 SafeClick이 부르는 약속 이름)
+; [검증 단계] 백그라운드 클릭을 못 했을 때: 안내창 후 비상 중지 (클립보드 복원 + 리로드)
+;  - 마우스 클릭으로 대신하지 않음 (업무 PC에서 백그라운드 클릭이 모든 단계에서 되는지 확인하기 위함 - 2026-10-22 사용자 요청)
+;  - v7 (2026-10-23, 결정 c21 빼기 + 명세 2장 1): 좌표·F2 단계 목록·'알려 주시면 고치겠습니다'는 뺌 (오류 파일에 작업 로그·누르려던 요소 정보가 남음)
+;    · '이미 끝난 일'은 흐름이 BgStopNote에 넣음 (F2 '[저장] 이미 누름 - 다시 저장하지 마세요'·F1 '업무.txt 기록 끝남' 등) -> STOP 줄·오류 파일에 남음
+;  - target: 누르려던 스캔 결과 영역 (오류 파일 '멈춘 순간 요소 정보'에 그 요소 - els.targets)
+;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내창은 멈춤 도우미가 '[작업] 이유' + 이미 끝난 일(BgStopNote) 두 줄, 제목 끝 '확인 = 다시 시작' (단계는 로그·오류 파일에)
+StopForBgClickFail(target, why) {
+    StopMacro("누르지 못함 - " why
+        , { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }, todo: "화면 확인 뒤 남은 일은 직접" })
+}
+
+; 클릭 앞뒤로 다른 창이 앞에 있을 때: 그 창에 입력이 들어가지 않도록 안내창 후 비상 중지 (클립보드 복원 + 리로드)
+;  - 기록에는 그 창의 프로그램/종류만 (창 제목은 고객 정보가 있을 수 있어 남기지 않음 - v6 그대로)
+;  - beforeClick = true: 누르기 전에 이미 크롬이 아닌 창이 앞에 있음 (백그라운드 클릭 전 확인 - SafeClick)
+;  - v7 (2026-10-23, 결정 c20 두기 + 명세 2장 1): 멈춤 한 길(StopMacro reload)로
+;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내창은 '[작업] 이유(앞 창 프로그램)' + 이미 끝난 일(없으면 할 일 '그 창을 옮기거나 닫은 뒤 다시') 두 줄,
+;    제목 끝 '확인 = 다시 시작' (멈춤 도우미 - 7.4.0 점검)
+StopForFocusLost(nowHwnd, beforeClick := false) {
+    info := "알 수 없음"
+    try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
+    StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
+        , { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
+}
+
+; ##########################################################
 ; ## [파트 1] 업무.txt·계약번호 규칙 · F2 클립보드 되돌리기 (실행 파일)
 ; ##########################################################
-;  - v7 (2026-10-24, 8단계): 공통 도우미(툴팁·로그·조건 대기·작업 시작/끝·클립보드·붙여넣기·창 도구·SafeClick)는 라이브러리 HK_lib.ahk L1~L5로 옮김
+;  - v7 (2026-10-24, 8단계): 공통 도우미(툴팁·로그·조건 대기·작업 시작/끝·클립보드·붙여넣기·창 도구·SafeClick)는 라이브러리 HK_lib.ahk L1~L5로 옮김 (7.5.0: 툴팁·로그·작업 시작/끝은 다시 이 파일 [파트 0]으로)
 ;    -> 이 파트에는 업무 규칙이 든 것만 남음 (design_review B11: 업무.txt 함수는 실행 파일)
 
 ; [F2 클립보드 백업 1회성 복원] 복원 후 백업을 즉시 비워, 이후 다른 매크로(Esc 등)에서 과거 백업이 재복원되는 사고 방지
@@ -978,7 +1625,7 @@ class FlowScan {
     ;    + extra로 결과 밖 판정 값: recModalSeen (ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry·ScanDrawerTreeColumn - 점검 D3)
     ;  - 기억은 베낀 값만 (Snap): 숫자·허용 글자·위치·상태 값 / 요소 감싸개(ref·el)·스캔 목록(sc)·COM 값은 쥐지 않음
     ;    (결과를 쥐면 화면 요소 참조가 다음 읽기까지 남음 - t3_real 참조 수 시험) / 허용 안 된 글자는 길이만 남김
-    ;  - 멈출 때 라이브러리 WriteErrorFile -> 전역 훅 StopFactsFn(시작 때 StopFacts를 넣음) -> 기억한 값을 Facts로 요약 ('해석: 이름 (얼마 전) | …' - 경과는 FmtMs, 작업 시작 전 읽기면 '(이번 작업 전 읽기)')
+    ;  - 멈출 때 WriteErrorFile([파트 0]) -> 전역 훅 StopFactsFn(시작 때 StopFacts를 넣음) -> 기억한 값을 Facts로 요약 ('해석: 이름 (얼마 전) | …' - 경과는 FmtMs, 작업 시작 전 읽기면 '(이번 작업 전 읽기)')
     ;  - 멈춤 자리는 고치지 않음 (60여 곳 모두 저절로 들어감) / 자동 동작은 바꾸지 않음
     ;  - 개인정보: 글자 값은 함수마다 정한 허용 목록(FactsAllow) 키만 그대로 - 처리결과 목록 값·연락처 종류·'Y'·애매함 설명 같은 고정 낱말만
     ;    (전화번호·이름·계약번호·입력값·발송 제목·목록 항목 이름은 허용하지 않음 -> '키 (n자)'만) / 줄 가리기(MaskDigits)는 라이브러리
@@ -1111,7 +1758,7 @@ class FlowScan {
             s .= IsObject(v.value) ? ", 값 (" v.value._len "자)" : ", 값 '" this.FactClip(v.value) "'"
         return s ")"
     }
-    ; 전역 훅 StopFactsFn이 부름 (라이브러리 ErrDecisionLines) -> '해석: 이름 (얼마 전)[ (이번 작업 전 읽기)] | …' 줄 배열
+    ; 전역 훅 StopFactsFn이 부름 ([파트 0] ErrDecisionLines) -> '해석: 이름 (얼마 전)[ (이번 작업 전 읽기)] | …' 줄 배열
     ;  - 점검 D1 (2026-10-26): 경과 시간은 FmtMs (7자리 ms는 MaskDigits에 가려짐) / 실행 중 작업의 시작 전 읽기면 '(이번 작업 전 읽기)'
     ;    (kept는 작업이 바뀌어도 지우지 않음 - F4처럼 Keep하는 읽기가 없는 작업의 멈춤에 앞 작업 읽기가 남는 것을 이 표시로 가림 / 작업 밖 기록이면 안 붙임)
     static StopFacts() {
@@ -2440,7 +3087,7 @@ class FlowScan {
     ;  - recModal: '상담 결과 추천' 창이 보임 (50032)
     ;    (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 열린 '검색 도구' 서랍 영역(drawerRc) 읽기를 뺌 - F3가 서랍 가림으로 멈추지 않음, 결정 c162 바뀜)
     ;  - v7 (결정 c152): 탭 선택 상태 읽기 인자를 뺌 (탭 다시 누르기를 뺌) -> 매개변수 (hwnd, minY, tabMinY, wantSend, wantBtn)
-    ;  - wantBtn: '보내기' 단추(50000)도 받을지 (-1 = wantSend와 같게 - 기본, 점검 모드도 이 기본으로 지금과 같음)
+    ;  - wantBtn: '보내기' 단추(50000)도 받을지 (-1 = wantSend와 같게 - 기본)
     ;    최적화 F3-4 (2026-10-24): 보낸 뒤 발송 확인은 칸 값만 보므로 false로 불러 페이지 단추 전체를 받지 않음 (보내기 전 확인은 그대로 받음)
     ;  - drag: 화면 밖 발송업무 끌어오기 후보 (최적화 F3-3 (2026-10-24) - ScrollSendIntoView가 이 결과로 대상만 고름, 같은 화면을 다시 읽지 않음)
     ;    · 끌어오기 고르는 규칙 그대로: 화면 밖 포함(off로 담음)·영역 있는 첫 패널·첫 탭·너비 100 넘는 제목·내용 칸
@@ -7015,7 +7662,7 @@ F3Stop(stage, why, done := "", hint := 0) {
 
 ; '확인 안 됨' 기록(rec.facts)용 - 판단한 순간의 결정 읽기 줄을 받아 둠 (점검 D2 2026-10-26)
 ;  - WARN 오류 파일은 흐름이 끝난 뒤 F3Finish가 씀 -> 그때의 마지막 화면 읽기·흐름 해석은 발송 단계 것이라 판단(처리결과 저장 확인 등)과 다름
-;  - 라이브러리 ErrDecisionLines(마지막 화면 읽기 줄 + 흐름 해석 줄)를 그 자리에서 불러 둠 -> StopRecord opt.facts (기록 때 다시 만들지 않음)
+;  - ErrDecisionLines([파트 0] - 마지막 화면 읽기 줄 + 흐름 해석 줄)를 그 자리에서 불러 둠 -> StopRecord opt.facts (기록 때 다시 만들지 않음)
 F3Facts(hwnd) => { lines: ErrDecisionLines(hwnd), tick: A_TickCount }
 
 ; 오류 파일의 '멈춘 순간 요소 정보' 범위 - 요소 종류 (design_review B23-3: 이름은 엔진 화면 라벨 목록 규칙(ScreenLabels - [옵션] 처리결과 이름 포함, Q2 답)으로)
@@ -7276,7 +7923,7 @@ F3ApplyRecommend(hwnd) {
 ;              / "stop" 멈춤 / "handled" 누르기를 못 해 멈춤 길이 이미 정리함
 ;  - 로그에는 처리결과 값(목록 값)·단계만 (고객 정보 없음)
 ; ==========================================================
-; 처리결과 값 v를 바꾸지 않고 둘지: '--없음--'(빈 값)·'재통화'·'응대중'·'독촉'만 [옵션] 항목으로 바꾸고 나머지는 모두 그대로 (점검 모드 F3도 같은 판정)
+; 처리결과 값 v를 바꾸지 않고 둘지: '--없음--'(빈 값)·'재통화'·'응대중'·'독촉'만 [옵션] 항목으로 바꾸고 나머지는 모두 그대로
 ;  (7.1.3 사용자 요청 2026-10-26: 그대로 둘 값을 늘리던 7.1.2 방식 대신 바꿀 값만 정함 - 업무 PC 스크린샷 2026-10-26 처리결과 목록:
 ;   --없음-- · 완료 · 재통화 · 수리접수 · 응대중 · 기타_기타 · 기타_부재 · 기타_기접수 · 기타_고객직접해결/타사)
 ;  (사용자 요청 2026-10-27: '독촉'도 바꿀 값 - 위 목록 스크린샷에는 없던 값이라 아래 목록 이름에도 더함)
@@ -7652,1198 +8299,4 @@ F3PressSend(hwnd, startY, tabMinY) {
     }
     Log("F3   보내기 뒤 발송 확인 안 됨 (다시 누르지 않음)")
     return { act: "unconf", rec: { stage: "보내기", why: "보내기 누름 -> 제목·내용 칸 비워짐 확인 안 됨", done: "보내기 1번 누름(다시 누르지 않음), 변수삭제 안 함", hint: hint, facts: F3Facts(hwnd) } }
-}
-; ##########################################################
-; ## [파트 9] 점검 모드 (읽기 전용 시험 모듈 - 사용자 요청·확정 2026-10-24, 측정이 끝나면 이 파트를 통째로 뺌)
-; ##########################################################
-;  - 목적 (사용자): 메인 로직만으로 모든 기능을 구현하고, 안 되는 곳에만 서브 로직(재시도·다른 신호·대체 길)을 만든다 -> 서브 로직이 필요한 곳을 가림
-;    ① 이 파트 = 단계별 전제 점검 (Ctrl+Alt+F9, 읽기만 - '메인 로직이 될 수 있는 화면인가')
-;    ② 라이브러리 WaitUntil의 'WAIT [작업] 단계 | 통과·시간 초과' 줄 = 평소 사용 중 단계 통과 기록 ('실제로 늘 되는가' - [옵션] 단계기록)
-;  - Ctrl+Alt+F9: 지금 보이는 화면에 해당하는 단계를 모두 점검 (한 번 전체 10초 안 - 넘으면 남은 단계는 '[읽기 실패] … 시간 한도')
-;    · 맨 끝 스캔 비용 비교(E0-6~10)만: 10초 안에 시작했으면 그때부터 6초(costMs)를 더 받음 / 이미 넘겼으면 늘리지 않음 (점검 C1)
-;    · 단계마다 메인 로직이 기대는 전제 셋을 v7 코드로 '누르지 않고' 판정 (줄: '찾기 … · 누르기 … · 확인 …')
-;      찾기 = v7과 같은 이름·종류·범위 조건으로 정확히 1개 (0개·여럿·화면 밖)
-;      누르기 = ClickElement(dry)가 고를 동작 (이미 선택됨이라 '누를 동작 없음' 포함) / 키 입력 단계는 커서 판정(그 칸에 커서가 있을 때 FocusCheck)
-;      확인 = 누른 뒤 v7이 볼 신호(선택·값·체크·펼침·커서·목록 행)가 지금 읽히는가 (-1 판정 불가인지)
-;    · 결과: [메인 가능] / [서브 필요 후보] (-> 막힌 전제) / [돌려 봐야 앎] (-> 반영 여부·시간처럼 화면만으로 모르는 전제) / [읽기 실패]
-;      안 보이는 단계는 '볼 것 없음' - 흐름 끝 '#   볼 것 없음: …' 한 줄과 요약의 개수만
-;    · 단계(50): F1 11 · F2 1부 9(F2a-2 서랍 접기는 7.0.3에서 뺌) · F2 2부 7 · 추천 선택 4 · F3 8 · F4 1 · 엔진 E0 10 (번호 F1-1 … - 각 함수 주석에 v7 코드 자리)
-;      (E0-6~10 = 스캔 비용 비교 - 최적화 묶음 11, 2026-10-24: 같은 루트를 조건·캐시만 바꿔 번갈아 재어 개수·ms만 적음)
-;    · 사용: 점검할 흐름의 화면을 띄우고 (키 입력 단계는 그 칸을 직접 눌러 커서를 넣고) Ctrl+Alt+F9
-;  - 출력: logs\점검_날짜_시각_v판.log + 실행 로그 'DIAG' 한 줄(요약 '단계 n개 봄 · 메인 가능 n · 서브 필요 후보 n · 돌려 봐야 앎 n' + 파일 이름)
-;    + 툴팁 한 줄 '🔎 [점검] 끝 - 단계 n개 (로그 확인)' (7.4.0 툴팁 간소화 - 사용자 2026-10-27)
-;  - 읽기만: v7과 같은 화면 읽기(FlowScan·UIAHelper·FocusCheck·SoftReservePlan·GetWorkNotepadHwnd·ChromeEditFocused·NotepadBodyFocused)를 같은 기준값으로 부르고 누르지 않음
-;    · 클릭·키 보내기·창 앞으로·포커스 옮기기·스크롤 요청·메모장 탭 선택·클립보드 없음 / 크롬 접근성 깨우기(WakeChromeAccessibility)와 화면 읽기만
-;    · 누르기 판정은 UIAHelper.ClickElement(…, dry = true) - ClickAction과 같은 순서로 '고를 동작 이름'만 (라이브러리)
-;    · 스캔 비용 비교(E0-6~10)는 이 파트 안에서 만든 조건·캐시 요청(WordCond·LightReq)으로 FindAll만 함 (라이브러리는 그대로 - 다 쓴 COM 포인터는 ComValue라 저절로 놓임)
-;    · tools\check_readonly.ps1이 이 파트와 이 파트가 부르는 함수(실행 파일·라이브러리)를 따라가며 위 호출이 없는지 검사 (run_all)
-;  - 다른 작업이 돌거나 확인창·팝업이 열려 있으면(팝업 작업 Busy 포함), 직전 고객 재확인·콜대기(미룬 통화) 중이면 시작하지 않고 툴팁만 (3차 점검 T2)
-;    / 점검 동안 BeginMacro("점검 모드") - F1~F4가 끼어들지 않게 (Esc = 비상 중지)
-;  - 개인정보 (오류 파일과 같음): 이름은 라벨 목록만 그대로(UIAHelper.NameShown - 그 밖은 '(이름 n자)'), '콜센터'·'고객님'은 가림,
-;    값·글자 요소(50020)·인입번호·고객명·메모장 본문은 기록에 쓰지 않음(있다/없다만), 줄마다 MaskDigits, 역할은 ClipText 자르기,
-;    창 제목·메모장 탭 이름은 쓰지 않음(프로그램 이름만) / 화면 판별에 쓰는 이름은 메모리에서 라벨과 견주기만 함
-;  - 다른 파트는 이 파트를 부르지 않음 -> 빼기: 이 파트 전체(단축키 1줄 + class Diag)를 지움 (라이브러리 dry 인자는 남겨도 동작 같음)
-;  - 짐작한 부분: 가림 넓이는 창 위치로 셈(투명·도구 창은 뺌) / 서랍이 어느 탭인지는 탭 선택 상태(못 읽으면 2열 행이 있으면 제품검색)
-^!F9:: Diag.Start()
-
-class Diag {
-    static maxMs := 10000        ; 점검 한 번 전체 한도
-    static lines := [], heads := [], cnt := Map(), t0 := 0, seenN := 0, hidN := 0, hid := ""
-    static focus := { el: 0, rc: 0, role: "-", info: "" }
-    static StateKeys := ["선택", "체크", "펼침", "aria", "사용가능", "종합"]
-
-    ; ----------------------------------------------------------
-    ; [시작] 단축키 - 다른 작업·확인창·팝업이 있으면 툴팁만 / 끝나면 파일 + 툴팁 요약 + 로그 한 줄
-    ;  - 점검 중 오류는 그 자리에서 그만두고 '[읽기 실패] 점검 | 오류 종류'를 남긴 뒤 파일을 씀 (오류 글은 쓰지 않음 - 값이 들어갈 수 있음)
-    ; ----------------------------------------------------------
-    static Start() {
-        global IsMacroRunning, IsConfirming, ScriptVersion, HKLibVersion, WaitScale, StaleRecheck, IsWaitingCall, CallDeferPending
-        if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy) {
-            Tip("⏳ [점검] 다른 작업·창이 열려 있어 시작 안 함", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 4개)
-            return
-        }
-        ; 3차 점검 T2: 직전 고객 재확인·콜대기(미룬 통화 포함) 중에는 시작하지 않음 - 점검이 실행 표시를 켜는 동안 감시 타이머가 양보만 해서
-        ;  재확인이 화면을 다시 읽지 않고 끝나거나(기록 안 함) 통화 연결 기록이 늦어지거나 빠지지 않게
-        if (StaleRecheck.active || IsWaitingCall || CallDeferPending) {
-            Tip("⏳ [점검] 재확인·콜대기 중 - 시작 안 함", 3000)
-            return
-        }
-        BeginMacro("점검 모드")
-        this.lines := [], this.heads := [], this.cnt := Map(), this.t0 := A_TickCount, this.seenN := 0, this.hidN := 0, this.hid := ""
-        this.focus := { el: 0, rc: 0, role: "-", info: "" }
-        try {
-            Tip("🔎 [점검] 화면 읽는 중... (Esc: 중지)", 0)
-            this.Head("HK 점검 모드 - 단계별 전제 점검 (Ctrl+Alt+F9) / 읽기만 함 (누르지 않음) / 고객 이름·전화번호·값은 넣지 않음 (7자리 이상 숫자는 가림)")
-            this.Head("판: HK " ScriptVersion " / HK_lib " HKLibVersion " / AutoHotkey " A_AhkVersion " / 시각 " FormatTime(, "yyyy-MM-dd HH:mm:ss"))
-            this.Head("화면 " A_ScreenWidth "x" A_ScreenHeight " / 시스템 DPI " A_ScreenDPI " / 대기배율 " WaitScale " / 상태 캐시 스위치 " (UIAHelper.stateCacheOK ? "켜짐" : "꺼짐"))
-            this.Head("줄: [메인 가능] / [서브 필요 후보] -> 막힌 전제 / [돌려 봐야 앎] -> 화면만으로 모르는 전제 / [읽기 실패] - 각 줄 '찾기 · 누르기 · 확인'")
-            this.Now()
-        } catch as e {
-            this.Add("읽기 실패", "점검", "-", "점검 중 오류로 여기서 그만둠 (" Type(e) ((e is Error) ? " / " e.What " / " e.Line "줄" : "") ")")
-        }
-        this.EndFlow()
-        file := this.Write()
-        sum := this.Summary()
-        try Log("DIAG 점검 모드 " sum " (" FmtMs(A_TickCount - this.t0) ")", (file != "") ? " | 기록 " file : " | 기록 파일 못 씀")   ; 파일 이름은 rawTail - 날짜 숫자가 가려지지 않게 (3차 점검 T6)
-        if (IsMacroRunning)
-            EndMacro("완료")
-        ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 - 요약 전체·점검 파일 이름은 'DIAG' 로그 줄과 점검 파일에 (툴팁은 단계 수만)
-        Tip((file != "") ? "🔎 [점검] 끝 - 단계 " this.seenN "개 (로그 확인)" : "⚠️ [점검] 끝 - 기록 파일 못 씀 (logs 폴더 확인)", 5000)
-    }
-
-    ; [기록 줄] Add = 판정 줄 / Head = 파일 머리 / Note = 설명 줄 (모두 MaskDigits)
-    static Head(text) => this.heads.Push(MaskDigits("# " text))
-    static Note(text) => this.lines.Push(MaskDigits("#   " text))
-    static Add(kind, id, name, text) {
-        this.cnt[kind] := (this.cnt.Has(kind) ? this.cnt[kind] : 0) + 1
-        this.lines.Push(MaskDigits("[" kind "] " id " " name " | " text))
-    }
-    static N(kind) => this.cnt.Has(kind) ? this.cnt[kind] : 0
-    static Summary() => "단계 " this.seenN "개 봄 · 메인 가능 " this.N("메인 가능") " · 서브 필요 후보 " this.N("서브 필요 후보") " · 돌려 봐야 앎 " this.N("돌려 봐야 앎")
-        . (this.N("읽기 실패") ? " · 읽기 실패 " this.N("읽기 실패") : "") " · 볼 것 없음 " this.hidN
-
-    ; logs\점검_날짜_시각_v판.log (같은 초면 _2 …) -> 파일 이름 / 못 쓰면 ""  (UTF-8 BOM - 메모장에서 바로 열림)
-    static Write() {
-        global LogDir, ScriptVersion
-        try {
-            if !DirExist(LogDir)
-                DirCreate(LogDir)
-            base := "점검_" FormatTime(, "yyyyMMdd_HHmmss") "_v" ScriptVersion
-            name := base ".log", k := 1
-            while FileExist(LogDir "\" name)
-                k++, name := base "_" k ".log"
-            out := ""
-            for s in this.heads
-                out .= s "`n"
-            out .= "# 요약: " this.Summary() " (" FmtMs(A_TickCount - this.t0) ")`n`n"
-            for s in this.lines
-                out .= s "`n"
-            f := FileOpen(LogDir "\" name, "w", "UTF-8")
-            f.Write(out)
-            f.Close()
-            return name
-        }
-        return ""
-    }
-
-    ; 시간 한도를 넘었으면 '읽기 실패 - 시간 한도' 줄을 적고 true
-    static Over(id, name) {
-        if (A_TickCount - this.t0 < this.maxMs)
-            return false
-        this.Add("읽기 실패", id, name, "시간 한도 " this.maxMs "ms를 넘어 건너뜀 (응답이 느린 창 - 다시 점검)")
-        return true
-    }
-    static Ms() {                                                ; ms (소수) - 스캔 시간 재기
-        static f := 0
-        if (!f)
-            DllCall("QueryPerformanceFrequency", "Int64*", &f)
-        c := 0
-        DllCall("QueryPerformanceCounter", "Int64*", &c)
-        return c * 1000 / f
-    }
-
-    ; ----------------------------------------------------------
-    ; [전제·단계] 전제 하나 = { st: 1 됨 / 0 막힘 / 2 화면만으로 모름 / -1 해당 없음, txt } -> Step이 셋을 묶어 한 줄
-    ; ----------------------------------------------------------
-    static Ok(t) => { st: 1, txt: t }
-    static Bad(t) => { st: 0, txt: t }
-    static Ask(t) => { st: 2, txt: t }
-    static NA(t := "-") => { st: -1, txt: t }
-    static Step(id, name, f, p, c) {
-        this.seenN++
-        bad := "", ask := ""
-        for x in [["찾기", f], ["누르기", p], ["확인", c]] {
-            if (x[2].st == 0)
-                bad .= ((bad != "") ? "·" : "") x[1]
-            else if (x[2].st == 2)
-                ask .= ((ask != "") ? "·" : "") x[1]
-        }
-        txt := "찾기 " f.txt " · 누르기 " p.txt " · 확인 " c.txt
-        if (bad != "")
-            this.Add("서브 필요 후보", id, name, txt " -> " bad)
-        else if (ask != "")
-            this.Add("돌려 봐야 앎", id, name, txt " -> " ask)
-        else
-            this.Add("메인 가능", id, name, txt)
-    }
-    static Hide(id, name) {                                      ; 안 보이는 단계 (흐름 끝 '#' 한 줄 + 요약 개수)
-        this.hidN += InStr(id, "~") ? this.Span(id) : 1
-        this.hid .= ((this.hid != "") ? " · " : "") id " " name
-    }
-    static Span(id) => RegExMatch(id, "-(\d+)~(\d+)$", &mm) ? mm[2] - mm[1] + 1 : 1
-    static Flow(name) {
-        this.EndFlow()
-        this.lines.Push("# ── " name)
-    }
-    static EndFlow() {
-        if (this.hid != "")
-            this.lines.Push("#   볼 것 없음: " this.hid)
-        this.hid := ""
-    }
-    ; 누르기 = ClickElement(dry)가 고를 동작 (누르지 않음) / 누를 점은 SafeClick과 같은 TargetPoint
-    static Press(rc) {
-        if (!rc)
-            return this.NA()
-        why := "", x := 0, y := 0
-        TargetPoint(rc, &x, &y)
-        how := UIAHelper.ClickElement(rc.ref, x, y, &why, true)
-        return (how != "") ? this.Ok(how) : this.Bad("누를 동작 없음 (" why ")")
-    }
-    ; 키 입력 단계의 누르기 자리 = 커서 판정 (커서 요소 가운데가 그 칸 안일 때만 v7 FocusCheck)
-    static Cursor(want, wantCt, rc) {
-        f := this.focus
-        if (!rc)
-            return this.NA()
-        if (!f.el || !f.rc)
-            return this.Bad("커서 요소를 읽지 못함 (" f.info ")")
-        r := f.rc
-        if !(r.cx >= rc.x - 2 && r.cx <= rc.x + rc.w + 2 && r.cy >= rc.y - 2 && r.cy <= rc.y + rc.h + 2)
-            return this.Ask("커서 판정 (칸을 눌러 커서를 넣고 다시)")
-        inf := ""
-        k := FocusCheck(want, wantCt, &inf)
-        return (k == 1) ? this.Ok("커서 판정 1") : this.Bad("커서 판정 " k " (" inf " / 역할 " f.role " / 기대 이름 '" want "'" (wantCt ? " + 종류 " wantCt : "") ")")
-    }
-    ; 커서가 그 칸 안이면 커서 칸 값이 읽히는지 (붙여넣기 확인 - PasteAndConfirm의 ChromeFocusValue와 같은 읽기, 값은 버림)
-    static CursorValue(rc) {
-        f := this.focus
-        if (!rc || !f.rc || !(f.rc.cx >= rc.x - 2 && f.rc.cx <= rc.x + rc.w + 2 && f.rc.cy >= rc.y - 2 && f.rc.cy <= rc.y + rc.h + 2))
-            return this.NA("(커서를 넣으면 칸 값 읽힘 확인)")
-        v := ""
-        return ChromeFocusValue(&v) ? this.Ok("커서 칸 값 읽힘 (값은 안 적음)") : this.Bad("커서 칸 값을 못 읽음 - 붙여넣기 확인 못 함")
-    }
-    static SelOf(rc) => (IsObject(rc) && rc.HasOwnProp("selected")) ? rc.selected : UIAHelper.GetSelectedState(rc.ref)
-    static Count(m, name, ct, onScreen := true) => m.cnt.Has(name "|" ct) ? m.cnt[name "|" ct][onScreen ? 1 : 2] : 0
-    ; 상담 창이 있는데 못 읽었으면 그 흐름에 '읽기 실패' 한 줄 (최소화·가림 넓이) -> true
-    static MainBad(m, id, name) {
-        if !(m.hwnd && m.n <= 0)
-            return false
-        this.Add("읽기 실패", id, name, "상담 창을 못 읽음 (" this.WinState(m.hwnd) ")")
-        return true
-    }
-    static WinState(hwnd) {
-        mm := 0
-        try mm := WinGetMinMax("ahk_id " hwnd)
-        if (mm == -1)
-            return "최소화 - 웹 화면을 못 읽음"
-        cov := this.Covered(hwnd)
-        return "보임" ((cov >= 0) ? " · 위 창에 가려진 넓이 약 " cov "%" ((cov >= 95) ? " - 완전히 가려짐" : "") : "")
-    }
-
-    ; ----------------------------------------------------------
-    ; [점검 한 번] 읽기(준비·커서·상담 창·소프트폰·메모장) -> 흐름별 단계 (보이는 단계만 판정)
-    ; ----------------------------------------------------------
-    static Now() {
-        rd := this.Ready()
-        this.ReadFocus()
-        main := GetTargetChromeHwnd(), soft := GetSoftphoneChromeHwnd()
-        m := this.ReadMain(main)
-        s := this.ReadSoft(soft)
-        nt := this.ReadNote()
-        this.F1(m, s, nt)
-        this.F2a(m)
-        this.F2b(m)
-        this.Rec(m)
-        this.F3(m)
-        this.F4()
-        this.E0(rd, m, s)
-    }
-
-    ; [준비 읽기] UIA·조건 필터·캐시 요청 3종·호출 시간 한도(IUIAutomation2)·logs 쓰기 (E0)
-    static Ready() {
-        global LogDir
-        rd := { uia: UIAHelper.Init() ? true : false, cond: false, cr: false, log: false }
-        rd.cond := rd.uia && UIAHelper.CondCT(50000) && UIAHelper.CondNameNotEmpty()
-        rd.cr := rd.uia && UIAHelper.CacheReq("base") && UIAHelper.CacheReq("state") && UIAHelper.CacheReq("dump")
-        try {
-            if !DirExist(LogDir)
-                DirCreate(LogDir)
-            probe := LogDir "\점검_쓰기확인.tmp"
-            FileOpen(probe, "w").Close()
-            FileDelete(probe)
-            rd.log := true
-        }
-        return rd
-    }
-    ; [커서 읽기] 지금 커서 요소 (종류·이름은 FocusCheck info, 역할 30101, 영역 - 키 입력 단계 커서 판정에 씀)
-    static ReadFocus() {
-        f := { el: 0, rc: 0, role: "-", info: "" }
-        inf := ""
-        FocusCheck("", 0, &inf)
-        f.info := inf
-        if (f.el := UIAHelper.Focused()) {
-            try f.rc := UIAHelper.GetRect(f.el)
-            if UIAHelper.LiveProp(f.el, 30101, &rv)
-                f.role := UIAHelper.ClipText(rv, 30)
-        }
-        this.focus := f
-    }
-
-    ; ----------------------------------------------------------
-    ; [상담 창 읽기] v7 흐름의 스캔을 같은 기준값으로 (읽기만)
-    ;  - F1: ExtractCustomerInfo (인입번호·고객명은 있다/없다·출처만 남기고 값은 버림) / ScanCsmsPhoneSearch
-    ;  - F2: 연필 창 위 +190 ~ 아래 -100 (ScanF2Entry) / 편집칸 위 +190 ~ 창 아래 (ScanInlineSubFields) / 'AI 추천' 영역 = F2 2부 aiRgn
-    ;        서랍 목록: Search 칸 x · y + 25 (drawerLeftX·treeMinY) / 모든 행 선택 상태(selIdx -1 - 스위치가 꺼져 있으면 실시간)
-    ;  - F3: 발송 칸 창 위 +200 · '발송업무' 탭 +185 ('보내기' 단계 읽기 - 칸 값은 판정에만) / 처리결과 = [옵션] 처리결과 항목 + 펼침 상태
-    ;  - 반환 m: hwnd, n(이름 있는 요소 수 - -1 읽기 실패), cnt('이름|종류' -> [화면 안, 화면 밖]), phoneOn/Off, info, entry·drawer·inline·modalOpen·modal·result·send·csms, rows(2·3열)
-    ; ----------------------------------------------------------
-    static ReadMain(hwnd) {
-        global F3ResultTarget
-        m := { hwnd: hwnd, n: -1, cnt: Map(), phoneOn: 0, phoneOff: 0, info: 0, entry: 0, drawer: 0, inline: 0, modalOpen: -1, modal: 0
-             , result: 0, send: 0, csms: 0, rows: Map() }
-        if (!hwnd)
-            return m
-        sc := UIAHelper.Scan(hwnd, UIAHelper.CondNameNotEmpty(), "점검")
-        m.n := sc.n
-        want := this.CountNames()
-        for el in sc {
-            nm := Trim(el.Name)
-            if want.Has(nm) {
-                key := nm "|" el.CT, c := m.cnt.Has(key) ? m.cnt[key] : [0, 0]
-                c[el.Off ? 2 : 1]++, m.cnt[key] := c
-            } else if (InStr(nm, "인입번호") && RegExMatch(nm, "인입번호\s*[:：]?\s*[0-9\-]{7,}")) {
-                if (el.Off)                                          ; 번호는 기록하지 않음 (화면 안·밖 개수만)
-                    m.phoneOff++
-                else
-                    m.phoneOn++
-            }
-        }
-        sc := 0
-        if (m.n <= 0 || this.Over("F1", "상담 창 화면 읽기"))
-            return m
-        rect := GetWinRect(hwnd)
-        r := FlowScan.ExtractCustomerInfo(hwnd)                   ; 값은 바로 버림 (있다/없다·출처만)
-        m.info := { phone: (r.phone != ""), name: (r.name != ""), nameSrc: r.nameSrc }
-        r := 0
-        m.entry := FlowScan.ScanF2Entry(hwnd, rect[2] + 190, rect[4] - 100)
-        if this.Over("F2", "검색 도구 서랍")
-            return m
-        wr := (rect[3] - rect[1]) / ScreenRef.WinW                 ; F2 2부 'AI 추천' 영역과 같은 계산
-        aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr)), y1: rect[2] + 190, y2: rect[2] + 610 }
-        m.drawer := FlowScan.ScanSearchToolDrawer(hwnd, "prodTab", aiRgn)
-        if (m.drawer.sympTab)
-            m.drawer.sympTab.selected := UIAHelper.GetSelectedState(m.drawer.sympTab.ref)
-        if ((m.entry.pencil || m.entry.pencilHidden) && !this.Over("F2a", "구독여부 편집 칸"))
-            m.inline := FlowScan.ScanInlineSubFields(hwnd, rect[2] + 190, rect[4])
-        if this.Over("R", "상담 결과 추천 창")
-            return m
-        m.modalOpen := FlowScan.IsRecommendModalOpen(hwnd)
-        if (m.modalOpen == 1) {
-            m.modal := FlowScan.ScanRecommendModal(hwnd)
-            for rc in m.modal.rowCells
-                rc.chk := rc.off ? -9 : UIAHelper.InnerCheckState(rc)   ; 가려진 행은 읽지 않음
-        }
-        if this.Over("F3", "처리결과 칸")
-            return m
-        m.result := FlowScan.ScanResultField(hwnd, Trim(F3ResultTarget), true)
-        if this.Over("F3", "발송업무 탭")
-            return m
-        m.send := FlowScan.ScanSendMessageTab(hwnd, rect[2] + 200, rect[2] + 185, true)
-        if (m.send.sendTab)
-            m.send.sendTab.selected := UIAHelper.GetSelectedState(m.send.sendTab.ref)
-        if this.Over("F1", "CSMS")
-            return m
-        m.csms := FlowScan.ScanCsmsPhoneSearch(hwnd)
-        d := m.drawer
-        if (d.isSearchOpen && d.searchInput) {
-            for col in [2, 3] {
-                if this.Over("F2", "서랍 목록 " col "열")
-                    break
-                items := FlowScan.ScanDrawerTreeColumn(hwnd, col, d.searchInput.x, d.searchInput.y + 25, -1)
-                m.rows[col] := { ok: FlowScan.lastScanOk, items: items, mixed: FlowScan.treeMixed, scrolled: FlowScan.treeScrolled }
-            }
-        }
-        return m
-    }
-    ; 개수를 셀 이름 (정확히 같은 이름 - '여럿'·'화면 밖' 판정 보조, 기록하지 않음)
-    static CountNames() {
-        static w := 0
-        if (!w) {
-            w := Map()
-            for s in ["구독여부", "Y", "Search", "저장", "제목", "내용", "입력하세요.", "조회", "고객 통합 관리"]
-                w[s] := true
-        }
-        return w
-    }
-
-    ; [소프트폰 읽기] F1 SoftphoneReserveAndCallWait와 같은 판정 (누르지 않음) + 업무예약 처리 계획(SoftReservePlan) + 통화 표지·상태 글자(IsSoftphoneInCall)
-    static ReadSoft(hwnd) {
-        s := { hwnd: hwnd, n: -1, chk: 0, chkN: 0, txt: false, btn: 0, btnN: 0, mark: false, state: -1, plan: "", call: -1, status: "" }
-        if (!hwnd || this.Over("F1", "소프트폰"))
-            return s
-        sc := UIAHelper.Scan(hwnd, UIAHelper.CondNameNotEmpty(), "점검소프트폰")
-        s.n := sc.n
-        for el in sc {
-            name := el.Name
-            if InStr(name, "업무예약") {
-                s.mark := true
-                ct := el.CT
-                if (ct == 50002) {
-                    s.chkN++
-                    if (!s.chk)
-                        s.chk := el.Rect
-                } else if (ct == 50020)
-                    s.txt := true
-            } else if InStr(name, "콜대기") {
-                s.mark := true
-                if (el.CT == 50000) {
-                    s.btnN++
-                    if (!s.btn)
-                        s.btn := el.Rect
-                }
-            }
-        }
-        sc := 0
-        if (s.chk)
-            s.state := UIAHelper.GetToggleState(s.chk.ref, true)
-        s.plan := SoftReservePlan(s.chk ? true : false, s.txt, s.state)
-        st := ""
-        s.call := FlowScan.IsSoftphoneInCall(hwnd, &st), s.status := st
-        return s
-    }
-
-    ; [메모장 읽기] 업무.txt 창 (제목 - GetWorkNotepadHwnd / 탭 메모장 뒤 탭 - SelectWorkNotepadTab과 같은 탭 이름 규칙, 탭은 고르지 않음)
-    ;  + 보이는 본문 컨트롤(NoteEditCtl)·본문 읽힘(GetWorkText와 같은 ControlGetText - 글은 버림)·본문 커서(NotepadBodyFocused)
-    static ReadNote() {
-        global WorkFileName, WorkFileNameNoExt
-        nt := { hwnd: GetWorkNotepadHwnd(), back: 0, ctl: 0, textOk: false }
-        if (!nt.hwnd) {
-            nameRx := "^[*●•]?\s*(?:\Q" WorkFileName "\E(?:$|\.\s|[\s,:;•●*(\-])|\Q" WorkFileNameNoExt "\E(?:$|\.\s))"
-            for nh in WinGetList("ahk_exe notepad.exe") {
-                if this.Over("F1", "메모장 탭")
-                    break
-                sc := UIAHelper.Scan(nh, UIAHelper.CondCT(50019), "점검메모장")
-                for el in sc
-                    if (el.CT == 50019 && RegExMatch(Trim(el.Name), nameRx))
-                        nt.back++
-            }
-            return nt
-        }
-        nt.ctl := NoteEditCtl(nt.hwnd)
-        for ctrl in NoteBodyIds(nt.ctl) {
-            try {
-                ControlGetText(ctrl, "ahk_id " nt.hwnd)              ; 글은 버림 (읽히는지만)
-                nt.textOk := true
-                break
-            }
-        }
-        return nt
-    }
-
-    ; ----------------------------------------------------------
-    ; [F1 고객정보 추출] 소프트폰(SoftphoneReserveAndCallWait·IsSoftphoneInCall) -> 상담 1번 탭(ExtractCustomerInfo) -> 업무.txt(GetWorkNotepadHwnd·붙여넣기)
-    ;  -> CSMS(ScanCsmsPhoneSearch·ScanCsmsListOption·WaitFocus '입력하세요.')  [파트 6]
-    ; ----------------------------------------------------------
-    static F1(m, s, nt) {
-        global SoftphoneChromeHwnd
-        this.Flow("F1 고객정보 추출 (소프트폰 · 상담 1번 탭 · 업무.txt · CSMS)")
-        if (!s.hwnd)
-            this.Hide("F1-1~4", "소프트폰 (창 없음)")
-        else {
-            this.Step("F1-1", "소프트폰 읽기", (s.n > 0) ? this.Ok("이름 있는 요소 " s.n "개" ((s.hwnd == SoftphoneChromeHwnd) ? "" : " (등록 안 됨 - 제목으로 찾음)"))
-                : this.Bad("못 읽음 (" this.WinState(s.hwnd) ")"), this.NA(), this.NA())
-            if (s.n > 0) {
-                this.Step("F1-2", "업무예약 체크 칸", !s.chk ? this.Bad(s.txt ? "체크 칸 없음 - 글자만 보임" : "못 찾음") : this.Ok((s.chkN > 1) ? "첫 것 (" s.chkN "개)" : "1개")
-                    , !s.chk ? this.NA() : (s.state == 1) ? this.NA("이미 켜짐 - 누르지 않음") : this.Press(s.chk)
-                    , !s.chk ? this.NA() : (s.state == -1 || s.state == 2) ? this.Bad("체크 상태 판정 불가 (" s.state ")") : this.Ok("체크 상태 " s.state " 읽힘"))
-                this.Step("F1-3", "콜대기 단추", !s.btn ? this.Bad("못 찾음") : this.Ok((s.btnN > 1) ? "첫 것 (" s.btnN "개)" : "1개"), this.Press(s.btn)
-                    , (s.call == -1) ? this.Bad("통화 감시 신호 판정 불가") : this.Ok("통화 감시 신호 읽힘 (F1-4)"))
-                this.Step("F1-4", "통화 표지·상태 글자", s.mark ? this.Ok("소프트폰 표지 보임") : this.Bad("소프트폰 표지(업무예약·콜대기) 없음 - 상태 글자를 안 읽음")
-                    , this.NA(), (s.call == -1) ? this.Bad("판정 불가 (-1)")
-                    : this.Ok(((s.call == 1) ? "통화중" : "통화중 아님") " / 상태 글자 " ((s.status != "") ? "'" s.status "'" : "없음·애매함")))
-            } else
-                this.Hide("F1-2~4", "소프트폰 단계 (창을 못 읽음)")
-        }
-        mb := this.MainBad(m, "F1-5~11", "상담 1번 탭·CSMS")
-        if (!mb && !m.hwnd)
-            this.Hide("F1-5~11", "상담 1번 탭·CSMS (상담 창 없음)")
-        else if (!mb) {
-            i := m.info
-            if !(i && (m.phoneOn + m.phoneOff || i.phone || i.name))
-                this.Hide("F1-5~6", "상담 1번 탭 (인입번호·고객명이 보이지 않음)")
-            else {
-                this.Step("F1-5", "인입번호", (m.phoneOn == 1) ? this.Ok("화면 안 1개") : (m.phoneOn > 1) ? this.Ok("화면 안 " m.phoneOn "개 (첫 것)")
-                    : (m.phoneOff) ? this.Bad("화면 밖에만 " m.phoneOff "개 (c37 - 화면 안 값만 씀)") : this.Bad("못 찾음"), this.NA()
-                    , i.phone ? this.Ok("v7 F1 읽기 읽힘 (번호는 안 적음)") : this.Bad("v7 F1 읽기 못 읽음"))
-                this.Step("F1-6", "고객명", (i.nameSrc == "인사말") ? this.Ok("1순위 인사말") : (i.nameSrc != "") ? this.Bad("1순위 인사말 없음 - 2순위 '" i.nameSrc "'로 읽힘")
-                    : this.Bad("못 찾음 (인사말·선택된 탭·화면 안 제목 모두 없음)"), this.NA(), this.NA("(이름은 안 적음)"))
-            }
-            c := m.csms
-            if !(c && (c.input || c.tab || c.button || c.combo))
-                this.Hide("F1-8~11", "CSMS (2번 탭이 앞이 아님)")
-        }
-        if (!nt.hwnd && !nt.back)
-            this.Hide("F1-7", "업무.txt 메모장 (열려 있지 않음 - F1이 새로 엶)")
-        else
-            this.Step("F1-7", "업무.txt 메모장 본문", nt.hwnd ? this.Ok("제목으로 찾음") : this.Bad("탭 메모장 뒤 탭에만 있음 (" nt.back "개) - 탭 선택(대체 길)")
-                , !nt.hwnd ? this.NA() : nt.ctl ? this.Ok("본문 컨트롤 찾음") : this.Bad("보이는 본문 컨트롤 못 찾음")
-                , !nt.hwnd ? this.NA() : nt.textOk ? this.Ok("본문 읽힘 (글은 안 적음)") : this.Bad("본문을 못 읽음 - 기록 확인 못 함"))
-        c := m.csms
-        if (m.hwnd && m.n > 0 && c && (c.input || c.tab || c.button || c.combo)) {
-            tabN := this.Count(m, "고객 통합 관리", 50019)
-            this.Step("F1-8", "CSMS 하단 탭", c.tab ? this.Ok((tabN > 1) ? "가장 아래 것 (" tabN "개)" : "1개") : this.Bad("못 찾음")
-                , !c.tab ? this.NA() : (c.tabSel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(c.tab)
-                , !c.tab ? this.NA() : (c.tabSel == -1) ? this.Bad("선택 상태 판정 불가 (-1)") : this.Ok("선택 상태 " c.tabSel " 읽힘"))
-            if (!c.combo)
-                this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Bad("입력칸을 못 골라 콤보를 정하지 않음" (c.HasOwnProp("pairN") ? " (콤보가 붙은 입력칸 " c.pairN "개 · '연락처' 값 " c.contactN "개 · 값 못 읽음 " c.unreadN "개)" : "")), this.NA(), this.NA())
-            else if (c.comboVal == "계약자연락처")
-                this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.NA("이미 '계약자연락처' - 누르지 않음"), this.Ok("콤보 값 읽힘"))
-            else if !this.Over("F1-9", "연락처 종류 콤보·'계약자연락처'") {
-                ; 7.0.3 키보드 한 길: 누르기 = 콤보 칸 누름(커서 넣기) / 확인 = 목록을 열면 '계약자연락처' 1개 (CsmsKeyPick이 강조를 확인한 뒤 Enter)
-                lo := FlowScan.ScanCsmsListOption(m.hwnd, "계약자연락처", c.combo)
-                this.Step("F1-9", "연락처 종류 콤보·'계약자연락처'", this.Ok("콤보 1개"), this.Press(c.combo)
-                    , lo.any ? ((lo.n == 1) ? this.Ok("목록 열림 - '계약자연락처' 1개") : this.Bad("목록 열림 - '계약자연락처' " lo.n "개"))
-                    : this.Ask("목록을 연 뒤 '계약자연락처' 1개인지 (목록을 연 채 다시)"))
-            }
-            this.Step("F1-10", "CSMS 입력칸 (커서)", c.input ? this.Ok("연락처 종류 칸이 붙은 입력칸·조회 짝 1개")
-                : this.Bad("연락처 종류 칸이 붙은 입력칸·조회 짝이 정확히 1개가 아님 - 화면 안 '입력하세요.' " this.Count(m, "입력하세요.", 50004) " · '조회' " this.Count(m, "조회", 50000))
-                , this.Cursor("입력하세요.", 0, c.input), this.CursorValue(c.input))
-            this.Step("F1-11", "'조회' 단추", c.button ? this.Ok("1개 (짝)") : this.Bad("입력칸을 못 골라 정하지 않음"), this.Press(c.button), this.NA())
-        }
-    }
-
-    ; ----------------------------------------------------------
-    ; [F2 1부] 연필(ScanF2Entry) · 구독여부 콤보·'Y'(ScanInlineSubFields) · 계약번호 칸(WaitFocus '구독계약번호') · 서랍 열기 · 제품검색 탭
-    ;  · Search 칸(WaitFocus 'Search') · 제품(중)·(소) 목록 행(ScanDrawerTreeColumn·ClickTreeItemVerified)  [파트 7]
-    ; ----------------------------------------------------------
-    static F2a(m) {
-        this.Flow("F2 1부 (구독여부·계약번호 · 서랍 제품검색)")
-        if this.MainBad(m, "F2a", "상담 화면")
-            return
-        if (!m.hwnd || !m.entry) {
-            this.Hide("F2a-1", "F2 1부 (상담 창 없음·못 읽음)"), this.Hide("F2a-3~10", "F2 1부 (상담 창 없음·못 읽음)")   ; F2a-2는 7.0.3에서 뺌 - 9단계로 셈 (점검 rC-2)
-            return
-        }
-        e := m.entry, d := m.drawer, il := m.inline
-        onPage := (e.pencil || e.pencilHidden)
-        editing := (e.pencil && e.pencil.alreadyEditing) || (il && (il.subCombo || il.contractEdit))
-        if (!onPage)
-            this.Hide("F2a-1", "연필 (고객상담 화면 아님)")
-        else {
-            this.Step("F2a-1", "'구독여부 편집' 연필", e.pencil ? this.Ok(e.pencil.alreadyEditing ? "이미 편집 모드 (계약번호 칸)" : "1개") : this.Bad("기준 범위 밖 - 맨 위로 스크롤(대체 길)")
-                , !e.pencil ? this.NA() : e.pencil.alreadyEditing ? this.NA("이미 편집 - 누르지 않음") : this.Press(e.pencil)
-                , editing ? this.Ok("편집 칸 보임") : this.Ask("누른 뒤 편집 칸이 열리는지 (편집 모드를 연 채 다시)"))
-            ; (7.0.3 정리: F2a-2 '서랍 접기 (입력 전)'는 F2가 서랍을 접지 않게 되어 뺌 - 단계 번호는 그대로 둠)
-        }
-        if (!editing)
-            this.Hide("F2a-3~5", "구독여부 콤보·'Y'·계약번호 칸 (편집 모드 아님)")
-        else {
-            sc := il ? il.subCombo : 0
-            this.Step("F2a-3", "구독여부 콤보", sc ? this.Ok((this.Count(m, "구독여부", 50003) + this.Count(m, "구독여부", 50000) > 1) ? "범위 안 첫 것" : "1개") : this.Bad("못 찾음 (계약번호 칸만 보임)")
-                , !sc ? this.NA() : (sc.value == "Y") ? this.NA("이미 'Y' - 누르지 않음") : this.Press(sc)
-                , !sc ? this.NA() : (sc.value != "") ? this.Ok("값 " UIAHelper.NameShown(sc.value) " 읽힘") : this.Bad("값을 못 읽음"))
-            if (sc && sc.value == "Y")
-                this.Step("F2a-4", "'Y' 항목", this.Ok("이미 'Y'"), this.NA("누르지 않음"), this.Ok("콤보 값 'Y'"))
-            else {
-                yOn := this.Count(m, "Y", 50007), yo := il ? (il.yOption ? il.yOption : il.yListOpt) : 0
-                f := (il && il.yOption) ? this.Ok("화면 안 1개") : (yOn > 1) ? this.Bad("화면 안 " yOn "개 - 여럿 (c43)")
-                    : (il && il.yListOpt) ? this.Bad("목록 안 화면 밖 'Y' (6.2.0 대체 길)") : this.Ask("목록을 연 뒤 'Y' 1개인지 (목록을 연 채 다시)")
-                this.Step("F2a-4", "'Y' 항목", f, this.Press(yo), sc ? this.Ok("콤보 값 읽힘 (누른 뒤 'Y'를 값으로 확인)") : this.Bad("콤보를 못 찾아 값 확인 못 함"))
-            }
-            ce := (il && il.contractEdit) ? il.contractEdit : (e.pencil && e.pencil.alreadyEditing) ? e.pencil.contractEdit : 0
-            hp := false
-            if (ce)
-                UIAHelper.GetValue(ce.ref, &hp)                      ; 값은 버림 (값 패턴이 있는지만)
-            this.Step("F2a-5", "구독계약번호 칸 (커서)", ce ? this.Ok("1개") : (il && il.hidden) ? this.Bad("범위 밖 - 맨 위로 스크롤(대체 길)") : this.Bad("못 찾음")
-                , this.Cursor("구독계약번호", 0, ce), !ce ? this.NA() : hp ? this.Ok("칸 값 읽힘 (값은 안 적음)") : this.Bad("값 패턴 없음 - 입력 확인 못 함"))
-        }
-        if (!onPage && !(d && d.isSearchOpen))
-            this.Hide("F2a-6", "서랍 열기 (고객상담 화면 아님)")
-        else if (d && d.isSearchOpen)
-            this.Step("F2a-6", "서랍 열기", this.Ok("이미 열림"), this.NA("누르지 않음"), this.Ok("탭 보임"))
-        else
-            this.Step("F2a-6", "서랍 열기", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn)
-                , this.Ask("누른 뒤 서랍(제품검색 탭)이 열리는지"))
-        if !(d && d.isSearchOpen) {
-            this.Hide("F2a-7~10", "제품검색 탭·Search·목록 (서랍 닫힘)")
-            return
-        }
-        this.TabStep("F2a-7", "'제품검색' 탭", d.prodTab)
-        if (this.ActiveTab(m) != "prod") {
-            this.Hide("F2a-8~10", "제품 Search·목록 (서랍이 증상검색 탭)")
-            return
-        }
-        this.Step("F2a-8", "제품 Search 칸 (커서)", d.searchInput ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 'Search' " this.Count(m, "Search", 50004))
-            , this.Cursor("Search", 50004, d.searchInput), this.NA("(검색 뒤 목록 행 = F2a-9)"))
-        this.RowsStep("F2a-9", "제품(중) 목록 행 (선택 상태)", m.rows.Has(2) ? m.rows[2] : 0)
-        this.RowsStep("F2a-10", "제품(소) 목록 행 (선택 상태)", m.rows.Has(3) ? m.rows[3] : 0)
-    }
-    ; 서랍이 보여 주는 탭: 탭 선택 상태(1) / 못 읽으면 2열 행이 있으면 제품검색 (짐작 - 증상은 3열만)
-    static ActiveTab(m) {
-        d := m.drawer
-        if (d.prodTab && this.SelOf(d.prodTab) == 1)
-            return "prod"
-        if (d.sympTab && this.SelOf(d.sympTab) == 1)
-            return "symp"
-        return (m.rows.Has(2) && m.rows[2].items.Length) ? "prod" : "symp"
-    }
-    ; 탭 단계: 찾기 / 누르기 (이미 선택이면 누르지 않음 - X1) / 확인 = 선택 상태 (-1이면 v7은 350ms 뒤 화면으로 대신 확인 - 서브)
-    static TabStep(id, name, tab) {
-        if (!tab)
-            return this.Step(id, name, this.Bad("못 찾음"), this.NA(), this.NA())
-        sel := this.SelOf(tab)
-        this.Step(id, name, this.Ok("1개"), (sel == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(tab)
-            , (sel != -1) ? this.Ok("선택 상태 " sel " 읽힘") : this.Bad("선택 상태 -1 - 350ms 뒤 화면으로 대신 확인(서브)"))
-    }
-    ; 목록 행 단계: 찾기 = 행 있음(열 섞임·스크롤 아님) / 누르기 = 첫 행에 고를 동작 / 확인 = 선택 상태가 1·0으로 읽히는가 (-1뿐이면 서브)
-    static RowsStep(id, name, r) {
-        if (!r)
-            return this.Step(id, name, this.Bad("목록을 읽지 못함 (시간 한도 등)"), this.NA(), this.NA())
-        if (!r.ok || r.mixed || r.scrolled)
-            return this.Step(id, name, this.Bad(!r.ok ? "목록 화면 읽기 실패" : r.mixed ? "열 범위에 다른 열 행이 섞임 (크롬 확대?)" : "스크롤돼 위 행이 가려짐"), this.NA(), this.NA())
-        if (!r.items.Length)
-            return this.Step(id, name, this.Ask("행 없음 (검색·고른 화면에서 다시)"), this.NA(), this.NA())
-        n1 := 0, n0 := 0, nN := 0
-        for x in r.items
-            (x.selected == 1) ? n1++ : (x.selected == 0) ? n0++ : nN++
-        this.Step(id, name, this.Ok("행 " r.items.Length "개"), this.Press(r.items[1])
-            , (nN == r.items.Length) ? this.Bad("선택 상태 -1뿐 (선택이 UIA에 안 나옴)") : this.Ok("선택 1 " n1 " · 0 " n0 " · -1 " nN))
-    }
-
-    ; ----------------------------------------------------------
-    ; [F2 2부] 'AI 추천'(aiRgn) · 증상검색 탭 · Search 칸 · 증상 행(D3) · 서랍 [저장](c43) · 저장 확인 신호(D5) · 서랍 접기  [파트 7]
-    ; ----------------------------------------------------------
-    static F2b(m) {
-        this.Flow("F2 2부 (AI 추천 · 서랍 증상검색 · [저장])")
-        if this.MainBad(m, "F2b", "상담 화면")
-            return
-        if (!m.hwnd || !m.entry) {
-            this.Hide("F2b-1~7", "F2 2부 (상담 창 없음·못 읽음)")
-            return
-        }
-        e := m.entry, d := m.drawer
-        if !(e.pencil || e.pencilHidden || (d && (d.aiBtn || d.aiOutside)))
-            this.Hide("F2b-1", "'AI 추천' (고객상담 화면 아님)")
-        else
-            this.Step("F2b-1", "'AI 추천' 단추", d.aiBtn ? this.Ok("영역 안 1개" (d.aiOutside ? " (영역 밖 " d.aiOutside "개)" : ""))
-                : d.aiOutside ? this.Bad("영역 밖에만 " d.aiOutside "개 - 맨 위로 스크롤(대체 길)") : this.Bad("못 찾음"), this.Press(d.aiBtn), this.NA("(추천 창은 감시가 봄)"))
-        if !(d && d.isSearchOpen) {
-            this.Hide("F2b-2~7", "증상검색·[저장] (서랍 닫힘)")
-            return
-        }
-        this.TabStep("F2b-2", "'증상검색' 탭", d.sympTab)
-        symp := (this.ActiveTab(m) == "symp")
-        if (!symp)
-            this.Hide("F2b-3~4", "증상 Search·증상 행 (서랍이 제품검색 탭)")
-        else {
-            this.Step("F2b-3", "증상 Search 칸 (커서)", d.searchInput ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 'Search' " this.Count(m, "Search", 50004))
-                , this.Cursor("Search", 50004, d.searchInput), this.NA("(검색 뒤 증상 행 = F2b-4)"))
-            this.RowsStep("F2b-4", "증상 행 (선택 상태 - D3)", m.rows.Has(3) ? m.rows[3] : 0)
-        }
-        this.Step("F2b-5", "서랍 [저장]", d.saveBtn ? this.Ok("서랍 창 안 1개") : this.Bad("서랍 창 안 정확히 1개가 아님 (c43) - 화면 안 '저장' " this.Count(m, "저장", 50000))
-            , this.Press(d.saveBtn), this.NA("(저장 확인 = F2b-6)"))
-        r := m.rows.Has(3) ? m.rows[3] : 0
-        this.Step("F2b-6", "저장 확인 신호 (D5)", this.NA(), this.NA()
-            , (r && r.ok && !r.mixed && !r.scrolled) ? this.Ask("저장 뒤 2초 안 3열 목록 비워짐·시간 (WAIT 줄·uia_test Ctrl+Shift+F10)") : this.Bad("3열 목록을 못 읽음 - 신호를 볼 수 없음"))
-        this.Step("F2b-7", "서랍 접기", d.utilityBtn ? this.Ok("'검색 도구' 단추 1개") : this.Bad("'검색 도구' 단추 못 찾음"), this.Press(d.utilityBtn), this.Ok("서랍 열림 판정 읽힘"))
-    }
-
-    ; ----------------------------------------------------------
-    ; [추천 선택] 추천 창 열림(IsRecommendModalOpen·ScanRecommendModal) · 유형 체크 칸(InnerCheckState) · '무상' 라디오(#121) · '처리내용' 칸(WaitFocus)  [파트 7]
-    ; ----------------------------------------------------------
-    static Rec(m) {
-        this.Flow("추천 선택 (상담 결과 추천 창)")
-        if this.MainBad(m, "R", "상담 결과 추천 창")
-            return
-        md := m.modal
-        if (m.modalOpen != 1) {
-            this.Hide("R-1~4", "추천 창 (떠 있지 않음)")
-            return
-        }
-        this.Step("R-1", "추천 창 열림 판정", (md && md.isOpen) ? this.Ok("가벼운 판정 1 · 칸 판정 1") : this.Bad("가벼운 판정 1 / 칸 판정 0 (라디오 그룹 위 '처리내용' 칸 없음)"), this.NA(), this.NA())
-        if !(md && md.isOpen)
-            return this.Hide("R-2~4", "추천 창 칸 (칸 판정 0)")
-        vis := [], nN := 0, s := ""
-        for i, rc in md.rowCells {
-            if (rc.off)
-                continue
-            vis.Push(rc), nN += (rc.chk == -1)
-            s .= ((s != "") ? " · " : "") i "번 " rc.chk
-        }
-        this.Step("R-2", "유형 체크 칸", vis.Length ? this.Ok("보이는 행 " vis.Length "개" ((md.rowCells.Length > vis.Length) ? " (가려진 행 " md.rowCells.Length - vis.Length ")" : "")) : this.Bad("못 찾음")
-            , vis.Length ? this.Press(vis[1]) : this.NA(), !vis.Length ? this.NA() : (nN == vis.Length) ? this.Bad("체크 상태 -1뿐") : this.Ok("체크 상태 읽힘 (" s ")"))
-        fr := md.freeRadio
-        this.Step("R-3", "'무상' 라디오 (#121)", fr ? this.Ok("유/무상 그룹 안 1개") : this.Bad("못 찾음"), !fr ? this.NA() : (fr.selected == 1) ? this.NA("이미 선택 - 누르지 않음") : this.Press(fr)
-            , !fr ? this.NA() : (fr.selected != -1) ? this.Ok("선택 상태 " fr.selected " 읽힘") : this.Bad("선택 상태 -1 (선택 확인 못 함)"))
-        this.Step("R-4", "'처리내용' 칸 (커서)", md.bodyEdit ? this.Ok("1개") : this.Bad("못 찾음"), this.Cursor("처리내용", 0, md.bodyEdit), this.NA("(이력셋 붙여넣기 = F4-1)"))
-    }
-
-    ; ----------------------------------------------------------
-    ; [F3] 처리결과(F3SetResult - ScanResultField·OnePick) · '발송업무' 탭 · 제목·내용 칸(WaitFocus) · '보내기'(ScanSendMessageTab wantSend)  [파트 8]
-    ; ----------------------------------------------------------
-    static F3(m) {
-        global F3ResultTarget
-        this.Flow("F3 처리결과 · 발송업무")
-        if this.MainBad(m, "F3", "상담 화면")
-            return
-        r := m.result, target := Trim(F3ResultTarget)
-        if !(r && r.ok && (r.row || r.pencil || r.combo || r.ambiguous != ""))
-            this.Hide("F3-1~4", "처리결과 (칸이 화면에 없음)")
-        else if (target == "")
-            this.Step("F3-1", "처리결과 보기 줄·연필", this.NA("[옵션] 처리결과 비어 있음 - 단계 건너뜀"), this.NA(), this.NA())
-        else {
-            if (r.combo)
-                this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("편집 모드 (콤보 보임)"), this.NA("연필 누르지 않음"), this.Ok("콤보 보임"))
-            else if (r.row && F3ResultKept(r.rowValue, target))
-                this.Step("F3-1", "처리결과 보기 줄·연필", this.Ok("줄 1개"), this.NA("이미 " UIAHelper.NameShown(r.rowValue) " - 건너뜀"), this.Ok("보기 값 읽힘"))
-            else
-                this.Step("F3-1", "처리결과 보기 줄·연필", (r.ambiguous != "") ? this.Bad("여럿 (" r.ambiguous ")") : (r.row && r.pencil) ? this.Ok("줄·연필 1개씩")
-                    : this.Bad(r.row ? "연필 못 찾음" : "줄 못 찾음"), this.Press(r.pencil), this.Ask("누른 뒤 콤보가 열리는지 (편집 모드를 연 채 다시)"))
-            if (!r.combo)
-                this.Hide("F3-2~4", "처리결과 콤보·항목·짝 (편집 모드 아님)")
-            else {
-                cb := r.combo
-                kept := F3ResultKept(cb.value, target)   ; 7.1.3: '--없음--'·'재통화'·'응대중'(+ 2026-10-27 '독촉')만 바꿈 (F3SetResult와 같은 판정)
-                this.Step("F3-2", "처리결과 콤보", this.Ok("1개"), kept ? this.NA("이미 " UIAHelper.NameShown(cb.value) " - 누르지 않음") : this.Press(cb)
-                    , (cb.expanded != -1) ? this.Ok("펼침 " cb.expanded " · 값 " UIAHelper.NameShown(cb.value) " 읽힘") : this.Bad("펼침 상태 판정 불가 (-1)"))
-                if (kept)
-                    this.Step("F3-3", "[옵션] 처리결과 항목", this.Ok("이미 골라져 있음"), this.NA("누르지 않음"), this.Ok("콤보 값"))
-                else
-                    this.Step("F3-3", "[옵션] 처리결과 항목", (cb.expanded == 1) ? ((r.optCount == 1) ? this.Ok("목록 안 1개") : (r.optCount > 1) ? this.Bad("여럿 " r.optCount "개")
-                        : this.Bad("못 찾음 ([옵션] 처리결과 이름 확인)")) : this.Ask("목록을 연 뒤 항목 1개인지 (목록을 연 채 다시)"), this.Press(r.opt), this.Ok("콤보 값 읽힘 (누른 뒤 값으로 확인)"))
-                ; 2026-10-26 (점검 F2): 실제 F3SetResult와 같게 - 짝 0·[저장] 사용 불가면 3초 x 대기배율 기다린 뒤 누름 (짝 2개 이상만 바로 멈춤)
-                ;  / 7.2.1 (2026-10-27): 로딩은 [저장] 앞 조건이 아님 (편집 화면에 늘 떠 있는 작은 50017 2개) - 지금 화면 개수는 참고로만 적음
-                ;    (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음 - 점검 G2 / 짝 1인데 기다리면 이유([저장] 사용 불가)를 적음 - 점검 R6)
-                ;  / 누른 뒤 확인 = 로딩이 누르기 직전보다 늘었다가 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)
-                ld := r.HasOwnProp("loading") ? r.loading : 0
-                this.Step("F3-4", "[취소]·[저장] 짝", (r.pairs > 1) ? this.Bad("화면 안 짝 " r.pairs "개")
-                        : (r.pairs == 1 && r.save && r.save.enabled != 0) ? this.Ok("화면 안 짝 1개 · 지금 화면 로딩 " ld "개 (실제 기준은 항목을 고른 뒤 누르기 직전에 다시 읽음)")
-                        : this.Ask("화면 안 짝 " r.pairs "개" ((r.pairs == 1) ? " · [저장] 사용 불가" : "") " - 기다림 대상 (3초 x 대기배율, 그 뒤에도 그대로면 멈춤)"), this.Press(r.save)
-                    , !r.save ? this.NA() : (r.save.enabled == -1) ? this.Bad("[저장] 사용 가능 판정 불가") : this.Ask("누른 뒤 로딩이 누르기 직전보다 늘었다 줄어듦 또는 편집 칸 닫힘·보기 값 (10초)"))
-            }
-        }
-        sd := m.send
-        if !(sd && (sd.sendTab || sd.titleEdit || sd.bodyEdit)) {
-            this.Hide("F3-5~8", "발송업무 (탭·칸이 화면에 없음)")
-            return
-        }
-        this.Step("F3-5", "'발송업무' 탭", sd.sendTab ? this.Ok("1개") : this.Bad("탭이 기준 위로 밀림 - 스크롤 요청(대체 길 #164)")
-            , sd.titleEdit ? this.NA("제목 칸이 보여 누르지 않음") : this.Press(sd.sendTab), sd.titleEdit ? this.Ok("패널 안 제목 칸 보임") : this.Ask("누른 뒤 제목 칸이 보이는지"))
-        for x in [["F3-6", "제목", sd.titleEdit], ["F3-7", "내용", sd.bodyEdit]]
-            this.Step(x[1], x[2] " 칸 (커서)", x[3] ? this.Ok("패널 안 1개")
-                : this.Bad("패널 안 화면 안에 없음 (화면 안 " this.Count(m, x[2], 50004) " · 밖 " this.Count(m, x[2], 50004, false) ") - 스크롤 요청(대체 길 #164)")
-                , this.Cursor(x[2], 50004, x[3]), !x[3] ? this.NA() : x[3].HasOwnProp("hasText") ? this.Ok("칸 값 읽힘 (값은 안 적음)") : this.Bad("칸 값을 못 읽음"))
-        if !(sd.titleEdit || sd.bodyEdit)
-            this.Hide("F3-8", "'보내기' (패널이 안 보임)")
-        else
-            this.Step("F3-8", "'보내기' 단추", (sd.sendBtnCount == 1) ? this.Ok("패널 안 1개") : this.Bad("패널 안 " sd.sendBtnCount "개 (정확히 1개일 때만 누름)"), this.Press(sd.sendBtn)
-                , !sd.sendBtn ? this.NA() : (sd.sendBtn.enabled == -1) ? this.Bad("사용 가능 판정 불가") : this.Ask("보낸 뒤 두 칸 비워짐 (6초)"))
-    }
-
-    ; ----------------------------------------------------------
-    ; [F4] 붙일 창 커서 (WaitWorkFocus - 크롬 ChromeEditFocused / 메모장 NotepadBodyFocused / 그 밖은 150ms 고정)  [파트 4]
-    ;  - 사용: 이력셋·변수를 붙일 칸을 눌러 커서를 넣은 채 Ctrl+Alt+F9 (앞 창이 붙일 창)
-    ; ----------------------------------------------------------
-    static F4() {
-        this.Flow("F4 이력셋·변수 붙여넣기")
-        fa := WinActive("A"), proc := ""
-        try proc := WinGetProcessName("ahk_id " fa)
-        if (proc == "") {
-            this.Step("F4-1", "붙일 창 커서", this.Bad("앞 창을 못 읽음"), this.NA(), this.NA())
-            return
-        }
-        if IsBrowserExe(proc)
-            c := ChromeEditFocused() ? this.Ok("크롬 편집칸 (50004)") : this.Bad("커서 요소가 편집칸이 아님 - 1초 기다린 뒤 그냥 진행")
-        else if (proc = "notepad.exe")
-            c := NotepadBodyFocused(fa) ? this.Ok("메모장 본문") : this.Bad("메모장 커서가 본문이 아님 - 1초 기다린 뒤 그냥 진행")
-        else
-            c := this.Bad("신호 없는 창 - 150ms 고정 대기")
-        this.Step("F4-1", "붙일 창 커서", this.Ok("앞 창 " proc), this.NA(), c)
-    }
-
-    ; ----------------------------------------------------------
-    ; [엔진 E0] 화면 읽기 준비(Init - c33) · 렌더 창 vs 웹 문서(c31 - 메인 = 렌더 창, 서브 = 웹 문서) · 상태 캐시 비교(①) · logs 쓰기 · 라이브러리 판
-    ;  + 스캔 비용 비교 E0-6~10 (최적화 실측 - 이름 조건 F1-1 · 가벼운 캐시 ENG-6 · 편집칸 50007 빼기 F2-2 · 서랍 안에서 찾기 ENG-2 · 소프트폰 이름 조건 F1-1)
-    ; ----------------------------------------------------------
-    static E0(rd, m, s := 0) {
-        global ScriptVersion, HKLibVersion, HKLibWant
-        this.Flow("엔진 E0")
-        bad := (rd.uia ? "" : " UIA") (rd.cond ? "" : " 조건필터") (rd.cr ? "" : " 캐시요청")   ; 7.1.0: 호출 시간 한도는 일부러 쓰지 않음 - 판정에서 뺌 (라이브러리 Init 설명)
-        this.Step("E0-1", "화면 읽기 준비 (c33)", this.NA(), this.NA(), (bad == "") ? this.Ok("UIA·조건 필터·캐시 요청 3종 됨 (호출 시간 한도는 쓰지 않음 - 7.1.0 결정)") : this.Bad("안 됨:" bad))
-        if (!m.hwnd || m.n <= 0)
-            this.Hide("E0-2", "렌더 창 vs 웹 문서 (상담 창을 못 읽음)")
-        else
-            this.RenderVsDoc(m)
-        if (!m.rows.Count)
-            this.Hide("E0-3", "상태 캐시 비교 (서랍 목록 없음)")
-        else
-            this.CacheCmp(m)
-        this.Step("E0-4", "logs 폴더 쓰기", this.NA(), this.NA(), rd.log ? this.Ok("됨") : this.Bad("안 됨 - 오류 파일·점검 파일·WAIT 줄을 못 남김"))
-        this.Step("E0-5", "라이브러리 판", this.NA(), this.NA(), (HKLibVersion == HKLibWant) ? this.Ok("HK " ScriptVersion " · lib " HKLibVersion) : this.Bad("lib " HKLibVersion " (원하는 판 " HKLibWant ")"))
-        this.Cost(m, s)              ; 최적화 묶음 11 (2026-10-24): E0-6~10 스캔 비용 비교 - 업무 PC 첫 점검 한 번으로 '읽기 1번을 가볍게 하는 안' 4개를 정할 수치
-    }
-    ; [E0-2] 렌더 창 루트와 최상위 창 웹 문서 루트로 v7 스캔 조건 3가지 요소 수·ms·같은 짝(종류+영역) -> 메인(렌더 창)으로 읽히는가
-    static RenderVsDoc(m) {
-        id := "E0-2", nm := "렌더 창 vs 웹 문서 (c31)"
-        if this.Over(id, nm)
-            return
-        render := UIAHelper.WakeChromeAccessibility(m.hwnd), top := UIAHelper.TopOf(m.hwnd)
-        if (!render || render == top)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창(Chrome_RenderWidgetHostHWND)이 없음 - 크롬 창 자체를 읽음"))
-        rRoot := UIAHelper.ElementFromHandle(render), doc := UIAHelper.TopDocOf(top)
-        if (!rRoot)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("렌더 창 루트를 못 받음"))
-        parts := "", same := true, renderEmpty := true
-        for x in [["F2시작", [50000, 50004, 50019, 50032]], ["목록", [50024, 50032]], ["처리결과", [50007, 50000, 50003, 50032, 50017]]] {   ; 처리결과: 50017 로딩 표시 (2026-10-26 - ScanResultField 조건과 같게)
-            if this.Over(id, nm " " x[1])
-                return
-            cond := UIAHelper.CondCT(x[2]*)
-            a := this.Keys(rRoot, cond, &na, &ta), nb := 0, tb := 0, k := 0
-            if (doc) {
-                b := this.Keys(doc, cond, &nb, &tb)
-                for key in b
-                    if a.Has(key)
-                        k++
-            }
-            same := same && doc && (na == nb && k == nb)
-            renderEmpty := renderEmpty && (na == 0)
-            parts .= ((parts != "") ? " / " : "") x[1] " 렌더 " na "개 " ta "ms · 문서 " (doc ? nb "개 " tb "ms · 같은 짝 " k : "못 찾음")
-        }
-        this.Note("E0-2 " parts)
-        this.Step(id, nm, this.NA(), this.NA(), renderEmpty ? this.Bad("렌더 창이 비어 웹 문서(서브)로만 읽힘") : this.Ok("렌더 창(메인)으로 읽힘" (same ? " · 문서와 같음" : " · 문서와 다름")))
-    }
-    static Keys(root, cond, &n, &ms) {                          ; 종류+영역 짝 모음 (이름은 읽지 않음)
-        t := this.Ms()
-        arr := UIAHelper.FindAllElements(root, cond)
-        n := UIAHelper.ArrLen(arr), ms := Round(this.Ms() - t)
-        k := Map()
-        for el in UIAScan(0, arr, n) {
-            r := el.Rect
-            k[el.CT "|" r.x "," r.y "," r.w "," r.h] := true
-        }
-        return k
-    }
-    ; [E0-3] 서랍 목록 행(50024)을 state 캐시로 받아 캐시 값과 실시간 값(같은 요소 - UIAEl.Borrow)을 6항목 비교 (tests\uia_cache_test_v7.ahk 방식)
-    ;  - 스위치(stateCacheOK)는 비교하는 동안만 켜고 끝나면 되돌림 (그 사이 state 스캔을 쓰는 흐름은 돌지 않음 - 점검이 실행 중 표시를 켬)
-    static CacheCmp(m) {
-        id := "E0-3", nm := "상태 캐시 비교 (①)"
-        if this.Over(id, nm)
-            return
-        n := 0, miss := 0, diff := 0, per := "", perM := Map(), prev := UIAHelper.stateCacheOK
-        try {
-            UIAHelper.stateCacheOK := true
-            sc := UIAHelper.Scan(m.hwnd, UIAHelper.CondCT(50024, 50032), "점검캐시", "state")
-            for el in sc {
-                if (el.CT != 50024)
-                    continue
-                n++
-                if !this.CacheGot(el)
-                    miss++
-                lv := UIAEl.Borrow(el.Ptr)
-                c := this.States(el), l := this.States(lv)
-                for i, k in this.StateKeys
-                    if (c[i] !== l[i])
-                        diff++, perM[k] := (perM.Has(k) ? perM[k] : 0) + 1
-            }
-            sc := 0
-        } finally {
-            UIAHelper.stateCacheOK := prev
-        }
-        for k, v in perM
-            per .= ((per != "") ? " · " : "") k " " v
-        if (!n)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Ask("비교할 행 없음 (목록을 띄우고 다시)"))
-        this.Step(id, nm, this.NA(), this.NA(), (!diff && !miss) ? this.Ok("행 " n "개 다름 0 - stateCacheOK 켜도 됨")
-            : this.Bad("행 " n "개 다름 " diff ((per != "") ? " (" per ")" : "") " · 캐시 못 받음 " miss " - 실시간 유지"))
-    }
-    static States(el) => [UIAHelper.GetIsSelected(el), UIAHelper.GetToggleState(el), UIAHelper.GetExpandState(el), UIAHelper.GetAria(el), UIAHelper.GetEnabled(el), UIAHelper.GetSelectedState(el)]
-    static CacheGot(el) {
-        for pid in [30036, 30041, 30028, 30102, 30010]
-            if !UIAHelper.CachedProp(el, pid, &v)
-                return false
-        return true
-    }
-
-    ; ----------------------------------------------------------
-    ; [E0-6~10 스캔 비용 비교] 최적화 F1-1·ENG-6·F2-2·ENG-2 (2026-10-24 - 추천 묶음 11, 읽기만)
-    ;  - 이유: '읽기 1번을 가볍게 하는 안' 4개는 업무 PC 상담 화면(요소 약 3천 개)에서 재야 정할 수 있음 -> 첫 점검 한 번으로 수치를 얻음
-    ;  - 같은 루트(Scan과 같은 길 - RootOf)를 같은 순간에 조건·캐시만 바꿔 번갈아 reps번까지 재어 변형마다 가운데 ms (Race)
-    ;    ms = 받기(FindAll + 캐시) + 5개 미만이면 Scan처럼 단추 확인 1번(TreeFilled - FindFirst) / 깨우기·루트 받기는 두 쪽이 같아 뺌
-    ;  - 비교 하나는 cmpMs를 넘으면 그 회차까지만 (적어도 1번) / 전체 한도: 10초(maxMs) 안에 이 비교를 시작했으면 그때부터 costMs(6초)를 더 받고,
-    ;    이미 넘겼으면 늘리지 않음 (Cost - 비교마다 시작 전 Over -> 넘으면 '[읽기 실패] … 시간 한도')
-    ;  - 요소 개수·ms만 적음 - 이름은 메모리에서 견주기만 하고 기록하지 않음 / 새 조건·캐시 요청은 여기서 만들고 다 쓰면 저절로 놓임 (라이브러리는 그대로)
-    ; ----------------------------------------------------------
-    static reps := 3, cmpMs := 1000, raceN := 0
-    static F1Words   := ["인입번호", "ARS", "고객님", "콜센터"]               ; FlowScan.ExtractCustomerInfo 판정 루프의 낱말 (일치여부·안내 문구 판정도 'ARS'가 듦)
-    static SoftWords := ["통화중", "전화끊기", "업무예약", "대기", "후처리"]   ; IsSoftphoneInCall·SoftphoneReserveAndCallWait ('콜대기'는 '대기'가 듦)
-
-    static Cost(m, s) {
-        ; 비교 줄은 점검 맨 끝에 돌므로, 앞 단계가 전체 한도(maxMs)를 거의 다 써도 잘리지 않게 이 비교만 costMs를 더 줌 (끝나면 되돌림)
-        ;  (비교 5개 x 비교 하나 한도 cmpMs + 첫 회차 - 업무 PC에서 스캔이 느리면 E0-9·10이 '시간 한도'로 빠지던 것, 메인 2026-10-24)
-        ;  - 점검 C1 (2026-10-24): 아직 한도 안일 때만 늘림 - 이미 넘긴 느린 화면에서 비교가 6초 넘게 더 돌며 F1~F4를 막지 않게
-        ;    (넘겼으면 그대로 두어 E0-6~10은 '[읽기 실패] … 시간 한도'로)
-        keep := this.maxMs
-        if (A_TickCount - this.t0 < keep)
-            this.maxMs := Max(keep, (A_TickCount - this.t0) + this.costMs)
-        try this.CostRun(m, s)
-        finally this.maxMs := keep
-    }
-    static costMs := 6000
-    static CostRun(m, s) {
-        softOk := IsObject(s) && s.hwnd && s.n > 0
-        if ((m.hwnd && m.n > 0) || softOk)
-            this.Note("E0-6~10 스캔 비용 비교 (최적화 실측): 같은 루트를 번갈아 " this.reps "번까지 재어 가운데 ms · ms = 받기 + 5개 미만이면 단추 확인 1번 (Scan과 같음) · 요소 개수만 적음")
-        if (!m.hwnd || m.n <= 0)
-            this.Hide("E0-6~9", "스캔 비용 비교 (상담 창을 못 읽음)")
-        else if this.Over("E0-6~9", "스캔 비용 비교")              ; 점검 C1: 루트 받기(깨우기·FindFirst)도 한도를 넘겼으면 하지 않음
-            root := 0
-        else if !(root := this.RootOf(m.hwnd, &where))
-            this.Add("읽기 실패", "E0-6~9", "스캔 비용 비교", "상담 창 스캔 루트를 못 받음")
-        else {
-            this.NameCmp("E0-6", "이름 조건 비교 (F1-1)", root, where, this.F1Words, true)
-            this.InlineCmp(root, where)
-            this.DrawerCmp(m, root, where)
-        }
-        root := 0
-        if (!softOk)
-            this.Hide("E0-10", "소프트폰 이름 조건 비교 (소프트폰 창 없음·못 읽음)")
-        else if this.Over("E0-10", "소프트폰 이름 조건 비교")
-            root := 0
-        else if !(root := this.RootOf(s.hwnd, &where))
-            this.Add("읽기 실패", "E0-10", "소프트폰 이름 조건 비교", "소프트폰 스캔 루트를 못 받음")
-        else
-            this.NameCmp("E0-10", "소프트폰 이름 조건 비교 (F1-1)", root, where, this.SoftWords, false)
-    }
-
-    ; [E0-6·E0-7 / E0-10] 최적화 F1-1: '이름 있는 요소' 전부(지금 - ExtractCustomerInfo·소프트폰 스캔) vs '이름에 낱말 포함' 조건(낱말끼리 OR)
-    ;  - 빠짐 = 지금 결과 중 판정 루프가 쓰는 요소(이름에 낱말이 든 것 - 루프와 같은 InStr, 대소문자 무시)가 낱말 조건 결과에 없는 개수
-    ;    (같은 요소인지는 종류+영역+이름 짝 - 이름은 메모리에서만 씀)
-    ;  - light(E0-7 - 최적화 ENG-6): 같은 '지금' 조건을 가벼운 캐시(이름·종류·화면밖)로도 받아 지금 캐시(이름·종류·클래스·화면밖·영역)와 ms 비교
-    static NameCmp(id, nm, root, where, words, light) {
-        if this.Over(id, nm) {
-            if (light)
-                this.Over("E0-7", "가벼운 캐시 (ENG-6)")             ; 점검 C3: 같은 측정을 쓰는 E0-7도 '[읽기 실패]' 한 줄 (줄이 사라지지 않게)
-            return
-        }
-        cur := UIAHelper.CondNameNotEmpty(), wc := this.WordCond(words*), cr := light ? this.LightReq() : 0
-        vs := [{ root: root, cond: cur, cr: 0 }]
-        if (wc)
-            vs.Push({ root: root, cond: wc, cr: 0 })
-        if (cr)
-            vs.Push({ root: root, cond: cur, cr: cr })
-        r := this.Race(vs)
-        a := r[1], b := wc ? r[2] : 0, l := cr ? r[r.Length] : 0
-        tail := " (" where " · " this.RepTxt() ")"
-        if (a.n < 0)
-            c := this.Bad("지금 조건으로 못 읽음" tail)
-        else if (!wc)
-            c := this.Bad(this.Fmt("지금", a) " / 낱말 조건을 못 만듦 (Windows 10 1809 전) - 지금 조건 유지" tail)
-        else if (b.n < 0)
-            c := this.Bad(this.Fmt("지금", a) " / 낱말 조건으로 못 읽음" tail)
-        else {
-            use := 0, miss := 0, need := Map(), got := Map()
-            for el in UIAScan(0, a.arr, a.n)
-                if this.HasWord(el.Name, words)
-                    k := this.ElKey(el), need[k] := (need.Has(k) ? need[k] : 0) + 1, use++
-            for el in UIAScan(0, b.arr, b.n)
-                k := this.ElKey(el), got[k] := (got.Has(k) ? got[k] : 0) + 1
-            for k, v in need
-                miss += Max(0, v - (got.Has(k) ? got[k] : 0))
-            need := 0, got := 0
-            txt := this.Fmt("지금", a) " / " this.Fmt("낱말 조건", b) " / 판정에 쓰는 요소 " use "개 · 빠짐 " miss tail
-            c := miss ? this.Bad(txt " - 빠지는 요소가 있음 (지금 조건 유지)")
-               : !use ? this.Ask(txt " - 판정 낱말이 든 요소 0개 (고객 화면을 띄우고 다시)")
-               : this.Ok(txt " - 결과 같음 (낱말 조건 써도 됨)")
-        }
-        this.Step(id, nm, this.NA(), this.NA(), c)
-        if (!light)
-            return
-        if (a.n < 0)
-            c := this.Bad("지금 조건으로 못 읽음" tail)
-        else if (!cr)
-            c := this.Bad("가벼운 캐시 요청을 못 만듦 - 지금 캐시 유지" tail)
-        else {
-            ; 점검 C2 (2026-10-24): 가벼운 캐시 받기가 실패(-1)하거나 개수가 다르면 그 ms로 판단하지 않게 (실패가 빨리 끝나면 ms가 작아 보임)
-            txt := "이름 있는 요소: 지금 캐시(이름·종류·클래스·화면밖·영역) " a.n "개 " a.ms "ms / 가벼운 캐시(이름·종류·화면밖) " l.n "개 " l.ms "ms" tail
-            c := (l.n < 0) ? this.Bad("가벼운 캐시로 못 읽음" tail)
-               : (l.n != a.n) ? this.Ask(txt " - 개수 다름 (화면이 바뀜 - 다시)")
-               : this.Ok(txt)
-        }
-        this.Step("E0-7", "가벼운 캐시 (ENG-6)", this.NA(), this.NA(), c)
-    }
-
-    ; [E0-8] 최적화 F2-2: 편집칸 스캔 조건(FlowScan.ScanInlineSubFields와 같은 종류) 그대로 vs 목록 항목(50007)을 뺀 조건
-    static InlineCmp(root, where) {
-        id := "E0-8", nm := "편집칸 조건 50007 빼기 (F2-2)"
-        if this.Over(id, nm)
-            return
-        c1 := UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), c2 := UIAHelper.CondCT(50004, 50000, 50003, 50032)
-        if (!c1 || !c2)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("조건을 못 만듦"))
-        r := this.Race([{ root: root, cond: c1, cr: 0 }, { root: root, cond: c2, cr: 0 }])
-        a := r[1], b := r[2], tail := " (" where " · " this.RepTxt() ")"
-        if (a.n < 0 || b.n < 0)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("못 읽음" tail))
-        this.Step(id, nm, this.NA(), this.NA(), this.Ok(this.Fmt("지금", a) " / " this.Fmt("50007 뺌", b) " · 빠진 목록 항목 약 " (a.n - b.n) "개" tail))
-    }
-
-    ; [E0-9] 최적화 ENG-2: 서랍 목록 스캔 조건(FlowScan.ScanDrawerTreeColumn의 50024·50032) 루트 전체 vs '검색 도구' 서랍 창(50032) 요소 아래만
-    ;  - 서랍 창 = DrawerFromArray와 같은 규칙 (이름 '검색 도구' + 탭 가운데가 그 영역 안 - 첫 번째)
-    ;  - 행 비교: 전체 결과의 목록 행(50024) 중 서랍 창 영역 안 행이 서랍 창 아래 결과에도 모두 있는지 (종류+영역 짝 - 이름은 읽지 않음)
-    static DrawerCmp(m, root, where) {
-        id := "E0-9", nm := "서랍 안에서 찾기 (ENG-2)"
-        d := m.drawer
-        if !(IsObject(d) && d.isSearchOpen)
-            return this.Hide(id, "서랍 안에서 찾기 (서랍이 닫힘)")
-        if this.Over(id, nm)
-            return
-        anchor := d.prodTab ? d.prodTab : d.sympTab
-        dlg := 0, dr := 0
-        arr := UIAHelper.FindAllElements(root, UIAHelper.CondCT(50032))
-        if (!arr)                                                   ; 점검 C4: 받기 실패는 '못 읽음' ('못 찾음'은 목록을 받았는데 서랍 창이 없을 때만)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("서랍 창(50032) 찾기 스캔을 못 읽음 (다시 점검)"))
-        for el in UIAScan(0, arr, UIAHelper.ArrLen(arr)) {
-            if (el.CT != 50032 || Trim(el.Name) != "검색 도구")
-                continue
-            rc := el.Rect
-            if (rc.w > 0 && rc.h > 0 && this.Inside(anchor, rc)) {
-                dlg := el, dr := rc
-                break
-            }
-        }
-        arr := 0
-        if (!dlg)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("'검색 도구' 서랍 창(50032)을 못 찾음"))
-        cond := UIAHelper.CondCT(50024, 50032)
-        r := this.Race([{ root: root, cond: cond, cr: 0 }, { root: dlg, cond: cond, cr: 0 }])
-        a := r[1], b := r[2], tail := " (" where " · " this.RepTxt() ")"
-        if (a.n < 0 || b.n < 0)
-            return this.Step(id, nm, this.NA(), this.NA(), this.Bad("못 읽음" tail))
-        inArea := Map(), rowsA := 0, inA := 0, rowsB := 0, k := 0
-        for el in UIAScan(0, a.arr, a.n) {
-            if (el.CT != 50024)
-                continue
-            rowsA++, rc := el.Rect
-            if this.Inside(rc, dr)
-                inA++, key := this.RectKey(rc), inArea[key] := (inArea.Has(key) ? inArea[key] : 0) + 1
-        }
-        for el in UIAScan(0, b.arr, b.n) {
-            if (el.CT != 50024)
-                continue
-            rowsB++, key := this.RectKey(el.Rect)
-            if (inArea.Has(key) && inArea[key] > 0)
-                k++, inArea[key] -= 1
-        }
-        txt := this.Fmt("전체", a) " (목록 행 " rowsA "개 · 서랍 영역 안 " inA "개) / " this.Fmt("서랍 창 아래", b) " (목록 행 " rowsB "개 · 같은 행 " k "개)" tail
-        c := !inA ? this.Ask(txt " - 서랍 목록 행 없음 (검색해 목록을 띄우고 다시)")
-           : (k == inA) ? this.Ok(txt " - 목록 행이 모두 서랍 창 아래 (추천 창 확인 #45는 따로 필요)")   ; 점검 C5: 서랍 창 아래만 읽으면 같은 스캔의 추천 창(50032) 확인이 빠짐
-           : this.Bad(txt " - 서랍 창 아래에 없는 행 " (inA - k) "개 (안에서 찾기 못 씀)")
-        this.Step(id, nm, this.NA(), this.NA(), c)
-    }
-
-    ; [같은 순간 비교] 변형들(vs: { root, cond, cr } - cr 0 = 기본 캐시 "base")을 번갈아 reps번까지 재어 변형마다 가운데 ms
-    ;  - 반환: 변형마다 { n (-1 못 받음), ms (가운데, 반올림), tf (5개 미만 - 단추 확인 포함), arr (마지막 회차 목록 - 개수·짝 비교용) } / 회차 수는 raceN
-    ;  - 앞 회차 목록은 재기 전에 놓음 (큰 목록을 놓는 시간이 ms에 들지 않게)
-    static Race(vs) {
-        out := [], t0 := A_TickCount
-        for v in vs
-            out.Push({ n: -1, ms: 0, tf: false, arr: 0, all: [] })
-        this.raceN := 0
-        Loop this.reps {
-            if (A_Index > 1 && (A_TickCount - t0 >= this.cmpMs || A_TickCount - this.t0 >= this.maxMs))
-                break
-            for i, v in vs {
-                o := out[i], o.arr := 0
-                t := this.Ms()
-                arr := v.cr ? this.FindWith(v.root, v.cond, v.cr) : UIAHelper.FindAllElements(v.root, v.cond)
-                n := UIAHelper.ArrLen(arr)
-                if (arr && n < 5)
-                    o.tf := true, UIAHelper.TreeFilled(v.root, n, v.cond)   ; Scan처럼 5개 미만이면 단추 확인 1번 (ms에 넣음)
-                o.all.Push(this.Ms() - t), o.arr := arr, o.n := arr ? n : -1
-            }
-            this.raceN := A_Index
-        }
-        for o in out
-            o.ms := Round(this.Mid(o.all))
-        return out
-    }
-    static Mid(list) {                                           ; 가운데 값 (2개면 작은 값)
-        a := []
-        for x in list {
-            i := a.Length + 1
-            while (i > 1 && a[i - 1] > x)
-                i--
-            a.InsertAt(i, x)
-        }
-        return a.Length ? a[(a.Length + 1) // 2] : 0
-    }
-    static RepTxt() => (this.raceN > 1) ? this.raceN "번 가운데" : "1번"
-    static Fmt(label, o) => label " " o.n "개 " o.ms "ms" (o.tf ? " (5개 미만 - 단추 확인 1번 포함)" : "")
-    static HasWord(name, words) {                                ; 판정 루프와 같은 InStr (대소문자 무시)
-        for w in words
-            if InStr(name, w)
-                return true
-        return false
-    }
-    static ElKey(el) {                                           ; 종류+영역+이름 (메모리에서 견주기만 - 기록하지 않음)
-        r := el.Rect
-        return el.CT "|" r.x "," r.y "," r.w "," r.h "|" el.Name
-    }
-    static RectKey(r) => r.x "," r.y "," r.w "," r.h
-    static Inside(b, r) => (b.x + b.w / 2 >= r.x - 2 && b.x + b.w / 2 <= r.x + r.w + 2 && b.y + b.h / 2 >= r.y - 2 && b.y + b.h / 2 <= r.y + r.h + 2)
-
-    ; 스캔 루트 (Scan과 같은 길: 렌더 창 루트 - 그 아래 단추가 하나도 없으면(빈 트리) 최상위 창의 웹 문서 - c31) -> UIAEl 또는 0
-    ;  (짐작: Scan의 빈 트리 기준은 '5개 이상 또는 단추 있음' - 여기서는 단추 있음만 봄. 렌더 창에 단추 없이 요소만 5개 이상인 화면은 드묾)
-    static RootOf(hwnd, &where) {
-        where := ""
-        render := UIAHelper.WakeChromeAccessibility(hwnd), top := UIAHelper.TopOf(hwnd)
-        if (render && (root := UIAHelper.ElementFromHandle(render)) && (render == top || UIAHelper.HasMatch(root, 4, UIAHelper.CondCT(50000)))) {
-            where := (render == top) ? "창" : "렌더 창"
-            return root
-        }
-        if (render && render != top && (doc := UIAHelper.TopDocOf(top))) {
-            where := "웹 문서"
-            return doc
-        }
-        return 0
-    }
-
-    ; [낱말 조건] 이름(30005)에 낱말이 든 요소 - CreatePropertyConditionEx(vtable 24, flags 3 = 대소문자 무시 + 부분 일치, Windows 10 1809부터) 낱말끼리 OR(vtable 28)
-    ;  - 못 만들면 0 (옛 Windows - 그 줄은 '못 만듦') / 조건은 ComValue라 다 쓰면 저절로 놓임 / BSTR은 만든 뒤 바로 놓음 (조건이 값을 복사해 쥠)
-    ;  - 개발 PC(Windows 10.0.26100)에서 만들기 확인 (v7_work/opt/f1/bench_loop.ahk)
-    static WordCond(words*) {
-        if !UIAHelper.Init()
-            return 0
-        cond := 0
-        try {
-            for w in words {
-                c := 0, bstr := DllCall("oleaut32\SysAllocString", "WStr", w, "Ptr")
-                try {
-                    v := Buffer(24, 0), NumPut("UShort", 8, v, 0), NumPut("Ptr", bstr, v, 8)   ; VT_BSTR
-                    if (A_PtrSize = 8)
-                        ComCall(24, UIAHelper.uia, "Int", 30005, "Ptr", v, "Int", 3, "Ptr*", &c)
-                    else
-                        ComCall(24, UIAHelper.uia, "Int", 30005, "Int64", NumGet(v, 0, "Int64"), "Int64", NumGet(v, 8, "Int64"), "Int", 3, "Ptr*", &c)
-                } finally {
-                    DllCall("oleaut32\SysFreeString", "Ptr", bstr)
-                }
-                if (!c)
-                    return 0
-                c := ComValue(13, c)
-                if (!cond) {
-                    cond := c
-                } else {
-                    o := 0
-                    ComCall(28, UIAHelper.uia, "Ptr", cond, "Ptr", c, "Ptr*", &o)          ; CreateOrCondition (앞 조건·c는 저절로 놓임)
-                    if (!o)
-                        return 0
-                    cond := ComValue(13, o)
-                }
-            }
-        } catch {
-            return 0
-        }
-        return cond
-    }
-    ; [가벼운 캐시 요청] 이름·종류·화면밖만 (CreateCacheRequest = vtable 20, AddProperty = 3) - 못 만들면 0 / ComValue라 저절로 놓임
-    static LightReq() {
-        if !UIAHelper.Init()
-            return 0
-        p := 0
-        try ComCall(20, UIAHelper.uia, "Ptr*", &p)
-        if (!p)
-            return 0
-        cr := ComValue(13, p)
-        try {
-            for pid in [30005, 30003, 30022]
-                ComCall(3, cr, "Int", pid)
-        } catch {
-            return 0
-        }
-        return cr
-    }
-    ; 그 캐시 요청으로 하위 전체 받기 (FindAllBuildCache = vtable 8, TreeScope 4) -> ComValue 목록 또는 0
-    static FindWith(root, cond, cr) {
-        p := 0
-        if (root && cond && cr)
-            try ComCall(8, root, "Int", 4, "Ptr", cond, "Ptr", cr, "Ptr*", &p)
-        return p ? ComValue(13, p) : 0
-    }
-
-    ; 가림 넓이 짐작: 이 창보다 위(Z 순서)의 보이는 창들이 덮는 비율 (창 안 20x12 점 중 덮인 점 %, 못 재면 -1)
-    static Covered(hwnd) {
-        try WinGetPos(&x, &y, &w, &h, "ahk_id " hwnd)
-        catch
-            return -1
-        if (w <= 0 || h <= 0)
-            return -1
-        above := [], me := DllCall("GetCurrentProcessId")
-        for hw in WinGetList() {
-            if (hw == hwnd)
-                break
-            if !this.Blocks(hw, me)
-                continue
-            try {
-                WinGetPos(&x2, &y2, &w2, &h2, "ahk_id " hw)
-                above.Push([x2, y2, x2 + w2, y2 + h2])
-            }
-        }
-        hit := 0
-        Loop 12 {
-            py := y + (A_Index - 0.5) * h / 12
-            Loop 20 {
-                px := x + (A_Index - 0.5) * w / 20
-                for r in above
-                    if (px >= r[1] && px < r[3] && py >= r[2] && py < r[4]) {
-                        hit++
-                        break
-                    }
-            }
-        }
-        return Round(hit * 100 / 240)
-    }
-    ; 가리는 창으로 셀지: 보임·최소화 아님·숨김(cloaked - 보이지 않는 UWP 창) 아님·투명(WS_EX_TRANSPARENT)·도구 창(WS_EX_TOOLWINDOW - 툴팁·HUD·덮개) 아님·이 스크립트 창 아님
-    static Blocks(hw, me) {
-        try {
-            if (!DllCall("IsWindowVisible", "Ptr", hw) || WinGetMinMax("ahk_id " hw) == -1)
-                return false
-            if (WinGetExStyle("ahk_id " hw) & 0xA0)
-                return false
-            if (WinGetPID("ahk_id " hw) == me)
-                return false
-            cl := 0
-            DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hw, "UInt", 14, "UInt*", &cl, "UInt", 4)   ; DWMWA_CLOAKED
-            return !cl
-        }
-        return false
-    }
 }

@@ -2,6 +2,7 @@
 #  - 경우: same(원본 라이브러리 판) / low(6.9.9) / high(99.0.0) / none(HKLibVersion 줄 없음) / enc(라이브러리를 CP949로 저장)
 #    (7.1.0 2026-10-26: 판 번호를 원본 라이브러리에서 읽음 - 예전에는 7.0.0을 글자로 적어 라이브러리 판이 오르면 바꿔 끼우기가 빗나감)
 #  - 판 확인 블록은 실제 실행 파일에서 떼어 옴 ('if (!IsSet(HKLibVersion)' ~ 닫는 '}')
+#  - 머리의 빈 함수는 라이브러리 [약속] 이름 (7.5.0: Log·StopForBgClickFail·StopForFocusLost·ConfigNotice - Log가 없으면 내장 Log로 잡혀 불러오기 오류)
 $I = Split-Path $PSScriptRoot -Parent
 $enc = [Text.UTF8Encoding]::new($false)
 $exeLines = [IO.File]::ReadAllLines((Join-Path $I 'salesforce_auto_v7.ahk'), $enc)
@@ -21,9 +22,11 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line "`n", "*", "UTF-8"), 
 FakeMsg(text, title := "", opt := "") => FileAppend("MSG[" title "] " StrReplace(text, "`n", " / ") "`n", "*", "UTF-8")
 global ScriptVersion := "@VER@"
 global HKLibWant     := "@VER@"
-EmergencyStopMacro(cause := "") {
+Log(msg, rawTail := "") {
 }
-LoadOptions() {
+StopForBgClickFail(target, why) {
+}
+StopForFocusLost(nowHwnd, beforeClick := false) {
 }
 class ConfigNotice {
     static AddWarnings(label, warnings) {

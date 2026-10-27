@@ -191,7 +191,7 @@ function Defs($lines) {
 }
 function Globals($lines) {
     $g = @{}
-    foreach ($s in $lines) { if ($s -match '^global\s+([A-Za-z_]\w*)\s*:=') { $g[$Matches[1]] = 1 } }
+    foreach ($s in $lines) { if ($s -match '^global\s+([A-Za-z_]\w*)\s*:=') { $g[$Matches[1]] = 1 + [int]$g[$Matches[1]] } }   # 값 = 그 파일에서 나온 횟수
     return $g
 }
 
@@ -286,6 +286,9 @@ if ($lv -ne $want) { Fail ("HKLibVersion({0}) != HKLibWant({1}) - 두 판을 같
 $ge = Globals $se.lines; $gl = Globals $sl.lines
 $gBoth = @($ge.Keys | Where-Object { $gl.ContainsKey($_) })
 if ($gBoth.Count) { Fail ("두 파일 맨 앞 'global 이름 :=' 겹침 {0}개: {1} - 초기값은 한 파일에서만 (만들지 않음)" -f $gBoth.Count, ($gBoth -join ', ')) }
+# 한 파일 안 두 번 (7.5.0 점검 gap1: 전역 13개가 실행 파일로 와서 두 파일 사이 비교로는 못 잡음 - AHK는 경고 없이 나중 줄로 덮음)
+$gDup = @(@($ge.Keys | Where-Object { $ge[$_] -gt 1 }) + @($gl.Keys | Where-Object { $gl[$_] -gt 1 }))
+if ($gDup.Count) { Fail ("한 파일 안 맨 앞 'global 이름 :=' 두 번 {0}개: {1} - 초기값은 한 곳에서만 (만들지 않음)" -f $gDup.Count, ($gDup -join ', ')) }
 $de = Defs $se.lines; $dl2 = Defs $sl.lines
 $dBoth = @($de.Keys | Where-Object { $dl2.ContainsKey($_) })
 if ($dBoth.Count) { Fail ("두 파일 함수·클래스 이름 겹침 {0}개: {1} (만들지 않음)" -f $dBoth.Count, ($dBoth -join ', ')) }

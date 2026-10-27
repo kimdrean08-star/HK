@@ -19,13 +19,16 @@ if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
 ```
 
 - `$p.Handle`을 먼저 읽어 두어야 종료 코드가 비지 않습니다.
-- v7은 **실행 파일만** 검사합니다(같은 폴더의 라이브러리를 `#Include`로 함께 검사함). 라이브러리(`hk_lib_v7.ahk`)만 따로 `/validate`하면, 실행 파일에 있는 이름을 몰라 경고 창이 사용자 화면에 뜨고 멈춥니다(2026-10-24 실제로 30초 시간 초과). 라이브러리만 볼 때는 약속 이름을 흉내 낸 스텁 파일과 함께 검사합니다.
+- v7은 **실행 파일만** 검사합니다(같은 폴더의 라이브러리를 `#Include`로 함께 검사함). 라이브러리(`hk_lib_v7.ahk`)만 따로 `/validate`하면, 실행 파일에 있는 이름을 몰라 경고 창이 사용자 화면에 뜨고 멈춥니다(2026-10-24 실제로 30초 시간 초과).
+  - 라이브러리만 볼 때는 `tests\lib_stub_test.ahk`(약속 이름만 빈 함수로 흉내 낸 파일, 경고는 표준 출력)를 `tools\validate.ps1`로 검사합니다. `run_all`에 들어 있습니다(출력 0줄이면 통과).
+  - 7.5.0 약속 이름: `Log`·`StopForBgClickFail`·`StopForFocusLost`·`ConfigNotice.AddWarnings`(라이브러리 머리 `[약속]`). 약속을 바꾸면 스텁 3곳(`lib_stub_test`·`uia_cache_test_v7`·`make_t8.ps1` 머리)도 함께 고칩니다.
+  - 두 파일 조합을 볼 때는 실행 파일 사본 끝에 `#Warn VarUnset, StdOut`·`#Warn Unreachable, StdOut`을 붙여 검사합니다(배포본_만들기.ps1과 같은 방식 - 경고 창이 뜨지 않음).
 
 ## 실행 시험
 
 `/validate`는 불러오기 오류만 잡습니다. 바꾼 함수는 아래 두 방법으로 실제로 돌려 봅니다.
 
-- **v7 시험 도구(2026-10-24):** `tests\run_all.ps1`이 문법 검사 → 시험 파일 다시 만들기(`tests\make_t*.ps1`이 `tools\extract_blocks.ps1`로 원본 블록을 떼고 화면·키·창 함수를 가짜로 바꿈) → 흉내 실행 t1~t7 → 배포 스크립트 시험을 차례로 돌립니다. 바꾼 함수의 시험은 해당 `tests\t*_*.ahk`에 덧붙입니다. 하나만 돌릴 때는 `tools\run_test.ps1 -Test tests\t6_f2.ahk`.
+- **v7 시험 도구(2026-10-24):** `tests\run_all.ps1`이 문법 검사 → 라이브러리 스텁 검사 → 시험 파일 다시 만들기(`tests\make_t*.ps1`이 `tools\extract_blocks.ps1`로 두 원본(실행 파일 + 라이브러리)에서 블록을 떼고 화면·키·창 함수를 가짜로 바꿈) → 흉내 실행 t1~t7 → 배포 스크립트 시험을 차례로 돌립니다. 바꾼 함수의 시험은 해당 `tests\t*_*.ahk`에 덧붙입니다. 하나만 돌릴 때는 `tools\run_test.ps1 -Test tests\t6_f2.ahk`.
 
 - **흉내 실행:** 본 파일에서 필요한 함수·클래스 블록만 떼어 시험 본문과 묶습니다.
   - 블록 범위는 줄 맨 앞 `이름(`부터 줄 맨 앞 `}`까지이고, 클래스 메서드는 4칸 `static 이름(`부터 4칸 `}`까지입니다.
@@ -51,6 +54,7 @@ if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
 - 따옴표 안이어도 빈칸 뒤 `;`부터는 주석입니다. `/* */`는 줄 맨 앞에 둡니다.
 - 없는 속성은 실행할 때에야 오류가 납니다. 없을 수 있으면 `HasOwnProp`으로 확인합니다.
 - `==`는 대소문자를 구분하고 `=`는 구분하지 않습니다. 내장 함수 이름(`Run` 등)으로 함수를 만들지 않습니다.
+  - 예외: v6부터 쓰는 `Log`는 내장 `Log`(상용로그, 인자 1개)와 이름이 같습니다. `Log`를 정의한 파일 없이 불러오면 내장으로 잡혀 인자 둘 부르기가 `Too many parameters passed to function.` 불러오기 오류가 됩니다(경고가 아님 - 2026-10-27 확인). 스텁에는 꼭 `Log(msg, rawTail := "")`를 둡니다.
 
 ## PowerShell 5.1 함정
 
