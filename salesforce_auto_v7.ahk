@@ -91,7 +91,9 @@ OnError(HandleGlobalError)
 ;  - 7.3.1 (사용자 2026-10-27): 실행 파일만 (업무 PC 7.3.0 결과 - 주소가 두 번 들어감 -> 주소 칸 하나만 / 둘째 줄 '이름 종류' + 셋째 줄 주소, 쉼표 없음)
 ;  - 7.4.0 (사용자 2026-10-27): 실행 파일 + 라이브러리 (툴팁 간소화 - 멈춤 툴팁 '⚠️ [작업] 멈춤 (로그 확인)' 한 줄, 완료·진행·안내 툴팁 한 줄·고객 정보 없음,
 ;    멈춤 안내창 '이유 + 할 일' 두 줄 / 로그·오류 파일은 그대로)
-global ScriptVersion        := "7.4.0"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
+;  - 7.4.1 (업무 PC 2026-10-27 14:41): 실행 파일만 (F3 처리결과 - 편집 칸 콤보가 준비될 때까지 기다린 뒤 판정 / [저장] 기다림 뒤 값이 바뀌면 콤보를 안 눌렀을 때만 한 번 다시 판정)
+;    - 라이브러리는 7.4.0 그대로
+global ScriptVersion        := "7.4.1"   ; 약속 전역 - 라이브러리 Log·오류 파일 이름이 씀 (#Include보다 위)
 global HKLibWant            := "7.4.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
@@ -7278,6 +7280,22 @@ F3ApplyRecommend(hwnd) {
 ;   --없음-- · 완료 · 재통화 · 수리접수 · 응대중 · 기타_기타 · 기타_부재 · 기타_기접수 · 기타_고객직접해결/타사)
 F3ResultKept(v, target) => (v == target || !(v == "" || v == "--없음--" || v == "재통화" || v == "응대중"))
 
+; [처리결과 목록 이름] 7.4.1 점검 f3-3 (2026-10-27): 편집 칸 콤보 값이 이 목록 이름(또는 [옵션] 처리결과 값)일 때만 '준비됨'
+;  - 업무 PC 스크린샷 2026-10-26 처리결과 목록 그대로 (위 F3ResultKept 주석과 같음) / 빈 값은 '--없음--'과 같게 봄 (F3ResultKept와 같은 규칙)
+;  - 목록이 바뀌면 여기에 더함 - 모르는 값이면 3초(x 대기배율) 기다린 뒤 막힘 (누르지 않음 - 업무 PC 14:41 임시 글자 'C' 같은 값으로 [저장]하지 않게)
+;  - 로그에는 이 목록 값만 글자 그대로, 아니면 글자 수만 (F3ValText - 처리결과 목록 값만 남긴다는 규칙)
+F3ResultKnown(v, target) {
+    static names := ["", "--없음--", "완료", "재통화", "수리접수", "응대중", "기타_기타", "기타_부재", "기타_기접수", "기타_고객직접해결/타사"]   ; 목록 (한곳)
+    if (v == target)
+        return true
+    for n in names
+        if (v == n)
+            return true
+    return false
+}
+; 로그용 처리결과 값 글 - 목록 값이면 '값'(20자까지), 아니면 '(목록 밖 값 n자)'
+F3ValText(v, target) => F3ResultKnown(v, target) ? "'" SubStr(v, 1, 20) "'" : "(목록 밖 값 " StrLen(v) "자)"
+
 F3SetResult(hwnd) {
     global F3ResultTarget, BgStopNote
     target := Trim(F3ResultTarget)
@@ -7329,67 +7347,132 @@ F3SetResult(hwnd) {
             return Block("처리결과 칸이 여럿(" s.ambiguous ")")
     }
 
-    ; 2) 콤보 -> 목록 안 그 항목 -> 값 확인 (이미 그 항목이 골라져 있으면 [저장]만 - 사용자 선택 / 7.1.3: 그대로 두는 항목(F3ResultKept)도 그 값 그대로 [저장]만)
-    ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
-    ;  - [진단 줄] 2026-10-26 (업무 PC 7.1.5 멈춤 - 편집 칸이 처음 보인 읽기에 [저장] 짝이 없었음): 판정에 쓴 읽기의 보기 값·콤보 값·콤보 사용가능·짝·로딩
-    ;    (값은 처리결과 목록 값이라 남겨도 됨 - 위 6371 규칙, 20자에서 자름)
-    ;    (7.2.1: 로딩 개수 뒤 괄호에 후보 정보 loadingInfo - '가로x세로@창 기준 x,y 클래스' / 판정에는 쓰지 않음)
-    Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
-        . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) ((OptGet(s, "loadingInfo", "") != "") ? " (" s.loadingInfo ")" : "")
-        . " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
-    if F3ResultKept(s.combo.value, target)
-        want := s.combo.value
-    else {
-        if !SafeClick(s.combo, 60)
-            return { act: "handled" }
-        pressed := true
-        PickOpt() {   ; 반환: 고를 항목 / "REC" = 추천 창 / 0 = 아직 (중첩 함수가 바깥 s를 바꿈 - 못 받으면 s = 마지막 읽기)
-            s := FlowScan.ScanResultField(hwnd, target, true)
-            if (s.recModal)
-                return "REC"
-            return (s.opt && s.combo && s.combo.expanded == 1) ? s.opt : 0
+    ; 1-2) [콤보 준비 기다림] 7.4.1 (업무 PC 2026-10-27 14:41 - F3 멈춤 '기다리는 사이 처리결과 값이 바뀜')
+    ;  - 편집 칸 콤보가 처음 보인 읽기는 아직 사용 불가(enabled 0)이고 값이 임시 글자('C')일 수 있음 -> 그 값으로 '그대로 [저장]만'을 정해 버려
+    ;    [저장]을 기다리는 사이 진짜 값('응대중')이 들어와 값 바뀜으로 멈춤 (안전장치는 맞게 동작 - 판정 시점이 너무 이름)
+    ;  - 판정(진단 줄 + F3ResultKept) 전에 콤보가 '준비됨'이고 값이 연달아 두 번 같을 때까지 다시 읽음
+    ;    (최대 3초 x 대기배율, 100ms 간격 / 처음 읽기가 이미 준비됐으면 한 번 더 읽어 같은지만 봄 - 읽기 1번 늘어남)
+    ;    · 준비됨 = 읽기 성공·칸 하나·콤보 있음·사용 가능(enabled != 0 - 판정 불가 -1은 사용 가능으로 봄)·값이 처리결과 목록 이름 (점검 f3-3 - F3ResultKnown)
+    ;  - 7.4.1 점검 f3-2: 추천 창만 바로 끝냄 / 콤보 0개·칸 여럿·읽기 실패는 한 번 깜빡여도 견디고 한도까지 계속 읽은 뒤 마지막 읽기로 막음
+    ;    ([저장] 기다림의 점검 F1과 같은 규칙 - 임시 콤보가 진짜 콤보로 바뀌는 순간일 수 있음)
+    ;  - 한도를 넘김: 마지막 읽기가 준비됨이면 그 읽기로 판정 + 로그 한 줄 / 아직 사용 불가·목록 밖 값이면 그 값으로 판정하지 않고 막음 (점검 f3-1 -
+    ;    [저장]은 되돌릴 수 없어 애매하면 누르지 않음: 누르기 전이면 경고만·발송 계속 / 연필을 눌렀으면 멈춤)
+    ;  - 연필을 눌렀든 처음부터 편집 모드였든 둘 다 / [저장] 기다림 뒤 다시 판정할 때(아래 3)도 한 번 더
+    ComboReady(x) => (x.ok && x.ambiguous == "" && x.combo && OptGet(x.combo, "enabled", -1) != 0 && F3ResultKnown(x.combo.value, target))
+    WaitComboReady() {   ; 반환: "" = 판정해도 됨 (s = 준비된 읽기) / 객체 = 막힘 결과 (Block·F3RecStop - 호출부가 그대로 돌려줌)
+        first := s, t0 := A_TickCount, readN := 0
+        prevOk := ComboReady(s), prevVal := s.combo ? s.combo.value : ""
+        Stable() {
+            readN += 1
+            s := FlowScan.ScanResultField(hwnd)
+            if (s.ok && s.recModal)
+                return 1   ; 추천 창만 바로 끝 (점검 f3-2)
+            okNow := ComboReady(s)
+            same := (okNow && prevOk && s.combo.value == prevVal)
+            prevOk := okNow, prevVal := (s.ok && s.combo) ? s.combo.value : ""
+            return same
         }
-        if !(opt := WaitUntil(PickOpt, WaitMs(3000), 50))   ; 못 받으면 항목이 여럿이었는지 구분 (4차 점검 지적)
-            return Block((s.optCount > 1) ? "'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)" : "'" target "' 항목 못 찾음 - [옵션] 처리결과 이름 확인")
-        if !IsObject(opt)
-            return F3RecStop("목록 연 뒤")
-        if !SafeClick(opt, 60)
-            return { act: "handled" }
-        if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)   ; 개발 PC 실측 0.26초
-            return Block("값이 안 바뀜")
-        ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
-    }
-
-    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
-    ;  - [저장이 나타날 때까지] 2026-10-26 (사용자 결정 - 업무 PC 7.1.5: 연필 뒤 콤보가 처음 보인 읽기에서 바로 판정해 편집 아래 [취소]·[저장]이
-    ;    아직 안 그려진 채 '못 찾음'으로 멈춤 / 처음부터 편집 모드였던 F3는 같은 경주로 경고만 하고 저장 없이 발송으로 넘어감)
-    ;    -> 짝이 없거나 [저장] 사용 불가면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있으면 읽기를 늘리지 않음)
-    ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능)
-    ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
-    ;       (콤보가 한 번 안 잡히거나 둘로 잡힌 읽기로는 끝내지 않음 - 편집 폼을 그리는 사이 콤보가 다시 그려져도 3초를 다 봄
-    ;        / 끝까지 그대로면 아래 순서대로 '편집 칸이 닫힘'·'칸이 여럿'으로 막힘)
-    ;  - [7.2.1 로딩은 [저장] 앞 조건이 아님] (사용자 선택 2026-10-27 - 업무 PC 7.2.0: 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개를 로딩으로 보아
-    ;    3초 동안 '로딩 2'로 기다리다 '로딩이 끝나지 않음'으로 멈춤 - '기타_기타 선택한 뒤에 저장을 못 누름')
-    ;    -> 기다림 시작·끝 조건과 막기에서 로딩을 뺌 / 누르기 직전 읽기의 로딩 개수를 기준(loadBase)으로 기억 -> 아래 4) 저장 확인에 씀
-    if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0))) {
-        t0 := A_TickCount
-        WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
-                        || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0))), WaitMs(3000), 100)
-        waitedMs := A_TickCount - t0
-        Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
-            . " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
+        done := WaitUntil(Stable, WaitMs(3000), 100, 1)
+        ms := A_TickCount - t0
         if (!s.ok)
             return Block("화면 읽기 실패")
         if (s.recModal)
-            return F3RecStop("저장 전")
+            return F3RecStop("편집 칸 준비")
         if (s.ambiguous != "")
             return Block("처리결과 칸이 여럿(" s.ambiguous ")")
         if (!s.combo)
-            return Block("[저장]을 기다리는 사이 편집 칸이 닫힘")
-        if (s.combo.value != want)
-            return Block("기다리는 사이 처리결과 값이 바뀜")
-    } else
-        waitedMs := -1
+            return Block("콤보를 기다리는 사이 편집 칸이 닫힘")
+        en := OptGet(s.combo, "enabled", "-")
+        if (!done) {
+            if !ComboReady(s)   ; 점검 f3-1·f3-3: 아직 사용 불가·목록 밖 값 -> 그 값으로 판정하지 않음 (누르지 않음)
+                return Block("편집 칸 콤보가 준비되지 않음 (" ((en == 0) ? "사용 불가" : "목록 밖 값 " StrLen(s.combo.value) "자") " - " ms "ms 기다림)")
+            Log("F3   처리결과 콤보 준비 기다림 한도 넘김 " ms "ms -> 마지막 읽기로 판정 (콤보 사용가능 " en " / 값 " F3ValText(s.combo.value, target) ")")
+        } else if (readN > 1 || !ComboReady(first))
+            Log("F3   처리결과 콤보 준비 기다림 " ms "ms (읽기 " readN "번 / 처음 콤보 사용가능 " OptGet(first.combo, "enabled", "-") " / 값 " F3ValText(first.combo.value, target) ")")
+        return ""
+    }
+    startEdit := !pressed   ; 연필을 안 누름 = 처음부터 편집 모드 - 보기 값이 없어 진단 줄 '보기'는 준비된 콤보 값으로 (처음 읽기의 임시 값이 아니게)
+    picked := false   ; 7.4.1: 이번 F3가 콤보·항목을 눌렀는지 ([저장] 기다림 뒤 값이 바뀌었을 때 다시 판정할 수 있는지 - 아래 3)
+    judgeN := 0
+    Loop {
+        judgeN += 1
+        if IsObject(w := WaitComboReady())
+            return w
+        if (startEdit)   ; 점검 f3-4: 다시 판정할 때도 새로 판정한 값으로 (진단 줄·저장 확인 줄이 실제 바꾼 값을 남기게)
+            fromVal := s.combo.value
+        want := target
+
+        ; 2) 콤보 -> 목록 안 그 항목 -> 값 확인 (이미 그 항목이 골라져 있으면 [저장]만 - 사용자 선택 / 7.1.3: 그대로 두는 항목(F3ResultKept)도 그 값 그대로 [저장]만)
+        ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
+        ;  - [진단 줄] 2026-10-26 (업무 PC 7.1.5 멈춤 - 편집 칸이 처음 보인 읽기에 [저장] 짝이 없었음): 판정에 쓴 읽기의 보기 값·콤보 값·콤보 사용가능·짝·로딩
+        ;    (값은 처리결과 목록 값이라 남겨도 됨 - 위 6371 규칙, 20자에서 자름)
+        ;    (7.2.1: 로딩 개수 뒤 괄호에 후보 정보 loadingInfo - '가로x세로@창 기준 x,y 클래스' / 판정에는 쓰지 않음)
+        ;    (7.4.1: 판정에 쓴 읽기 = 위 콤보 준비 기다림의 준비된 읽기)
+        Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
+            . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) ((OptGet(s, "loadingInfo", "") != "") ? " (" s.loadingInfo ")" : "")
+            . " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
+        if F3ResultKept(s.combo.value, target)
+            want := s.combo.value
+        else {
+            if !SafeClick(s.combo, 60)
+                return { act: "handled" }
+            pressed := true, picked := true
+            PickOpt() {   ; 반환: 고를 항목 / "REC" = 추천 창 / 0 = 아직 (중첩 함수가 바깥 s를 바꿈 - 못 받으면 s = 마지막 읽기)
+                s := FlowScan.ScanResultField(hwnd, target, true)
+                if (s.recModal)
+                    return "REC"
+                return (s.opt && s.combo && s.combo.expanded == 1) ? s.opt : 0
+            }
+            if !(opt := WaitUntil(PickOpt, WaitMs(3000), 50))   ; 못 받으면 항목이 여럿이었는지 구분 (4차 점검 지적)
+                return Block((s.optCount > 1) ? "'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)" : "'" target "' 항목 못 찾음 - [옵션] 처리결과 이름 확인")
+            if !IsObject(opt)
+                return F3RecStop("목록 연 뒤")
+            if !SafeClick(opt, 60)
+                return { act: "handled" }
+            if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)   ; 개발 PC 실측 0.26초
+                return Block("값이 안 바뀜")
+            ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
+        }
+
+        ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
+        ;  - [저장이 나타날 때까지] 2026-10-26 (사용자 결정 - 업무 PC 7.1.5: 연필 뒤 콤보가 처음 보인 읽기에서 바로 판정해 편집 아래 [취소]·[저장]이
+        ;    아직 안 그려진 채 '못 찾음'으로 멈춤 / 처음부터 편집 모드였던 F3는 같은 경주로 경고만 하고 저장 없이 발송으로 넘어감)
+        ;    -> 짝이 없거나 [저장] 사용 불가면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있으면 읽기를 늘리지 않음)
+        ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능)
+        ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
+        ;       (콤보가 한 번 안 잡히거나 둘로 잡힌 읽기로는 끝내지 않음 - 편집 폼을 그리는 사이 콤보가 다시 그려져도 3초를 다 봄
+        ;        / 끝까지 그대로면 아래 순서대로 '편집 칸이 닫힘'·'칸이 여럿'으로 막힘)
+        ;  - [7.2.1 로딩은 [저장] 앞 조건이 아님] (사용자 선택 2026-10-27 - 업무 PC 7.2.0: 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개를 로딩으로 보아
+        ;    3초 동안 '로딩 2'로 기다리다 '로딩이 끝나지 않음'으로 멈춤 - '기타_기타 선택한 뒤에 저장을 못 누름')
+        ;    -> 기다림 시작·끝 조건과 막기에서 로딩을 뺌 / 누르기 직전 읽기의 로딩 개수를 기준(loadBase)으로 기억 -> 아래 4) 저장 확인에 씀
+        if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0))) {
+            t0 := A_TickCount
+            WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
+                            || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0))), WaitMs(3000), 100)
+            waitedMs := A_TickCount - t0
+            Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
+                . " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
+            if (!s.ok)
+                return Block("화면 읽기 실패")
+            if (s.recModal)
+                return F3RecStop("저장 전")
+            if (s.ambiguous != "")
+                return Block("처리결과 칸이 여럿(" s.ambiguous ")")
+            if (!s.combo)
+                return Block("[저장]을 기다리는 사이 편집 칸이 닫힘")
+            if (s.combo.value != want) {
+                ; 7.4.1 (업무 PC 2026-10-27 14:41): 아직 콤보·항목을 누르지 않았으면(연필만 눌렀거나 아무것도 안 누름) 멈추지 않고 새 값으로 한 번만 다시 판정
+                ;  (바꿀 값이면 콤보 -> 항목 길, 그대로 두는 값이면 [저장]만) / 콤보·항목을 누른 뒤의 값 바뀜·두 번째 바뀜은 지금처럼 막힘
+                if (!picked && judgeN == 1) {
+                    Log("F3   처리결과 [저장] 기다림 뒤 값이 바뀜 (" F3ValText(want, target) " -> " F3ValText(s.combo.value, target) ") -> 콤보를 안 눌러 한 번 다시 판정")   ; (목록 밖 값은 글자 수만 - 점검 f3-3)
+                    continue
+                }
+                return Block("기다리는 사이 처리결과 값이 바뀜")
+            }
+        } else
+            waitedMs := -1
+        break
+    }   ; (7.4.1 다시 판정 Loop 끝)
     if (s.recModal)
         return F3RecStop("저장 전")
     if (s.pairs != 1 || !s.save || s.save.enabled == 0)

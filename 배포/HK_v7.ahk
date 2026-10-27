@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.4.0"
+global ScriptVersion        := "7.4.1"
 global HKLibWant            := "7.4.0"
 if (Ord("한") != 0xD55C) {
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -4895,6 +4895,16 @@ Log("F3   추천 창 '적용' -> 닫힘 확인 (" (A_TickCount - t0) "ms)")
 return { act: "ok" }
 }
 F3ResultKept(v, target) => (v == target || !(v == "" || v == "--없음--" || v == "재통화" || v == "응대중"))
+F3ResultKnown(v, target) {
+static names := ["", "--없음--", "완료", "재통화", "수리접수", "응대중", "기타_기타", "기타_부재", "기타_기접수", "기타_고객직접해결/타사"]
+if (v == target)
+return true
+for n in names
+if (v == n)
+return true
+return false
+}
+F3ValText(v, target) => F3ResultKnown(v, target) ? "'" SubStr(v, 1, 20) "'" : "(목록 밖 값 " StrLen(v) "자)"
 F3SetResult(hwnd) {
 global F3ResultTarget, BgStopNote
 target := Trim(F3ResultTarget)
@@ -4941,6 +4951,49 @@ return F3RecStop("연필 뒤")
 if (s.ambiguous != "")
 return Block("처리결과 칸이 여럿(" s.ambiguous ")")
 }
+ComboReady(x) => (x.ok && x.ambiguous == "" && x.combo && OptGet(x.combo, "enabled", -1) != 0 && F3ResultKnown(x.combo.value, target))
+WaitComboReady() {
+first := s, t0 := A_TickCount, readN := 0
+prevOk := ComboReady(s), prevVal := s.combo ? s.combo.value : ""
+Stable() {
+readN += 1
+s := FlowScan.ScanResultField(hwnd)
+if (s.ok && s.recModal)
+return 1
+okNow := ComboReady(s)
+same := (okNow && prevOk && s.combo.value == prevVal)
+prevOk := okNow, prevVal := (s.ok && s.combo) ? s.combo.value : ""
+return same
+}
+done := WaitUntil(Stable, WaitMs(3000), 100, 1)
+ms := A_TickCount - t0
+if (!s.ok)
+return Block("화면 읽기 실패")
+if (s.recModal)
+return F3RecStop("편집 칸 준비")
+if (s.ambiguous != "")
+return Block("처리결과 칸이 여럿(" s.ambiguous ")")
+if (!s.combo)
+return Block("콤보를 기다리는 사이 편집 칸이 닫힘")
+en := OptGet(s.combo, "enabled", "-")
+if (!done) {
+if !ComboReady(s)
+return Block("편집 칸 콤보가 준비되지 않음 (" ((en == 0) ? "사용 불가" : "목록 밖 값 " StrLen(s.combo.value) "자") " - " ms "ms 기다림)")
+Log("F3   처리결과 콤보 준비 기다림 한도 넘김 " ms "ms -> 마지막 읽기로 판정 (콤보 사용가능 " en " / 값 " F3ValText(s.combo.value, target) ")")
+} else if (readN > 1 || !ComboReady(first))
+Log("F3   처리결과 콤보 준비 기다림 " ms "ms (읽기 " readN "번 / 처음 콤보 사용가능 " OptGet(first.combo, "enabled", "-") " / 값 " F3ValText(first.combo.value, target) ")")
+return ""
+}
+startEdit := !pressed
+picked := false
+judgeN := 0
+Loop {
+judgeN += 1
+if IsObject(w := WaitComboReady())
+return w
+if (startEdit)
+fromVal := s.combo.value
+want := target
 Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
 . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) ((OptGet(s, "loadingInfo", "") != "") ? " (" s.loadingInfo ")" : "")
 . " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
@@ -4949,7 +5002,7 @@ want := s.combo.value
 else {
 if !SafeClick(s.combo, 60)
 return { act: "handled" }
-pressed := true
+pressed := true, picked := true
 PickOpt() {
 s := FlowScan.ScanResultField(hwnd, target, true)
 if (s.recModal)
@@ -4980,10 +5033,17 @@ if (s.ambiguous != "")
 return Block("처리결과 칸이 여럿(" s.ambiguous ")")
 if (!s.combo)
 return Block("[저장]을 기다리는 사이 편집 칸이 닫힘")
-if (s.combo.value != want)
+if (s.combo.value != want) {
+if (!picked && judgeN == 1) {
+Log("F3   처리결과 [저장] 기다림 뒤 값이 바뀜 (" F3ValText(want, target) " -> " F3ValText(s.combo.value, target) ") -> 콤보를 안 눌러 한 번 다시 판정")
+continue
+}
 return Block("기다리는 사이 처리결과 값이 바뀜")
+}
 } else
 waitedMs := -1
+break
+}
 if (s.recModal)
 return F3RecStop("저장 전")
 if (s.pairs != 1 || !s.save || s.save.enabled == 0)
