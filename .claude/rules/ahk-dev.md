@@ -28,7 +28,7 @@ if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
 
 `/validate`는 불러오기 오류만 잡습니다. 바꾼 함수는 아래 두 방법으로 실제로 돌려 봅니다.
 
-- **v7 시험 도구(2026-10-24):** `tests\run_all.ps1`이 문법 검사 → 라이브러리 스텁 검사 → 시험 파일 다시 만들기(`tests\make_t*.ps1`이 `tools\extract_blocks.ps1`로 두 원본(실행 파일 + 라이브러리)에서 블록을 떼고 화면·키·창 함수를 가짜로 바꿈) → 흉내 실행 t1~t7 → 배포 스크립트 시험을 차례로 돌립니다. 바꾼 함수의 시험은 해당 `tests\t*_*.ahk`에 덧붙입니다. 하나만 돌릴 때는 `tools\run_test.ps1 -Test tests\t6_f2.ahk`.
+- **v7 시험 도구(2026-10-24):** `tests\run_all.ps1`이 문법 검사 → 라이브러리 스텁 검사 → 시험 파일 다시 만들기(`tests\make_t*.ps1`이 `tools\extract_blocks.ps1`로 두 원본(실행 파일 + 라이브러리)에서 블록을 떼고 화면·키·창 함수를 가짜로 바꿈) → 흉내 실행 t1~t7·t10 → 배포 스크립트 시험을 차례로 돌립니다. 바꾼 함수의 시험은 해당 `tests\t*_*.ahk`에 덧붙입니다. 하나만 돌릴 때는 `tools\run_test.ps1 -Test tests\t6_f2.ahk`.
 
 - **흉내 실행:** 본 파일에서 필요한 함수·클래스 블록만 떼어 시험 본문과 묶습니다.
   - 블록 범위는 줄 맨 앞 `이름(`부터 줄 맨 앞 `}`까지이고, 클래스 메서드는 4칸 `static 이름(`부터 4칸 `}`까지입니다.

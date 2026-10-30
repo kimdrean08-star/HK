@@ -49,7 +49,7 @@ ResetMock() {
     G := { RQ: [], SQ: [], BQ: [], XQ: [], FQ: [], GQ: [{ n: "내용", v: "", ct: 50004 }], PR: 1, clicks: [], clickFail: Map(), logs: [], tips: []
          , halt: [], recs: [], recKinds: [], ends: [], resets: 0, restores: 0, restoreOk: true, sends: [], sendTexts: 0, optNames: []
          , rCount: 0, sCount: 0, bCount: 0, xCount: 0, pastes: 0, pasteArgs: "", throwAt: "", emergClear: false, recOpen: 0, recLight: 0, recHeavy: 0, clipOk: true, tabSel: 0
-         , btnArgs: [], lastScan: 0, xFromOk: true, AQ: [], aCount: 0, recFacts: [] }
+         , btnArgs: [], lastScan: 0, xFromOk: true, AQ: [], aCount: 0, recFacts: [], kq: [] }
     IsMacroRunning := true, BgStopNote := "", Step4ClipBakText := "", Step4ClipBakAll := ""
     FakeClipboard := "원래", F3ResultTarget := "기타_기타", SendMsgProblem := "", SendTitleText := "[LG전자] 고객님, 안녕하세요."
 }
@@ -83,11 +83,16 @@ RF(p := 0) => Merge({ ok: true, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 
     , loading: 0, loadingInfo: "", saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }, p)   ; (2026-10-26: 로딩·[저장]·[취소] 개수 - ScanResultField)
 SM(p := 0) => Merge({ titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0 }, p)   ; (7.0.3: 서랍 영역 drawerRc는 읽지 않음)
 TT(text) {
-    x := E("title", 100, 500, 400, 30), x.text := text, x.hasText := (Trim(text) != "")
+    x := E("title", 100, 500, 400, 30), x.text := text, x.hasText := (Trim(text) != ""), x.readOk := true
     return x
 }
 BB(has) {
-    x := E("body", 100, 560, 400, 90), x.hasText := has
+    x := E("body", 100, 560, 400, 90), x.hasText := has, x.readOk := true
+    return x
+}
+NoRead(which) {   ; F3 점검 send1 (2026-10-30): 값 패턴을 못 읽은 칸 (값 '' · readOk false - 다시 그리는 순간 사라진 칸)
+    x := (which == "title") ? TT("") : BB(false)
+    x.readOk := false
     return x
 }
 Btn(en) {
@@ -199,6 +204,12 @@ ReleaseModifiers(w := 50, a := false) => 0
 Tip(t, ms := 0) {
     global G
     G.tips.Push(t)
+}
+; 7.7.0 점검 deq7: F3 끝 안내에 경고가 붙으면 남은 선입력 키 취소 (부른 이유·툴팁 여부만 적음)
+KeyQueueCancel(why, showTip := true) {
+    global G
+    G.kq.Push(why (showTip ? "" : "|툴팁없음"))
+    return false
 }
 Log(t, raw := "") {
     global G
@@ -752,7 +763,13 @@ TestSend() {
     ResetMock(), G.BQ := [OkScan(), Emptied()]
     r := F3PressSend(1, 200, 185)
     Check("V3 발송 확인", r.act == "sent" && Joined(G.clicks) == "send" && BgStopNote != "" && HasLog("보내기 누름") && HasLog("발송 확인"))
-    Check("V3b 보내기 전 확인은 단추 받음(-1) / 보낸 뒤 확인은 안 받음(0) (최적화 F3-4)", Joined(G.btnArgs) == "-1,0")
+    Check("V3b 보내기 전 확인은 단추 받음(-1) / 보낸 뒤 확인은 안 받음(0) (최적화 F3-4) - 보낸 뒤는 빈 읽기 두 번 (F3 점검 send1)", Joined(G.btnArgs) == "-1,0,0")
+    ResetMock(), G.BQ := [OkScan(), SM({ titleEdit: NoRead("title"), bodyEdit: NoRead("body") })]
+    r := F3PressSend(1, 200, 185)
+    Check("V3c 보낸 뒤 두 칸 값을 못 읽음(읽기 실패 '') = 비워짐으로 안 봄 -> 확인 안 됨 (F3 점검 send1)", r.act == "unconf" && Joined(G.clicks) == "send")
+    ResetMock(), G.BQ := [OkScan(), Emptied(), OkScan()]
+    r := F3PressSend(1, 200, 185)
+    Check("V3d 빈 읽기 한 번 뒤 다시 글 있음 = 확인 안 됨 (두 번 연달아일 때만 확인)", r.act == "unconf")
     ResetMock(), G.BQ := [OkScan()]
     r := F3PressSend(1, 200, 185)
     Check("V4 발송 확인 안 됨 = 다시 안 누름", r.act == "unconf" && Joined(G.clicks) == "send")
@@ -817,6 +834,10 @@ TestE2E() {
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.restoreOk := false
     ExecuteStep4_SendMessage(false, false, false)
     Check("E10a 클립보드 복원 실패 안내(완료)", LastTip() == "✅ [F3] 완료 · 클립보드 확인" && HasLog("CLIP"))
+    Check("E10a2 클립보드 경고 -> 남은 선입력 키 취소 (툴팁 없음 - 7.7.0 점검 deq7)", Joined(G.kq) == "F3 끝 안내에 경고|툴팁없음")
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()]
+    ExecuteStep4_SendMessage(false, false, false)
+    Check("E10a3 경고 없는 완료 -> 선입력 취소 안 부름", G.kq.Length == 0 && InStr(LastTip(), "✅ [F3] 완료") == 1 && !InStr(LastTip(), " · "))
     ResetMock(), G.RQ := ResOK(), G.SQ := [SM({ recModal: true })], G.restoreOk := false
     ExecuteStep4_SendMessage(false, false, false)
     Check("E10b 클립보드 복원 실패(멈춤) = CLIP 로그만 (7.4.0: 멈춤 안내는 툴팁 한 줄 - tip 인자 없음)", G.halt.Length == 1 && G.halt[1].tail == "" && HasLog("CLIP")
@@ -870,6 +891,7 @@ TestE2E() {
     ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: "응대중" })], G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)
     Check("E16 처리결과 칸 못 찾음 = 경고 들고 완료", Joined(G.ends) == "완료" && LastTip() == "✅ [F3] 완료 - 보내기·변수삭제 · 처리결과 못 바꿈")
+    Check("E16b 처리결과 못 바꿈 경고 -> 남은 선입력 키 취소 (툴팁 없음 - 7.7.0 점검 deq7)", Joined(G.kq) == "F3 끝 안내에 경고|툴팁없음")
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.clipOk := false
     ExecuteStep4_SendMessage(false, false, false)

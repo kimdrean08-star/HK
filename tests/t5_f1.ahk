@@ -132,6 +132,13 @@ UpdateHud() {   ; 7.6.0: 부른 수 (F1 시작 비우기·CSMS 결과 뒤 HUD �
     HudN++, HudCsmsSeen.Push(CurrentCsmsName)
 }
 StopRecommendWatcher() => 0
+; 7.7.0 선입력: 통화 자동 기록이면 남은 키 취소 (ExtractCustomerInfo 머리 - 부른 이유만 적음, 17절)
+global KQCancels := []
+KeyQueueCancel(why, showTip := true) {
+    global KQCancels
+    KQCancels.Push(why)
+    return false
+}
 StopSoftphoneCallWatcher() {
     global IsWaitingCall
     IsWaitingCall := false
@@ -1049,6 +1056,29 @@ ExtractCustomerInfo(false)
 TargetRet := 1
 Check("  기록 전에 멈추면 앞 고객 값 그대로 (인입 줄과 함께 바뀜)", CurrentArsVerified, "옛")
 Check("ForgetCsmsInfo 실제 블록 (세 값만 비우고 HUD 갱신 - 계약번호는 그대로)", (CurrentContractNo := "23456789", CurrentCsmsName := "a", HudN := 0, ForgetCsmsInfo(), CurrentCsmsName "|" CurrentContractNo "|" HudN), "|23456789|1")
+
+Out("17) 7.7.0 선입력 - 통화 자동 기록은 남은 키 취소 (콜대기 감시·미룬 통화·직전 고객 재확인 / F1 직접 기록은 아님)")
+CsmsOutRet := 0, SecondRet := ""
+KQCancels := [], Reset([Info("01011112222", "가", "렌탈")])
+ExtractCustomerInfo(false)
+Check("F1 직접 기록 (fast 아님) -> 취소 없음", KQCancels.Length, 0)
+KQCancels := [], Reset([Info("01011112222", "가", "렌탈")])
+ExtractCustomerInfo(true)
+Check("콜대기 중 F1 직접 기록 (fast) -> 취소 없음", KQCancels.Length, 0)
+KQCancels := [], Reset([Info("01011112222", "가", "렌탈")])
+ExtractCustomerInfo(true, true)
+Check("콜대기 감시 자동 기록 -> '통화 자동 기록' 취소 1번", KQCancels.Length "|" (KQCancels.Length ? KQCancels[1] : ""), "1|통화 자동 기록")
+KQCancels := [], Reset([Info("01011112222", "가", "렌탈")])
+ExtractCustomerInfo(true, false, 0, 0, true)
+Check("미룬 통화 1회 기록 -> 취소 1번", KQCancels.Length, 1)
+KQCancels := [], Reset([Info("01055556666", "다", "해지")])
+ExtractCustomerInfo(true, false, Info("01055556666", "다", "해지"), 1)
+Check("직전 고객 재확인 기록 -> 취소 1번", KQCancels.Length, 1)
+KQCancels := [], Reset([Info("01011112222", "가", "렌탈")])
+IsMacroRunning := true
+ExtractCustomerInfo(true, true)
+IsMacroRunning := false
+Check("다른 작업 중이라 자동 기록을 시작하지 않으면 취소도 없음", KQCancels.Length, 0)
 
 Out(fails ? "실패 " fails "건" : "모두 통과")
 ExitApp(fails ? 1 : 0)

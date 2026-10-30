@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.6.0"
+global ScriptVersion        := "7.7.1"
 global HKLibWant            := "7.5.0"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
@@ -293,7 +293,7 @@ return
 RegGuide.lastHwnd := hwnd
 ShowWindowLockMenu(hwnd)
 }
-#HotIf IsMacroRunning
+#HotIf KeyQueueCapturing()
 *F1::
 *F2::
 *F3::
@@ -304,8 +304,8 @@ ShowWindowLockMenu(hwnd)
 *F8::
 *F9::
 *F10::
-*F11::
-*F12::
+*F11:: KeyQueueStar(A_ThisHotkey)
+*F12:: return
 *F1 up::
 *F2 up::
 *F3 up::
@@ -317,18 +317,21 @@ ShowWindowLockMenu(hwnd)
 *F9 up::
 *F10 up::
 *F11 up::
-*F12 up:: return
+*F12 up:: KeyQueueUp(A_ThisHotkey)
 #HotIf
-$F1::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F1")  : ProcessFirstChromeData()
-$F2::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F2")  : ProcessStep3_Salesforce()
-$F3::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F3")  : ProcessStep4_SendMessage()
-$F4::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F4")  : ShowHistoryMenu()
+#MaxThreadsPerHotkey 2
+$F1::  FKeyDown("F1")
+$F2::  FKeyDown("F2")
+$F3::  FKeyDown("F3")
+$F4::  FKeyDown("F4")
+#MaxThreadsPerHotkey 1
 $F1 up::
 $F2 up::
 $F3 up::
 $F4 up::
-$F8 up:: return
+$F8 up:: KeyQueueUp(A_ThisHotkey)
 $F12 up:: {
+KeyQueueUp("F12")
 if (PopupManager.ActionKey == "F12")
 PopupManager.ActionKey := ""
 }
@@ -342,6 +345,7 @@ static stopping := false
 if (stopping)
 return
 stopping := true
+try KeyQueueCancel("비상 중지", false)
 IsMacroRunning := true
 if (PendingRelease != "") {
 try PendingRelease.Call()
@@ -375,6 +379,7 @@ ExitApp()
 }
 ~*Esc:: {
 global IsMacroRunning, IsWaitingCall, IsConfirming, StaleRecheck, RegGuide
+KeyQueueCancel("Esc")
 if (IsConfirming)
 return
 if (IsMacroRunning) {
@@ -388,12 +393,17 @@ Tip("❌ [F1] 재확인 취소", 1500)
 StopRegGuide("ℹ️ 창 등록 안내 끔 - 필요하면 Alt+Q")
 }
 }
+#MaxThreadsPerHotkey 2
 $F8:: {
 global IsMacroRunning, IsConfirming
+if (!A_IsSuspended && KeyQueueTake("F8"))
+return
+if (A_IsSuspended && KeyQueueDup("F8"))
+return
 if (!A_IsSuspended && (IsMacroRunning || IsConfirming))
 return
 if (!A_IsSuspended && PopupManager.IsOpen) {
-PopupManager.HandleKey("F8")
+KeyDispatch("F8")
 return
 }
 Suspend(-1)
@@ -403,6 +413,7 @@ Tip("⏸️ 일시정지 (F8: 다시 켜기)", 2500)
 else
 Tip("▶️ 다시 가동", 2000)
 }
+#MaxThreadsPerHotkey 1
 $F12:: {
 global IsMacroRunning
 if (IsMacroRunning) {
@@ -411,21 +422,38 @@ return
 EmergencyStopMacro("F12")
 return
 }
+KeyQueueCancel("F12", false)
 Tip("🔄 스크립트 새로고침", 800)
 Reload()
 }
 #SuspendExempt false
 #HotIf PopupManager.IsOpen
-$F5:: PopupManager.HandleKey("F5")
-$F5 up:: return
+$F5:: FKeyDown("F5")
+$F5 up:: KeyQueueUp("F5")
 $F6::  PopupFKey("F6")
 $F7::  PopupFKey("F7")
 $F9::  PopupFKey("F9")
 $F10:: PopupFKey("F10")
 $F11:: PopupFKey("F11")
-$F12:: (IsMacroRunning) ? EmergencyStopMacro("F12(팝업 열림)") : PopupManager.HandleKey("F12")
-$F12 up:: return
-Esc:: (IsMacroRunning && !IsConfirming) ? EmergencyStopMacro("Esc(팝업 열림)") : PopupManager.Cancel()
+$F12:: {
+global IsMacroRunning
+if (IsMacroRunning) {
+EmergencyStopMacro("F12(팝업 열림)")
+return
+}
+KeyQueueCancel("F12")
+PopupManager.HandleKey("F12")
+}
+$F12 up:: KeyQueueUp("F12")
+Esc:: {
+global IsMacroRunning, IsConfirming
+if (IsMacroRunning && !IsConfirming) {
+EmergencyStopMacro("Esc(팝업 열림)")
+return
+}
+KeyQueueCancel("Esc")
+PopupManager.Cancel()
+}
 #HotIf PopupFKey("", true)
 $F6 up::
 $F7 up::
@@ -441,10 +469,12 @@ return (pend.Has(key) && A_TickCount - pend[key] < 3000)
 if (releaseUp) {
 if pend.Has(key)
 pend.Delete(key)
+KeyQueueUp(key)
 return
 }
 pend[k] := A_TickCount
-PopupManager.HandleKey(k)
+if !KeyQueueTake(k)
+KeyDispatch(k)
 }
 Tip(msg, ms := 2000) {
 global TipSeq
@@ -497,11 +527,17 @@ try Log("RUN  [" MacroName "] " (result != "" ? result : "종료") " (" FmtMs(A_
 }
 EndMacro(result := "") {
 global IsMacroRunning, MacroName, MacroStep, BgStopNote
+first := IsMacroRunning, name := MacroName
 LogRunEnd(result)
 IsMacroRunning := false
 MacroName      := ""
 MacroStep      := ""
 BgStopNote     := ""
+if (first) {
+try KeyQueueOnEnd(name, result)
+catch Any as e
+try KeyQueueCancel("작업 끝 처리 오류: " e.Message)
+}
 LogRelease()
 }
 FmtMs(ms) {
@@ -539,6 +575,11 @@ try who := MacroShortName(MacroName)
 try file := StopRecord("오류: " msgPart ((where != "") ? " | " where : ""), { kind: "ERR", extra: ["오류 방식: " mode, "호출 경로: " ((stk != "") ? stk : "-")] })
 if (file == "" && StopRecorded)
 try file := LastStopFile
+try KeyQueueCancel("오류", false)
+try {
+KeyQ.errHold := true
+SetTimer(KeyQueueErrHoldEnd, -50, -1)
+}
 if (mode != "Return") {
 try EndMacro("중단 - 오류" ((where != "") ? " (" where ")" : ""))
 IsMacroRunning := false
@@ -814,13 +855,17 @@ RestoreClipOrWarn(clipAll, clipText) {
 if SafeRestoreClipboard(clipAll, clipText)
 return true
 Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
+KeyQueueCancel("클립보드 못 되돌림", false)
 Tip("⚠️ 클립보드 못 되돌림 - 붙여넣기 전 확인", 3000)
 return false
 }
 WaitSelectKeysUp() {
 Loop 12 {
-if GetKeyState("F" A_Index, "P")
-KeyWait("F" A_Index, "T1")
+k := "F" A_Index
+if (KeyQ.held.Has(k) && KeyQ.held[k] == "q")
+continue
+if GetKeyState(k, "P")
+KeyWait(k, "T1")
 }
 }
 StopForBgClickFail(target, why) {
@@ -832,6 +877,264 @@ info := "알 수 없음"
 try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
 StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
 , { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
+}
+class KeyQ {
+static list    := []
+static held    := Map()
+static expect  := ""
+static endTick := 0
+static waitMs  := 3000
+static starting := 0
+static dupMs    := 500
+static dupBlock := false
+static errHold  := false
+}
+KeyQueueCapturing() => (IsMacroRunning || PopupManager.Busy || KeyQ.list.Length > 0 || (KeyQ.starting > 0 && !IsConfirming))
+FKeyDown(k) {
+if !KeyQueueTake(k)
+KeyDispatch(k)
+}
+KeyDispatch(k) {
+KeyQ.starting += 1
+try {
+if PopupManager.IsOpen
+PopupManager.HandleKey(k)
+else
+KeyGlobalAction(k)
+} finally
+KeyQ.starting -= 1
+}
+KeyQueueStar(hk) {
+k := SubStr(hk, 2)
+if (GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P") || GetKeyState("LWin", "P") || GetKeyState("RWin", "P")) {
+if !(KeyQ.held.Has(k) && KeyQ.held[k] == "q")
+Log("KEY  수식키와 함께 누른 " k "는 담지 않음")
+KeyQueueHeld(k, "q")
+return
+}
+KeyQueueTake(k)
+}
+KeyQueueDup(k) {
+static lastK := "", lastPress := 0
+press := KeyPressTick(), d := press - lastPress
+dup := (KeyQ.dupMs > 0 && k == lastK && d >= 0 && d < KeyQ.dupMs)
+lastK := k, lastPress := press
+return dup
+}
+KeyPressTick() {
+now := A_TickCount
+try {
+age := (DllCall("GetTickCount", "UInt") - DllCall("GetMessageTime", "UInt")) & 0xFFFFFFFF
+if (age < 10000)
+return now - age
+}
+return now
+}
+KeyQueueErrHoldEnd() {
+KeyQ.errHold := false
+}
+KeyQueueUp(hk) {
+k := RegExReplace(hk, "i)^[$*~]+|\s+up$")
+if KeyQ.held.Has(k)
+KeyQ.held.Delete(k)
+}
+KeyGlobalAction(k) {
+switch k {
+case "F1": ProcessFirstChromeData()
+case "F2": ProcessStep3_Salesforce()
+case "F3": ProcessStep4_SendMessage()
+case "F4": ShowHistoryMenu()
+default:   return false
+}
+return true
+}
+KeyQueueTake(k) {
+global IsConfirming
+prev := KeyQ.held.Has(k) ? KeyQ.held[k] : ""
+if (prev == "q")
+return true
+if (KeyQ.errHold) {
+if (prev == "")
+Log("KEY  오류 뒤라 버림 " k)
+KeyQueueHeld(k, "q")
+return true
+}
+if (KeyQ.dupBlock) {
+if KeyQueueCapturing() {
+if (prev == "")
+Log("KEY  같은 키 두 번 뒤라 버림 " k)
+KeyQueueHeld(k, "q")
+return true
+}
+KeyQ.dupBlock := false
+}
+if (prev == "" && KeyQueueDup(k)) {
+Log("KEY  같은 키 짧게 두 번 - 둘째 " k " 버림")
+KeyQueueHeld(k, "q")
+if KeyQueueCapturing() {
+KeyQueueCancel("같은 키 짧게 두 번", false)
+KeyQ.dupBlock := true
+Log("KEY  같은 키 두 번 -> 이번 작업 동안 미리 누른 키 안 받음")
+Tip("⏹ 같은 키 두 번 - 선입력 멈춤", 2500)
+UpdateHud()
+}
+return true
+}
+if (IsConfirming) {
+KeyQueueCancel("확인창이 떠 있음")
+if (prev == "d")
+return true
+KeyQueueHeld(k, "d")
+return false
+}
+if !KeyQueueCapturing() {
+KeyQueueHeld(k, "d")
+return false
+}
+if (prev != "")
+return true
+KeyQ.list.Push(k)
+KeyQueueHeld(k, "q")
+Log("KEY  담음 " k " (줄: " KeyQueueText() ")")
+UpdateHud()
+SetTimer(KeyQueueTick, 50, -1)
+return true
+}
+KeyQueueHeld(k, kind) {
+KeyQ.held[k] := kind
+SetTimer(KeyQueueHeldTick, 30)
+}
+KeyQueueHeldTick() {
+for k in KeyQ.held.Clone()
+if !GetKeyState(k, "P")
+KeyQ.held.Delete(k)
+if (!KeyQ.held.Count)
+SetTimer(KeyQueueHeldTick, 0)
+}
+KeyQueueText() {
+s := ""
+for k in KeyQ.list
+s .= ((A_Index > 1) ? " → " : "") k
+return s
+}
+KeyQueueCancel(why, showTip := true) {
+if (!KeyQ.list.Length)
+return false
+left := KeyQueueText()
+KeyQ.list := []
+KeyQ.expect := ""
+SetTimer(KeyQueueTick, 0)
+Log("KEY  선입력 취소 - " why " (버린 키: " left ")")
+UpdateHud()
+if (showTip)
+Tip("⏹ 선입력 취소됨", 2000)
+return true
+}
+KeyQueueOnEnd(name, result) {
+global RecommendWatchActive, F2RecMenuPending
+nx := KeyQueueExpect(name, result, RecommendWatchActive || F2RecMenuPending)
+KeyQ.dupBlock := false
+if (SubStr(nx, 1, 3) != "취소:" && SubStr(name, 1, 3) == "F1 " && KeyQ.list.Length && KeyQ.list[1] == "F1")
+nx := "취소:F1 뒤 F1"
+KeyQ.endTick := A_TickCount
+if (SubStr(nx, 1, 3) == "취소:") {
+KeyQ.expect := ""
+KeyQueueCancel(SubStr(nx, 4), false)
+return
+}
+KeyQ.expect := nx
+}
+KeyQueueExpect(name, result, recWait) {
+if (result == "완료(증상 선택 팝업으로)")
+return "popup"
+if (SubStr(result, 1, 2) == "넘김") {
+if InStr(result, "백그라운드 재확인")
+return "취소:새 고객 화면을 아직 못 읽음 (백그라운드 재확인)"
+return InStr(result, "이력셋 팝업") ? "popup" : ""
+}
+if (SubStr(result, 1, 2) == "중단")
+return "취소:앞 작업 멈춤"
+if (result != "완료")
+return (result == "") ? "취소:앞 작업 결과 모름" : "취소:앞 작업이 경고 붙은 완료로 끝남"
+if (name == "F2 상담입력 2부")
+return recWait ? "recommend" : "취소:F2 끝 - 추천 메뉴를 기다리지 않음 (같은 계약)"
+if (name == "상담결과 추천 선택")
+return "popup"
+return ""
+}
+KeyQueueFlowPopup(id) => (id == "symptom" || id == "recommend" || id == "history" || id == "sendopt")
+KeyQueuePopupName(id) {
+static names := Map("symptom", "증상", "recommend", "추천", "history", "이력셋", "sendopt", "발송", "winlock", "창 등록", "tilde", "물결 키 메뉴")
+return names.Has(id) ? names[id] : id
+}
+KeyQueueTick() {
+popId := "", k := ""
+KeyQ.starting += 1
+try {
+try {
+k := KeyQueueNext(&popId)
+} catch Any as e {
+k := ""
+KeyQ.list := [], KeyQ.expect := ""
+SetTimer(KeyQueueTick, 0)
+try Log("KEY  선입력 오류로 남은 키 버림: " e.Message)
+try UpdateHud()
+}
+if (k == "")
+return
+Thread("Priority", 0)
+if (popId != "")
+PopupManager.HandleKey(k, true)
+else
+KeyGlobalAction(k)
+} finally
+KeyQ.starting -= 1
+}
+KeyQueueNext(&popId) {
+global IsMacroRunning, IsConfirming, RecommendWatchActive, RecommendWaitSec
+popId := ""
+if (!KeyQ.list.Length) {
+SetTimer(KeyQueueTick, 0)
+return ""
+}
+if (IsConfirming)
+return (KeyQueueCancel("확인창이 떠 있음"), "")
+if (A_IsSuspended)
+return (KeyQueueCancel("일시정지"), "")
+if (IsMacroRunning || PopupManager.Busy)
+return ""
+if PopupManager.IsOpen {
+if !KeyQueueFlowPopup(PopupManager.ActiveId)
+return (KeyQueueCancel("흐름에 없는 창 (" KeyQueuePopupName(PopupManager.ActiveId) ")"), "")
+popId := PopupManager.ActiveId
+if !PopupManager.KeyMap.Has(KeyQ.list[1])
+return (KeyQueueCancel(KeyQ.list[1] " - " KeyQueuePopupName(popId) " 팝업에 없는 키"), "")
+} else {
+waited := A_TickCount - KeyQ.endTick
+if (KeyQ.expect == "recommend") {
+if (RecommendWatchActive || waited < KeyQ.waitMs)
+return ""
+return (KeyQueueCancel("추천 메뉴가 안 뜸 (추천대기초 " RecommendWaitSec "초)"), "")
+}
+if (KeyQ.expect == "popup") {
+if (waited < KeyQ.waitMs)
+return ""
+return (KeyQueueCancel("다음 창이 " (KeyQ.waitMs // 1000) "초 안에 안 뜸"), "")
+}
+if !RegExMatch(KeyQ.list[1], "^F[1-4]$")
+return (KeyQueueCancel("팝업이 없을 때 " KeyQ.list[1] "는 넣지 않음"), "")
+}
+k := KeyQ.list.RemoveAt(1)
+KeyQ.expect := ""
+Log("KEY  꺼냄 " k " -> " ((popId != "") ? KeyQueuePopupName(popId) " 팝업" : k " 작업") (KeyQ.list.Length ? " (남은 키: " KeyQueueText() ")" : ""))
+UpdateHud()
+if ((PopupManager.IsOpen ? PopupManager.ActiveId : "") != popId) {
+KeyQ.list.InsertAt(1, k)
+KeyQueueCancel("넣기 직전 창이 바뀜")
+popId := ""
+return ""
+}
+return k
 }
 RestoreStep3Clipboard() {
 global Step3ClipBak, Step3ClipBakAll
@@ -1584,7 +1887,8 @@ pencils.Push(rc)
 rc := el.Rect
 if (rc.w > 40 && rc.h > 0) {
 rc.off      := el.Off
-rc.value    := Trim(UIAHelper.GetValue(el))
+v := UIAHelper.GetValue(el, &hp)
+rc.value    := hp ? Trim(v) : "(값 못 읽음)"
 rc.expanded := wantExpand ? UIAHelper.GetExpandState(el) : -1
 rc.enabled  := el.Enabled
 combos.Push(rc)
@@ -1920,12 +2224,12 @@ best := cands[1]
 return best
 }
 static ScanRecommendModal(chromeHwnd) {
-res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, bodyEdit: 0 }
+res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, otherPicked: false, bodyEdit: 0 }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50013, 50029, 50032), "추천창")
 if !sc.ok
 return this.Keep("ScanRecommendModal", res)
 yMin := GetWinRect(chromeHwnd)[2] + 250
-bodies := [], groups := [], radios := [], dialogs := []
+bodies := [], groups := [], radios := [], others := [], dialogs := []
 for el in sc {
 ct := el.CT
 if (ct == 50004) {
@@ -1941,12 +2245,13 @@ if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off)
 groups.Push(rc)
 }
 } else if (ct == 50013) {
-if (Trim(el.Name) == "무상") {
 rc := el.Rect
 if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off) {
+if (Trim(el.Name) == "무상") {
 rc.selected := UIAHelper.GetSelectedState(el)
 radios.Push(rc)
-}
+} else
+others.Push(rc)
 }
 } else if (ct == 50029) {
 if InStr(el.Cls, "divTableTRColForGeneralD-No") {
@@ -1973,6 +2278,12 @@ InGroup(rc) => (res.radioGroup && rc.cx >= res.radioGroup.x - gTol && rc.cx <= r
 for r in radios {
 if InGroup(r) {
 res.freeRadio := r
+break
+}
+}
+for r in others {
+if (InGroup(r) && UIAHelper.GetSelectedState(r.ref) == 1) {
+res.otherPicked := true
 break
 }
 }
@@ -2031,8 +2342,9 @@ rc := el.Rect
 this.DragAdd(drag, el, ct, name, rc)
 if (rc.w > 100 && rc.h > 0 && rc.cy >= minY && !el.Off) {
 if (wantSend) {
-v := UIAHelper.GetValue(el)
+v := UIAHelper.GetValue(el, &hp)
 rc.hasText := (Trim(v) != "")
+rc.readOk  := hp
 if (name == "제목")
 rc.text := v
 }
@@ -2259,6 +2571,7 @@ msg .= "`n - " w
 msg .= "`n`n잘못된 줄은 무시하거나 기본값으로 처리했습니다 ('멈춥니다' 항목은 고칠 때까지 그 작업이 멈춤)."
 . "`n고쳐 저장하면 다음 사용 때 반영됩니다. (전체 목록: logs 폴더 실행 로그)"
 }
+KeyQueueCancel("설정 확인창")
 IsConfirming := true
 try MsgBox(msg, missing ? "설정 파일 없음" : "설정 파일 형식 확인", "Icon! 0x40000")
 finally IsConfirming := false
@@ -2490,7 +2803,8 @@ static specs := [
 { key: "재확인초",   kind: "num",   def: 10,          min: 3,   max: 30 },
 { key: "CSMS조회",   kind: "onoff", def: true },
 { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },
-{ key: "단계기록",   kind: "onoff", def: true } ]
+{ key: "단계기록",   kind: "onoff", def: true },
+{ key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 } ]
 return specs
 }
 ParseOptions(text) {
@@ -2643,11 +2957,13 @@ StaleRecheckSec   := OptionValue(data, "재확인초")
 CsmsLookupOn      := OptionValue(data, "CSMS조회")
 F3ResultTarget    := OptionValue(data, "처리결과")
 StepLogOn         := OptionValue(data, "단계기록")
+KeyQ.dupMs        := OptionValue(data, "같은키간격")
 RefreshScreenLabels()
 summary := "팝업투명도 " popupA " · HUD투명도 " hudA " · 추천대기초 " recSec " · 기본검색어 " term
 . " · 로그 " (logOn ? "켜기" : "끄기") (data.Has("로그") ? "" : "(hud_config)") " · 로그보관일 " keep
 . " · 대기배율 " WaitScale " · 재확인초 " StaleRecheckSec " · CSMS조회 " (CsmsLookupOn ? "켜기" : "끄기")
 . " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
+. " · 같은키간격 " KeyQ.dupMs
 first   := (lastSummary == "")
 changed := (summary != lastSummary) && (!first || data.Count > 0)
 lastSummary := summary
@@ -2795,11 +3111,11 @@ else
 try gObj.Destroy()
 return true
 }
-static HandleKey(k) {
+static HandleKey(k, fed := false) {
 if (!this.IsOpen)
 return false
 keyStr := StrUpper(String(k))
-if (this.HeldKeys.Has(keyStr))
+if (!fed && this.HeldKeys.Has(keyStr))
 return true
 if (this.KeyMap.Has(keyStr)) {
 fn := this.KeyMap[keyStr]
@@ -3182,11 +3498,15 @@ UpdateHud() {
 global HudGui, HudWidth
 if (HudGui == "")
 return
+prevCrit := A_IsCritical
+Critical
 try {
 h := HudLayout()
 HudSetClientSize(HudWidth, h)
 } catch Any as e {
 try Log("HUD  줄 그리기 오류: " e.Message)
+} finally {
+Critical(prevCrit)
 }
 }
 HudSetClientSize(w, h) {
@@ -3208,6 +3528,8 @@ rows.Push({ label: "인입", text: nameShown " | " HudVal(HudPhone(CurrentPhoneN
 rows.Push({ label: "CSMS", text: HudVal(CurrentCsmsName) " | " HudVal(CurrentCsmsKind) " | " HudVal(CurrentContractNo) ((prod != "") ? " (" prod ")" : "")
 , filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup) })
 rows.Push({ label: "주소", text: HudVal(CurrentCsmsAddr), filled: HudAnyVal(CurrentCsmsAddr) })
+if (KeyQ.list.Length)
+rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F" })
 return rows
 }
 HudVal(s) {
@@ -3254,11 +3576,16 @@ HudGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
 lab := HudGui.Add("Text", "x" padX " y" y " w" labW " +0x80")
 HudGui.SetFont("s10 bold cWhite", "Malgun Gothic")
 val := HudGui.Add("Text", "x" valX " y" y " w" valW " +0x80")
-HudRowCtrls.Push([lab, val, "White"])
+HudRowCtrls.Push([lab, val, "White", "4FC3F7"])
 }
 lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2]
 lineH := HudTextH(val, "-", valW)
 h := Max(lineH, HudTextH(val, row.text, valW))
+wantLab := row.HasOwnProp("labelColor") ? row.labelColor : "4FC3F7"
+if (HudRowCtrls[i][4] != wantLab) {
+lab.SetFont("c" wantLab)
+HudRowCtrls[i][4] := wantLab
+}
 lab.Value := row.label
 want := (!row.HasOwnProp("filled") || row.filled) ? "White" : "777777"
 if (HudRowCtrls[i][3] != want) {
@@ -3337,6 +3664,7 @@ StopMacro("소프트폰 창을 찾지 못함", { step: "소프트폰 창 찾기"
 return
 }
 Tip("⏳ [F1] 업무예약·콜대기 누르는 중...", 5000)
+Sleep(-1)
 CallWaitBasePhone := ""
 sfHwnd := GetTargetChromeHwnd()
 minMax := -1, sfTitle := ""
@@ -3585,6 +3913,8 @@ global IsMacroRunning, BgStopNote, CsmsLookupOn, CurrentBirthDate
 global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentArsVerified
 if !CanStartMacro(true)
 return
+if (fromWatcher || callEnded || IsObject(preInfo))
+KeyQueueCancel("통화 자동 기록")
 BeginMacro("F1 고객정보 추출")
 runResult := ""
 try {
@@ -3709,9 +4039,14 @@ StopMacro(noteErr, { step: "업무.txt 기록", box: true, boxTitle: pasteSent ?
 , todo: pasteSent ? "업무.txt 맨 위 확인 - 없으면 클립보드에 있음, 맨 위에 Ctrl+V" : "클립보드에 있음 - 업무.txt 맨 위에 Ctrl+V" })
 return
 }
-A_Clipboard := phoneNum
-BgStopNote := CsmsLookupOn ? "업무.txt 기록은 이미 끝났습니다. CSMS 조회만 직접 해 주세요. (전화번호는 클립보드에 있습니다)"
-: "업무.txt 기록은 이미 끝났습니다 (2번 탭 이동만 남음 - 전화번호는 클립보드에 있습니다)"
+phoneClip := true
+try A_Clipboard := phoneNum
+catch {
+phoneClip := false
+Log("CLIP 업무.txt 기록 뒤 전화번호를 클립보드에 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
+}
+BgStopNote := CsmsLookupOn ? "업무.txt 기록은 이미 끝났습니다. CSMS 조회만 직접 해 주세요." (phoneClip ? " (전화번호는 클립보드에 있습니다)" : "")
+: "업무.txt 기록은 이미 끝났습니다 (2번 탭 이동만 남음" (phoneClip ? " - 전화번호는 클립보드에 있습니다)" : ")")
 SetStep(CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동")
 csmsErr := "", csmsNote := ""
 csms := 0
@@ -4168,9 +4503,13 @@ norm := NoteNormLines(before)
 pos := StrLen(first)
 if (SubStr(norm, 1, pos + 1) !== first "`n")
 return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다."
+clipOk := false
+try {
 A_Clipboard := ""
 A_Clipboard := "`r`n" second
-if !ClipWait(1)
+clipOk := ClipWait(1)
+}
+if !clipOk
 return "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
 Sleep(30)
 sel := -1
@@ -4239,8 +4578,11 @@ global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
 global LastProdSearch, PendingRelease, IsWaitingCall, SettingsFile, ProductMap, F2RecMenuPending
 if !CanStartMacro()
 return
+Tip("🚀 [F2] 상담 입력 중...", 0)
+Sleep(-1)
 chkHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_group SfBrowser")
 if (chkHwnd && FlowScan.IsRecommendModalOpen(chkHwnd) == 1) {
+HideTip()
 ShowRecommendMenu()
 return
 }
@@ -4351,6 +4693,7 @@ msg := "[" sourceLabel "]에서 찾은 계약번호로 세일즈포스 입력을
 . "계약번호 : " extractedNo
 . "`n제품군   : " (extractedProduct != "" ? extractedProduct : "(미확인 - 기본 '" GetProductInfo("").mid "'로 검색)")
 . (CurrentPhoneNumber != "" ? "`n현재 인입 : " CurrentPhoneNumber : "")
+KeyQueueCancel("계약번호 확인창")
 IsConfirming := true
 if (IsWaitingCall)
 SetTimer(ConfirmCallScanTick, 300)
@@ -4856,6 +5199,7 @@ if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
 FlowScan.MarkRecModal()
 if RecModalBlocks("[저장] 클릭")
 return
+BgStopNote := "서랍 [저장]이 눌렸는지(서랍 검색 목록이 비워졌는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요. 눌렸으면 다시 저장하지 마세요."
 if !SafeClick(drawerNow.saveBtn, 80)
 return
 saveTick := A_TickCount
@@ -5086,8 +5430,19 @@ if (!row || row.off) {
 RecStop("추천 " need "번 행 못 찾음 (잡힌 행 " modal.rowCells.Length "개)", "추천 창에서 유형 직접 고른 뒤 무상·처리내용 입력, 이력셋은 F4", [50029])
 return
 }
+rowBefore := -1, checkedN := 0
+for i, rc in modal.rowCells {
+cs := UIAHelper.InnerCheckState(rc)
+if (i == need)
+rowBefore := cs
+if (cs == 1)
+checkedN += 1
+}
+if (checkedN > 0)
+Log("REC  유형이 이미 체크돼 있음(" ((rowBefore == 1) ? need "번" : "다른 행") ") -> 유형 체크 건너뜀 (손으로 고른 것으로 봄)")
+}
+if (need && checkedN == 0) {
 Tip("📌 [추천] " need "번 유형 선택 중...", 0)
-rowBefore := UIAHelper.InnerCheckState(row)
 if !SafeClick(row, 60)
 return
 if !WaitUntil(() => (modal := FlowScan.ScanRecommendModal(chromeHwnd)).bodyEdit, WaitMs(2000), 50, 1) {
@@ -5109,7 +5464,11 @@ if (rowAfter == -1)
 Log("REC  추천 " need "번 체크 상태 판정 불가 -> 진행")
 }
 F2Step("'무상' 선택")
-if (modal.freeRadio) {
+if (modal.freeRadio && modal.freeRadio.selected == 1)
+Log("REC  '무상' 이미 골라져 있음 -> 누르지 않음")
+else if (OptGet(modal, "otherPicked", false))
+Log("REC  유/무상이 이미 다른 값으로 골라져 있음 -> '무상' 건너뜀 (손으로 고른 것으로 봄)")
+else if (modal.freeRadio) {
 Tip("📌 [추천] '무상' 선택 중...", 0)
 if !SafeClick(modal.freeRadio, 60)
 return
@@ -5360,9 +5719,13 @@ return UIAHelper.GetFocused(&n, &v, true, &ct) && ct == 50004 && n == "내용" &
 }
 if !WaitUntil(BodyEmpty, WaitMs(1000), 50)
 return F3Stop("내용 입력", "'내용' 칸을 비운 것을 확인하지 못함", "제목만 입력됨", hint)
+clipOk := false
+try {
 A_Clipboard := ""
 A_Clipboard := body
-if !ClipWait(1)
+clipOk := ClipWait(1)
+}
+if !clipOk
 return F3Stop("내용 입력", "클립보드에 내용을 넣지 못함", "제목만 입력됨")
 Sleep(80)
 st.paste := PasteAndConfirm(body, 100, true)
@@ -5424,6 +5787,8 @@ msg := "⚠️ [F3] 내용 확인 안 됨 - 화면 확인", ms := 3500
 else
 msg := "✅ [F3] 완료" (out.sent ? " - 보내기" (out.reset ? "·변수삭제" : "") : ""), ms := out.sent ? 2000 : 1500
 tail := ((st.warn != "") ? " · " st.warn : "") (clipFail ? " · 클립보드 확인" : "")
+if (tail != "")
+KeyQueueCancel("F3 끝 안내에 경고", false)
 Tip(msg tail, (tail != "") ? Max(ms, 3000) : ms)
 }
 F3ApplyRecommend(hwnd) {
@@ -5437,7 +5802,7 @@ if (!a.btn || a.btn.enabled == 0)
 return F3Stop("추천 창 적용", !a.ok ? "화면 읽기 실패" : (a.btnCount > 1) ? "'적용' 단추 " a.btnCount "개(여럿 - 누르지 않음)"
 : a.btn ? "'적용' 단추 사용 불가" : "추천 창 안 '적용' 단추 못 찾음", "", hint)
 Log("F3   추천 창이 떠 있음 -> '적용' 누름")
-BgStopNote := "추천 창 '적용'을 누르지 못했습니다 - 화면에서 '적용'을 직접 누른 뒤 F3를 다시 눌러 주세요"
+BgStopNote := "추천 창 '적용'이 눌렸는지(추천 창이 닫혔는지) 화면을 확인한 뒤, 안 눌렸으면 직접 누르고 F3를 다시 눌러 주세요"
 if !SafeClick(a.btn, 60)
 return { act: "handled" }
 BgStopNote := ""
@@ -5457,7 +5822,7 @@ if (v == n)
 return true
 return false
 }
-F3ValText(v, target) => F3ResultKnown(v, target) ? "'" SubStr(v, 1, 20) "'" : "(목록 밖 값 " StrLen(v) "자)"
+F3ValText(v, target) => F3ResultKnown(v, target) ? "'" SubStr(v, 1, 20) "'" : (v == "(값 못 읽음)") ? v : "(목록 밖 값 " StrLen(v) "자)"
 F3SetResult(hwnd) {
 global F3ResultTarget, BgStopNote
 target := Trim(F3ResultTarget)
@@ -5531,7 +5896,7 @@ return Block("콤보를 기다리는 사이 편집 칸이 닫힘")
 en := OptGet(s.combo, "enabled", "-")
 if (!done) {
 if !ComboReady(s)
-return Block("편집 칸 콤보가 준비되지 않음 (" ((en == 0) ? "사용 불가" : "목록 밖 값 " StrLen(s.combo.value) "자") " - " ms "ms 기다림)")
+return Block("편집 칸 콤보가 준비되지 않음 (" ((en == 0) ? "사용 불가" : (s.combo.value == "(값 못 읽음)") ? "값 못 읽음" : "목록 밖 값 " StrLen(s.combo.value) "자") " - " ms "ms 기다림)")
 Log("F3   처리결과 콤보 준비 기다림 한도 넘김 " ms "ms -> 마지막 읽기로 판정 (콤보 사용가능 " en " / 값 " F3ValText(s.combo.value, target) ")")
 } else if (readN > 1 || !ComboReady(first))
 Log("F3   처리결과 콤보 준비 기다림 " ms "ms (읽기 " readN "번 / 처음 콤보 사용가능 " OptGet(first.combo, "enabled", "-") " / 값 " F3ValText(first.combo.value, target) ")")
@@ -5604,7 +5969,7 @@ return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" ((waitedMs >= 
 : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
 loadBase := OptGet(s, "loading", 0)
 baseInfo := OptGet(s, "loadingInfo", "")
-BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"
+BgStopNote := "처리결과는 '" want "'로 골라 두었습니다. [저장]이 눌렸는지(편집 칸이 닫혔는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요"
 if !SafeClick(s.save, 60)
 return { act: "handled" }
 BgStopNote := ""
@@ -5714,9 +6079,14 @@ BgStopNote := "제목·내용 입력은 끝났습니다. '보내기'가 눌렸�
 Log("F3   보내기 누름")
 if !SafeClick(s.sendBtn, 60)
 return { act: "handled" }
-e := 0
-if WaitUntil(() => ((e := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true, false)).titleEdit && e.bodyEdit
-&& !e.titleEdit.hasText && !e.bodyEdit.hasText), WaitMs(6000), 150) {
+e := 0, emptyN := 0
+SentEmpty() {
+e := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true, false)
+ok := e.titleEdit && e.bodyEdit && e.titleEdit.readOk && e.bodyEdit.readOk && !e.titleEdit.hasText && !e.bodyEdit.hasText
+emptyN := ok ? emptyN + 1 : 0
+return (emptyN >= 2)
+}
+if WaitUntil(SentEmpty, WaitMs(6000), 150) {
 Log("F3   발송 확인 (제목·내용 칸 비워짐)")
 return { act: "sent" }
 }

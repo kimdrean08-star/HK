@@ -5,6 +5,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ; [점검 A1·B1 흉내 실행] 라이브러리 DumpEls 시간 한도·생략 규칙 / 작업 밖 멈춤 안내 생략 - make_t1d.ps1이 만든 t1d_blocks.ahk (가짜 화면 읽기)
 ;  - 느린 크롬은 가짜 읽기의 Sleep으로 흉내 (창·키·클릭·실제 화면 읽기 없음)
 #Include %A_ScriptDir%\t1d_blocks.ahk
+KeyQueueOnEnd(*) => 0   ; 7.7.0 선입력: EndMacro가 작업의 첫 끝에 부름 (선입력 시험은 t10_keyq)
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", BgStopNote := ""
 global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1d", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)

@@ -9,7 +9,7 @@ $sets = @(
         'Log', 'LogToFile', 'LogRelease', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'CleanupOldLogs', 'WaitMs', 'OptGet', 'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'global:StopFactsFn', 'StopRecord', 'StopMacro',
         'StopForBgClickFail', 'StopForFocusLost', 'HandleGlobalError',   # WaitOrStop은 최적화 ENG-7로 뺌
         'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.decTag', 'UIAHelper.decTick', 'UIAHelper.decLen', 'UIAHelper.decHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq', 'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.DumpTargets', 'UIAHelper.DumpByType', 'UIAHelper.WantFromText', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
-    @{ out = 't1o_blocks.ahk'; fake = $false; names = @('OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions') },
+    @{ out = 't1o_blocks.ahk'; fake = $false; names = @('OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions', 'class:KeyQ') },
     @{ out = 't1l_blocks.ahk'; fake = $false; names = @('ScreenLabels', 'ScreenLabelPrefixes', 'RefreshScreenLabels', 'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown') },
     @{ out = 't2c_blocks.ahk'; fake = $true; names = @('SafeRestoreClipboard', 'CopySelection', 'ReleaseModifiers') },
     @{ out = 't6w_blocks.ahk'; fake = $false; names = @('WaitMs', 'WaitUntil', 'FlowScan.WaitDrawerTreeItem', 'FlowScan.TreeSignature', 'FlowScan.KeywordHit', 'FlowScan.SelectedCount') }   # 최적화 F2-3: WaitUntil 위로

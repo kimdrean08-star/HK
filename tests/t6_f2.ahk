@@ -164,6 +164,13 @@ UpdateHud() {
     global HudN
     HudN++
 }
+; 7.7.0 선입력: 계약번호 확인창 앞에서 남은 키 취소 (부른 이유만 적음 - D절 확인창 시험)
+global KQCancels := []
+KeyQueueCancel(why, showTip := true) {
+    global KQCancels
+    KQCancels.Push(why)
+    return false
+}
 WinTitleChanged(*) => true
 ConfirmCallScanTick() => 0
 ShowSymptomMenu() {
@@ -613,7 +620,7 @@ SetupRec(freeSel, bodyName := "처리내용", hasFree := true) {
     recRow := Rc({ tag: "row1", off: false })
     recFree := Rc({ tag: "free", selected: 0 })
     FakeScan.recFn := () => { bodyEdit: recBody, rowCells: [recRow, Rc({ off: false }), Rc({ off: false })], freeRadio: hasFree ? Rc({ tag: "free", selected: (CountTag("free") ? freeSel : 0) }) : 0, radioGroup: 0 }
-    InnerQ := [0, 1]
+    InnerQ := [0, 0, 0, 1]   ; (7.7.1: 누르기 전 세 행 상태 0·0·0 -> 누른 뒤 고른 행 1)
 }
 SetupRec(1)
 ProcessRecommendSelect(1)
@@ -644,6 +651,23 @@ SetupRec(1)
 InnerQ := [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 ProcessRecommendSelect(2)
 Ck("(a7) 추천 2번 체크 반영 안 됨 -> 멈춤 (#123)", LastStop().reason == "추천 2번 유형 체크 반영 안 됨" && HistShown == 0, LastStop().reason)
+; (a11)~(a12) 7.7.1 F2 점검 rec1·rec2 (사용자 2026-10-30 '손으로 고친 곳은 넘기고 다른 스텝 진행' - 처음 뜰 때 유형·유/무상은 모두 비어 있음)
+SetupRec(1)
+InnerQ := [0, 1, 0]
+ProcessRecommendSelect(1)
+Ck("(a11) 다른 유형 행이 이미 체크됨 -> 유형 체크 건너뜀, 무상·처리내용 -> 이력셋", HistShown == 1 && LastRun() == "완료" && CountTag("row1") == 0 && CountTag("free") == 1 && HasLog("REC  유형이 이미 체크돼 있음(다른 행) -> 유형 체크 건너뜀 (손으로 고른 것으로 봄)"), LastRun())
+SetupRec(1)
+InnerQ := [1, 0, 0]
+ProcessRecommendSelect(1)
+Ck("(a11b) 고른 행이 이미 체크됨 -> 누르지 않음 (풀지 않음)", HistShown == 1 && LastRun() == "완료" && CountTag("row1") == 0 && Stops.Length == 0 && HasLog("REC  유형이 이미 체크돼 있음(1번) -> 유형 체크 건너뜀 (손으로 고른 것으로 봄)"), LastRun())
+SetupRec(1)
+FakeScan.recFn := () => { bodyEdit: recBody, rowCells: [recRow, Rc({ off: false }), Rc({ off: false })], freeRadio: Rc({ tag: "free", selected: 0 }), otherPicked: true, radioGroup: 0 }
+ProcessRecommendSelect(4)
+Ck("(a12) 유/무상이 이미 다른 값(유상) -> '무상' 누르지 않음, 처리내용 -> 이력셋", HistShown == 1 && LastRun() == "완료" && CountTag("free") == 0 && HasLog("REC  유/무상이 이미 다른 값으로 골라져 있음 -> '무상' 건너뜀 (손으로 고른 것으로 봄)"), LastRun())
+SetupRec(1)
+FakeScan.recFn := () => { bodyEdit: recBody, rowCells: [recRow, Rc({ off: false }), Rc({ off: false })], freeRadio: Rc({ tag: "free", selected: 1 }), radioGroup: 0 }
+ProcessRecommendSelect(4)
+Ck("(a12b) '무상' 이미 골라짐 -> 누르지 않음", HistShown == 1 && LastRun() == "완료" && CountTag("free") == 0 && HasLog("REC  '무상' 이미 골라져 있음 -> 누르지 않음"), LastRun())
 
 ; (a8) 7.3.0 (사용자 2026-10-27): 추천 창이 아예 없으면 멈추지 않음 - [F4] 이력셋 팝업 / [F1]~[F3] 메뉴만 닫고 툴팁 (창 활성화·누르기 없음)
 NoDlg() => { ok: true, open: false, btn: 0, btnCount: 0 }
@@ -896,6 +920,17 @@ Setup1()
 CopyQ := [""], FakeClipboard := "23456789", MsgRet := "Cancel"
 ProcessStep3_Salesforce()
 Ck("확인창 취소 -> 오류 기록 없음·복원·결과", Stops.Length == 0 && LastRun() == "중단 - 계약번호 확인창에서 취소" && Restores >= 1 && !IsConfirming)
+; 7.7.0 선입력: 계약번호 확인창이 뜨면 남은 키 취소 (확인창 앞 1번) / 셀에서 바로 찾은 계약번호(확인창 없음)는 취소 없음
+Setup1()
+CopyQ := [""], FakeClipboard := "23456789", MsgRet := "OK", KQCancels := []
+ProcessStep3_Salesforce()
+Ck("7.7.0 계약번호 확인창 -> 선입력 취소 '계약번호 확인창' 1번", KQCancels.Length == 1 && KQCancels[1] == "계약번호 확인창" && LastRun() == "완료(증상 선택 팝업으로)", KQCancels.Length " / " LastRun())
+PopupManager.Close()
+Setup1()
+KQCancels := []
+ProcessStep3_Salesforce()
+Ck("7.7.0 셀 계약번호(확인창 없음) -> 선입력 취소 없음", KQCancels.Length == 0 && LastRun() == "완료(증상 선택 팝업으로)", KQCancels.Length " / " LastRun())
+PopupManager.Close()
 ; w133 계약번호 입력 확인 안 됨
 Setup1()
 NoTypeEcho := true

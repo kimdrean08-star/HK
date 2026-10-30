@@ -51,6 +51,9 @@
 ;     처리결과 = 기타_기타
 ;     # 작업 중 화면 대기마다 실행 로그에 'WAIT [작업] 단계 | 통과 n ms / 한도 n ms' 한 줄 (켜기 / 끄기, 기본 켜기 - 서브 로직이 필요한 곳 가리기용)
 ;     단계기록 = 켜기
+;     # 같은 F키를 이 시간(ms) 안에 두 번 누르면 실수로 보고 둘째는 버림 (0~2000, 기본 500 / 0 = 끔 - 7.7.1)
+;     #  (일부러 같은 키를 이어 미리 누를 때 - F2 -> 증상 F2, F3 -> 발송 F3 - 는 이보다 천천히 / Esc·F12는 해당 없음)
+;     같은키간격 = 500
 ; ==========================================================
 
 
@@ -98,7 +101,9 @@ OnError(HandleGlobalError)
 ;    이 파일 [파트 0]으로 옮김 (앞으로 그 부분을 고쳐도 HK.ahk만 옮김) + 점검 모드(Ctrl+Alt+F9, 옛 [파트 9])를 뺌
 ;  - 7.6.0 (사용자 2026-10-27): 실행 파일만 (HUD 3줄 '인입·CSMS·주소' / 물결 키(`) 상담 값 붙여넣기 메뉴 / F4 팝업은 이력셋만 / 변수삭제가 새 값도 지움)
 ;    - 라이브러리는 7.5.0 그대로
-global ScriptVersion        := "7.6.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+;  - 7.7.0 (사용자 2026-10-27): 실행 파일만 (조작키 선입력 - 작업 중 누른 F키를 순서대로 담아 다음 단계가 준비되면 하나씩 넣음, HUD 아래 '선입력' 줄 - [파트 0-1])
+;    - 라이브러리는 7.5.0 그대로
+global ScriptVersion        := "7.7.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
 global HKLibWant            := "7.5.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
@@ -261,7 +266,7 @@ global PendingRelease       := ""
 
 ; 실시간 미니 HUD
 global HudGui               := ""
-global HudRowCtrls          := []    ; 7.6.0: HUD 줄마다 [라벨 글 칸, 값 글 칸, 값 칸 글색(H3)] (HudLayout이 줄 수만큼 만듦 - 예전 글 칸 하나 HudTextCtrl 대신)
+global HudRowCtrls          := []    ; 7.6.0: HUD 줄마다 [라벨 글 칸, 값 글 칸, 값 칸 글색(H3), 라벨 글색(7.7.0)] (HudLayout이 줄 수만큼 만듦 - 예전 글 칸 하나 HudTextCtrl 대신)
 global HudWidth             := 440   ; 7.6.0: HUD 너비 (논리 px, 예전과 같음 - 높이는 줄 수·주소 줄 바꿈에 따라 HudLayout이 정함)
 global HudAlpha             := 225   ; HUD 불투명도 (기본 225 - [옵션] HUD투명도 / CreateHudGui·SetHudVisible·ApplyOptions)
                                      ;  (7.6.0 H1 사용자 2026-10-27: 170 -> 225, 팝업과 같음 - 흰 글이 덜 비쳐 진하게 보이게 / HK_설정.txt [옵션]에 'HUD투명도 =' 줄이 있으면 그 값)
@@ -470,6 +475,7 @@ if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "")
 ; F6 · F7       : (기본 기능 유지 - 선택 팝업이 열려 있을 때만 6·7번 항목 선택)
 ; F9 ~ F11      : (기본 기능 유지 - 엑셀 F9 다시 계산 / F10 메뉴 / 크롬 F11 전체 화면 등, 선택 팝업이 열려 있을 때만 9~11번 항목 선택)
 ;                 (F5~F7·F9~F11 포함 모든 F키는 자동화 진행 중에만 막음 - 진행 중 새로 고침·메뉴 열림 방지)
+;                 (7.7.0 선입력: 막는 동안 누른 F키는 줄에 담아 다음 단계에 넣음 - 남은 키가 있는 동안(추천 기다림 최대 추천대기초 포함)도 막고 담음)
 ; Alt+Q         : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창) - 평소에는 시작 시 등록 안내로 등록 (F6 단축키는 없앰)
 ; F8            : 자동화 일시정지 / 활성화 토글 + HUD 숨김 / 표시 (기존 F7 HUD 토글을 합침, HUD는 드래그로 위치 이동)
 ; F12           : 스크립트 새로고침 (Reload)
@@ -477,6 +483,9 @@ if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "")
 ;                 (F1 콜대기 중(매크로 진행 중 아님)에는 0.5초 안에 두 번 눌러야 대기 취소, 한 번이면 안내만 - 개선사항 2-2)
 ;                 (v7 c94: 키 반복 구분을 뺌 - 미룬 통화가 없으면 Esc를 0.5초 넘게 누르고 있어도 취소될 수 있음
 ;                  / 기록을 미룬 통화가 있으면 두 번 눌러도 취소하지 않고 안내만 - Q1 답 (나))
+; 선입력        : 7.7.0 (사용자 2026-10-27) - 작업이 도는 동안 누른 F키(F12 빼고)는 버리지 않고 누른 순서대로 담아 두었다가
+;                 다음 단계(팝업이 뜨거나 앞 작업이 끝남)가 준비될 때마다 하나씩 그때 누른 것과 똑같이 넣음 (HUD 아래 '선입력' 줄 / [파트 0-1])
+;                 F12·Esc는 지금처럼 + 남은 키 취소 / F8은 담음 (점검 뒤 사용자 2026-10-27 - 남은 키가 있는 동안 일시정지는 먼저 Esc)
 ;  (v5의 Ctrl+F6 자가 진단 점검표는 v6에서 없앰 - 동작 기록은 logs 폴더 실행 로그로 확인)
 ; ==========================================================
 LockTargetChrome() {
@@ -615,7 +624,13 @@ RegGuideTick() {
 
 ; [매크로 실행 중 기존 F1~F12 기능(F1 도움말, F3 검색, F5 새로고침, F10 메뉴, F11 전체화면, F12 개발자도구) 100% 원천 차단]
 ; Send("^c") 등 가상 Ctrl/Alt/Shift 조작 중에 F키 연타/키업이 겹쳐도 와일드카드(*)로 전부 흡수
-#HotIf IsMacroRunning
+;  - 7.7.0 선입력 (사용자 2026-10-27): 버리던 누름(F12 빼고)을 선입력 줄에 담음 (KeyQueueTake - [파트 0-1])
+;    · 조건에 '팝업에서 고른 작업이 시작되는 중(Busy)'·'남은 선입력 키가 있음'·'키를 넣는 중(KeyQ.starting)'을 더함 (KeyQueueCapturing)
+;      (작업과 작업 사이 틈에 누른 F5~F11도 순서대로 담고 앱으로 새지 않게)
+;    · 수식키 없이 누른 F1~F4·F8·F12는 아래 $F1~$F4·$F8·$F12가 먼저 받음 (수식키가 없는 쪽이 먼저 - 그 단축키들도 선입력을 봄)
+;    · 7.7.0 점검 cap3 (2026-10-27): 수식키(Ctrl·Alt·Shift·Win)를 함께 누른 F키는 담지 않고 예전처럼 흡수만 (KeyQueueStar - Alt+F4가 F4로 담겨 발송 [F4]에 들어가지 않게)
+;    · 7.7.0 점검 cap5: 뗌은 '누른 채' 기억을 바로 지움 (KeyQueueUp - 긴 화면 읽기 동안 '뗌 -> 다시 누름'이 한꺼번에 들어와도 둘째 누름을 자동 반복으로 버리지 않게)
+#HotIf KeyQueueCapturing()
 *F1::
 *F2::
 *F3::
@@ -626,8 +641,8 @@ RegGuideTick() {
 *F8::
 *F9::
 *F10::
-*F11::
-*F12::
+*F11:: KeyQueueStar(A_ThisHotkey)   ; (담지 않는 때 - 확인창 등 - 는 지금처럼 버림 / *F8: 스크립트 가상 수식키 순간의 맨 F8 - 점검 hk4)
+*F12:: return
 *F1 up::
 *F2 up::
 *F3 up::
@@ -639,24 +654,31 @@ RegGuideTick() {
 *F9 up::
 *F10 up::
 *F11 up::
-*F12 up:: return
+*F12 up:: KeyQueueUp(A_ThisHotkey)
 #HotIf
 
-$F1::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F1")  : ProcessFirstChromeData()
-$F2::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F2")  : ProcessStep3_Salesforce()
-$F3::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F3")  : ProcessStep4_SendMessage()
-$F4::  (PopupManager.IsOpen) ? PopupManager.HandleKey("F4")  : ShowHistoryMenu()
+; 7.7.0 (사용자 2026-10-27): F1~F4는 FKeyDown 한 곳으로 - 작업 중·선입력 키가 남았으면 줄에 담고, 아니면 지금처럼 (팝업이 열려 있으면 팝업 키, 아니면 그 작업)
+;  - 7.7.0 점검 cap1 (2026-10-27): 같은 키 스레드를 2개까지 - 직접 누른 F2(1부)·증상 [F1](2부)이 그 단축키 안에서 도는 동안 같은 키를 다시 누르면
+;    AHK 기본(1개)이 그 누름을 버려 담긴 키 순서가 한 칸씩 밀렸음 -> 둘째 누름은 FKeyDown이 줄에 담고 바로 끝남 (작업은 두 번 돌지 않음 - KeyQ.starting)
+#MaxThreadsPerHotkey 2
+$F1::  FKeyDown("F1")
+$F2::  FKeyDown("F2")
+$F3::  FKeyDown("F3")
+$F4::  FKeyDown("F4")
+#MaxThreadsPerHotkey 1
 
 ; 스크립트가 쓰는 F키(F1~F4·F8·F12)의 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F1 도움말 등 원천 차단)
 ;  (쓰지 않는 F5·F6·F7·F9~F11은 풀어 둠 - 아래 '팝업 오픈 시 보조 핫키'에서 팝업이 열려 있을 때만 사용, 사용자 요청)
 ;  - F6(창 등록)은 시작 시 등록 안내 + Alt+Q로 대신 / F7(HUD)은 F8(일시정지)에 합침 (2026-10-21 사용자 요청)
+;  (7.7.0 점검 cap5: 뗌은 선입력의 '누른 채' 기억도 지움 - KeyQueueUp)
 $F1 up::
 $F2 up::
 $F3 up::
 $F4 up::
-$F8 up:: return
+$F8 up:: KeyQueueUp(A_ThisHotkey)
 ; F12를 뗌: F12로 고른 팝업 작업이 진행 중이면 '고른 키'를 지움 -> 그 뒤 다시 누른 F12는 자동 반복이 아니므로 비상 중지로 (아래 $F12 참고)
 $F12 up:: {
+    KeyQueueUp("F12")
     if (PopupManager.ActionKey == "F12")
         PopupManager.ActionKey := ""
 }
@@ -691,6 +713,7 @@ EmergencyStopMacro(cause := "") {
     if (stopping)          ; 새로고침을 기다리는 동안 다시 들어온 Esc·F12·포커스 잃음 중지는 무시 (새로고침을 두 번 하지 않음)
         return
     stopping := true
+    try KeyQueueCancel("비상 중지", false)   ; 7.7.0 선입력: 남은 키 취소 (로그 한 줄 - 새로고침하므로 툴팁 없음)
     ; 실행 중 표시는 중지 처리 내내 켜 둠 (복원·기록·새로고침 대기 사이에 F1~F4 새 매크로가 시작되지 않도록 - 시작되면 위 stopping 때문에 Esc로 멈출 수 없음)
     IsMacroRunning := true
     ; [눌러 둔 키 떼기] c5 두기 - 끊긴 매크로가 키를 누른 채였으면(F2 엑셀 오른쪽 이동 40ms) 새로고침 전에 대신 뗌
@@ -742,6 +765,7 @@ EmergencyStopMacro(cause := "") {
     ;    (선택 팝업을 Esc를 길게 눌러 닫을 때 키 반복이 'Esc 두 번'으로 세어져 미룬 통화 기록(c86 두기 - 핵심 기능)이 사라지지 않게)
     ;  - 미룬 통화가 없을 때 Esc를 0.5초 넘게 누르면 키 반복으로 콜대기가 취소될 수 있음 (원자료 #94 받아들인 동작)
     ;  - 선택 팝업이 열려 있으면 Esc 첫 누름은 팝업 단축키(#HotIf PopupManager.IsOpen 의 Esc::)가 먼저 받음 (팝업 Esc 동작은 그대로)
+    KeyQueueCancel("Esc")   ; 7.7.0 선입력 (사용자 2026-10-27): Esc는 지금처럼 + 남은 키 취소 (남은 키가 없으면 아무것도 안 함)
     if (IsConfirming)     ; F2 계약번호 확인창·안내창의 Esc는 그 창 닫기로만 동작 (비상 중지 / 콜대기 취소 X)
         return
     if (IsMacroRunning) {
@@ -763,12 +787,20 @@ EmergencyStopMacro(cause := "") {
 ; F8: 자동화 일시정지 / 가동 + HUD 숨김 / 표시 (기존 F7 HUD 토글을 합침 - HUD가 보이면 가동 중, 안 보이면 일시정지)
 ;  - 자동화 진행 중(실행 중 표시)에는 무시: 이 단축키($F8)가 진행 중 F키 흡수(*F8)보다 먼저 실행되어, 진행 도중 누르면 일시정지가 켜지고
 ;    진행 중 F키 차단 단축키까지 함께 꺼지던 문제 방지 (멈추려면 Esc) - 확인창(IsConfirming)이 떠 있는 동안도 같음
+;  - 7.7.0 선입력 (사용자 2026-10-27 점검 뒤 'F8도 다른 키처럼 담음'): 작업 중·남은 키가 있으면 줄에 담음 (증상·이력셋 8번을 미리 고름)
+;    -> 그때는 일시정지가 아님 (작업 중에는 원래 무시 / 남은 키가 있는 동안 일시정지하려면 먼저 Esc로 남은 키 취소)
+;    · 같은 키 스레드 2개 (팝업에서 직접 고른 [F8] 작업이 도는 동안 다시 누른 F8도 담음 - 위 $F1~$F4와 같은 이유 cap1)
+#MaxThreadsPerHotkey 2
 $F8:: {
     global IsMacroRunning, IsConfirming
+    if (!A_IsSuspended && KeyQueueTake("F8"))
+        return
+    if (A_IsSuspended && KeyQueueDup("F8"))   ; 7.7.1 확인: 일시정지 중에도 F8 짧게 두 번 -> 둘째 무시 (일시정지가 바로 풀리지 않게 - 작업 밖은 KeyQueueTake가 봄)
+        return
     if (!A_IsSuspended && (IsMacroRunning || IsConfirming))
         return
     if (!A_IsSuspended && PopupManager.IsOpen) {
-        PopupManager.HandleKey("F8")
+        KeyDispatch("F8")
         return
     }
     Suspend(-1)
@@ -778,6 +810,7 @@ $F8:: {
     else
         Tip("▶️ 다시 가동", 2000)
 }
+#MaxThreadsPerHotkey 1
 
 $F12:: {
     global IsMacroRunning
@@ -786,9 +819,10 @@ $F12:: {
         ;  (비상 중지로 이어지던 문제 방지 / 한 번 뗀 뒤 다시 누르면 $F12 up이 '고른 키'를 지워 비상 중지됨 - Esc는 언제나 비상 중지)
         if (PopupManager.Busy && PopupManager.ActionKey == "F12" && GetKeyState("F12", "P"))
             return
-        EmergencyStopMacro("F12")
+        EmergencyStopMacro("F12")   ; (7.7.0: 남은 선입력 키는 비상 중지가 취소)
         return
     }
+    KeyQueueCancel("F12", false)   ; 7.7.0 선입력: 새로고침 전 남은 키 취소 (로그 한 줄 - 툴팁은 아래 새로고침 안내)
     Tip("🔄 스크립트 새로고침", 800)
     Reload()
 }
@@ -800,8 +834,8 @@ $F12:: {
 ;    팝업에서 누른 키는 뗄 때 신호도 흡수 (누르는 순간 팝업이 닫혀도 떼는 신호만 프로그램에 가서 F10 메뉴줄이 열리지 않도록)
 ; ==========================================================
 #HotIf PopupManager.IsOpen
-$F5:: PopupManager.HandleKey("F5")
-$F5 up:: return
+$F5:: FKeyDown("F5")   ; 7.7.0: 선입력 키가 남았으면 줄에 담음, 아니면 지금처럼 팝업 5번 (FKeyDown)
+$F5 up:: KeyQueueUp("F5")
 $F6::  PopupFKey("F6")
 $F7::  PopupFKey("F7")
 $F9::  PopupFKey("F9")
@@ -810,9 +844,26 @@ $F11:: PopupFKey("F11")
 ; Esc·F12: 팝업이 열린 채 자동화가 진행 중이면(드묾) 비상 중지가 우선 (이 단축키가 전역 Esc·F12보다 먼저 실행되어, 팝업 닫기·선택만 되고 비상 중지가 안 되던 문제 방지)
 ;  - 확인창(IsConfirming)이 떠 있으면 Esc는 기존처럼 팝업 취소 (비상 중지 대상 아님)
 ;  - 비상 중지 원인 인자(개선사항 5번 ⑤): 팝업이 열린 채 누른 경우를 '(팝업 열림)'으로 구분
-$F12:: (IsMacroRunning) ? EmergencyStopMacro("F12(팝업 열림)") : PopupManager.HandleKey("F12")
-$F12 up:: return
-Esc:: (IsMacroRunning && !IsConfirming) ? EmergencyStopMacro("Esc(팝업 열림)") : PopupManager.Cancel()
+;  - 7.7.0 선입력 (사용자 2026-10-27): 팝업 닫기·팝업 [F12]도 지금처럼 + 남은 키 취소 (비상 중지 쪽은 비상 중지가 취소)
+$F12:: {
+    global IsMacroRunning
+    if (IsMacroRunning) {
+        EmergencyStopMacro("F12(팝업 열림)")
+        return
+    }
+    KeyQueueCancel("F12")
+    PopupManager.HandleKey("F12")
+}
+$F12 up:: KeyQueueUp("F12")
+Esc:: {
+    global IsMacroRunning, IsConfirming
+    if (IsMacroRunning && !IsConfirming) {
+        EmergencyStopMacro("Esc(팝업 열림)")
+        return
+    }
+    KeyQueueCancel("Esc")
+    PopupManager.Cancel()
+}
 #HotIf PopupFKey("", true)
 $F6 up::
 $F7 up::
@@ -824,6 +875,7 @@ $F11 up:: PopupFKey("", false, true)
 ; 팝업에서 F6·F7·F9~F11을 누름(k) / 그 키를 뗄 때 흡수할지 확인(checkUp) / 뗀 뒤 정리(releaseUp)
 ;  - #HotIf 판정 중의 A_ThisHotkey = 판정 중인 단축키 이름 ("$F9 up" 등)
 ;  - 눌린 기록은 3초 뒤 무효 (자동화 진행 중 차단 단축키가 대신 뗌 신호를 받아 기록이 남은 경우, 다음 평소 F키를 막지 않도록)
+;  - 7.7.0 선입력 (사용자 2026-10-27): 선입력 줄에 담는 누름이면(KeyQueueTake) 팝업 키로 쓰지 않음 - 뗄 때 흡수 기록은 그대로 남김
 PopupFKey(k, checkUp := false, releaseUp := false) {
     static pend := Map()
     key := RegExReplace(A_ThisHotkey, "i)^\$|\s+up$")
@@ -832,10 +884,12 @@ PopupFKey(k, checkUp := false, releaseUp := false) {
     if (releaseUp) {
         if pend.Has(key)
             pend.Delete(key)
+        KeyQueueUp(key)   ; 7.7.0 점검 cap5
         return
     }
     pend[k] := A_TickCount
-    PopupManager.HandleKey(k)
+    if !KeyQueueTake(k)
+        KeyDispatch(k)
 }
 
 ; ##########################################################
@@ -959,13 +1013,22 @@ LogRunEnd(result := "") {
 ;  - v7: 미뤄 둔 세션 상태 기록은 여기서 하지 않음 (결정 c60 - 설정 담당 4단계에서 미루기 자체를 뺌)
 ;  - 점검 A4 (2026-10-24): 단계 이름·'이미 끝난 일'도 비움 -> 작업 밖에서 생긴 기록(타이머 오류 등)에 앞 작업의 단계·끝난 일이 지금 일처럼 찍히지 않게
 ;    (로그 모음 RunLog는 그대로 둠 - 작업 밖 기록이면 오류 파일이 '앞 작업 [이름]의 로그'로 표시, WriteErrorFile)
+;  - 7.7.0 선입력 (사용자 2026-10-27): 이 작업의 '첫 끝'(실행 중이던 때 - 두 번째 부름은 IsMacroRunning이 이미 거짓)에만 KeyQueueOnEnd
+;    -> 다음 단계(팝업·추천 메뉴·다음 키)를 정해 두기만 함 / 멈춤·경고 붙은 완료면 남은 키 취소
+;    (꺼내기는 여기서 하지 않음 - EndMacro 뒤에도 이력셋 팝업 띄우기·변수삭제 등이 이어지므로 타이머 KeyQueueTick이 그 스레드가 끝난 뒤에 꺼냄)
 EndMacro(result := "") {
     global IsMacroRunning, MacroName, MacroStep, BgStopNote
+    first := IsMacroRunning, name := MacroName   ; 7.7.0: 첫 끝인지·작업 이름 (아래에서 지우기 전에)
     LogRunEnd(result)
     IsMacroRunning := false
     MacroName      := ""
     MacroStep      := ""
     BgStopNote     := ""
+    if (first) {   ; 7.7.0 선입력 (오류가 나면 남은 키를 버림 - 작업 끝 처리는 그대로)
+        try KeyQueueOnEnd(name, result)
+        catch Any as e
+            try KeyQueueCancel("작업 끝 처리 오류: " e.Message)
+    }
     LogRelease()   ; 7.4.0 (사용자 2026-10-27): 작업이 끝나면 로그 파일을 닫아 둠 - 메모장으로 열 수 있게 (결과 줄을 쓴 뒤)
 }
 
@@ -1028,6 +1091,11 @@ HandleGlobalError(thrown, mode) {
     try file := StopRecord("오류: " msgPart ((where != "") ? " | " where : ""), { kind: "ERR", extra: ["오류 방식: " mode, "호출 경로: " ((stk != "") ? stk : "-")] })
     if (file == "" && StopRecorded)        ; 이번 작업에서 이미 기록한 파일 (기록이 있으면 안내)
         try file := LastStopFile
+    try KeyQueueCancel("오류", false)   ; 7.7.0 점검 gap4: 작업 밖 오류(팝업에서 고른 작업의 시작 전 등)에도 남은 키 취소 (툴팁은 아래 오류 안내)
+    try {   ; 7.7.0 점검 q1: 오류 창이 떠 있는 동안 누른 F키도 담지 않음 - 이 스레드(오류 창)가 끝난 뒤 우선순위 -1 타이머가 풂
+        KeyQ.errHold := true
+        SetTimer(KeyQueueErrHoldEnd, -50, -1)
+    }
     if (mode != "Return") {
         try EndMacro("중단 - 오류" ((where != "") ? " (" where ")" : ""))
         IsMacroRunning := false            ; EndMacro가 실패해도 실행 표시는 반드시 끔 (v6 그대로)
@@ -1414,6 +1482,7 @@ RestoreClipOrWarn(clipAll, clipText) {
     if SafeRestoreClipboard(clipAll, clipText)
         return true
     Log("CLIP 원래 클립보드 복원 실패 (다른 프로그램이 클립보드를 잡고 있음)")
+    KeyQueueCancel("클립보드 못 되돌림", false)   ; 7.7.0 점검 q2: 이력셋 붙여넣기 등이 '완료'로 끝나도 남은 키 취소 (이 경고를 다음 작업 툴팁이 덮지 않게)
     Tip("⚠️ 클립보드 못 되돌림 - 붙여넣기 전 확인", 3000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
     return false
 }
@@ -1421,10 +1490,15 @@ RestoreClipOrWarn(clipAll, clipText) {
 ; (7.5.0 라이브러리 L3에서 옮김 - 팝업 선택 키 떼기 기다림)
 ; 팝업 선택용 F1~F12를 누르고 있으면 뗄 때까지 대기 (최대 1초씩)
 ;  - 붙여넣기 스레드가 끝난 뒤에도 키를 계속 누르고 있으면 키 자동 반복이 팝업이 닫힌 상태의 F키 기능(F1 = 고객정보 추출 등)을 실행할 수 있음
+;  - 7.7.0 선입력 (사용자 2026-10-27): 선입력 줄에 담은 누름(KeyQ.held 'q')은 기다리지 않음
+;    (그 키의 자동 반복은 뗄 때까지 선입력이 늘 버림 - 다음 키를 미리 누르는 동안 붙여넣기 끝이 1초씩 늦어지지 않게)
 WaitSelectKeysUp() {
     Loop 12 {
-        if GetKeyState("F" A_Index, "P")
-            KeyWait("F" A_Index, "T1")
+        k := "F" A_Index
+        if (KeyQ.held.Has(k) && KeyQ.held[k] == "q")
+            continue
+        if GetKeyState(k, "P")
+            KeyWait(k, "T1")
     }
 }
 
@@ -1451,6 +1525,377 @@ StopForFocusLost(nowHwnd, beforeClick := false) {
     try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
     StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
         , { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
+}
+
+; ##########################################################
+; ## [파트 0-1] 조작키 선입력 (7.7.0 - 사용자 2026-10-27 정함 / 정한 내용·점검은 버전기록.md 7.7.0)
+; ##########################################################
+;  - 무엇: 작업이 도는 동안 누른 F키를 누른 순서대로 줄(KeyQ.list)에 담아 두고, 다음 단계가 준비될 때마다(팝업이 뜨거나 앞 작업이 끝남)
+;    하나씩 꺼내 그때 직접 누른 것과 똑같이 넣음 - 순서표는 따로 없음 (사용자: 화면에 나오는 순서대로 누르면 됨)
+;    · 평소 흐름: F2 -> 증상 팝업 -> (추천 메뉴 - 뜰 수도 안 뜰 수도) -> 이력셋 팝업(추천을 고르면 저절로) -> F3 -> 발송 팝업
+;  - 담기 (KeyQueueTake - F1~F11 단축키가 부름): 작업 중 / 팝업에서 고른 작업이 시작되는 중(Busy) / 남은 키가 있을 때 / 키를 넣는 중(KeyQ.starting)
+;    (작업 사이 틈·작업 시작 전 화면 읽기 동안 누른 키도 순서대로 - 7.7.0 점검 cap2·cap4)
+;    · 누른 채 자동 반복되는 키는 한 번으로 셈 (뗀 뒤 새로 누른 것만 - KeyQ.held, 뗌 단축키 KeyQueueUp + 30ms 대비 타이머)
+;    · 같은 키를 이어 눌러도 담음 ($F1~$F4·$F8은 같은 키 스레드 2개 - 점검 cap1) / 수식키와 함께 누른 F키는 담지 않음 (점검 cap3)
+;    · 확인창·안내창(IsConfirming)이 떠 있으면 담지 않고 남은 키 취소 / F12·Esc·물결 키는 담지 않음 (F8은 담음 - 사용자 2026-10-27 점검 뒤)
+;  - 꺼내기 (KeyQueueTick - 우선순위 -1 타이머 50ms): 우선순위 0 스레드(작업·단축키·추천 감시 등)가 모두 끝난 틈에만 돎
+;    -> EndMacro 뒤에 이어지는 일(이력셋 팝업 띄우기·변수삭제·F1 고객정보 추출로 넘김 등)이 끝난 다음에 봄 (EndMacro 안에서 바로 꺼내지 않음)
+;    · 평소 흐름 팝업(증상·추천·이력셋·발송)이 떠 있으면 그 팝업 키로 넣음 / 그 밖의 팝업(창 등록·물결 키 메뉴)이면 취소
+;    · 작업·팝업이 없으면 앞 작업 끝(KeyQueueOnEnd -> KeyQueueExpect)이 정한 다음 단계대로:
+;      'popup' = 3초 안에 팝업이 떠야 함 / 'recommend' = 추천 창 기다리기(추천대기초)가 도는 동안 기다림 / '' = F1~F4 작업으로 바로 (F5~F11은 취소)
+;  - 남은 키 모두 취소 (KeyQueueCancel - 툴팁 '⏹ 선입력 취소됨' 한 줄 + 로그 'KEY  선입력 취소 - 이유'):
+;    (작업 끝·F3 끝 경고·오류로 취소할 때는 툴팁 없음 - 작업이 띄운 완료·경고·멈춤 안내를 덮지 않게, 점검 deq8)
+;    추천 메뉴가 추천대기초 안에 안 뜸 / 그 밖의 다음 창이 앞 작업 끝 뒤 3초 안에 안 뜸 / 흐름에 없는 창(창 등록·물결 키 메뉴·계약번호 확인창·설정 확인창)·
+;    통화 자동 기록 / 앞 작업이 멈춤·경고 붙은 완료로 끝남('완료(증상 선택 팝업으로)'는 이어감) / F1이 백그라운드 재확인으로 넘김 / F3 끝 안내에 경고 /
+;    꺼낸 키가 그 팝업에 없음 / F12·Esc·비상 중지·작업 밖 오류 / 팝업 없이 F5~F11
+;    (애매하면 취소 - 사용자 2026-10-27 '안전하고 단순')
+;  - 되돌릴 수 없는 선택(증상 [Fn] = 서랍 [저장]까지, 발송 [F3]·[F4] = 처리결과 [저장]·보내기·변수삭제)도 미리 눌러 둘 수 있음 (사용자 선택)
+;    -> 그래서 키는 평소 흐름 팝업이 실제로 떠 있을 때나 작업·팝업·확인창이 없을 때만 넣음 (F3 안의 [저장]·보내기 앞뒤 확인은 그대로)
+;  - 로그 'KEY  담음 / 꺼냄 / 선입력 취소' - 키 이름만 (고객 값 없음) / HUD 맨 아래 '선입력' 줄은 남은 키가 있을 때만 (HudRows)
+class KeyQ {
+    static list    := []      ; 담은 키 (누른 순서) - "F1" 꼴
+    static held    := Map()   ; 아직 안 뗀 키 -> "q" (줄에 담은 누름) / "d" (지금처럼 바로 쓴 누름) - 뗄 때까지 같은 키 누름은 자동 반복
+    static expect  := ""      ; 앞 작업 끝이 정한 다음 단계: "" 다음 키를 바로 / "popup" 팝업이 떠야 함 / "recommend" 추천 메뉴를 기다림
+    static endTick := 0       ; 앞 작업이 끝난 시각 (3초 한도 기준)
+    static waitMs  := 3000    ; '다음 창' 한도 (사용자 2026-10-27: 3초 - [옵션]으로 두지 않음)
+    static starting := 0      ; 키를 넣는 중인 수 (KeyDispatch·KeyQueueTick) - 1 이상이면 다른 F키를 담음 (작업 시작 전·꺼낸 뒤 넣기 전 틈 - 점검 cap2·cap4)
+    static dupMs    := 500    ; 같은 F키를 이 ms 안에 두 번 = 둘째 버림 (7.7.1 사용자 2026-10-30 - [옵션] 같은키간격, 0 = 끔 / KeyQueueDup)
+    static dupBlock := false  ; 작업 중 같은 키 두 번이 걸림 -> 담는 때가 끝날 때까지 미리 누른 키 안 받음 (KeyQueueTake / 작업 끝 KeyQueueOnEnd에서도 풂)
+    static errHold  := false  ; 오류 창이 떠 있음 (HandleGlobalError가 켜고, 그 스레드가 끝나면 KeyQueueErrHoldEnd가 끔) - 그동안 F키는 담지도 쓰지도 않음 (점검 q1)
+                              ;  (계속 가능 오류에서 '계속'을 고르면 그 작업이 끝날 때까지 켜져 있음 - 버린 키는 로그 'KEY  오류 뒤라 버림 F1')
+}
+
+; [담는 때] 작업 중 / 팝업에서 고른 작업이 시작되는 중(Busy) / 남은 선입력 키가 있음 / 키를 넣는 중(KeyQ.starting) (작업 중 F키 단축키의 #HotIf도 이 함수)
+;  - 넣는 중이어도 확인창·안내창(IsConfirming)이 떠 있으면 담는 때가 아님 (점검 hk5: 직접 누른 작업의 멈춤 안내창이 떠 있는 동안
+;    다른 창의 F5 새로고침 등이 막히던 것 - 7.6.0처럼 / 작업 중 확인창은 IsMacroRunning이라 지금처럼 흡수)
+;  - 오류 창이 떠 있는 동안(KeyQ.errHold)은 담지 않음 (점검 q1 - KeyQueueTake가 버림)
+KeyQueueCapturing() => (IsMacroRunning || PopupManager.Busy || KeyQ.list.Length > 0 || (KeyQ.starting > 0 && !IsConfirming))
+
+; [F1~F5 누름] $F1~$F4·팝업 $F5 단축키가 부름 - 선입력이 받지 않으면 지금처럼: 팝업이 열려 있으면 팝업 키, 아니면 그 작업 (KeyDispatch)
+FKeyDown(k) {
+    if !KeyQueueTake(k)
+        KeyDispatch(k)
+}
+
+; [키 넣기] 팝업이 열려 있으면 팝업 키, 아니면 F1~F4 작업 - 넣는 동안은 KeyQ.starting을 올려 다른 F키를 줄에 담음
+;  - 7.7.0 점검 cap2 (2026-10-27): 직접 누른 F2는 작업 시작(BeginMacro) 전에 추천 창 확인(크롬 창 전체 읽기, 업무 PC 약 1.25초)을 함
+;    -> 그 틈에 누른 증상 키가 담기지 않고 크롬(F5 새로고침 등)이나 F1 작업으로 가던 문제 막음
+KeyDispatch(k) {
+    KeyQ.starting += 1
+    try {
+        if PopupManager.IsOpen
+            PopupManager.HandleKey(k)
+        else
+            KeyGlobalAction(k)
+    } finally
+        KeyQ.starting -= 1
+}
+
+; [작업 중 F키 단축키 *F1~*F11] 수식키(Ctrl·Alt·Shift·Win)를 실제로 함께 누른 F키는 담지 않고 흡수만 (7.6.0처럼) - 점검 cap3
+;  - 실제 누름('P')으로 봄: 스크립트가 보내는 가상 Ctrl(Send("^c") 등) 중에 누른 맨 F키는 담음
+;  - 흡수한 누름도 뗄 때까지 'q'로 기억 (점검 gap1 - 수식키를 먼저 떼고 F키를 계속 누르면 자동 반복이 새 누름으로 담기고 로그가 쌓이던 것)
+;  - (짐작 - 점검 hk1: 긴 화면 읽기 뒤에 이 스레드가 늦게 돌면 그사이 뗀 수식키를 못 봄. 업무 PC에서 Alt+F4 뒤 'KEY  담음 F4'가 보이면 고침)
+KeyQueueStar(hk) {
+    k := SubStr(hk, 2)   ; '*F10' -> 'F10'
+    if (GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P") || GetKeyState("LWin", "P") || GetKeyState("RWin", "P")) {
+        if !(KeyQ.held.Has(k) && KeyQ.held[k] == "q")
+            Log("KEY  수식키와 함께 누른 " k "는 담지 않음")
+        KeyQueueHeld(k, "q")
+        return
+    }
+    KeyQueueTake(k)
+}
+
+; [같은 키 짧게 두 번] 7.7.1 (사용자 2026-10-30: '같은 키를 실수로 두 번 눌렀을 때 방지' - 0.5초, [옵션] 같은키간격)
+;  - 반환 true = 바로 앞 새 누름과 같은 키를 KeyQ.dupMs 안에 다시 누름 -> 부른 쪽(KeyQueueTake)이 그 누름을 버림
+;  - 누른 때 = KeyPressTick (단축키 메시지가 큐에 들어온 때) -> 긴 화면 읽기 동안 밀려 한꺼번에 처리되거나, 첫 누름은 바로 처리되고 둘째는
+;    읽기 뒤에 처리돼도 실제로 누른 간격으로 봄 (7.7.1 확인 2026-10-30: 예전 '처리한 간격도 짧을 때만' 조건은 F2 -> 1.25초 읽기 동안 튄 F2를 못 걸렀음)
+;  - 간격이 음수(누른 때를 한쪽만 '지금'으로 잡은 드문 때)면 두 번으로 보지 않음
+;  - 새 누름만 셈 (누른 채 자동 반복은 KeyQ.held가 따로 버림) / 버린 누름도 '앞 누름'으로 셈 (빠른 세 번도 하나만)
+KeyQueueDup(k) {
+    static lastK := "", lastPress := 0
+    press := KeyPressTick(), d := press - lastPress
+    dup := (KeyQ.dupMs > 0 && k == lastK && d >= 0 && d < KeyQ.dupMs)
+    lastK := k, lastPress := press
+    return dup
+}
+
+; [누른 때] 지금 도는 단축키 메시지가 큐에 들어온 때 (GetMessageTime - 훅이 키를 받은 때, A_TickCount 기준) / 못 믿으면(10초 넘게 전) 지금
+;  - 단축키 스레드 맨 앞에서만 부름 (그 사이 다른 메시지를 꺼내면 그 시각이 됨) - KeyQueueTake 부르는 곳 모두 단축키 맨 앞 (7.7.1 확인: 스크래치 시험으로
+;    막혀 늦게 처리될 때·Critical 동안에도 그 단축키 메시지 시각이 나옴 / F1~F4·F8은 #HotIf 없는 단축키라 훅이 누를 때 바로 메시지를 올림)
+KeyPressTick() {
+    now := A_TickCount
+    try {
+        age := (DllCall("GetTickCount", "UInt") - DllCall("GetMessageTime", "UInt")) & 0xFFFFFFFF
+        if (age < 10000)
+            return now - age
+    }
+    return now
+}
+
+; [오류 창 끝] HandleGlobalError가 우선순위 -1 한 번짜리 타이머로 부름 - 오류 창을 띄운 스레드가 끝난 뒤에야 돎 (점검 q1)
+KeyQueueErrHoldEnd() {
+    KeyQ.errHold := false
+}
+
+; [키 뗌] F키 뗌 단축키가 부름 - '누른 채' 기억(KeyQ.held)을 바로 지움 (30ms 타이머 KeyQueueHeldTick은 뗌 단축키가 안 걸린 때의 대비) - 점검 cap5
+;  - 긴 화면 읽기 동안에는 타이머가 못 돌고 '누름 -> 뗌 -> 다시 누름'이 한꺼번에 들어옴 -> 뗌을 차례대로 처리해야 둘째 누름을 자동 반복으로 버리지 않음
+KeyQueueUp(hk) {
+    k := RegExReplace(hk, "i)^[$*~]+|\s+up$")   ; '*F1 up' -> 'F1'
+    if KeyQ.held.Has(k)
+        KeyQ.held.Delete(k)
+}
+
+; [팝업 밖 F1~F4 작업] 단축키와 같은 함수 (FKeyDown·꺼내기 공통) / 반환: 그 키의 작업이 있으면 true (F5~는 팝업 밖에서 스크립트가 쓰지 않는 키 - false)
+KeyGlobalAction(k) {
+    switch k {
+        case "F1": ProcessFirstChromeData()
+        case "F2": ProcessStep3_Salesforce()
+        case "F3": ProcessStep4_SendMessage()
+        case "F4": ShowHistoryMenu()
+        default:   return false
+    }
+    return true
+}
+
+; [담기] F키 누름 단축키가 부름 - 반환 true = 선입력이 받음(줄에 담음 / 자동 반복이라 버림 -> 부른 단축키는 아무것도 안 함) / false = 지금처럼
+;  - 줄에 담은 누름('q')의 자동 반복은 담는 때가 아니어도 버림 (줄을 다 쓴 뒤 같은 누름이 F1 작업 등으로 새지 않게)
+;  - 확인창·안내창(IsConfirming)이면 담지 않고 남은 키 취소 -> 지금처럼 (작업 키는 '다른 작업 진행 중' 안내 / 작업 중 F5~는 버림)
+;  - 담지 않는 때(작업 밖·줄 빔)는 뗄 때까지 'd'로 기억만 -> 그 키로 시작한 작업 도중의 자동 반복은 버림 (새 누름으로 담지 않게)
+;    / 작업이 끝난 뒤의 'd' 자동 반복은 지금처럼 그 키 동작으로 (예전 그대로 - 바꾸지 않음)
+;  - 7.7.0 점검 (2026-10-28):
+;    · 오류 창이 떠 있는 동안(KeyQ.errHold)은 담지도 쓰지도 않고 버림 (q1 - 오류 창을 닫는 순간 그동안 누른 키로 작업·발송이 이어지지 않게)
+;    · 확인창 중 같은 누름의 자동 반복('d')은 조용히 버림 (gap3 - 같은 키 스레드 2개라 7.6.0처럼 버려지지 않고 '다른 작업 진행 중' 툴팁이 되풀이되던 것)
+KeyQueueTake(k) {
+    global IsConfirming
+    prev := KeyQ.held.Has(k) ? KeyQ.held[k] : ""
+    if (prev == "q")
+        return true
+    if (KeyQ.errHold) {   ; (뗄 때까지 'q' - 누른 채 오류 창을 닫아도 자동 반복이 작업으로 가지 않게 / 키마다 로그 한 줄 - 2차 확인)
+        if (prev == "")
+            Log("KEY  오류 뒤라 버림 " k)
+        KeyQueueHeld(k, "q")
+        return true
+    }
+    if (KeyQ.dupBlock) {   ; 7.7.1 같은 키 두 번 뒤 '이번 작업 동안 미리 누른 키 안 받음' (사용자 2026-10-30) - 담는 때가 끝나면 풂
+        if KeyQueueCapturing() {
+            if (prev == "")
+                Log("KEY  같은 키 두 번 뒤라 버림 " k)
+            KeyQueueHeld(k, "q")
+            return true
+        }
+        KeyQ.dupBlock := false
+    }
+    if (prev == "" && KeyQueueDup(k)) {   ; 7.7.1 같은 키를 짧게 두 번 (실수) -> 둘째는 담지도 쓰지도 않음 (작업 중이든 아니든 - 사용자 2026-10-30)
+        Log("KEY  같은 키 짧게 두 번 - 둘째 " k " 버림")
+        KeyQueueHeld(k, "q")              ; (뗄 때까지 그 누름의 자동 반복도 버림)
+        ; 작업 중(담는 때)이면 둘째가 실수였는지 일부러였는지 모름 -> 남은 키 취소 + 이번 작업이 끝날 때까지 미리 누른 키 안 받음
+        ;  (둘째만 버리면 뒤 키가 한 칸씩 밀려 엉뚱한 증상·추천으로 [저장] - 사용자 2026-10-30 '이번 작업 동안 미리 누른 키 안 받음')
+        if KeyQueueCapturing() {
+            KeyQueueCancel("같은 키 짧게 두 번", false)
+            KeyQ.dupBlock := true
+            Log("KEY  같은 키 두 번 -> 이번 작업 동안 미리 누른 키 안 받음")
+            Tip("⏹ 같은 키 두 번 - 선입력 멈춤", 2500)
+            UpdateHud()
+        }
+        return true
+    }
+    if (IsConfirming) {
+        KeyQueueCancel("확인창이 떠 있음")
+        if (prev == "d")
+            return true
+        KeyQueueHeld(k, "d")
+        return false
+    }
+    if !KeyQueueCapturing() {
+        KeyQueueHeld(k, "d")
+        return false
+    }
+    if (prev != "")          ; 바로 쓴 누름('d')을 아직 안 뗌 = 자동 반복 -> 버림
+        return true
+    KeyQ.list.Push(k)
+    KeyQueueHeld(k, "q")
+    Log("KEY  담음 " k " (줄: " KeyQueueText() ")")
+    UpdateHud()
+    SetTimer(KeyQueueTick, 50, -1)   ; 우선순위 -1 (꺼내기 - 위 설명)
+    return true
+}
+
+; [누른 키 기억] 뗄 때까지 (30ms마다 실제 키 상태 - 팝업 HeldKeys와 같은 방식)
+KeyQueueHeld(k, kind) {
+    KeyQ.held[k] := kind
+    SetTimer(KeyQueueHeldTick, 30)
+}
+KeyQueueHeldTick() {
+    for k in KeyQ.held.Clone()
+        if !GetKeyState(k, "P")
+            KeyQ.held.Delete(k)
+    if (!KeyQ.held.Count)
+        SetTimer(KeyQueueHeldTick, 0)
+}
+
+; [남은 키 글] 'F1 → F4 → F3' (HUD 줄·로그 공통)
+KeyQueueText() {
+    s := ""
+    for k in KeyQ.list
+        s .= ((A_Index > 1) ? " → " : "") k
+    return s
+}
+
+; [남은 키 모두 취소] why: 로그 이유 (고정 낱말·키 이름만) / showTip: 툴팁 '⏹ 선입력 취소됨' (새로고침 직전 등은 false)
+;  - 남은 키가 없으면 아무것도 안 함 (false) / 뗄 때까지 기억(KeyQ.held)은 그대로 - 담았던 누름의 자동 반복은 계속 버림
+;  - 작업 끝(멈춤·경고 붙은 완료 - KeyQueueOnEnd)·F3 끝 경고·클립보드 못 되돌림·전역 오류에서 부를 때는 showTip false
+;    (그 작업의 완료·경고·멈춤 안내를 덮지 않게 - 점검 deq8 / 취소는 로그·HUD 줄이 사라지는 것으로 앎)
+KeyQueueCancel(why, showTip := true) {
+    if (!KeyQ.list.Length)
+        return false
+    left := KeyQueueText()
+    KeyQ.list := []
+    KeyQ.expect := ""
+    SetTimer(KeyQueueTick, 0)
+    Log("KEY  선입력 취소 - " why " (버린 키: " left ")")
+    UpdateHud()
+    if (showTip)   ; (인자 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
+        Tip("⏹ 선입력 취소됨", 2000)
+    return true
+}
+
+; [앞 작업 끝] EndMacro가 그 작업의 첫 끝에만 부름 - 다음 단계를 정해 두기만 함 (남은 키가 없어도 정함: 끝난 뒤 Busy 틈에 담기는 키가 있음)
+;  - 추천 기다림: 추천 창 기다리기가 켜졌거나(RecommendWatchActive) 작업 정리 뒤 추천 메뉴를 바로 띄울 표시(F2RecMenuPending)
+KeyQueueOnEnd(name, result) {
+    global RecommendWatchActive, F2RecMenuPending
+    nx := KeyQueueExpect(name, result, RecommendWatchActive || F2RecMenuPending)
+    KeyQ.dupBlock := false   ; 7.7.1: 같은 키 두 번 뒤 '이번 작업 동안 안 받음'은 그 작업 끝까지
+    ; 7.7.1 F1 점검 note1 (사용자 2026-10-30 'F1 뒤 바로 잇는 F1은 취소'): F1 작업(콜대기·고객정보 기록) 끝 다음 키가 F1이면 취소
+    ;  (기록 중에 한 번 더 누른 F1 - 이어서 돌면 같은 고객을 업무.txt에 다시 적거나, 콜대기 중이면 통화 감지를 끔 / 7.6.0은 그 누름을 버렸음)
+    if (SubStr(nx, 1, 3) != "취소:" && SubStr(name, 1, 3) == "F1 " && KeyQ.list.Length && KeyQ.list[1] == "F1")
+        nx := "취소:F1 뒤 F1"
+    KeyQ.endTick := A_TickCount
+    if (SubStr(nx, 1, 3) == "취소:") {
+        KeyQ.expect := ""
+        KeyQueueCancel(SubStr(nx, 4), false)   ; 점검 deq8: 취소 툴팁 없음 - 작업이 띄운 완료·경고 툴팁을 덮지 않게 (취소는 로그·HUD 선입력 줄이 사라지는 것으로)
+        return
+    }
+    KeyQ.expect := nx
+}
+
+; [앞 작업 끝 -> 다음 단계] 순수 함수 (화면 없이 시험 - t10) - 코드에서 확인한 것만 정하고 모르면 취소
+;  - '완료(증상 선택 팝업으로)' (F2 1부): 증상 팝업이 이미 떠 있음 -> "popup"
+;  - '넘김 - 추천 창 없음(이력셋 팝업)': 이력셋 팝업이 곧 뜸 -> "popup" / '넘김 - 백그라운드 재확인(…)' -> 취소 / 그 밖의 '넘김'(F1 고객정보 추출로) -> "" (다음 키)
+;    (점검 deq1 2026-10-27: 백그라운드 재확인은 새 고객 화면을 아직 못 읽고 기록도 안 끝난 상태 - 미리 누른 F2가 직전 고객 화면에서 돌지 않게)
+;  - '중단 - …' -> 취소 (앞 작업 멈춤) / '완료(…)'·결과 없음 -> 취소 (경고 붙은 완료 - 사용자가 화면을 볼 일이 있음)
+;  - '완료': F2 2부 -> 추천 기다림이면 "recommend" / 아니면 취소 (같은 계약이라 AI 추천을 건너뜀 - 추천 메뉴가 안 오는데 미리 누른 키가 무엇을 위한 것인지 모름)
+;           상담결과 추천 선택 -> 이력셋 팝업이 곧 뜸 "popup" / 그 밖(이력셋 붙여넣기·F3·F1 등) -> "" (다음 키를 바로)
+;  - 반환: "" / "popup" / "recommend" / "취소:이유"
+KeyQueueExpect(name, result, recWait) {
+    if (result == "완료(증상 선택 팝업으로)")
+        return "popup"
+    if (SubStr(result, 1, 2) == "넘김") {
+        if InStr(result, "백그라운드 재확인")
+            return "취소:새 고객 화면을 아직 못 읽음 (백그라운드 재확인)"
+        return InStr(result, "이력셋 팝업") ? "popup" : ""
+    }
+    if (SubStr(result, 1, 2) == "중단")
+        return "취소:앞 작업 멈춤"
+    if (result != "완료")
+        return (result == "") ? "취소:앞 작업 결과 모름" : "취소:앞 작업이 경고 붙은 완료로 끝남"
+    if (name == "F2 상담입력 2부")
+        return recWait ? "recommend" : "취소:F2 끝 - 추천 메뉴를 기다리지 않음 (같은 계약)"
+    if (name == "상담결과 추천 선택")
+        return "popup"
+    return ""
+}
+
+; [평소 흐름 팝업] 증상·추천·이력셋·발송 (창 등록 winlock·물결 키 메뉴 tilde는 흐름 밖 -> 취소)
+KeyQueueFlowPopup(id) => (id == "symptom" || id == "recommend" || id == "history" || id == "sendopt")
+
+; [팝업 이름] 로그용 짧은 이름
+KeyQueuePopupName(id) {
+    static names := Map("symptom", "증상", "recommend", "추천", "history", "이력셋", "sendopt", "발송", "winlock", "창 등록", "tilde", "물결 키 메뉴")
+    return names.Has(id) ? names[id] : id
+}
+
+; [꺼내기 타이머] 우선순위 -1, 50ms (남은 키가 있는 동안만 - 줄이 비면 스스로 끔) - 위 머리 설명
+;  - 무엇을 넣을지는 KeyQueueNext가 정함 (기다림·취소면 "") -> 넣는 일(팝업 키·작업)은 이 함수 끝에서 try 밖으로
+;    (정하는 쪽에서 오류가 나면 남은 키를 버리고 타이머를 끔 - 50ms마다 오류 창이 되풀이되지 않게 / 넣은 작업의 오류는 평소처럼 전역 오류 처리)
+;  - 넣는 일은 평소 단축키와 같은 우선순위 0으로 (이 타이머는 -1 - 다른 스레드가 도는 동안 끼어들지 않으려고)
+;  - 점검 cap4 (2026-10-27): 처음부터 끝까지 KeyQ.starting을 올려 둠 -> 마지막 키를 줄에서 뺀 뒤 넣기 전 틈에 누른 키도 줄에 담음
+;    (그 틈에 누른 다음 키가 지금 팝업에 바로 들어가 순서가 바뀌던 문제)
+KeyQueueTick() {
+    popId := "", k := ""
+    KeyQ.starting += 1
+    try {
+        try {
+            k := KeyQueueNext(&popId)
+        } catch Any as e {
+            k := ""
+            KeyQ.list := [], KeyQ.expect := ""
+            SetTimer(KeyQueueTick, 0)
+            try Log("KEY  선입력 오류로 남은 키 버림: " e.Message)
+            try UpdateHud()
+        }
+        if (k == "")
+            return
+        Thread("Priority", 0)
+        if (popId != "")
+            PopupManager.HandleKey(k, true)   ; 셋째 뜻 fed: 팝업이 뜰 때 눌려 있던 키 무시(HeldKeys)를 거치지 않음
+        else
+            KeyGlobalAction(k)
+    } finally
+        KeyQ.starting -= 1
+}
+
+; [꺼낼 키 정하기] 반환: 지금 넣을 키 ("" = 기다림 또는 취소함) / popId: 넣을 팝업 ("" = 팝업 밖 F1~F4 작업)
+;  - 확인창·일시정지 -> 취소 / 작업·팝업에서 고른 작업이 도는 중 -> 기다림 (끝나면 EndMacro가 다음 단계를 정함)
+;  - 평소 흐름 팝업이 떠 있음 -> 그 팝업에 / 흐름 밖 팝업(창 등록·물결 키 메뉴) -> 취소
+;  - 작업·팝업 없음 -> 앞 작업 끝이 정한 다음 단계: 'recommend' 추천 감시가 도는 동안 기다림(한도 = [옵션] 추천대기초, 끝났는데 메뉴가 없으면 취소)
+;    / 'popup' 3초 안에 팝업이 안 뜨면 취소 / '' F1~F4 작업으로 (F5~F11은 팝업 밖에서 넣지 않고 취소 - 앱으로 보내지 않음)
+;  - 꺼낸 키는 로그('KEY  꺼냄')·HUD를 고친 뒤 넣기 직전에 팝업을 다시 보고, 그 사이 바뀌었으면(다른 스레드가 끼어든 드문 때) 넣지 않고 취소
+KeyQueueNext(&popId) {
+    global IsMacroRunning, IsConfirming, RecommendWatchActive, RecommendWaitSec
+    popId := ""
+    if (!KeyQ.list.Length) {
+        SetTimer(KeyQueueTick, 0)
+        return ""
+    }
+    if (IsConfirming)
+        return (KeyQueueCancel("확인창이 떠 있음"), "")
+    if (A_IsSuspended)            ; 일시정지 (남은 키가 있으면 F8은 담기므로 트레이 메뉴 등으로 켠 경우)
+        return (KeyQueueCancel("일시정지"), "")
+    if (IsMacroRunning || PopupManager.Busy)
+        return ""
+    if PopupManager.IsOpen {
+        if !KeyQueueFlowPopup(PopupManager.ActiveId)
+            return (KeyQueueCancel("흐름에 없는 창 (" KeyQueuePopupName(PopupManager.ActiveId) ")"), "")
+        popId := PopupManager.ActiveId
+        if !PopupManager.KeyMap.Has(KeyQ.list[1])   ; 점검 deq2: 그 팝업에 없는 키 (예: 증상이 5개인데 F7) -> 다음 키가 같은 팝업에 들어가지 않게 모두 취소
+            return (KeyQueueCancel(KeyQ.list[1] " - " KeyQueuePopupName(popId) " 팝업에 없는 키"), "")
+    } else {
+        waited := A_TickCount - KeyQ.endTick
+        if (KeyQ.expect == "recommend") {
+            if (RecommendWatchActive || waited < KeyQ.waitMs)
+                return ""
+            return (KeyQueueCancel("추천 메뉴가 안 뜸 (추천대기초 " RecommendWaitSec "초)"), "")
+        }
+        if (KeyQ.expect == "popup") {
+            if (waited < KeyQ.waitMs)
+                return ""
+            return (KeyQueueCancel("다음 창이 " (KeyQ.waitMs // 1000) "초 안에 안 뜸"), "")
+        }
+        if !RegExMatch(KeyQ.list[1], "^F[1-4]$")
+            return (KeyQueueCancel("팝업이 없을 때 " KeyQ.list[1] "는 넣지 않음"), "")
+    }
+    k := KeyQ.list.RemoveAt(1)
+    KeyQ.expect := ""
+    Log("KEY  꺼냄 " k " -> " ((popId != "") ? KeyQueuePopupName(popId) " 팝업" : k " 작업") (KeyQ.list.Length ? " (남은 키: " KeyQueueText() ")" : ""))
+    UpdateHud()
+    if ((PopupManager.IsOpen ? PopupManager.ActiveId : "") != popId) {
+        KeyQ.list.InsertAt(1, k)
+        KeyQueueCancel("넣기 직전 창이 바뀜")
+        popId := ""
+        return ""
+    }
+    return k
 }
 
 ; ##########################################################
@@ -2526,7 +2971,8 @@ class FlowScan {
                 rc := el.Rect
                 if (rc.w > 40 && rc.h > 0) {
                     rc.off      := el.Off
-                    rc.value    := Trim(UIAHelper.GetValue(el))
+                    v := UIAHelper.GetValue(el, &hp)
+                    rc.value    := hp ? Trim(v) : "(값 못 읽음)"   ; F3 점검 result2 (2026-10-30): 못 읽음을 ''(= '--없음--')로 보아 바꿀 값으로 판정하지 않게 (목록 밖 -> 콤보 준비 안 됨)
                     rc.expanded := wantExpand ? UIAHelper.GetExpandState(el) : -1
                     rc.enabled  := el.Enabled                    ; 로그용 (2026-10-26 - 판정에 쓰지 않음)
                     combos.Push(rc)
@@ -2993,12 +3439,12 @@ class FlowScan {
     ;    - v7 (결정 #121 - design_review B18): '무상' 라벨 글자(50020)는 받지 않음 (라벨로 대신 누르던 길을 뺌 / 텍스트 요소는 읽지 않는 개인정보 규칙과도 맞음)
     ;    - 반환 { isOpen, rowCells, radioGroup, freeRadio(selected 포함), bodyEdit }
     static ScanRecommendModal(chromeHwnd) {
-        res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, bodyEdit: 0 }
+        res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, otherPicked: false, bodyEdit: 0 }
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50013, 50029, 50032), "추천창")
         if !sc.ok
             return this.Keep("ScanRecommendModal", res)
         yMin := GetWinRect(chromeHwnd)[2] + 250   ; 창 상단 기준 상대값
-        bodies := [], groups := [], radios := [], dialogs := []
+        bodies := [], groups := [], radios := [], others := [], dialogs := []
         for el in sc {
             ct := el.CT
             if (ct == 50004) { ; Edit (처리내용 slds-textarea) - 뒤쪽 상담 화면의 같은 이름 칸과는 아래에서 구분
@@ -3013,13 +3459,14 @@ class FlowScan {
                     if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off)
                         groups.Push(rc)
                 }
-            } else if (ct == 50013) { ; RadioButton (무상)
-                if (Trim(el.Name) == "무상") {
-                    rc := el.Rect
-                    if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off) {
+            } else if (ct == 50013) { ; RadioButton (무상 / 7.7.1: 같은 그룹의 다른 항목 - 아래 otherPicked)
+                rc := el.Rect
+                if (rc.w > 0 && rc.h > 0 && rc.y > yMin && !el.Off) {
+                    if (Trim(el.Name) == "무상") {
                         rc.selected := UIAHelper.GetSelectedState(el)   ; 실시간 (1~2개)
                         radios.Push(rc)
-                    }
+                    } else
+                        others.Push(rc)   ; 선택 상태는 그룹을 정한 뒤 그룹 안 것만 읽음
                 }
             } else if (ct == 50029) { ; Item (체크박스 열 셀: divTableTRColForGeneralD-No)
                 if InStr(el.Cls, "divTableTRColForGeneralD-No") {
@@ -3052,6 +3499,15 @@ class FlowScan {
         for r in radios {
             if InGroup(r) {
                 res.freeRadio := r
+                break
+            }
+        }
+        ; [손으로 고른 유/무상] 7.7.1 F2 점검 rec1 (사용자 2026-10-30 '손으로 고친 곳은 넘기고 다른 스텝 진행'):
+        ;  같은 '유/무상' 그룹 안의 다른 라디오(유상)가 이미 골라져 있으면 otherPicked -> 추천 선택이 '무상'을 누르지 않음
+        ;  (사용자 확인 2026-10-30: 추천 창이 처음 뜰 때 유/무상은 둘 다 비어 있음 -> 골라져 있으면 손으로 고른 것)
+        for r in others {
+            if (InGroup(r) && UIAHelper.GetSelectedState(r.ref) == 1) {
+                res.otherPicked := true
                 break
             }
         }
@@ -3139,8 +3595,9 @@ class FlowScan {
                     this.DragAdd(drag, el, ct, name, rc)
                     if (rc.w > 100 && rc.h > 0 && rc.cy >= minY && !el.Off) {
                         if (wantSend) {   ; '보내기' 전 제목 확인 / 보낸 뒤 칸이 비워졌는지
-                            v := UIAHelper.GetValue(el)
+                            v := UIAHelper.GetValue(el, &hp)
                             rc.hasText := (Trim(v) != "")
+                            rc.readOk  := hp   ; 값 패턴을 읽음 (F3 점검 send1 2026-10-30: 읽기 실패도 ""라 보낸 뒤 확인이 '비워짐'으로 보지 않게)
                             if (name == "제목")
                                 rc.text := v
                         }
@@ -3452,6 +3909,7 @@ ShowConfigNotice() {
     }
     ; 확인창이 떠 있는 동안 F1~F4 시작 차단, Esc는 확인창 닫기로만 동작 (F2 계약번호 확인창과 같은 방식)
     ;  - 위 조건 때문에 콜대기(소프트폰 창을 못 찾는 중은 예외)·재확인·추천 감시가 모두 꺼져 있을 때만 뜸 -> 자동 기록이 이 표시에 막혀 버려지는 일 없음
+    KeyQueueCancel("설정 확인창")   ; 7.7.0 선입력 (사용자 2026-10-27): 평소 흐름에 없는 창 -> 남은 키 취소
     IsConfirming := true
     try MsgBox(msg, missing ? "설정 파일 없음" : "설정 파일 형식 확인", "Icon! 0x40000")   ; 0x40000 = 항상 위 (다른 창 뒤로 숨지 않도록)
     finally IsConfirming := false
@@ -3752,7 +4210,8 @@ OptionSpecs() {
         { key: "재확인초",   kind: "num",   def: 10,          min: 3,   max: 30 },    ; StaleRecheckSec (v7 - F1 직전 고객 화면 재확인, 초)
         { key: "CSMS조회",   kind: "onoff", def: true },                               ; CsmsLookupOn (v7 - F1 끝 CSMS 조회)
         { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },         ; F3ResultTarget (v7 - "" = F3 처리결과 단계 건너뜀)
-        { key: "단계기록",   kind: "onoff", def: true } ]                              ; StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄, 점검 모드 ②)
+        { key: "단계기록",   kind: "onoff", def: true },                               ; StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄, 점검 모드 ②)
+        { key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 } ] ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔)
     return specs
 }
 
@@ -3937,12 +4396,14 @@ ApplyOptions(data) {
     CsmsLookupOn      := OptionValue(data, "CSMS조회")   ; v7 - 다음 F1부터
     F3ResultTarget    := OptionValue(data, "처리결과")   ; v7 - 다음 F3부터 ("" = 처리결과 단계 건너뜀)
     StepLogOn         := OptionValue(data, "단계기록")   ; 사용자 요청 2026-10-24 - 다음 조건 대기부터 (라이브러리 WaitUntil의 'WAIT' 줄)
+    KeyQ.dupMs        := OptionValue(data, "같은키간격") ; 7.7.1 - 다음 F키 누름부터 (KeyQueueDup)
     RefreshScreenLabels()               ; v7 - 오류 파일 라벨 목록에 처리결과·기본검색어 이름 (q_answers Q2)
 
     summary := "팝업투명도 " popupA " · HUD투명도 " hudA " · 추천대기초 " recSec " · 기본검색어 " term
              . " · 로그 " (logOn ? "켜기" : "끄기") (data.Has("로그") ? "" : "(hud_config)") " · 로그보관일 " keep
              . " · 대기배율 " WaitScale " · 재확인초 " StaleRecheckSec " · CSMS조회 " (CsmsLookupOn ? "켜기" : "끄기")
              . " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
+             . " · 같은키간격 " KeyQ.dupMs
     first   := (lastSummary == "")      ; 이번이 처음 적용인지 (갱신 전에 잡아 둠 - 검토 지적 #20)
     changed := (summary != lastSummary) && (!first || data.Count > 0)
     lastSummary := summary
@@ -4169,12 +4630,14 @@ class PopupManager {
         return true                   ; 기본 동작(창 숨기기) 생략 - 창은 위에서 없앰
     }
 
-    static HandleKey(k) {
+    ; fed (7.7.0 선입력 - 사용자 2026-10-27): 선입력 줄에서 꺼낸 키 (KeyQueueTick) -> '팝업이 뜰 때 누르고 있던 키 무시'(HeldKeys)를 거치지 않음
+    ;  (미리 누른 키를 아직 누르고 있는 채 팝업이 떠도 그 키를 넣음 - 그 누름의 자동 반복은 선입력이 버림)
+    static HandleKey(k, fed := false) {
         if (!this.IsOpen)
             return false
         keyStr := StrUpper(String(k))
 
-        if (this.HeldKeys.Has(keyStr))   ; 팝업이 뜰 때부터 누르고 있던 키의 자동 반복 입력 -> 무시 (키를 뗀 뒤 다시 눌러야 선택)
+        if (!fed && this.HeldKeys.Has(keyStr))   ; 팝업이 뜰 때부터 누르고 있던 키의 자동 반복 입력 -> 무시 (키를 뗀 뒤 다시 눌러야 선택)
             return true
 
         if (this.KeyMap.Has(keyStr)) {
@@ -4385,7 +4848,7 @@ VarPick(which) {
 
 ; [선택 키 떼기 대기 - 붙여넣기 없는 경로] 변수삭제·빈 변수 안내처럼 바로 끝나는 선택에서도 선택 F키를 뗄 때까지 실행 중으로 표시하고 기다림
 ;  - 붙여넣기 경로(PasteToWorkWindow)와 같은 처리: 키를 계속 누르면 자동 반복이 팝업이 닫힌 상태의 F키(F5 새로고침·F8 일시정지 등)로 이어지던 문제 방지
-;    (실행 중 표시 동안 F5~F7·F9~F11은 진행 중 흡수 단축키가, F8은 '진행 중 무시'가, F12는 '고른 키 자동 반복 무시'가 받음)
+;    (실행 중 표시 동안 F5~F11은 선입력이 받음 - 새 누름은 줄에 담고 같은 누름의 자동 반복은 버림 / F12는 '고른 키 자동 반복 무시'가 받음)
 ;  - 다른 작업이 진행 중이면 그냥 끝냄 (그 작업이 이미 실행 중 표시를 켜 둠)
 WaitSelectKeysUpAbsorb(name) {
     if !CanStartMacro(true)
@@ -4527,7 +4990,7 @@ SymptomMenuInfoRows(ctx) {
 
 ; 증상 고름 -> F2 2부
 ;  - v7 결정 c71·w79 (2026-10-23): 다른 작업 중이면 미뤘다가 0.3초마다 다시 열던 길(타이머 함수)을 뺌 -> 안내만 하고 끝 (F2 다시)
-;    · 사실상 닿지 않는 길 (팝업이 열린 동안 통화 감시·설정 확인창이 양보하고, 작업 중 F키는 진행 중 흡수 단축키가 먼저 받음)
+;    · 사실상 닿지 않는 길 (팝업이 열린 동안 통화 감시·설정 확인창이 양보하고, 작업 중 F키는 선입력이 먼저 받아 줄에 담음)
 ;    · 이때 다른 작업이 클립보드를 쓰는 중일 수 있어 F2 클립보드 백업은 여기서 되돌리지 않음 -> 1부 결과(Step3Context)와 함께 남겨 두면
 ;      다음 F2가 시작할 때 되돌림 (ProcessStep3_Salesforce '잔여 팝업 정리' - 이 순서를 지킬 것)
 ;    · 멈춤 도우미(StopMacro)는 부르지 않음: 지금 도는 작업은 '다른 작업'이라 EndMacro를 부르면 그 작업의 실행 표시가 풀림
@@ -4781,15 +5244,22 @@ SaveHudPosition() {
 ;  - F8 일시정지로 숨겨져 있어도 값만 바뀜 (다시 보일 때 SetHudVisible이 또 부름)
 ;  - HUD 그리기 오류가 F1~F3 흐름을 멈추지 않게 try (로그 'HUD' 한 줄 - 오류 문구만, 고객 값 없음)
 ;  - 7.6.0 H1: 크기는 안쪽 크기로 맞춤 (HudSetClientSize - 테두리 때문에 Gui.Move를 쓰지 않음)
+;  - 7.7.0 (점검 지적 - 선입력): 그리는 동안 Critical (다른 스레드의 UpdateHud가 끼어들어 칸 만들기·y 누적이 섞이지 않게)
+;    · 선입력 키 단축키 스레드가 작업 스레드의 HudLayout 도중에 끼어들 수 있음 -> 그리는 몇 ms 동안만 끼어들기를 막고, 부른 스레드의 원래 값으로 되돌림
+;      (되돌리지 않으면 작업 스레드 전체가 Critical이 되어 Esc 비상 중지가 끼어들지 못함)
 UpdateHud() {
     global HudGui, HudWidth
     if (HudGui == "")
         return
+    prevCrit := A_IsCritical
+    Critical
     try {
         h := HudLayout()
         HudSetClientSize(HudWidth, h)
     } catch Any as e {
         try Log("HUD  줄 그리기 오류: " e.Message)
+    } finally {
+        Critical(prevCrit)   ; 0 = 끔 (개발 PC 시험 2026-10-27: Critical(0) 뒤 A_IsCritical 0)
     }
 }
 
@@ -4810,7 +5280,9 @@ HudSetClientSize(w, h) {
 ;  - 줄 3 '주소': 실사용자 주소 (F1 CSMS 결과) - 길면 HUD가 값 칸 안에서 줄을 바꿈 (HudLayout)
 ;  - 빈 값은 '-' / 칸 사이는 ' | ' / 값 안 줄바꿈·탭·빈칸 여럿은 빈칸 하나 (OneLineText)
 ;  - 제품군은 있을 때만 괄호로 붙임 (개발 결정: 둘 다 비면 '-' 하나 - 변수삭제 뒤 세 줄이 모두 '-'로 보이게 / 제품군만 있으면 '- (정수기)')
-;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦 - 7.7.0 '남은 키' 줄 자리)
+;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 하늘색 4FC3F7)
+;  - 줄 4 '선입력' (7.7.0 사용자 2026-10-27 - HUD 점검 H12): 남은 선입력 키가 있을 때만 'F1 → F4 → F3' (라벨 노랑 FFD54F - 추천 메뉴 [F4] 줄과 같은 색)
+;    · 다 쓰거나 취소되면 줄이 사라지고 HUD가 원래 높이로 (라벨 '선입력' 폭: 맑은 고딕 10 굵게 39px < 라벨 칸 44px - 개발 PC GDI 잼 2026-10-27)
 ;  - HUD 개선 (사용자 선택 2026-10-27 - 보이는 것만, 붙이는 값·업무.txt는 그대로):
 ;    · H6: 인입 줄 전화번호만 하이픈으로 보임 (HudPhone - 물결 메뉴 [F2] 미리보기·붙이는 값은 숫자만 그대로)
 ;    · H7: ARS 본인확인 고객(CurrentArsVerified)이면 인입 줄 이름 뒤 '(확인)' (이름이 빈 값이면 붙이지 않음 - '-' 그대로)
@@ -4827,6 +5299,8 @@ HudRows() {
     rows.Push({ label: "CSMS", text: HudVal(CurrentCsmsName) " | " HudVal(CurrentCsmsKind) " | " HudVal(CurrentContractNo) ((prod != "") ? " (" prod ")" : "")
               , filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup) })
     rows.Push({ label: "주소", text: HudVal(CurrentCsmsAddr), filled: HudAnyVal(CurrentCsmsAddr) })
+    if (KeyQ.list.Length)   ; 7.7.0 선입력: 남은 키가 있을 때만
+        rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F" })
     return rows
 }
 
@@ -4872,10 +5346,10 @@ HudPhone(p) {
 ; [한 줄 글] 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로, 앞뒤 빈칸 지움 (7.6.0 - HUD 칸·CSMS 이름·주소 저장 / 업무.txt 둘째·셋째 줄 CsmsNoteLines와 같은 규칙)
 OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
 
-; [HUD 줄 배치] 7.6.0 (사용자 2026-10-27) - HudRows의 줄마다 라벨 칸(왼쪽, 하늘색 굵게)·값 칸(오른쪽, 흰색 굵게, 왼쪽 맞춤)을 놓음
+; [HUD 줄 배치] 7.6.0 (사용자 2026-10-27) - HudRows의 줄마다 라벨 칸(왼쪽, 하늘색 굵게 - 7.7.0 '선입력' 줄은 노랑)·값 칸(오른쪽, 흰색 굵게, 왼쪽 맞춤)을 놓음
 ;  - 값 칸 높이 = 그 글을 값 칸 너비에서 줄 바꿈 했을 때의 높이 (HudTextH) -> 다음 줄은 그만큼 아래 / 반환: HUD 전체 높이 (논리 px)
 ;  - 글 칸은 줄 수만큼 처음 한 번 만들고(HudRowCtrls) 다음부터는 글·자리만 바꿈 / 줄이 줄면 남는 칸은 숨김
-;    (7.7.0 '남은 키' 줄처럼 HudRows에 줄을 더하면 칸이 더 생김)
+;    (7.7.0 '선입력' 줄처럼 HudRows에 줄을 더하면 칸이 더 생김 - 그 줄이 사라지면 칸은 숨김)
 ;  - 글 칸은 '&'를 그대로 보임 (SS_NOPREFIX 0x80) / 글 칸에 SS_NOTIFY가 없어 클릭은 HUD 창으로 감 (끌어 옮기기 그대로)
 ;  - 자리(논리 px - 화면 배율 100% 기준, Gui가 배율만큼 키움): 위아래 여백 6 · 라벨 칸 x10 너비 44 · 값 칸 x58 너비 372 · 줄 사이 3
 ;    (글꼴 맑은 고딕 10 굵게 - 예전 HUD 글과 같음 / 한 줄 높이는 글꼴로 잼 - 짐작: 약 18)
@@ -4892,11 +5366,17 @@ HudLayout() {
             lab := HudGui.Add("Text", "x" padX " y" y " w" labW " +0x80")
             HudGui.SetFont("s10 bold cWhite", "Malgun Gothic")
             val := HudGui.Add("Text", "x" valX " y" y " w" valW " +0x80")
-            HudRowCtrls.Push([lab, val, "White"])   ; [3] 값 칸 글색 (7.6.0 H3 - 흰색으로 만듦)
+            HudRowCtrls.Push([lab, val, "White", "4FC3F7"])   ; [3] 값 칸 글색 (7.6.0 H3 - 흰색으로 만듦) / [4] 라벨 글색 (7.7.0 - 하늘색으로 만듦)
         }
         lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2]
         lineH := HudTextH(val, "-", valW)
         h := Max(lineH, HudTextH(val, row.text, valW))
+        ; 7.7.0 (사용자 2026-10-27): 줄마다 라벨 글색 (row.labelColor - 없으면 하늘색 4FC3F7 / '선입력' 줄은 노랑) - 색이 바뀔 때만 글꼴을 다시 정함
+        wantLab := row.HasOwnProp("labelColor") ? row.labelColor : "4FC3F7"
+        if (HudRowCtrls[i][4] != wantLab) {
+            lab.SetFont("c" wantLab)
+            HudRowCtrls[i][4] := wantLab
+        }
         lab.Value := row.label
         ; 7.6.0 H3 (사용자 2026-10-27): 값이 하나도 없는 줄(모든 칸 '-')은 값 칸 글을 회색 777777, 하나라도 있으면 흰색 (색만 - 굵기·크기는 그대로)
         ;  (물결 메뉴 빈 줄 666666보다 조금 밝게 - HUD가 반투명이라 / 색이 바뀔 때만 글꼴을 다시 정함)
@@ -5019,6 +5499,7 @@ ProcessFirstChromeData() {
         ; [바로 보이는 안내] 2026-10-22 사용자 보고 - F1을 누르고 툴팁이 늦게 뜸 -> 누르자마자 진행 안내 (5초 뒤 저절로 사라짐)
         ;  (v7: 소프트폰 창 확인 뒤로 옮겨 등록 안내창 앞에 '누르는 중' 툴팁이 잠깐 뜨지 않게)
         Tip("⏳ [F1] 업무예약·콜대기 누르는 중...", 5000)
+        Sleep(-1)   ; 7.7.1 F1 점검 call1: 툴팁을 바로 그리게 메시지를 한 번 처리 (바로 뒤 크롬 전체 읽기 동안 안 그려져 F1을 또 누르기 쉬움 - F2와 같은 방식, 짐작)
         ; [이전 고객 화면 기준] 콜대기를 누르기 '전'에 상담 창에 보이는 인입번호를 기억 (창 활성화·키 입력 없이 읽기만)
         ;  - 콜대기 전이라 새 통화가 배정되지 않은 화면 -> 통화 연결 때 화면 번호가 이 값 그대로면 아직 이전 고객
         ;    (F1 없이 처리한 이전 고객도 걸러짐 / 마지막 F1 기록 번호는 LastRecordedPhone으로 따로 비교)
@@ -5440,6 +5921,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 
     if !CanStartMacro(true)   ; 다른 매크로 진행 중이면 조용히 무시 (통화 감지/재확인 타이머에서도 호출됨)
         return
+    ; 7.7.0 선입력 (사용자 2026-10-27): 통화 자동 기록(콜대기 감시 fromWatcher·미룬 통화 callEnded·직전 고객 재확인 preInfo)은 흐름에 없는 작업 -> 남은 키 취소
+    ;  (F1로 직접 시작한 기록은 그대로 - 미리 누른 키는 이 기록이 끝난 뒤 이어서 들어감)
+    if (fromWatcher || callEnded || IsObject(preInfo))
+        KeyQueueCancel("통화 자동 기록")
     BeginMacro("F1 고객정보 추출")
     runResult := ""   ; 완료·넘김 결과 (멈춤은 StopMacro가 '중단 - 이유'로 먼저 끝냄 - 이유에 고객 정보(번호·이름)를 넣지 않음)
     try {
@@ -5608,11 +6093,17 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 
         ; [최종 클립보드에 전화번호(인입번호) 보존] 업무.txt 기록 확인 직후 바로 (기록 줄에는 고객 이름이 있음)
         ;  - 아래 CSMS 단계(최대 수 초) 중 Esc·포커스 잃음으로 멈춰도 클립보드에 이름이 든 기록 줄이 남지 않도록 / CSMS 입력은 SendText라 클립보드를 쓰지 않음
-        A_Clipboard := phoneNum
+        ;  - 7.7.1 F1 점검 note4: try - 다른 프로그램이 클립보드를 1초 넘게 잡으면 대입이 오류 -> 기록은 끝났는데 'F1 멈춤'이 떠 다시 기록하게 되던 것 (7.4.0 fix-3과 같은 이유)
+        phoneClip := true
+        try A_Clipboard := phoneNum
+        catch {   ; (7.7.1 확인: 실패하면 기록 줄이 클립보드에 남으므로 로그 한 줄 + 아래 안내에서 '클립보드에 있음'을 뺌)
+            phoneClip := false
+            Log("CLIP 업무.txt 기록 뒤 전화번호를 클립보드에 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
+        }
         ; 아래 CSMS 단계에서 멈출 때 안내·오류 파일의 '이미 끝난 일' (기록이 끝났는지 몰라 다시 기록하는 일 방지)
         ;  - [점검 B2 2026-10-24] [옵션] CSMS조회 = 끄기면 조회를 하라고 적지 않음 (2번 탭 이동만 남음)
-        BgStopNote := CsmsLookupOn ? "업무.txt 기록은 이미 끝났습니다. CSMS 조회만 직접 해 주세요. (전화번호는 클립보드에 있습니다)"
-                                   : "업무.txt 기록은 이미 끝났습니다 (2번 탭 이동만 남음 - 전화번호는 클립보드에 있습니다)"
+        BgStopNote := CsmsLookupOn ? "업무.txt 기록은 이미 끝났습니다. CSMS 조회만 직접 해 주세요." (phoneClip ? " (전화번호는 클립보드에 있습니다)" : "")
+                                   : "업무.txt 기록은 이미 끝났습니다 (2번 탭 이동만 남음" (phoneClip ? " - 전화번호는 클립보드에 있습니다)" : ")")
 
         ; [2번 탭 + CSMS 조회] 상담 크롬 창 다시 활성화 -> 2번 탭으로 이동 (Ctrl + 2)
         ;  - 상담 창 활성화에 실패하면 소프트폰 등 다른 크롬 창에 Ctrl+2가 들어가지 않도록 탭 이동 생략
@@ -6273,9 +6764,14 @@ WriteNotepadSecondLine(first, second, &pasteSent := false) {
     if (SubStr(norm, 1, pos + 1) !== first "`n")
         return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다."
     ; [클립보드 안착] 점검 f1note-2: 비우기 -> 넣기 -> 들어간 것을 확인(ClipWait 1초)한 뒤 짧은 쉼 / 확인이 안 되면 붙이지 않음 (앞 클립보드를 붙이지 않게)
-    A_Clipboard := ""
-    A_Clipboard := "`r`n" second   ; 줄바꿈까지 한 번에 붙여넣기 (Enter를 따로 보내지 않음)
-    if !ClipWait(1)
+    ;  - 7.7.1 F1 점검 csms4: try - 클립보드가 1초 넘게 잠기면 대입이 오류 -> 전역 오류 'F1 멈춤'으로 가지 않고 같은 '넣지 못함'으로
+    clipOk := false
+    try {
+        A_Clipboard := ""
+        A_Clipboard := "`r`n" second   ; 줄바꿈까지 한 번에 붙여넣기 (Enter를 따로 보내지 않음)
+        clipOk := ClipWait(1)
+    }
+    if !clipOk
         return "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
     Sleep(30)
     ; [커서 자리] EM_SETSEL(첫 줄 끝) -> EM_GETSEL(낮은 16비트 = 시작, 높은 16비트 = 끝 / 위치가 65535를 넘으면 -1)로 확인 - 붙이기 바로 전
@@ -6399,11 +6895,16 @@ ProcessStep3_Salesforce() {
 
     if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
         return
+    ; 7.7.0 점검 hk2 (사용자 2026-10-28 'F2 누르자마자 툴팁'): 아래 추천 창 확인(크롬 창 전체 읽기, 업무 PC 약 1.25초) 동안 화면에 아무 표시가 없어
+    ;  F2를 한 번 더 누르기 쉬움 -> 선입력이 그 둘째 F2를 '증상 2번'으로 담아 서랍 [저장]까지 감 -> 누르자마자 진행 툴팁 (아래에서 한 번 더 띄움)
+    Tip("🚀 [F2] 상담 입력 중...", 0)
+    Sleep(-1)   ; 툴팁을 바로 그리게 메시지를 한 번 처리 (바로 뒤 긴 화면 읽기 동안에는 그려지지 않을 수 있음 - 2차 확인 짐작)
 
     ; [상담 결과 추천 창이 이미 떠 있으면 추천 메뉴로] 열림 여부만 보는 가벼운 스캔 (편집칸만)
     ;  - 판정 불가(-1)는 '아님'으로 봄 (v7 design_f2: 0.1초 뒤 다시 읽기 뺌 - 뒤 단계의 클릭 전 가림 확인(RecModalBlocks)이 다시 봄)
     chkHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_group SfBrowser")
     if (chkHwnd && FlowScan.IsRecommendModalOpen(chkHwnd) == 1) {
+        HideTip()   ; (위 진행 툴팁 - 상담 입력으로 가지 않음)
         ShowRecommendMenu()
         return
     }
@@ -6572,6 +7073,7 @@ ProcessStep3_Salesforce() {
                  . "계약번호 : " extractedNo
                  . "`n제품군   : " (extractedProduct != "" ? extractedProduct : "(미확인 - 기본 '" GetProductInfo("").mid "'로 검색)")
                  . (CurrentPhoneNumber != "" ? "`n현재 인입 : " CurrentPhoneNumber : "")
+            KeyQueueCancel("계약번호 확인창")   ; 7.7.0 선입력 (사용자 2026-10-27): 평소 흐름에 없는 창 -> 남은 키 취소 (확인창이 떠 있는 동안 누른 키는 담지 않음)
             IsConfirming := true
             ; 콜대기 중이면 확인창이 떠 있는 동안 통화 연결만 따로 확인해 기억 (ConfirmCallScanTick - 그 사이 연결됐다 끝난 통화가 빠지지 않도록)
             if (IsWaitingCall)
@@ -7288,6 +7790,9 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         if RecModalBlocks("[저장] 클릭")
             return
         ; [클릭 뒤 대기 80ms] 저장은 세일즈포스가 따로(병렬로) 처리 (업무 PC 실측 ⑪: 저장 뒤 약 1~1.5초에 서랍 검색 목록이 비워짐)
+        ;  - 7.7.1 F2 점검 p21 (2026-10-30): 누른 직후 포커스를 잃어 SafeClick이 멈추는 길도 이 메모가 안내창에 붙게 누르기 전에 둠
+        ;    (예전: 누른 뒤에 넣어 그 길의 안내가 '다시 실행'만 -> 다시 하면 [저장]이 두 번 / F3 [저장]·'보내기'와 같은 방식)
+        BgStopNote := "서랍 [저장]이 눌렸는지(서랍 검색 목록이 비워졌는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요. 눌렸으면 다시 저장하지 마세요."
         if !SafeClick(drawerNow.saveBtn, 80)
             return
         saveTick := A_TickCount
@@ -7615,8 +8120,22 @@ ProcessRecommendSelect(choice) {
                 RecStop("추천 " need "번 행 못 찾음 (잡힌 행 " modal.rowCells.Length "개)", "추천 창에서 유형 직접 고른 뒤 무상·처리내용 입력, 이력셋은 F4", [50029])
                 return
             }
+            ; [손으로 고친 유형] 7.7.1 F2 점검 rec1·rec2 (사용자 2026-10-30 '손으로 고친 곳은 넘기고 다른 스텝 진행'):
+            ;  추천 창이 처음 뜰 때 유형 체크는 모두 비어 있음(사용자 확인) -> 이미 체크된 행이 있으면 손으로 고른 것으로 보고 유형 체크를 건너뜀
+            ;  (고른 행이 이미 체크돼 있으면 누르면 풀리므로 그때도 건너뜀 - 예전: 눌러서 풀린 뒤 멈춤)
+            rowBefore := -1, checkedN := 0                ; 누르기 전 그 행 체크 상태 (1 체크 / 0 아님 / -1 판정 불가)
+            for i, rc in modal.rowCells {
+                cs := UIAHelper.InnerCheckState(rc)
+                if (i == need)
+                    rowBefore := cs
+                if (cs == 1)
+                    checkedN += 1
+            }
+            if (checkedN > 0)
+                Log("REC  유형이 이미 체크돼 있음(" ((rowBefore == 1) ? need "번" : "다른 행") ") -> 유형 체크 건너뜀 (손으로 고른 것으로 봄)")
+        }
+        if (need && checkedN == 0) {
             Tip("📌 [추천] " need "번 유형 선택 중...", 0)
-            rowBefore := UIAHelper.InnerCheckState(row)   ; 누르기 전 그 행 체크 상태 (1 체크 / 0 아님 / -1 판정 불가)
             if !SafeClick(row, 60)                       ; 체크 칸 -> 안의 체크박스에 동작 (UIAHelper.ClickElement - InnerTarget, 점은 행 가운데 - 7.0.3 정리: 기본값과 같은 점 인자를 뺌)
                 return
             ; 체크 뒤 추천 창이 다시 그려질 수 있으므로 무상·처리내용은 새 스캔 요소로 누름 (보이는 즉시 진행, 최대 2초 x 대기배율)
@@ -7646,7 +8165,13 @@ ProcessRecommendSelect(choice) {
         ;  - 짐작 (design_f2 12장 R4·실측 M10): 업무 PC에서 '무상' 선택 상태가 -1(판정 불가)로만 읽히면 매번 멈춤 -> 오류 파일로 확인
         ;  - 라디오를 못 찾으면 누르지 않고 진행 -> 이력셋 팝업 뒤 안내 (w144 - 지금 동작 그대로)
         F2Step("'무상' 선택")
-        if (modal.freeRadio) {
+        ;  - 7.7.1 F2 점검 rec1 (사용자 2026-10-30): 이미 '무상'이면 누르지 않음 / 같은 그룹의 다른 값(유상)이 골라져 있으면 손으로 고른 것으로 보고 건너뜀
+        ;    (처음 뜰 때 유/무상은 둘 다 비어 있음 - 사용자 확인 / ScanRecommendModal.otherPicked)
+        if (modal.freeRadio && modal.freeRadio.selected == 1)
+            Log("REC  '무상' 이미 골라져 있음 -> 누르지 않음")
+        else if (OptGet(modal, "otherPicked", false))
+            Log("REC  유/무상이 이미 다른 값으로 골라져 있음 -> '무상' 건너뜀 (손으로 고른 것으로 봄)")
+        else if (modal.freeRadio) {
             Tip("📌 [추천] '무상' 선택 중...", 0)
             if !SafeClick(modal.freeRadio, 60)   ; w142 (신호 대기로): 120 -> 60 (바로 뒤 선택 확인이 신호)
                 return
@@ -8044,9 +8569,14 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
     if !WaitUntil(BodyEmpty, WaitMs(1000), 50)
         return F3Stop("내용 입력", "'내용' 칸을 비운 것을 확인하지 못함", "제목만 입력됨", hint)
     ; [클립보드에 본문] c159 ②: 클릭 전에 미리 넣던 시간 겹치기를 빼고 빈 칸 확인 뒤에 넣음 / ClipWait 실패면 붙이지 않고 멈춤 (design_f3 15장 해석 4 - 원래 클립보드가 붙지 않게)
-    A_Clipboard := ""
-    A_Clipboard := body
-    if !ClipWait(1)
+    ;  - F3 점검 common4 (2026-10-30): 다른 프로그램이 클립보드를 1초 넘게 잡으면 대입이 오류를 던짐 -> 오류 창 대신 같은 멈춤으로 (try)
+    clipOk := false
+    try {
+        A_Clipboard := ""
+        A_Clipboard := body
+        clipOk := ClipWait(1)
+    }
+    if !clipOk
         return F3Stop("내용 입력", "클립보드에 내용을 넣지 못함", "제목만 입력됨")
     Sleep(80)   ; 클립보드 안착 (짧은 쉼 - 대기배율 안 곱함)
     ; 붙이기 전 칸이 빈 것을 위에서 확인함 -> '빈 칸 확인함'(knownEmpty)으로 부름: 최소 대기 없이 반영 확인 (design_review B5)
@@ -8126,6 +8656,8 @@ F3Finish(st, out) {
     else
         msg := "✅ [F3] 완료" (out.sent ? " - 보내기" (out.reset ? "·변수삭제" : "") : ""), ms := out.sent ? 2000 : 1500
     tail := ((st.warn != "") ? " · " st.warn : "") (clipFail ? " · 클립보드 확인" : "")
+    if (tail != "")   ; 7.7.0 점검 deq7: 처리결과 못 바꿈·클립보드 못 되돌림은 결과 글이 '완료'라 이어지던 것 -> 남은 키 취소 (이 경고를 다음 작업 툴팁이 덮지 않게)
+        KeyQueueCancel("F3 끝 안내에 경고", false)
     Tip(msg tail, (tail != "") ? Max(ms, 3000) : ms)
 }
 
@@ -8151,7 +8683,7 @@ F3ApplyRecommend(hwnd) {
         return F3Stop("추천 창 적용", !a.ok ? "화면 읽기 실패" : (a.btnCount > 1) ? "'적용' 단추 " a.btnCount "개(여럿 - 누르지 않음)"
                     : a.btn ? "'적용' 단추 사용 불가" : "추천 창 안 '적용' 단추 못 찾음", "", hint)
     Log("F3   추천 창이 떠 있음 -> '적용' 누름")
-    BgStopNote := "추천 창 '적용'을 누르지 못했습니다 - 화면에서 '적용'을 직접 누른 뒤 F3를 다시 눌러 주세요"
+    BgStopNote := "추천 창 '적용'이 눌렸는지(추천 창이 닫혔는지) 화면을 확인한 뒤, 안 눌렸으면 직접 누르고 F3를 다시 눌러 주세요"   ; (F3 점검 common2 - 누른 뒤 포커스를 잃은 멈춤에도 맞게)
     if !SafeClick(a.btn, 60)
         return { act: "handled" }
     BgStopNote := ""
@@ -8207,8 +8739,8 @@ F3ResultKnown(v, target) {
             return true
     return false
 }
-; 로그용 처리결과 값 글 - 목록 값이면 '값'(20자까지), 아니면 '(목록 밖 값 n자)'
-F3ValText(v, target) => F3ResultKnown(v, target) ? "'" SubStr(v, 1, 20) "'" : "(목록 밖 값 " StrLen(v) "자)"
+; 로그용 처리결과 값 글 - 목록 값이면 '값'(20자까지), 값을 못 읽었으면 '(값 못 읽음)'(7.7.1 - ScanResultField), 아니면 '(목록 밖 값 n자)'
+F3ValText(v, target) => F3ResultKnown(v, target) ? "'" SubStr(v, 1, 20) "'" : (v == "(값 못 읽음)") ? v : "(목록 밖 값 " StrLen(v) "자)"
 
 F3SetResult(hwnd) {
     global F3ResultTarget, BgStopNote
@@ -8299,7 +8831,7 @@ F3SetResult(hwnd) {
         en := OptGet(s.combo, "enabled", "-")
         if (!done) {
             if !ComboReady(s)   ; 점검 f3-1·f3-3: 아직 사용 불가·목록 밖 값 -> 그 값으로 판정하지 않음 (누르지 않음)
-                return Block("편집 칸 콤보가 준비되지 않음 (" ((en == 0) ? "사용 불가" : "목록 밖 값 " StrLen(s.combo.value) "자") " - " ms "ms 기다림)")
+                return Block("편집 칸 콤보가 준비되지 않음 (" ((en == 0) ? "사용 불가" : (s.combo.value == "(값 못 읽음)") ? "값 못 읽음" : "목록 밖 값 " StrLen(s.combo.value) "자") " - " ms "ms 기다림)")
             Log("F3   처리결과 콤보 준비 기다림 한도 넘김 " ms "ms -> 마지막 읽기로 판정 (콤보 사용가능 " en " / 값 " F3ValText(s.combo.value, target) ")")
         } else if (readN > 1 || !ComboReady(first))
             Log("F3   처리결과 콤보 준비 기다림 " ms "ms (읽기 " readN "번 / 처음 콤보 사용가능 " OptGet(first.combo, "enabled", "-") " / 값 " F3ValText(first.combo.value, target) ")")
@@ -8394,7 +8926,8 @@ F3SetResult(hwnd) {
                    : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
     loadBase := OptGet(s, "loading", 0)   ; 7.2.1: 누르기 직전 로딩 개수 (늘 떠 있는 것 포함 - 업무 PC 편집 화면 2개)
     baseInfo := OptGet(s, "loadingInfo", "")   ; 그 읽기의 후보 정보 (진단 줄과 다른 읽기일 수 있음 - 저장 확인 줄에 남김, 7.2.1 점검 F3)
-    BgStopNote := "처리결과는 '" want "'로 골라 두었고 [저장]은 누르지 못했습니다 - 화면에서 [저장]을 직접 눌러 주세요"   ; c156: [저장] 앞 메모는 남김
+    ; c156: [저장] 앞 메모는 남김 / F3 점검 common2 (2026-10-30): 누른 뒤 포커스를 잃어 멈춰도 같은 메모가 쓰이므로 '보내기'처럼 '눌렸는지 확인 뒤 안 됐으면 직접'
+    BgStopNote := "처리결과는 '" want "'로 골라 두었습니다. [저장]이 눌렸는지(편집 칸이 닫혔는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요"
     if !SafeClick(s.save, 60)
         return { act: "handled" }
     BgStopNote := ""
@@ -8555,9 +9088,16 @@ F3PressSend(hwnd, startY, tabMinY) {
 
     ; 발송 확인: 제목·내용 칸이 둘 다 비워짐 (칸을 잠깐 못 찾는 다시 그리기 중에는 계속 기다림)
     ;  - 최적화 F3-4 (2026-10-24): 이 확인은 칸 값만 보므로 '보내기' 단추는 받지 않음 (wantBtn false - 확인 읽기마다 페이지 단추 전달을 뺌)
-    e := 0
-    if WaitUntil(() => ((e := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true, false)).titleEdit && e.bodyEdit
-                        && !e.titleEdit.hasText && !e.bodyEdit.hasText), WaitMs(6000), 150) {
+    ;  - F3 점검 send1 (2026-10-30): 값을 실제로 읽은(readOk) 두 칸이 빈 읽기가 두 번 연달아일 때만 확인 (읽기 150ms 늘어남)
+    ;    (다시 그리는 순간 칸이 사라지면 값 읽기 실패도 ""로 읽혀, 보내기가 안 됐는데 '완료'·변수삭제로 가던 길)
+    e := 0, emptyN := 0
+    SentEmpty() {
+        e := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true, false)
+        ok := e.titleEdit && e.bodyEdit && e.titleEdit.readOk && e.bodyEdit.readOk && !e.titleEdit.hasText && !e.bodyEdit.hasText
+        emptyN := ok ? emptyN + 1 : 0
+        return (emptyN >= 2)
+    }
+    if WaitUntil(SentEmpty, WaitMs(6000), 150) {
         Log("F3   발송 확인 (제목·내용 칸 비워짐)")
         return { act: "sent" }
     }

@@ -5,6 +5,12 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ; [1단계 흉내 실행] 실제 salesforce_auto_v7.ahk에서 뗀 블록(t1_blocks.ahk - extract_blocks.ps1 -Fake)으로 멈춤 한 길을 돌려 봄
 ;  - 안내창·툴팁은 가짜(FakeMsgBox·FakeToolTip)가 출력만 함 / 클립보드·키·창 조작 없음 / 화면 읽기 없음
 #Include %A_ScriptDir%\t1_blocks.ahk
+; 7.7.0 선입력: EndMacro가 작업의 첫 끝에만 부름 (이름·결과만 적음 - 선입력 시험은 t10_keyq)
+global KQEnds := []
+KeyQueueOnEnd(name, result) {
+    global KQEnds
+    KQEnds.Push(name "|" result)
+}
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", WaitScale := 1.0, BgStopNote := ""
 global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
@@ -82,6 +88,7 @@ EndMacro("중단 - finally 두 번째 (기록 안 돼야 함)")
 lg := AutoLog()
 Check("RUN 중단 줄 1번", CountIn(lg, "RUN  [F2 상담입력 1부] 중단 - 구독계약번호 칸 커서 확인 안 됨") == 1)
 Check("두 번째 EndMacro 무동작", !InStr(lg, "finally 두 번째"))
+Check("7.7.0 선입력 KeyQueueOnEnd는 첫 끝에만 (작업 이름·멈춤 결과 / 두 번째 EndMacro는 안 부름)", KQEnds.Length == 1 && KQEnds[1] == "F2 상담입력 1부|중단 - 구독계약번호 칸 커서 확인 안 됨", KQEnds.Length ? KQEnds[KQEnds.Length] : "없음")
 Check("STOP 줄에 파일 이름 그대로(날짜 안 가림)", InStr(lg, "| 기록 " f3) > 0)
 body := FileRead(LogDir "\" f3, "UTF-8")
 Check("tip 번호가 로그에 없음", !InStr(lg, "87654321") && !InStr(lg, "876***21"))

@@ -262,7 +262,7 @@ Check("T3-9b 이름표 '진단' = lastLen·lastHwnd만 (결정 읽기 값 그대
 ; ==========================================================
 UIAHelper.DefineProp("Scan", { Call: FakeScan })
 UIAHelper.DefineProp("GetSelectedState", { Call: (cls, el) => 1 })
-UIAHelper.DefineProp("GetValue", { Call: (cls, el, &hasPat := false) => (el.HasOwnProp("val") ? el.val : "") })
+UIAHelper.DefineProp("GetValue", { Call: (cls, el, &hasPat := false) => (hasPat := !el.HasOwnProp("noPat"), (hasPat && el.HasOwnProp("val")) ? el.val : "") })   ; (7.7.1: 실제 GetValue처럼 hasPat을 채움 - noPat이면 값 패턴 없음)
 UIAHelper.DefineProp("GetExpandState", { Call: (cls, el) => -1 })
 UIAHelper.DefineProp("InSubList", { Call: (cls, el, listName) => false })
 geo := { left: 0, top: 0, right: 1936, bottom: 1048 }
@@ -381,6 +381,11 @@ Check("T4-10b 로딩 1 (화면 안·이름 없음·80x60 이하만)", f.loading 
 Check("T4-10c [저장] 안 1·밖 1·크기0 1 / [취소] 안 1·밖 1·크기0 0 / 짝 1 (화면 안만)", f.saveOn == 1 && f.saveOff == 1 && f.saveZero == 1 && f.cancelOn == 1 && f.cancelOff == 1 && f.cancelZero == 0
     && f.pairs == 1 && f.save.ref == svOn && f.save.enabled == 1, f.saveOn f.saveOff f.saveZero f.cancelOn f.cancelOff f.cancelZero " 짝 " f.pairs)
 Check("T4-10d 콤보 사용가능(로그용)·값", f.combo && f.combo.enabled == 1 && f.combo.value == "기타_부재")
+np := FE("처리결과", 50003, 100, 500, 300, 30), np.noPat := true
+NextScan := FS([np])
+fnp := FlowScan.ScanResultField(1)
+NextScan := FS([cbx, svOn, cnOn, svOff, cnOff, svZero, ldOn, ldOff, ldZero, ldBig, ldNamed]), f := FlowScan.ScanResultField(1)   ; (아래 T4-10e가 보는 마지막 결과를 되돌림)
+Check("T4-10d2 콤보 값 패턴 없음 -> '(값 못 읽음)' (''=--없음--으로 보지 않음 - 7.7.1 F3 점검 result2)", fnp.combo && fnp.combo.value == "(값 못 읽음)", fnp.combo ? fnp.combo.value : "콤보 없음")
 Check("T4-10e 결정 읽기: 마지막 결과 기억 (Keep)", FlowScan.kept.name == "ScanResultField" && FlowScan.kept.res.loading == 1 && FlowScan.kept.res.pairs == 1 && FlowScan.kept.res.combo.value == "기타_부재")
 Check("T4-10e2 기억은 베낀 값만 (감싸개·스캔 목록을 쥐지 않음)", FlowScan.kept.res != f && !FlowScan.kept.res.combo.HasOwnProp("ref") && !FlowScan.kept.res.save.HasOwnProp("ref") && FlowScan.kept.res.save._rect && FlowScan.kept.res.save.enabled == 1)
 NextScan := FS([], -1)
