@@ -11,10 +11,11 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SafeGetFileStamp', 'ReadTextAuto', 'E
          'ProductCellLooksWrong', 'SymptomMenuInfoRows', 'FitOneLine', 'SelectSymptom', 'SymptomMenuCancel',
          'StopWorkPaste', 'WaitWorkFocus', 'ChromeEditFocused', 'NotepadBodyFocused', 'WaitSelectKeysUp',
          'ResetSessionVariables', 'VarPick', 'ShowHistoryMenu', 'BindAction',   # 7.3.0 생년월일 변수 (변수삭제·VarPick birth / 7.6.0: '생년월일' 줄은 물결 키 메뉴, F4 팝업은 이력셋만)
-         'HudRows', 'HudVal', 'OneLineText', 'HudAnyVal', 'HudPhone',           # 7.6.0 HUD 3줄 글 (화면 없이 - HudLayout·HudTextH·HudSetClientSize는 창이 있어야 해 빼고 문법 검사만) / H3 값 있음·H6 전화번호 모양
+         'HudRows', 'HudVal', 'OneLineText', 'HudAnyVal', 'HudPhone', 'HudPartsRow', 'HudNamesDiffer', 'HudPartsForDraw', 'HudPiecesFit', 'HudNoFitLogText',   # 0.0.1 색 조각 (순수 함수) / 7.6.0 HUD 3줄 글 (화면 없이 - HudLayout·HudTextH·HudSetClientSize는 창이 있어야 해 빼고 문법 검사만) / H3 값 있음·H6 전화번호 모양
          'ShowTildeMenu', 'TildeMenuItems', 'TildeMenuRows', 'SessionVarText', 'SessionVarLabel',   # 7.6.0 물결 키 메뉴
-         'class:KeyQ', 'KeyQueueText',   # 7.7.0 선입력: HudRows '선입력' 줄·WaitSelectKeysUp이 봄 (선입력 자체 시험은 t10_keyq)
-         'HudPosOnScreen'                # 7.7.2 HUD 자리가 화면 안인지 (MonitorFromPoint - 이 PC 모니터로 읽기만)
+         'class:KeyQ', 'KeyQueueText', 'KeyQueueHeld', 'KeyQueueHeldTick',   # 7.7.0 선입력: HudRows '선입력' 줄·WaitSelectKeysUp이 봄 (선입력 자체 시험은 t10_keyq) / 0.0.1 WaitSelectKeysUp 한도 넘김 'q'
+         'HudPosOnScreen',               # 7.7.2 HUD 자리가 화면 안인지 (MonitorFromPoint - 이 PC 모니터로 읽기만)
+         'HKLibFixFile'                  # 0.0.1 판 확인 - 다시 붙일 파일 (옛 번호 라이브러리는 낮은 판)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 # 7.6.0 점검 menu1: 실제 PasteToWorkWindow를 RealPasteToWorkWindow로 따로 떼어 t4p_blocks.ahk로 ('VAR' 로그가 작업 시작 뒤인지 - t4 11절)

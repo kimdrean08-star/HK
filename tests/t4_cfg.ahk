@@ -71,6 +71,7 @@ class PopupManager {
 }
 ; 7.6.0 HUD 새 값 (HudRows·물결 메뉴·변수삭제가 씀)
 global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentArsVerified := false   ; (+ H7 본인확인)
+global CurrentCsmsPhone := ""   ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호' - 숫자만)
 ; 7.6.0 점검 menu1: RealPasteToWorkWindow 시험용 가짜 (클립보드·작업 시작/끝·붙여넣기 확인 - 창·키를 건드리지 않음, PrevHwnd 0이면 창 전환 없음)
 global FakeClipboard := "원래", FakePasteRes := 1
 FakeClipWait(*) => true
@@ -418,7 +419,7 @@ CurrentBirthDate := ""
 LoadSessionState()
 Check("예전 상태 파일(항목 없음) -> 빈 값 그대로", CurrentBirthDate, "")
 CurrentBirthDate := "123-45-67890"
-; 7.6.0: '생년월일' 줄은 F4 팝업에서 물결 키 메뉴 [F4]로 옮김 (VarPick birth 그대로)
+; 7.6.0: '생년월일' 줄은 F4 팝업에서 물결 키 메뉴 [F4]로 옮김 (VarPick birth 그대로) / 0.0.1: [F4] 계약자 전화번호가 들어가 [F5]로
 PrevHwnd := 0, PopupManager.shown := 0
 ShowTildeMenu()
 birthRow := 0
@@ -426,7 +427,7 @@ if IsObject(PopupManager.shown)
     for rw in PopupManager.shown.rows
         if (rw.HasOwnProp("text") && InStr(rw.text, "생년월일 :"))
             birthRow := rw
-Check("물결 메뉴 '생년월일' 줄 (값) 키 F4", IsObject(birthRow) ? birthRow.text "|" birthRow.key : "", "[F4]  생년월일 : 123-45-67890|F4")
+Check("물결 메뉴 '생년월일' 줄 (값) 키 F5 (0.0.1 - 예전 F4)", IsObject(birthRow) ? birthRow.text "|" birthRow.key : "", "[F5]  생년월일 : 123-45-67890|F5")
 Pasted := [], PastedItems := [], LogLines := []
 if IsObject(birthRow)
     birthRow.action.Call()
@@ -444,13 +445,14 @@ VarPick("reset")
 Check("변수삭제 -> 생년월일 지움 + 저장 파일도 빈 값", CurrentBirthDate "|" IniRead(HudIniFile, "Session", "BirthDate", "?"), "|")
 try FileDelete(HudIniFile)
 
-; ---------- 10) 7.6.0 HUD 3줄·물결 키 메뉴·변수삭제 (사용자 2026-10-27) ----------
-Out("10) HUD 3줄·물결 키 메뉴 (7.6.0)")
+; ---------- 10) 7.6.0 HUD 3줄·물결 키 메뉴·변수삭제 (사용자 2026-10-27) / 0.0.1 CSMS 줄·빨간 글자 조각·계약자 전화번호 (사용자 2026-11-02) ----------
+Out("10) HUD 3줄·물결 키 메뉴 (7.6.0 / 0.0.1)")
 SetAll() {
     global
     CurrentCustomerName := "홍길동", CurrentPhoneNumber := "01012345678", CurrentArsType := "렌탈해지"
     CurrentCsmsName := "홍길동", CurrentCsmsKind := "실사용자", CurrentContractNo := "23456789", CurrentProductGroup := "정수기"
     CurrentCsmsAddr := "서울 강남구 테헤란로 1 A동 101호", CurrentBirthDate := "19900101", CurrentArsVerified := false
+    CurrentCsmsPhone := "01098765432"
 }
 HudText() {
     s := ""
@@ -458,15 +460,33 @@ HudText() {
         s .= r.label "  " r.text "`n"
     return s
 }
+; 색 조각 글: '글{색}' 이어 붙임 (색 없는 조각은 글만) / parts가 없으면 '(없음)'
+PartsText(r) {
+    if !r.HasOwnProp("parts")
+        return "(없음)"
+    s := ""
+    for p in r.parts
+        s .= "[" p.t "]" (p.HasOwnProp("color") ? "{" p.color "}" : "")
+    return s
+}
+PartsJoin(r) {
+    s := ""
+    for p in r.parts
+        s .= p.t
+    return s
+}
 SetAll()
-Check("HUD 3줄 (값 있음 - H6 전화번호는 하이픈으로)", HudText(), "인입  홍길동 | 010-1234-5678 | 렌탈해지`nCSMS  홍길동 | 실사용자 | 23456789 (정수기)`n주소  서울 강남구 테헤란로 1 A동 101호`n")
+Check("HUD 3줄 (값 있음 - H6 전화번호 하이픈 / 0.0.1 CSMS 줄 '이름 | 휴대폰번호 | 실사용자', 계약번호·제품군 없음)", HudText(), "인입  홍길동 | 010-1234-5678 | 렌탈해지`nCSMS  홍길동 | 010-9876-5432 | 실사용자`n주소  서울 강남구 테헤란로 1 A동 101호`n")
 Check("  줄은 3개 (라벨 인입·CSMS·주소)", (r := HudRows()).Length "|" r[1].label "|" r[2].label "|" r[3].label, "3|인입|CSMS|주소")
-CurrentProductGroup := ""
-Check("  제품군 없음 -> 괄호 없이 계약번호만", HudRows()[2].text, "홍길동 | 실사용자 | 23456789")
-CurrentContractNo := "", CurrentProductGroup := "정수기"
-Check("  계약번호 없고 제품군만 -> '- (정수기)'", HudRows()[2].text, "홍길동 | 실사용자 | - (정수기)")
+Check("  0.0.1 계약번호·제품군이 있어도 HUD 글에 안 나옴 (값은 그대로)", (InStr(HudText(), "23456789") || InStr(HudText(), "정수기")) "|" CurrentContractNo "|" CurrentProductGroup, "0|23456789|정수기")
+CurrentCsmsKind := "계약자"
+Check("  계약자 -> '이름 | 계약자' (번호 칸 없음 - 번호 값이 있어도)", HudRows()[2].text, "홍길동 | 계약자")
+CurrentCsmsKind := "실사용자", CurrentCsmsPhone := ""
+Check("  실사용자 + 번호 못 읽음 -> '이름 | - | 실사용자' (개발 결정)", HudRows()[2].text, "홍길동 | - | 실사용자")
+CurrentCsmsPhone := "0111234567"
+Check("  실사용자 번호 10자리 -> 하이픈 3-3-4 (HudPhone)", HudRows()[2].text, "홍길동 | 011-123-4567 | 실사용자")
 CurrentArsType := "", CurrentCsmsKind := " "
-Check("  빈 값·빈칸 값 -> '-'", HudRows()[1].text "/" HudRows()[2].text, "홍길동 | 010-1234-5678 | -/홍길동 | - | - (정수기)")
+Check("  빈 값·빈칸 값 -> '-' / 종류 모름 -> '이름 | -' (두 칸)", HudRows()[1].text "/" HudRows()[2].text, "홍길동 | 010-1234-5678 | -/홍길동 | -")
 CurrentCsmsAddr := "서울`r`n  강남구`t테헤란로"
 Check("  값 안 줄바꿈·탭·빈칸 여럿 -> 빈칸 하나 (줄은 HUD가 너비로 바꿈)", HudRows()[3].text, "서울 강남구 테헤란로")
 Check("OneLineText", OneLineText("  a`r`n b`t c  "), "a b c")
@@ -479,13 +499,54 @@ for p in ["01012345678", "0111234567", "021234567", "0212345678", "0311234567", 
 Check("H6 HudPhone 모양", ph, "[010-1234-5678][011-123-4567][02-123-4567][02-1234-5678][0311234567][15887777][010-1234-5678][0101234567890][02123][010-1234-5678][][abc]")
 SetAll()
 Check("  인입 줄에만 하이픈 / 전역·물결 메뉴 [F2] 미리보기·붙일 값은 숫자 그대로", HudRows()[1].text "|" CurrentPhoneNumber "|" TildeMenuRows()[2].text "|" SessionVarText("phone"), "홍길동 | 010-1234-5678 | 렌탈해지|01012345678|[F2]  전화번호 : 01012345678|01012345678")
-; H7 본인확인 '(확인)' - HUD 이름 뒤만 (붙이는 이름은 이름만) / 이름이 빈 값이면 붙이지 않음
+; H7 본인확인 '(확인)' - HUD 이름 뒤만 (붙이는 이름은 이름만)
 CurrentArsVerified := true
 Check("H7 본인확인 -> 이름 뒤 '(확인)' / 물결 [F1] 미리보기·붙일 값은 이름만", HudRows()[1].text "|" TildeMenuRows()[1].text "|" SessionVarText("name"), "홍길동(확인) | 010-1234-5678 | 렌탈해지|[F1]  인입 이름 : 홍길동|홍길동")
 CurrentCustomerName := ""
 Check("  이름 빈 값 + 본인확인 -> '(확인)'만 (7.8.0 점검 gap3)", HudRows()[1].text, "(확인) | 010-1234-5678 | 렌탈해지")
 CurrentArsVerified := false, CurrentCustomerName := "홍길동"
 Check("  확인 아님 -> 이름만", HudRows()[1].text, "홍길동 | 010-1234-5678 | 렌탈해지")
+
+; 0.0.1 색 글자 조각 (사용자 2026-11-02 최종 '다를 때만 주황'): 인입 이름 부분 = 본인확인이면 빨강 FF5252 / CSMS 이름 = 두 이름이 비지 않았고 다르면 주황 FFA726
+;  / 전화번호는 색 없음 (같아도 칠하지 않음)
+SetAll()
+r := HudRows()
+Check("확인 안 됨 + 이름 같음 -> 색 없음 (세 줄 모두 parts 없음)", PartsText(r[1]) "|" PartsText(r[2]) "|" PartsText(r[3]), "(없음)|(없음)|(없음)")
+CurrentArsVerified := true
+r := HudRows()
+Check("확인 -> 인입 이름 부분 빨강 / 이름 같음 -> CSMS 이름 색 없음", PartsText(r[1]) " / " PartsText(r[2]), "[홍길동(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지] / (없음)")
+Check("  조각을 이어 붙이면 text와 같음 / 주소 줄은 parts 없음", ((PartsJoin(r[1]) == r[1].text) ? 1 : 0) "|" PartsText(r[3]), "1|(없음)")
+CurrentCsmsName := "김철수"
+r := HudRows()
+Check("확인 + 이름 다름 -> 인입 이름 빨강 · CSMS 이름 주황 (실사용자)", PartsText(r[1]) " / " PartsText(r[2]), "[홍길동(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지] / [김철수]{FFA726}[ | 010-9876-5432 | 실사용자]")
+Check("  조각을 이어 붙이면 text와 같음 (두 줄)", (PartsJoin(r[1]) == r[1].text && PartsJoin(r[2]) == r[2].text) ? 1 : 0, 1)
+CurrentArsVerified := false, CurrentCsmsKind := "계약자"
+Check("확인 안 됨 + 이름 다름 -> CSMS 이름만 주황 (계약자도)", PartsText(HudRows()[1]) " / " PartsText(HudRows()[2]), "(없음) / [김철수]{FFA726}[ | 계약자]")
+CurrentCsmsKind := "실사용자", CurrentCsmsName := " 홍 길동`r`n"
+Check("  CSMS 이름 빈칸·줄바꿈만 다름 -> 같은 이름 -> 색 없음 (빈칸 모두 지워 비교 - 개발 결정)", PartsText(HudRows()[2]), "(없음)")
+CurrentCsmsName := ""
+Check("  CSMS 이름 빈 값 -> 색 없음 (한쪽 이름 빔)", PartsText(HudRows()[2]) "|" HudRows()[2].text, "(없음)|- | 010-9876-5432 | 실사용자")
+CurrentCsmsName := "김철수", CurrentCustomerName := ""
+Check("  인입 이름 빈 값 -> 색 없음 (한쪽 이름 빔)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "(없음)|(없음)")
+CurrentArsVerified := true
+Check("  인입 이름 빈 값 + 확인 -> '(확인)'만 빨강 / CSMS 색 없음", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지]|(없음)")
+SetAll()
+CurrentCsmsPhone := "01012345678"
+Check("번호 위아래가 같아도 색 없음 (번호는 칠하지 않음)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "(없음)|(없음)")
+; HudPartsRow: 같은 색 이웃 조각은 합침 / 색 없는 조각만이면 parts 없음 / 빈 색('')은 색 없음
+pr := HudPartsRow("x", [{ t: "a", color: "FF5252" }, { t: "b", color: "FF5252" }, { t: " | " }, { t: "c", color: "" }, { t: "d", color: "123456" }], true)
+Check("HudPartsRow: 같은 색 이웃 합침·빈 색은 기본색 / text·filled", PartsText(pr) "|" pr.text "|" pr.filled, "[ab]{FF5252}[ | c][d]{123456}|ab | cd|1")
+Check("  색 조각 없음 -> parts 없음", PartsText(HudPartsRow("x", [{ t: "a" }, { t: " | b", color: "" }], false)), "(없음)")
+; HudNamesDiffer
+Check("HudNamesDiffer: 다름·같음·빈칸만 다름·하나 빔·둘 다 빔", HudNamesDiffer("홍길동", "홍길순") HudNamesDiffer("홍길동", "홍길동") HudNamesDiffer("홍 길동", " 홍길동`t") HudNamesDiffer("홍길동", "") HudNamesDiffer("", " "), "10000")
+; HudPartsForDraw: 조각 맨 앞 빈칸을 앞 조각 끝으로 (글 칸이 맨 앞 빈칸을 그리는지에 기대지 않음) / 빈칸만인 조각은 없어짐 / 넘긴 배열은 그대로
+src := [{ t: "김철수", color: "FFA726" }, { t: " | 010-1234-5678 | 실사용자" }]
+dr := HudPartsForDraw(src)
+Check("HudPartsForDraw: 앞 빈칸 -> 앞 조각 끝", PartsText({ parts: dr }), "[김철수 ]{FFA726}[| 010-1234-5678 | 실사용자]")
+Check("  이어 붙이면 원래 글과 같음 / 넘긴 배열 그대로", PartsJoin({ parts: dr }) "|" src[2].t "|" src[1].t, "김철수 | 010-1234-5678 | 실사용자| | 010-1234-5678 | 실사용자|김철수")
+Check("  빈칸만인 조각은 없어짐 · 첫 조각 앞 빈칸은 그대로", PartsText({ parts: HudPartsForDraw([{ t: " a" }, { t: "  ", color: "FF5252" }, { t: "b", color: "FF5252" }]) }), "[ a  ][b]{FF5252}")
+; HudPiecesFit: 모두 잰 값이고 합이 값 칸 안이면 true (개발 결정: 넘치거나 못 재면 그 줄만 값 칸 하나에 기본색 - 줄마다 따로, 두 줄은 짝이 아님)
+Check("HudPiecesFit: 안·딱 맞음·넘침·못 잼(0)·빈 배열", HudPiecesFit([116, 30, 100], 340) HudPiecesFit([170, 170], 340) HudPiecesFit([200, 141], 340) HudPiecesFit([100, 0], 340) HudPiecesFit([], 340), "11000")
 ; H3 값 있음 표시 (모든 칸 '-'인 줄만 false -> HudLayout이 회색 777777)
 Fl() {
     s := ""
@@ -495,39 +556,50 @@ Fl() {
 }
 SetAll()
 Check("H3 값 다 있음 -> 세 줄 모두 값 있음", Fl(), "111")
-CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := " ", CurrentCsmsAddr := "`r`n"
-Check("  CSMS 줄 모두 빈 값(빈칸만 포함)·주소 줄바꿈만 -> 그 줄만 값 없음", Fl() "|" HudRows()[2].text "|" HudRows()[3].text, "100|- | - | -|-")
-CurrentProductGroup := "정수기"
-Check("  제품군 하나만 있어도 CSMS 줄은 값 있음 (일부 칸만 비면 흰색 그대로)", Fl(), "110")
+CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := " ", CurrentCsmsAddr := "`r`n", CurrentCsmsPhone := ""
+Check("  CSMS 줄 모두 빈 값(빈칸만 포함)·주소 줄바꿈만 -> 그 줄만 값 없음", Fl() "|" HudRows()[2].text "|" HudRows()[3].text, "100|- | -|-")
+CurrentProductGroup := "정수기", CurrentContractNo := "23456789", CurrentCsmsPhone := "01012345678"
+Check("  0.0.1 계약번호·제품군·번호만 있으면 CSMS 줄은 값 없음(회색) - HUD에 안 보이는 값", Fl() "|" HudRows()[2].text, "100|- | -")
 CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := true
-Check("  인입 줄 모두 빈 값 (본인확인 표시만 남아도) -> 값 없음(회색) - 글은 '(확인)' (7.8.0 점검 gap3)", Fl() "|" HudRows()[1].text, "010|(확인) | - | -")
+Check("  인입 줄 모두 빈 값 (본인확인 표시만 남아도) -> 값 없음(회색) - 글은 '(확인)'(빨강 조각)", Fl() "|" HudRows()[1].text "|" PartsText(HudRows()[1]), "000|(확인) | - | -|[(확인)]{FF5252}[ | - | -]")
 srcH := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
 Check("H3 HudLayout: 값 없음이면 777777·있으면 White (실행 파일 글)", InStr(srcH, "want := (!row.HasOwnProp(`"filled`") || row.filled) ? `"White`" : `"777777`"") ? 1 : 0, 1)
 Check("H1 HUD 기본 불투명도 225 (HudAlpha·[옵션] 기본값) / +Border / 크기는 안쪽 크기로", (InStr(srcH, "global HudAlpha             := 225") && OptionValue(Map(), "HUD투명도") == 225 && InStr(srcH, "Gui(`"+AlwaysOnTop -Caption +Border +ToolWindow") && InStr(srcH, "HudSetClientSize(HudWidth, h)") && !InStr(srcH, "HudGui.Move(, , HudWidth, h)")) ? 1 : 0, 1)
+; 0.0.1 HudLayout (창을 띄워야 해 흉내 실행은 못 함 - 실행 파일 글로 확인): 조각 칸은 줄 바꿈 없음(0x8C)·숨김으로 만듦 / 색 없는 조각은 줄 기본색 / 조각이 안 들면 값 칸 하나
+Check("0.0.1 HudLayout 조각 칸 (실행 파일 글)", (InStr(srcH, "pcs.Push(HudGui.Add(`"Text`", `"x`" valX `" y`" y `" w`" valW `" +0x8C Hidden`"))") && InStr(srcH, "c := (p.HasOwnProp(`"color`") && p.color != `"`") ? p.color : want")
+    && InStr(srcH, "usePieces := (parts.Length && HudPiecesFit(ws, valW))") && InStr(srcH, "for pc in c[5]") && !InStr(srcH, "HudPartsAgree") && !InStr(srcH, "fitIn")) ? 1 : 0, 1)   ; (한 줄만 넘침 -> 그 줄만 기본색: 줄마다 usePieces, 두 줄 맞춤 없음)
+Check("  마지막 점검 hud-3: 색 조각이 안 들면 로그 한 줄 (HudLayout이 판정 글을 만들어 HudNoFitLogText로)", (InStr(srcH, "if ((logText := HudNoFitLogText(row.label, fitText, noFitLogged)) != `"`")") && InStr(srcH, "fitText := wBad ? `"너비 못 잼`" : `"너비 합 `" wSum `" > 칸 `" valW")) ? 1 : 0, 1)
+; HudNoFitLogText: 판정 글이 바뀐 때만 로그 (같은 상태로 다시 그릴 때 되풀이 안 함 / 다시 들어가면 기억 지움)
+nm := Map(), seq := ""
+for st in [["인입", "너비 합 600 > 칸 520"], ["인입", "너비 합 600 > 칸 520"], ["인입", ""], ["인입", "너비 합 600 > 칸 520"], ["인입", "너비 합 640 > 칸 520"], ["CSMS", "너비 못 잼"], ["인입", "너비 합 640 > 칸 520"]]
+    seq .= "[" HudNoFitLogText(st[1], st[2], nm) "]"
+Check("HudNoFitLogText: 안 들어감 -> 같은 상태 -> 들어감 -> 다시 안 들어감 -> 너비만 다름 -> 다른 줄 -> 같은 상태"
+    , seq, "[HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 600 > 칸 520)][][][HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 600 > 칸 520)][HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 640 > 칸 520)][HUD  색 글자 줄 안 들어감 (CSMS 줄 · 너비 못 잼)][]")
+Check("  기억: 줄 이름 -> 마지막 판정 글 (들어가면 지움)", (HudNoFitLogText("CSMS", "", nm), nm.Count "|" nm["인입"]), "1|너비 합 640 > 칸 520")
 
-; 물결 메뉴 줄: 순서·키·회색·고를 수 없음 (사용자 최종 순서: 인입 이름·전화번호·CSMS 이름·생년월일·계약번호·주소·변수삭제)
+; 물결 메뉴 줄: 순서·키·회색·고를 수 없음 (사용자 최종 순서: 인입 이름·전화번호·CSMS 이름·생년월일·계약번호·주소·변수삭제 / 0.0.1 [F4] 계약자 전화번호 - 뒤는 한 칸씩, 변수삭제 F8)
 SetAll()
 PrevHwnd := 0, PopupManager.shown := 0, PopupManager.IsOpen := false, PopupManager.Busy := false
 IsMacroRunning := false, IsConfirming := false
 ShowTildeMenu()
 tc := PopupManager.shown
 Check("물결 메뉴가 뜸 (id tilde)", IsObject(tc) ? tc.id : "", "tilde")
-Check("  키 순서 F1~F7", PopupKeys(tc), "F1 F2 F3 F4 F5 F6 F7")
-Check("  줄 글 (값 미리보기)", PopupRowsText(tc), "[F1]  인입 이름 : 홍길동`n[F2]  전화번호 : 01012345678`n[F3]  CSMS 이름 : 홍길동`n[F4]  생년월일 : 19900101`n[F5]  계약번호 : 23456789`n[F6]  주소 : 서울 강남구 테헤란로 1 A동…`n[F7]  🧹 변수삭제 (전체 초기화)`n")
+Check("  키 순서 F1~F8 / 아래 안내 '[F1 ~ F8] 선택'", PopupKeys(tc) "|" (IsObject(tc) ? tc.footer : ""), "F1 F2 F3 F4 F5 F6 F7 F8|[F1 ~ F8] 선택   |   [Esc] 닫기")
+Check("  줄 글 (값 미리보기)", PopupRowsText(tc), "[F1]  인입 이름 : 홍길동`n[F2]  전화번호 : 01012345678`n[F3]  CSMS 이름 : 홍길동`n[F4]  계약자 전화번호 : 01098765432`n[F5]  생년월일 : 19900101`n[F6]  계약번호 : 23456789`n[F7]  주소 : 서울 강남구 테헤란로 1 A동…`n[F8]  🧹 변수삭제 (전체 초기화)`n")
 Check("  PrevHwnd = 열 때 앞 창 (붙일 창)", PrevHwnd == WinActive("A") ? 1 : 0, 1)
 ; 고르면 그 값을 붙임 (VarPick -> PasteToWorkWindow '변수')
 picks := "", items := ""
 for rw in tc.rows
-    if (rw.HasOwnProp("key") && rw.key != "F7") {
+    if (rw.HasOwnProp("key") && rw.key != "F8") {
         Pasted := [], PastedItems := []
         rw.action.Call()
         picks .= rw.key "=" (Pasted.Length ? Pasted[1] : "") " "
         items .= (PastedItems.Length ? PastedItems[1] : "") "/"
     }
-Check("  F1~F6 고르면 각 값을 붙임", Trim(picks), "F1=변수:홍길동 F2=변수:01012345678 F3=변수:홍길동 F4=변수:19900101 F5=변수:23456789 F6=변수:서울 강남구 테헤란로 1 A동 101호")
-Check("  붙여넣기에 넘기는 항목 이름 (로그 'VAR' 줄용 - 고객 값 아님)", items, "인입 이름/전화번호/CSMS 이름/생년월일/계약번호/주소/")
+Check("  F1~F7 고르면 각 값을 붙임 ([F4] 계약자 전화번호는 숫자 그대로)", Trim(picks), "F1=변수:홍길동 F2=변수:01012345678 F3=변수:홍길동 F4=변수:01098765432 F5=변수:19900101 F6=변수:23456789 F7=변수:서울 강남구 테헤란로 1 A동 101호")
+Check("  붙여넣기에 넘기는 항목 이름 (로그 'VAR' 줄용 - 고객 값 아님)", items, "인입 이름/전화번호/CSMS 이름/계약자 전화번호/생년월일/계약번호/주소/")
 ; 빈 값 -> 회색·키 없음
-CurrentCsmsName := "", CurrentCsmsAddr := "", CurrentContractNo := ""
+CurrentCsmsName := "", CurrentCsmsAddr := "", CurrentContractNo := "", CurrentCsmsPhone := ""
 PopupManager.shown := 0
 ShowTildeMenu()
 tc := PopupManager.shown
@@ -535,8 +607,8 @@ grayRows := ""
 for rw in tc.rows
     if (rw.HasOwnProp("text") && !rw.HasOwnProp("key"))
         grayRows .= rw.text "(" rw.color ") "
-Check("빈 값 줄은 회색·키 없음 (CSMS 이름·계약번호·주소)", Trim(grayRows), "[F3]  CSMS 이름 : -(666666) [F5]  계약번호 : -(666666) [F6]  주소 : -(666666)")
-Check("  고를 수 있는 키 = 값 있는 줄 + F7", PopupKeys(tc), "F1 F2 F4 F7")
+Check("빈 값 줄은 회색·키 없음 (CSMS 이름·계약자 전화번호·계약번호·주소)", Trim(grayRows), "[F3]  CSMS 이름 : -(666666) [F4]  계약자 전화번호 : -(666666) [F6]  계약번호 : -(666666) [F7]  주소 : -(666666)")
+Check("  고를 수 있는 키 = 값 있는 줄 + F8", PopupKeys(tc), "F1 F2 F5 F8")
 ; '&'는 '&&'로 (팝업 글 칸이 & 를 밑줄로 먹음) / 긴 값은 18자까지
 CurrentCustomerName := "R&D 홍길동"
 Check("  '&' -> '&&'", TildeMenuRows()[1].text, "[F1]  인입 이름 : R&&D 홍길동")
@@ -550,35 +622,45 @@ for st in [["작업 중", 1, 0, 0, 0], ["확인창", 0, 1, 0, 0], ["팝업 열�
 }
 IsMacroRunning := false, IsConfirming := false, PopupManager.IsOpen := false, PopupManager.Busy := false
 Check("작업 중·확인창·팝업 열림·고른 작업 시작 중 -> 안 엶", Trim(notOpen), "안 열림 안 열림 안 열림 안 열림")
-Check("SessionVarLabel / 모르는 이름", SessionVarLabel("addr") "|" SessionVarLabel("contract") "|" SessionVarText("x"), "주소|계약번호|")
+Check("SessionVarLabel / 모르는 이름", SessionVarLabel("addr") "|" SessionVarLabel("contract") "|" SessionVarLabel("csmsPhone") "|" SessionVarText("x"), "주소|계약번호|계약자 전화번호|")
+CurrentCsmsPhone := "01098765432"
+Check("  SessionVarText csmsPhone = 계약자 전화번호 (숫자 그대로)", SessionVarText("csmsPhone"), "01098765432")
 
-; 변수삭제 = 물결 메뉴 [F7] -> 새 값까지 모두 지움 (HUD 세 줄 '-') / 직전 고객 판별 기준 LastRecordedPhone은 남김 / 새 값은 저장 파일에 없음
+; 변수삭제 = 물결 메뉴 [F8] (0.0.1 - 예전 [F7]) -> 새 값까지 모두 지움 (HUD 세 줄 '-') / 직전 고객 판별 기준 LastRecordedPhone은 남김
 SetAll()
 LastRecordedPhone := "01012345678"
 try FileDelete(HudIniFile)
 SaveSessionState()
 Check("새 값(인입유형·본인확인·CSMS 이름·종류·주소)도 저장 파일에 씀 (7.8.0 점검 f11 - 새로고침 뒤에도 HUD에)", IniRead(HudIniFile, "Session", "ArsType", "(없음)") "|" IniRead(HudIniFile, "Session", "CsmsName", "(없음)") "|" IniRead(HudIniFile, "Session", "CsmsKind", "(없음)") "|" IniRead(HudIniFile, "Session", "CsmsAddr", "(없음)"), CurrentArsType "|" CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr)
+Check("  0.0.1 계약자 전화번호도 저장 (CsmsPhone - 숫자만)", IniRead(HudIniFile, "Session", "CsmsPhone", "(없음)"), "01098765432")
 f4body := FileRead(HudIniFile)
 Check("  저장 파일에 CSMS 종류·주소·인입유형 글이 있음 (7.8.0)", (InStr(f4body, "실사용자") && InStr(f4body, "테헤란로") && InStr(f4body, "렌탈해지")) ? 1 : 0, 1)
+CurrentCsmsPhone := ""
 LoadSessionState()
-Check("  복원은 기존 값만 (새 값은 메모리 그대로 - F12 뒤에는 처음 빈 값)", CurrentCustomerName "|" CurrentCsmsName, "홍길동|홍길동")
+Check("  되살림: 이름·CSMS 이름 / 0.0.1 계약자 전화번호", CurrentCustomerName "|" CurrentCsmsName "|" CurrentCsmsPhone, "홍길동|홍길동|01098765432")
+IniDelete(HudIniFile, "Session", "CsmsPhone")
+CurrentCsmsPhone := "그대로"
+LoadSessionState()
+Check("  예전 상태 파일(CsmsPhone 없음) -> 메모리 값 그대로 (F12 뒤 처음이면 빈 값)", CurrentCsmsPhone, "그대로")
+SetAll()
 PrevHwnd := 0, PopupManager.shown := 0
 ShowTildeMenu()
-f7 := 0
+f8 := 0
 for rw in PopupManager.shown.rows
-    if (rw.HasOwnProp("key") && rw.key == "F7")
-        f7 := rw
+    if (rw.HasOwnProp("key") && rw.key == "F8")
+        f8 := rw
 TipLines := [], Absorbed := []
-if IsObject(f7)
-    f7.action.Call()
-Check("[F7] 변수삭제 -> HUD 세 줄 모두 '-'", HudText(), "인입  - | - | -`nCSMS  - | - | -`n주소  -`n")
-Check("  전역 모두 빈 값 (새 값 포함)", CurrentCustomerName CurrentPhoneNumber CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentContractNo CurrentProductGroup CurrentCsmsAddr CurrentBirthDate, "")
+if IsObject(f8)
+    f8.action.Call()
+Check("[F8] 변수삭제 -> HUD 세 줄 모두 '-' (CSMS 줄 '- | -')", HudText(), "인입  - | - | -`nCSMS  - | -`n주소  -`n")
+Check("  전역 모두 빈 값 (새 값·계약자 전화번호 포함)", CurrentCustomerName CurrentPhoneNumber CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentContractNo CurrentProductGroup CurrentCsmsAddr CurrentBirthDate CurrentCsmsPhone, "")
+Check("  저장 파일의 계약자 전화번호도 빈 값", IniRead(HudIniFile, "Session", "CsmsPhone", "(없음)"), "")
 Check("  LastRecordedPhone은 남김", LastRecordedPhone, "01012345678")
 Check("  안내·키 떼기 기다림 (예전 변수삭제와 같음)", (TipLines.Length ? TipLines[1] : "") "|" (Absorbed.Length ? Absorbed[1] : ""), "🧹 [변수] 모두 삭제|변수삭제")
 SetAll()
 CurrentArsVerified := true
 ResetSessionVariables()   ; F3 팝업 [F3]·[F4] 보내기 뒤와 같은 함수
-Check("ResetSessionVariables(F3 보내기 뒤) -> 새 값도 지움 (H7 본인확인 포함) / 세 줄 모두 값 없음(H3 회색)", CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentCsmsAddr "|" CurrentArsVerified "|" Fl(), "|0|000")
+Check("ResetSessionVariables(F3 보내기 뒤) -> 새 값도 지움 (H7 본인확인·계약자 전화번호 포함) / 세 줄 모두 값 없음(H3 회색)", CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentCsmsAddr CurrentCsmsPhone "|" CurrentArsVerified "|" Fl(), "|0|000")
 try FileDelete(HudIniFile)
 
 ; ---------- 11) 7.6.0 점검 menu1: 실제 PasteToWorkWindow - 'VAR' 로그는 작업 시작 바로 뒤 (작업 로그 모음 -> 멈춤 오류 파일 '이번 작업 로그'에 남음) ----------
@@ -610,6 +692,15 @@ Loop MonitorGetCount() {   ; 이 PC의 모든 모니터 (보조 모니터 음수
     MonitorGet(A_Index, &l, &t, &r, &b)
     Check("  모니터 " A_Index " 안쪽 -> 참", HudPosOnScreen(l + 50, t + 50), 1)
 }
+
+; ---------- 12) 0.0.1 판 확인 - 다시 붙일 파일 (사용자 2026-11-02 '0.0.1부터 다시': 옛 번호(앞자리 6 이상) 라이브러리는 낮은 판) ----------
+Out("12) HKLibFixFile (0.0.1)")
+L := "HK_lib.ahk (라이브러리)", X := "HK.ahk (실행 파일)"
+Check("판 줄 없음 -> 라이브러리", HKLibFixFile("없음", "0.0.1"), L)
+Check("새 번호: 라이브러리가 낮음 -> 라이브러리 / 높음 -> 실행 파일", HKLibFixFile("0.0.0", "0.0.1") "|" HKLibFixFile("0.1.0", "0.0.1") "|" HKLibFixFile("5.9.9", "0.0.2"), L "|" X "|" X)
+Check("옛 번호 라이브러리(7.5.0·6.0.0) + 새 실행 파일 0.0.1 -> 라이브러리 (7.5.0 > 0.0.1이어도 - 예전 안내는 실행 파일)", HKLibFixFile("7.5.0", "0.0.1") "|" HKLibFixFile("6.0.0", "0.1.0"), L "|" L)
+Check("옛 번호끼리는 예전 그대로 (7.6.0 > 7.5.0 -> 실행 파일 / 7.4.0 < 7.5.0 -> 라이브러리)", HKLibFixFile("7.6.0", "7.5.0") "|" HKLibFixFile("7.4.0", "7.5.0"), X "|" L)
+Check("새 번호 라이브러리 + 옛 번호 실행 파일 -> 옛 쪽(실행 파일) 안내 (실제로는 옛 실행 파일에 이 함수가 없어 옛 안내 - 할일.md '두 파일 모두')", HKLibFixFile("0.0.1", "7.8.0"), X)
 
 Out(Fails ? "실패 " Fails "건" : "모두 통과")
 ExitApp(Fails ? 1 : 0)

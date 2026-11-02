@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-global HKLibVersion := "7.5.0"
+global HKLibVersion := "0.0.1"
 if (Ord("한") != 0xD55C) {
 SplitPath(A_LineFile, &hkLibFile)
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"

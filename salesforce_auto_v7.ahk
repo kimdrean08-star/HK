@@ -51,9 +51,9 @@
 ;     처리결과 = 기타_기타
 ;     # 작업 중 화면 대기마다 실행 로그에 'WAIT [작업] 단계 | 통과 n ms / 한도 n ms' 한 줄 (켜기 / 끄기, 기본 켜기 - 서브 로직이 필요한 곳 가리기용)
 ;     단계기록 = 켜기
-;     # 같은 F키를 이 시간(ms) 안에 두 번 누르면 실수로 보고 둘째는 버림 (0~2000, 기본 300 / 0 = 끔 - 7.7.1, 7.8.0에서 500 -> 300)
+;     # 같은 F키를 이 시간(ms) 안에 두 번 누르면 실수로 보고 둘째는 버림 (0~2000, 기본 150 / 0 = 끔 - 7.7.1, 7.8.0에서 500 -> 300, 0.0.1에서 300 -> 150)
 ;     #  (일부러 같은 키를 이어 미리 누를 때 - F2 -> 증상 F2, F3 -> 발송 F3 - 는 이보다 천천히 / Esc·F12는 해당 없음)
-;     같은키간격 = 300
+;     같은키간격 = 150
 ;     # HUD 글자 크기 (8~24, 기본 14 - 7.7.2, 예전 10 / HUD 너비·여백도 같은 비율로 커짐 - F12 새로고침 뒤 반영)
 ;     HUD글자크기 = 14
 ; ==========================================================
@@ -84,7 +84,9 @@ OnError(HandleGlobalError)
 
 ; ---------- [판] ----------
 ; [버전] 2026-10-22 사용자 요청 - 업무 PC로 넘기는 코드를 바꿀 때마다 올림 (세 자리 '판.기능.수정', 사용자 선택)
-;  - 판: v6 -> v7 같은 새 판 / 기능: 기능 추가·동작 변경 / 수정: 작은 고침 (동작은 같음)
+;  - (2026-11-02 전 규칙) 판: v6 -> v7 같은 새 판 / 기능: 기능 추가·동작 변경 / 수정: 작은 고침 (동작은 같음)
+;  - 2026-11-02 (사용자 '0.0.1부터 다시'): 7.8.0 다음 판이 0.0.1 - 고침 = 끝자리 / 새 기능·동작 변경 = 가운데 자리 / 앞자리는 사용자가 정할 때만
+;    · 앞자리는 5 이하만 씀 (6 이상은 옛 번호로 봄 - [판 확인] HKLibFixFile) / 앞자리를 6 이상으로 올릴 때는 HKLibFixFile 기준('6.0.0')도 함께 바꿈
 ;  - 시작 안내 툴팁·로그 시작 줄·로그 파일 이름(logs\auto_날짜_v버전.log)·오류 파일 이름에 함께 찍힘
 ;    -> 업무 PC에서 F12 뒤 툴팁·로그로 '지금 도는 코드가 어느 판인지' 바로 확인
 ;  - 버전마다 바뀐 것과 업무 PC에서 확인할 로그 줄은 개발 PC의 버전기록.md에 (업무 PC에는 두지 않음)
@@ -107,8 +109,13 @@ OnError(HandleGlobalError)
 ;    - 라이브러리는 7.5.0 그대로
 ;  - 7.8.0 (사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어'): 실행 파일만 (F1 업무.txt(메모장) 기록을 모두 뺌 - 고객정보·CSMS 결과는 HUD에만
 ;    / F2 계약번호 3차(업무.txt 지금 고객 묶음) 찾기도 뺌 - 1차 엑셀 칸·2차 클립보드만) - 라이브러리는 7.5.0 그대로 (라이브러리의 메모장 도구는 안 쓰여도 남김)
-global ScriptVersion        := "7.8.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
-global HKLibWant            := "7.5.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
+;  - [판 번호 새로 시작] 2026-11-02 (사용자 '버전이 너무 올라간다, 0.0.1부터 다시'): 7.8.0 다음 판이 0.0.1 (실행 파일·라이브러리 모두 - 7.9.0이라는 판은 없음)
+;    · 앞으로: 고침 = 끝자리(0.0.1 -> 0.0.2) / 새 기능 = 가운데 자리(0.0.2 -> 0.1.0) / 앞자리는 사용자가 정할 때만 (파일 이름의 'v7'은 그대로)
+;    · 옛 번호(앞자리 6 이상)는 새 번호보다 낮은 판으로 봄 - 아래 [판 확인] HKLibFixFile
+;  - 0.0.1 (사용자 2026-11-02): 실행 파일 (HUD 색 글자 - 확인된 고객 인입 이름 빨강·CSMS 이름이 다르면 주황 / CSMS 줄 계약번호·제품군 뺌·실사용자면 휴대폰번호
+;    / 계약자 전화번호(CSMS '휴대폰번호') 값 + 물결 메뉴 [F4] - 변수삭제 F7 -> F8) + 라이브러리 0.0.1 (내용은 7.5.0과 같음 - 판 번호만 새로 시작)
+global ScriptVersion        := "0.0.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+global HKLibWant            := "0.0.1"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - #Include보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -155,7 +162,8 @@ if (Ord("한") != 0xD55C) {
 #Include %A_ScriptDir%\hk_lib_v7.ahk
 
 ; ---------- [판 확인] (#Include 바로 뒤 - 여기부터 라이브러리 전역을 씀) ----------
-;  - 라이브러리가 더 낮은 판이면 HK_lib.ahk를, 더 높은 판이면 HK.ahk를 다시 붙이라고 안내 (VerCompare)
+;  - 라이브러리가 더 낮은 판이면 HK_lib.ahk를, 더 높은 판이면 HK.ahk를 다시 붙이라고 안내 (VerCompare - HKLibFixFile)
+;    (0.0.1 사용자 2026-11-02 판 번호 새로 시작: 옛 번호(앞자리 6 이상 - 예 7.5.0) 라이브러리는 더 낮은 판으로 봄 -> HK_lib.ahk)
 ;  - HKLibVersion이 아예 없는 파일(라이브러리가 아닌 내용을 붙임)이면 HK_lib.ahk를 다시 붙이라고 안내
 ;  - hkLibVer·hkFixFile은 맨 위 대입이라 전역 (같은 이름 함수 없음)
 ;  - 이 확인은 두 파일을 불러오는 데 성공한 뒤에만 돎 (점검 A2·X2 2026-10-24 - 개발 PC 시험으로 확인된 오류 문구)
@@ -168,11 +176,24 @@ if (Ord("한") != 0xD55C) {
 ;    (라이브러리 함수의 이름·인자를 바꿔야 하면 새 이름으로 더하고 옛 모양을 한 판 동안 남기면 한 파일만 바뀐 때도 이 안내까지 옴)
 if (!IsSet(HKLibVersion) || HKLibVersion != HKLibWant) {
     hkLibVer := IsSet(HKLibVersion) ? HKLibVersion : "없음"
-    hkFixFile := (hkLibVer != "없음" && VerCompare(hkLibVer, HKLibWant) > 0) ? "HK.ahk (실행 파일)" : "HK_lib.ahk (라이브러리)"
+    hkFixFile := HKLibFixFile(hkLibVer, HKLibWant)
     MsgBox("라이브러리 판이 맞지 않아 시작하지 않습니다.`n`n"
         . "HK.ahk가 원하는 판: " HKLibWant "`nHK_lib.ahk 판: " hkLibVer "`n`n"
         . "개발 PC 배포본으로 " hkFixFile "를 다시 붙여 넣어 저장한 뒤 HK.ahk를 다시 실행해 주세요.", "HK 판 확인", "Icon! 0x40000")
     ExitApp()
+}
+; [판 확인 - 다시 붙일 파일] 라이브러리 판 libVer('없음' = 판 줄 없음)과 원하는 판 want -> 다시 붙일 파일 이름 (순수 함수 - t4 12절, t8 흉내)
+;  - 판 줄 없음 / 라이브러리가 더 낮은 판 -> 'HK_lib.ahk (라이브러리)' / 라이브러리가 더 높은 판 -> 'HK.ahk (실행 파일)'
+;  - 0.0.1 (사용자 2026-11-02 '0.0.1부터 다시'): 옛 번호(앞자리 6 이상 - 2026-11-02 전 판, 예 7.5.0)는 새 번호(앞자리 6 미만)보다 낮은 판으로 봄 (어느 쪽이 옛 번호든)
+;    (업무 PC에 옛 라이브러리 7.5.0이 남은 채 새 실행 파일 0.0.1을 붙이면 7.5.0 > 0.0.1이라 반대로 'HK.ahk를 다시 붙이라'고 안내하던 것)
+;    · 반대(옛 실행 파일 7.8.0 + 새 라이브러리 0.0.1)는 옛 실행 파일 코드가 안내하므로 고칠 수 없음 -> 할일.md 옮기는 법 '두 파일 모두 붙이고, 판 확인 창이 뜨면 두 파일 모두 다시'
+HKLibFixFile(libVer, want) {
+    if (libVer == "없음")
+        return "HK_lib.ahk (라이브러리)"
+    libOld := (VerCompare(libVer, "6.0.0") >= 0), wantOld := (VerCompare(want, "6.0.0") >= 0)
+    if (libOld != wantOld)   ; 옛 번호와 새 번호가 섞임 -> 옛 번호 쪽이 낮은 판 (옛 라이브러리면 라이브러리, 옛 실행 파일이면 실행 파일)
+        return libOld ? "HK_lib.ahk (라이브러리)" : "HK.ahk (실행 파일)"
+    return (VerCompare(libVer, want) > 0) ? "HK.ahk (실행 파일)" : "HK_lib.ahk (라이브러리)"
 }
 
 ; ---------- [엔진 스위치] (판 확인 뒤 - 라이브러리 엔진의 스위치 값을 이 실행 파일이 정함) ----------
@@ -234,18 +255,25 @@ global CurrentProductGroup  := ""  ; 제품군
 ;  - 로그·오류 파일에 남기지 않음
 global CurrentBirthDate     := ""
 ; [HUD 새 값] 7.6.0 (사용자 2026-10-27) - HUD 3줄·물결 키 메뉴가 보여 주고 붙이는 값 (7.8.0부터 업무.txt 기록은 뺌 - 고객정보는 HUD에만)
-;  - hud_config.ini [Session]에 저장하지 않음 (F12·비상 중지 뒤 빈칸 '-') / 변수삭제(ResetSessionVariables)로 지움
+;  - hud_config.ini [Session]에 저장 (7.8.0 점검 f11부터 - 7.7.x까지는 저장하지 않아 F12·비상 중지 뒤 빈칸 '-') / 변수삭제(ResetSessionVariables)로 지움
 ;  - 로그·툴팁·오류 파일에는 값 대신 항목 이름·글자 수만
 ;  - CurrentArsType: F1이 1번 탭에서 이름·전화번호와 함께 읽는 'ARS 구분' (예: 렌탈해지) -> HUD '인입' 줄 셋째 칸
 ;      F1 고객정보 추출이 성공할 때 이름·전화번호와 함께 넣음
 ;  - CurrentCsmsName·CurrentCsmsKind·CurrentCsmsAddr: F1 CSMS 결과의 이름 / 결과가 나온 연락처 종류('계약자'·'실사용자') / 주소(계약 목록 '실사용자' 묶음의 '주소' 칸)
-;      (이름·주소는 한 줄로 고른 값 - OneLineText) -> HUD 'CSMS' 줄·'주소' 줄, 물결 메뉴 [F3] CSMS 이름·[F6] 주소
+;      (이름·주소는 한 줄로 고른 값 - OneLineText) -> HUD 'CSMS' 줄·'주소' 줄, 물결 메뉴 [F3] CSMS 이름·[F7] 주소 (0.0.1 전 [F6])
 ;      F1 고객정보 추출을 시작할 때 비움(ForgetCsmsInfo - 앞 고객 값이 새 인입 줄과 함께 보이지 않게) -> CSMS 결과가 나오면 넣음
+;  - CurrentCsmsPhone: 0.0.1 (사용자 2026-11-02) F1 CSMS 결과가 나오면 CSMS 화면 오른쪽 고객 정보 '휴대폰번호' 묶음의 번호 = 계약자 전화번호 (숫자만 - CurrentPhoneNumber와 같게)
+;      (사용자 '그게 계약자 전화번호야' - 계약자·실사용자 어느 쪽으로 찾았든 넣어 둠 / 결과 없음·라벨만·서로 다른 번호 2개 이상이면 빈 값
+;       / 점검 gap-1: 묶음이 이 고객 것이 확실한 길(묶음 번호 = 조회 번호, 또는 계약자 결과 없음 뒤 실사용자 다시 조회)에서만 - CsmsSearchPhone)
+;      -> HUD 'CSMS' 줄 이름 옆은 '실사용자' 결과일 때만 하이픈 모양(HudPhone)으로 (계약자면 조회한 번호와 같아 보이지 않음) / 물결 메뉴 [F4] 계약자 전화번호 (숫자 그대로 붙임)
+;      CurrentCsmsAddr와 같은 때 비우고·저장함 (ForgetCsmsInfo·변수삭제·상태 파일 'CsmsPhone')
 global CurrentArsType       := ""
 global CurrentCsmsName      := ""
 global CurrentCsmsKind      := ""
 global CurrentCsmsAddr      := ""
+global CurrentCsmsPhone     := ""
 ;  - CurrentArsVerified: 7.6.0 H7 (사용자 2026-10-27) - F1이 ARS 본인확인 문구를 본 고객이면 true -> HUD '인입' 줄 이름 뒤 '(확인)'
+;      (0.0.1 사용자 2026-11-02: 인입 이름 부분을 빨간 글자로 - HudRows 색 조각(parts)·HudLayout)
 ;      (ExtractCustomerInfo의 verified - ARS 본인확인 문구가 보였는지) / F1 추출 성공 때 이름과 함께 정함 / HUD 표시만 (물결 메뉴 [F1]로 붙는 이름은 이름만)
 global CurrentArsVerified   := false
 ; [통화 연결 때 '이전 고객 화면' 판단 기준] (빠른 모드 F1에서 화면 번호가 이 값들과 같으면 아직 이전 고객으로 보고 추출하지 않음)
@@ -268,7 +296,7 @@ global PendingRelease       := ""
 
 ; 실시간 미니 HUD
 global HudGui               := ""
-global HudRowCtrls          := []    ; 7.6.0: HUD 줄마다 [라벨 글 칸, 값 글 칸, 값 칸 글색(H3), 라벨 글색(7.7.0)] (HudLayout이 줄 수만큼 만듦 - 예전 글 칸 하나 HudTextCtrl 대신)
+global HudRowCtrls          := []    ; 7.6.0: HUD 줄마다 [라벨 글 칸, 값 글 칸, 값 칸 글색(H3), 라벨 글색(7.7.0), 색 조각 글 칸 배열·그 글색 배열(0.0.1)] (HudLayout이 줄 수만큼 만듦 - 예전 글 칸 하나 HudTextCtrl 대신)
 global HudWidth             := 440   ; 7.6.0: HUD 너비 (논리 px - 높이는 줄 수·주소 줄 바꿈에 따라 HudLayout이 정함) / 7.7.2: 글자 크기 10 기준 440 -> CreateHudGui가 글자 크기 비율로 정함
 global HudFontSize          := 14    ; 7.7.2 (사용자 2026-11-02 'HUD 크기·글자 크기 키움' - 1.4배): HUD 글자 크기 (예전 10 / [옵션] HUD글자크기, 다음 HUD 만들 때(F12) 반영)
 global HudFontNow           := 14    ; 지금 HUD를 만든 글자 크기 (HudLayout이 글꼴·여백·라벨 칸을 이 비율로 - 옵션이 바뀌어도 F12 전까지 그대로)
@@ -661,6 +689,49 @@ RegGuideTick() {
 *F12 up:: KeyQueueUp(A_ThisHotkey)
 #HotIf
 
+; [고른 키를 계속 누름 - 자동 반복 버림] 0.0.1 점검 key-1 (2026-11-02, 사용자 선택 '모든 팝업에서 버림')
+;  - 팝업에서 고른 키를 작업이 끝날 때까지 누르고 있으면 KeyQ.held가 'q'가 됨 (WaitSelectKeysUp 1초 한도 넘김 / PopupManager.HandleKey 끝)
+;    -> 그 키의 자동 반복을 뗄 때까지 버림 - 누가 버리는지 (갈래):
+;    · 작업 밖 + 팝업 닫힘 = 아래 누름 묶음 (#HotIf KeyHeldQIdle - F5~F7·F9~F11)
+;    · 팝업 열림 = 팝업 단축키($F5 FKeyDown·$F6~$F11 PopupFKey)의 KeyQueueTake / 담는 때 = *F5~*F11의 KeyQueueStar -> KeyQueueTake
+;    · F1~F4·F8은 이 묶음에 없음 - 늘 $F1~$F4·$F8이 KeyQueueTake로 버림 / F12는 전역·팝업 $F12가 작업 밖 갈래 맨 앞에서 'q'를 봄
+;    (예전: F5 = 세일즈포스 새로고침(편집 내용 잃음)·F11 전체화면·F10 메뉴줄·F7 캐럿 브라우징으로 감)
+;  - 누름 묶음이 켜지는 때(KeyHeldQIdle): 'q'인 키 + 담는 때가 아님(KeyQueueCapturing 거짓) + 팝업이 닫힘 - 그 밖에는 꺼짐 ('q'가 아닌 키는 프로그램으로 감)
+;    (다시 점검 key-1 퇴행 2026-11-02: 담는 때에도 켜 두면, 담은 누름도 'q'라 긴 화면 읽기 동안 '첫 F6 뗌 -> 둘째 F6 누름'이 함께 들어올 때
+;     #HotIf는 키 신호가 온 순간 판정하고 'q'를 지우는 KeyQueueUp은 뗌 스레드가 돌 때라, 둘째 누름을 여기서 로그 없이 버려 뒤 키가 한 칸씩 당겨졌음
+;     - 담는 때·팝업이 열린 때는 위 갈래가 뗌·누름을 차례로 처리하며 'q' 자동 반복만 버림 (7.7.0 점검 cap5)
+;    · 한계 (고치지 않음 - 드묾): 작업 밖·팝업 닫힘에서 스크립트가 긴 읽기로 막힌 동안 'q' 키를 뗐다 곧 다시 누르면 새 누름 하나가 버려질 수 있음
+;      (같은 까닭 - 그 키는 스크립트 기능이 없는 크롬 키(F5 새로고침 등)라 한 번 안 먹는 정도)
+;  - 뗌 묶음(#HotIf KeyHeldQ - 'q'면 늘 켜짐): 뗌은 'q'·뗌 흡수 기록(pend)을 지우기만 해 위 퇴행 원인이 아님 -> 담는 때·팝업 열림에도 받아 차례대로 지움
+;    · F6·F7·F9~F11 = PopupFKey("", false, true) (pend 지움 + KeyQueueUp - 다시 점검 key-2: KeyQueueUp만 하면 pend가 남아 3초 안의 다른 프로그램 뗌이 흡수됨)
+;      / F5 = KeyQueueUp (PopupFKey가 다루지 않는 키) / 떼는 신호는 프로그램에 가지 않음
+;    · 담는 때 이 묶음이 *F6 up(KeyQueueUp만 함)보다 먼저 받아도 같은 KeyQueueUp을 같은 차례(그 뗌 스레드)로 함 + pend 지움 (코드 확인 2026-11-02)
+;      / 팝업 열림의 뗌 변형($F5 up = KeyQueueUp, PopupFKey("", true) 뗌 = PopupFKey("", false, true))과도 하는 일이 같음
+;  - 자리: 두 묶음 모두 팝업 단축키(#HotIf PopupManager.IsOpen·PopupFKey 뗌)보다 먼저 정의 - 같은 키의 #HotIf 변형이 여럿 맞으면 먼저 정의된 것이 받음
+#HotIf KeyHeldQIdle()
+$F5::
+$F6::
+$F7::
+$F9::
+$F10::
+$F11:: return
+#HotIf KeyHeldQ()
+$F5 up:: KeyQueueUp(A_ThisHotkey)
+$F6 up::
+$F7 up::
+$F9 up::
+$F10 up::
+$F11 up:: PopupFKey("", false, true)
+#HotIf
+
+; [고른 키 'q'인지] 단축키 이름(hk - 빈 값이면 판정 중인 단축키 A_ThisHotkey)의 F키가 '누른 채 버림'(KeyQ.held 'q')인지 - 위 #HotIf (t10 시험)
+KeyHeldQ(hk := "") {
+    k := RegExReplace((hk != "") ? hk : A_ThisHotkey, "i)^[$*~]+|\s+up$")
+    return (KeyQ.held.Has(k) && KeyQ.held[k] == "q")
+}
+; [위 묶음이 켜지는 때] 'q'인 키 + 담는 때가 아님 + 팝업이 닫힘 (다시 점검 key-1 - 위 묶음 머리 주석 / t10 시험)
+KeyHeldQIdle(hk := "") => (KeyHeldQ(hk) && !KeyQueueCapturing() && !PopupManager.IsOpen)
+
 ; 7.7.0 (사용자 2026-10-27): F1~F4는 FKeyDown 한 곳으로 - 작업 중·선입력 키가 남았으면 줄에 담고, 아니면 지금처럼 (팝업이 열려 있으면 팝업 키, 아니면 그 작업)
 ;  - 7.7.0 점검 cap1 (2026-10-27): 같은 키 스레드를 2개까지 - 직접 누른 F2(1부)·증상 [F1](2부)이 그 단축키 안에서 도는 동안 같은 키를 다시 누르면
 ;    AHK 기본(1개)이 그 누름을 버려 담긴 키 순서가 한 칸씩 밀렸음 -> 둘째 누름은 FKeyDown이 줄에 담고 바로 끝남 (작업은 두 번 돌지 않음 - KeyQ.starting)
@@ -826,6 +897,10 @@ $F12:: {
         EmergencyStopMacro("F12")   ; (7.7.0: 남은 선입력 키는 비상 중지가 취소)
         return
     }
+    ; 0.0.1 점검 key-1 (사용자 선택 '모든 팝업에서 버림'): 팝업에서 F12를 고르고 작업이 끝날 때까지 누르고 있던 키(KeyQ.held 'q')의 자동 반복 -> 새로고침하지 않음
+    ;  (뗀 뒤 다시 누르면 $F12 up이 'q'를 지워 지금처럼 새로고침 / 작업 중 갈래(비상 중지)는 그대로)
+    if KeyHeldQ("F12")
+        return
     KeyQueueCancel("F12", false)   ; 7.7.0 선입력: 새로고침 전 남은 키 취소 (로그 한 줄 - 툴팁은 아래 새로고침 안내)
     Tip("🔄 스크립트 새로고침", 800)
     Reload()
@@ -855,6 +930,8 @@ $F12:: {
         EmergencyStopMacro("F12(팝업 열림)")
         return
     }
+    if KeyHeldQ("F12")   ; 0.0.1 점검 key-1: 앞 팝업에서 고르고 계속 누르던 F12의 자동 반복 -> 새 팝업에서 고르지 않음 (전역 $F12와 같게)
+        return
     KeyQueueCancel("F12")
     PopupManager.HandleKey("F12")
 }
@@ -1497,13 +1574,16 @@ RestoreClipOrWarn(clipAll, clipText) {
 ;  - 붙여넣기 스레드가 끝난 뒤에도 키를 계속 누르고 있으면 키 자동 반복이 팝업이 닫힌 상태의 F키 기능(F1 = 고객정보 추출 등)을 실행할 수 있음
 ;  - 7.7.0 선입력 (사용자 2026-10-27): 선입력 줄에 담은 누름(KeyQ.held 'q')은 기다리지 않음
 ;    (그 키의 자동 반복은 뗄 때까지 선입력이 늘 버림 - 다음 키를 미리 누르는 동안 붙여넣기 끝이 1초씩 늦어지지 않게)
+;  - 0.0.1 점검 (사용자 2026-11-02 선택 '모든 팝업에서 버림'): 1초가 지나도 아직 누르고 있는 키는 'q'(KeyQueueHeld)로 바꿔 뗄 때까지 자동 반복을 버림
+;    (예: 물결 메뉴 [F8] 변수삭제를 고르고 F8을 1초 넘게 누르면, 작업이 끝난 뒤 자동 반복이 $F8 일시정지로 가 켜짐·풀림이 되풀이되고 일시정지로 끝났음
+;     / 뗄 때 KeyQueueUp·30ms 확인(KeyQueueHeldTick)이 풀어 다음 누름은 지금처럼)
 WaitSelectKeysUp() {
     Loop 12 {
         k := "F" A_Index
         if (KeyQ.held.Has(k) && KeyQ.held[k] == "q")
             continue
-        if GetKeyState(k, "P")
-            KeyWait(k, "T1")
+        if (GetKeyState(k, "P") && !KeyWait(k, "T1") && GetKeyState(k, "P"))
+            KeyQueueHeld(k, "q")
     }
 }
 
@@ -1564,7 +1644,7 @@ class KeyQ {
     static endTick := 0       ; 앞 작업이 끝난 시각 (3초 한도 기준)
     static waitMs  := 3000    ; '다음 창' 한도 (사용자 2026-10-27: 3초 - [옵션]으로 두지 않음)
     static starting := 0      ; 키를 넣는 중인 수 (KeyDispatch·KeyQueueTick) - 1 이상이면 다른 F키를 담음 (작업 시작 전·꺼낸 뒤 넣기 전 틈 - 점검 cap2·cap4)
-    static dupMs    := 300    ; 같은 F키를 이 ms 안에 두 번 = 둘째 버림 (7.7.1 사용자 2026-10-30 - [옵션] 같은키간격, 0 = 끔 / KeyQueueDup / 7.8.0 사용자 2026-11-02 "너무 길다" 500 -> 300)
+    static dupMs    := 150    ; 같은 F키를 이 ms 안에 두 번 = 둘째 버림 (7.7.1 사용자 2026-10-30 - [옵션] 같은키간격, 0 = 끔 / KeyQueueDup / 7.8.0 사용자 2026-11-02 "너무 길다" 500 -> 300 / 0.0.1 사용자 2026-11-02 "0.3초도 거슬림" 300 -> 150)
     static dupBlock := false  ; 작업 중 같은 키 두 번이 걸림 -> 담는 때가 끝날 때까지 미리 누른 키 안 받음 (KeyQueueTake / 작업 끝 KeyQueueOnEnd에서도 풂)
     static errHold  := false  ; 오류 창이 떠 있음 (HandleGlobalError가 켜고, 그 스레드가 끝나면 KeyQueueErrHoldEnd가 끔) - 그동안 F키는 담지도 쓰지도 않음 (점검 q1)
                               ;  (계속 가능 오류에서 '계속'을 고르면 그 작업이 끝날 때까지 켜져 있음 - 버린 키는 로그 'KEY  오류 뒤라 버림 F1')
@@ -1611,7 +1691,7 @@ KeyQueueStar(hk) {
     KeyQueueTake(k)
 }
 
-; [같은 키 짧게 두 번] 7.7.1 (사용자 2026-10-30: '같은 키를 실수로 두 번 눌렀을 때 방지' - 0.5초 / 7.8.0 사용자 2026-11-02 '너무 길다' 0.3초, [옵션] 같은키간격)
+; [같은 키 짧게 두 번] 7.7.1 (사용자 2026-10-30: '같은 키를 실수로 두 번 눌렀을 때 방지' - 0.5초 / 7.8.0 사용자 2026-11-02 '너무 길다' 0.3초 / 0.0.1 사용자 2026-11-02 '0.3초도 거슬림' 0.15초, [옵션] 같은키간격)
 ;  - 반환 true = 바로 앞 새 누름과 같은 키를 KeyQ.dupMs 안에 다시 누름 -> 부른 쪽(KeyQueueTake)이 그 누름을 버림
 ;  - 누른 때 = KeyPressTick (단축키 메시지가 큐에 들어온 때) -> 긴 화면 읽기 동안 밀려 한꺼번에 처리되거나, 첫 누름은 바로 처리되고 둘째는
 ;    읽기 뒤에 처리돼도 실제로 누른 간격으로 봄 (7.7.1 확인 2026-10-30: 예전 '처리한 간격도 짧을 때만' 조건은 F2 -> 1.25초 읽기 동안 튄 F2를 못 걸렀음)
@@ -2009,7 +2089,7 @@ class FlowScan {
     ;  · ScanResultField    : rowValue·row·combo의 값 = 처리결과 목록 값(6371 규칙 - 로그에도 남김) / ambiguous = '줄 2개' 같은 코드 낱말
     ;                         / loadingInfo = 로딩 후보 '가로x세로@x,y 클래스' (7.2.1 - 위치·CSS 클래스만, 고객 정보 없음 - 길어서 260자까지)
     ;  · 나머지 함수: 글자 값 없음 또는 허용 안 함 (ScanSendMessageTab 제목 칸 text = 발송 제목, ScanDrawerTreeColumn 행 이름 = 목록 항목 -> 적지 않음)
-    ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr(고객 이름·생년월일·주소)는 글자 수만 (절대 허용 목록에 넣지 않음)
+    ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr·custPhone(고객 이름·생년월일·주소·휴대폰번호 0.0.1)는 글자 수만 (절대 허용 목록에 넣지 않음)
     static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"])
     ;  - extra (선택): 결과 객체 밖의 판정 값(숫자)을 함께 기억 - 예: { recModalSeen } (점검 D3 2026-10-26: F2 추천 창 가림 멈춤 RecModalBlocks는
     ;    결과가 아니라 이 클래스의 recModalSeen으로 판정 -> ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry가 Keep 앞에서 정한 값을 같이 남김)
@@ -2491,24 +2571,42 @@ class FlowScan {
     ;             (7.3.1 (사용자 2026-10-27): '주소' 칸 하나만 - 계약마다 두 줄에 같은 주소 칸이 하나씩 있음(업무 PC 7.3.0 결과 - 이으면 두 번 들어감)
     ;              · 실사용자: 번호가 맞은 칸과 같은 줄(세로 겹침)의 '주소' 칸, 없으면 그 계약 블록('계약번호' 칸 2줄 높이 범위)의 맨 위 '주소' 칸
     ;              · 계약자: 맨 위 계약 블록의 맨 위 '주소' 칸 / '계약번호' 칸을 못 찾으면 맨 위 '주소' 칸 / 빈 칸은 건너뜀)
-    ;  - 반환 { ok(읽기 성공), found, none, contractReady, groupHit, contractHit, 개수들(hdrN·custHdr·userGrp·nameCellN·custRowN·contractCellN·addrCellN·noResN·noResCust), name, birth, addr }
+    ;    · custPhone: 0.0.1 (사용자 2026-11-02 - HUD CSMS 줄 실사용자 번호) 오른쪽 고객 정보 묶음 [50026] 이름 '휴대폰번호 …'의 번호 (보이는 그대로 - 예 010-9876-5432)
+    ;             (업무 PC uia_test F10 2026-11-02: 번호 글 [50020]의 부모 2단계 [50026] 이름 '휴대폰번호 ***-****-****'(도구가 숫자를 가림) 462x38)
+    ;             · 조회 종류와 상관없이 읽음 (F1이 숫자만 CurrentCsmsPhone에 - HUD 줄에는 '실사용자' 결과일 때만 보임) / '전화번호' 묶음은 쓰지 않음 (사용자가 고른 요소는 휴대폰번호)
+    ;             · 라벨만 있거나 뒤 글에 숫자가 없으면 빈 값 (개발 결정: 숫자가 없으면 번호가 아님)
+    ;             · 숫자가 서로 다른 '휴대폰번호' 묶음이 2개 이상이면 애매 -> 빈 값 (같은 번호 묶음이 겹쳐 있으면(부모·자식) 하나로 셈)
+    ;             · 짐작 (업무 PC 확인 필요): F1은 계약자로 먼저 조회해 결과 없음일 때만 실사용자로 다시 조회 -> 결과 없음이면 이 묶음은 라벨만 남으므로(실측 2026-10-26)
+    ;               실사용자 결과가 보인 순간의 번호는 새 고객 것으로 봄 / 결과 표보다 이 묶음이 늦게 채워지는지는 실측 전이라 따로 기다리지 않음 (못 읽으면 HUD '-')
+    ;               -> 확인은 F1 로그 '휴대폰 n자(묶음 G개 · 번호 K가지)'로 받음 (묶음 1개·번호 0가지 = 늦게 채워짐 - 할일.md 자료 요청)
+    ;  - 반환 { ok(읽기 성공), found, none, contractReady, groupHit, contractHit, 개수들(hdrN·custHdr·userGrp·nameCellN·custRowN·contractCellN·addrCellN·noResN·noResCust
+    ;          ·custPhoneGrpN('휴대폰번호' 묶음 수)·custPhoneNumN(그 묶음의 서로 다른 번호 수 - 0.0.1)), name, birth, addr, custPhone }
     ;  - 칸이 수백 개라 감싸개(ref)는 쥐지 않고 위치·글자만 베낌
     static ScanCsmsResult(chromeHwnd, phone, mode := "", &sig := 0) {
         sig := 0
         res := { ok: false, found: false, none: false, contractReady: false, groupHit: false, contractHit: false
                , hdrN: 0, custHdr: false, userGrp: false, nameCellN: 0, custRowN: 0, contractCellN: 0, addrCellN: 0, noResN: 0, noResCust: 0
-               , name: "", birth: "", addr: "" }
+               , custPhoneGrpN: 0, custPhoneNumN: 0
+               , name: "", birth: "", addr: "", custPhone: "" }
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50029, 50026), "CSMS결과")
         if (sc.n < 0)                                        ; 읽기 실패 (0 = 정상 읽기인데 표 칸·묶음이 없음 -> 아래에서 있음·없음 모두 거짓)
             return this.Keep("ScanCsmsResult", res)
         res.ok := true
         hdrs := [], grps := [], cells := [], noRes := []
+        custPhones := Map()                                  ; 0.0.1: '휴대폰번호' 묶음 번호 - 숫자만 -> 보이는 글 (서로 다른 번호 수를 셈)
         for el in sc {
             name := Trim(StrReplace(el.Name, Chr(0xA0), " "), " `t`r`n")
             if (el.CT == 50026) {                            ; 오른쪽 고객 정보 묶음 (계약자 조회의 번호 확인 - 결과 없음이면 라벨만 남음)
                 if (!res.groupHit && mode != "실사용자" && phone != ""
                     && RegExMatch(name, "^(?:휴대폰번호|전화번호)\s*[:：]?\s*(.+)$", &mG) && RegExReplace(mG[1], "\D") == phone)
                     res.groupHit := true
+                ; 0.0.1: '휴대폰번호' 묶음의 번호 (조회 종류와 상관없이 - 줄바꿈·빈칸 여럿은 빈칸 하나로)
+                if RegExMatch(RegExReplace(name, "\s+", " "), "^휴대폰번호 ?[:：]? ?(.*)$", &mP) {
+                    res.custPhoneGrpN++
+                    pv := Trim(mP[1])
+                    if RegExMatch(pv, "\d") && !custPhones.Has(pd := RegExReplace(pv, "\D"))
+                        custPhones[pd] := pv
+                }
                 continue
             }
             r := el.Rect
@@ -2613,8 +2711,13 @@ class FlowScan {
         res.contractHit := hitCell ? true : false
         res.found := ((res.groupHit || res.contractHit) && res.nameCellN >= 1)
         res.none := (!res.found && res.noResCust >= 1)
+        res.custPhoneNumN := custPhones.Count
         if (!res.found)
             return this.Keep("ScanCsmsResult", res)
+        ; [휴대폰번호] 0.0.1: 서로 다른 번호가 하나일 때만 (0개 = 라벨만·묶음 없음 / 2개 이상 = 애매 -> 빈 값, 호출부 로그는 개수만)
+        if (custPhones.Count == 1)
+            for , pv in custPhones
+                res.custPhone := pv
         ; [이름·생년월일] 위에서부터 생년월일 칸이 비지 않은 첫 줄 (모두 비면 맨 위 줄 - rows는 위에서 이미 위->아래로 정렬)
         pick := rows.Length ? rows[1] : 0
         for rw in rows
@@ -3643,18 +3746,18 @@ class FlowScan {
 ;    / ARS 구분(ArsType)은 쓰지 않음 (저장만 하고 읽는 곳이 없었음 - 7.6.0부터 HUD 값 CurrentArsType / 7.8.0부터 다시 저장하고 읽음 - 아래)
 ;  - 7.3.0 (사용자 2026-10-27): 생년월일(CurrentBirthDate - F1 CSMS에서 읽음)도 이름·전화번호처럼 저장 (BirthDate)
 ;  - 7.6.0 (사용자 2026-10-27): HUD 새 값(인입유형·CSMS 이름·종류·주소 - [HUD 새 값] 전역)은 저장하지 않음 (F12·비상 중지 뒤 빈칸)
-;  - 7.8.0 점검 f11 (사용자 2026-11-02 '남김'): HUD 새 값도 저장 - ArsType·ArsVerified·CsmsName·CsmsKind·CsmsAddr
+;  - 7.8.0 점검 f11 (사용자 2026-11-02 '남김'): HUD 새 값도 저장 - ArsType·ArsVerified·CsmsName·CsmsKind·CsmsAddr (0.0.1: + CsmsPhone 계약자 전화번호 숫자만)
 ;    (업무.txt 기록을 빼서 이 값이 남는 곳이 없어짐 -> Esc 비상 중지·F12 뒤에도 HUD·물결 메뉴에 그대로 / 지울 때(새 F1의 ForgetCsmsInfo·변수삭제)도 저장)
 SaveSessionState(isEmergencyStopped := false) {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
-    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
+    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
     pairs := ""
     for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
              , ["BirthDate", CurrentBirthDate]
              , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
              , ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
-             , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr]
+             , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr], ["CsmsPhone", CurrentCsmsPhone]
              , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
              , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
         pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
@@ -3682,7 +3785,7 @@ NoteWriteFail(what) {
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
-    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
+    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
     wasStopped := false
     if !FileExist(HudIniFile)
         return false
@@ -3699,6 +3802,7 @@ LoadSessionState() {
         CurrentCsmsName     := IniRead(HudIniFile, "Session", "CsmsName", CurrentCsmsName)
         CurrentCsmsKind     := IniRead(HudIniFile, "Session", "CsmsKind", CurrentCsmsKind)
         CurrentCsmsAddr     := IniRead(HudIniFile, "Session", "CsmsAddr", CurrentCsmsAddr)
+        CurrentCsmsPhone    := IniRead(HudIniFile, "Session", "CsmsPhone", CurrentCsmsPhone)   ; 0.0.1 계약자 전화번호 (7.8.x 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
         TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
         SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
         if (IniRead(HudIniFile, "Session", "EmergencyStopped", "0") == "1") {
@@ -3723,7 +3827,7 @@ SavedBrowserHwnd(saved) {
 ; [세션 변수 초기화 함수]
 ;  - 마지막 F1 기록 번호(LastRecordedPhone)는 지우지 않음
 ;    (변수삭제 뒤 다음 통화 연결 때 화면에 남은 이전 고객을 새 고객으로 기록하는 것 방지)
-;  - 부르는 곳: F3 팝업 [F3]·[F4] 보내기 확인 뒤 / 물결 키 메뉴 [F7] 변수삭제 (VarPick "reset" - 7.6.0, 예전 F4 팝업 변수삭제 줄)
+;  - 부르는 곳: F3 팝업 [F3]·[F4] 보내기 확인 뒤 / 물결 키 메뉴 [F8] 변수삭제 (VarPick "reset" - 7.6.0, 예전 F4 팝업 변수삭제 줄 / 0.0.1 전에는 [F7])
 ;  - 7.6.0 (사용자 2026-10-27): HUD에 보이고 붙이는 값을 모두 지움 -> HUD 세 줄이 모두 '-' (새 값 인입유형·CSMS 이름·종류·주소 포함)
 ; ==========================================================
 ResetSessionVariables() {
@@ -3732,6 +3836,7 @@ ResetSessionVariables() {
     global AiClickContract   ; 같은 계약 AI 추천 생략 기억 (개선사항 12번 ② - 변수삭제 때 함께 지움, 메모리만이라 저장할 것 없음 / F2 6단계가 이 전역을 빼면 이 줄도 뺌)
     global CurrentBirthDate  ; 7.3.0 (사용자 2026-10-27): 생년월일도 지움
     global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr   ; 7.6.0 HUD 새 값 (7.8.0부터 상태 파일에도 저장 - 아래 SaveSessionState가 지운 값으로 씀)
+    global CurrentCsmsPhone     ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호')도 지움
     global CurrentArsVerified   ; 7.6.0 H7: HUD 이름 뒤 '(확인)'도 지움
     AiClickContract     := ""
     CurrentContractNo   := ""
@@ -3740,7 +3845,7 @@ ResetSessionVariables() {
     CurrentPhoneNumber  := ""
     CurrentBirthDate    := ""
     CurrentArsType      := "", CurrentArsVerified := false
-    CurrentCsmsName     := "", CurrentCsmsKind := "", CurrentCsmsAddr := ""
+    CurrentCsmsName     := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsmsPhone := ""
     Step3Context        := {}
     PrevHwnd            := 0
     SaveSessionState()
@@ -4118,7 +4223,7 @@ OptionSpecs() {
         { key: "CSMS조회",   kind: "onoff", def: true },                               ; CsmsLookupOn (v7 - F1 끝 CSMS 조회)
         { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },         ; F3ResultTarget (v7 - "" = F3 처리결과 단계 건너뜀)
         { key: "단계기록",   kind: "onoff", def: true },                               ; StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄, 점검 모드 ②)
-        { key: "같은키간격", kind: "num",   def: 300,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔 / 7.8.0: 500 -> 300)
+        { key: "같은키간격", kind: "num",   def: 150,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔 / 7.8.0: 500 -> 300 / 0.0.1: 300 -> 150)
         { key: "HUD글자크기", kind: "num",  def: 14,          min: 8,   max: 24 } ]   ; HudFontSize (7.7.2 사용자 2026-11-02: 기본 14 - 예전 10, 너비·여백도 같은 비율 / 다음 HUD 만들 때(F12) 반영)
     return specs
 }
@@ -4559,6 +4664,12 @@ class PopupManager {
             prevKey := this.ActionKey, this.ActionKey := keyStr
             try fn()
             finally {
+                ; 0.0.1 점검 key-2 (2026-11-02, 사용자 선택 '모든 팝업에서 버림'): 고른 작업이 끝났는데 그 키를 아직 누르고 있으면 뗄 때까지 자동 반복을 버림 ('q')
+                ;  (증상·발송·추천 메뉴처럼 WaitSelectKeysUp을 거치지 않는 작업 - 예전: 작업 뒤 자동 반복이 그 키 동작으로 감, 증상 [F8] -> 일시정지 / 발송 [F1] -> 새 F1
+                ;   / 'q' 키 자동 반복은: F1~F4·F8 = $F1~$F4·$F8의 KeyQueueTake / F5~F7·F9~F11 = 작업 밖·팝업 닫힘이면 누름 묶음(#HotIf KeyHeldQIdle),
+                ;     팝업 열림이면 팝업 단축키의 KeyQueueTake, 담는 때면 *F키 KeyQueueStar / F12 = 전역·팝업 $F12 / 뗌은 뗌 묶음(#HotIf KeyHeldQ)이 'q'를 지움)
+                if GetKeyState(keyStr, "P")
+                    KeyQueueHeld(keyStr, "q")
                 this.BusyCount -= 1
                 this.ActionKey := prevKey
             }
@@ -4656,10 +4767,13 @@ PasteHistoryTemplateKey(keyStr) {
 
 ; ==========================================================
 ; [물결 키 메뉴] 7.6.0 (사용자 2026-10-27) - ` 키(Shift 없이)로 여는 상담 값 붙여넣기 메뉴 (예전 F4 팝업의 변수 줄·변수삭제 줄을 옮기고 늘림)
-;  - 줄: [F1] 인입 이름 [F2] 전화번호 [F3] CSMS 이름 [F4] 생년월일 [F5] 계약번호 [F6] 주소 [F7] 변수삭제 (사용자 2026-10-27 최종 순서 - TildeMenuItems)
+;  - 줄: [F1] 인입 이름 [F2] 전화번호 [F3] CSMS 이름 [F4] 계약자 전화번호 [F5] 생년월일 [F6] 계약번호 [F7] 주소 [F8] 변수삭제 (TildeMenuItems)
+;    (사용자 2026-10-27 최종 순서 / 0.0.1 사용자 2026-11-02: [F4] 계약자 전화번호(CSMS '휴대폰번호' - CurrentCsmsPhone)를 넣고 그 뒤를 한 칸씩 뒤로 - 변수삭제 F7 -> F8)
 ;  - 고르면 지금 커서 칸에 바로 붙이고 원래 클립보드를 되돌림 = 예전 F4 변수 줄과 같은 동작·같은 확인 (VarPick -> PasteToWorkWindow)
 ;    (붙일 작업 창 = 메뉴를 열 때 앞에 있던 창 PrevHwnd / 메뉴는 포커스를 가져가지 않음)
-;  - 빈 값 줄은 회색이고 키가 없음 (고를 수 없음) / [F7] 변수삭제 = F3 팝업 [F3]·[F4] 보내기 뒤와 같은 변수삭제 (ResetSessionVariables)
+;  - 빈 값 줄은 회색이고 키가 없음 (고를 수 없음) / [F8] 변수삭제 = F3 팝업 [F3]·[F4] 보내기 뒤와 같은 변수삭제 (ResetSessionVariables)
+;    (F8은 평소 일시정지 키 - 팝업이 떠 있으면 팝업 키로 감($F8 -> KeyDispatch -> PopupManager.HandleKey) / 고른 F8을 계속 누르면 WaitSelectKeysUpAbsorb가
+;     1초까지 기다리고, 그래도 누르고 있으면 뗄 때까지 자동 반복을 버림 (WaitSelectKeysUp - 0.0.1 점검, 일시정지로 가지 않게))
 ;  - 작업 중(IsMacroRunning)·확인창(IsConfirming)·팝업이 떠 있음(이 메뉴 포함)·팝업에서 고른 작업이 시작되는 중(Busy)이면 아무것도 안 함
 ;    (PopupManager.Show는 열린 팝업을 닫고 그 onCancel을 부름 -> 증상 선택 대기(F2 2부 전)·추천 메뉴 등을 깨지 않게 열지 않음
 ;     / 이 메뉴가 떠 있을 때 ` 키를 다시 눌러도 아무 일 없음 - 닫기는 Esc)
@@ -4676,15 +4790,16 @@ ShowTildeMenu() {
         title: "상담 값 붙여넣기",
         header: "=== 📌 상담 값 붙여넣기 ===",
         width: 400,
-        footer: "[F1 ~ F7] 선택   |   [Esc] 닫기",
+        footer: "[F1 ~ F8] 선택   |   [Esc] 닫기",
         rows: TildeMenuRows()
     })
 }
 
 ; [물결 메뉴 항목 표] [키, 값 이름(VarPick·SessionVarText), 화면 이름] - HUD에 보이는 순서에 맞춤 (사용자 2026-10-27 최종: 생년월일이 계약번호 앞)
+;  - 0.0.1 (사용자 2026-11-02): [F4] 계약자 전화번호 'csmsPhone' (CSMS 이름 바로 뒤 - 그 뒤 키는 한 칸씩 뒤로)
 TildeMenuItems() {
-    static items := [["F1", "name", "인입 이름"], ["F2", "phone", "전화번호"], ["F3", "csms", "CSMS 이름"]
-                   , ["F4", "birth", "생년월일"], ["F5", "contract", "계약번호"], ["F6", "addr", "주소"]]
+    static items := [["F1", "name", "인입 이름"], ["F2", "phone", "전화번호"], ["F3", "csms", "CSMS 이름"], ["F4", "csmsPhone", "계약자 전화번호"]
+                   , ["F5", "birth", "생년월일"], ["F6", "contract", "계약번호"], ["F7", "addr", "주소"]]
     return items
 }
 
@@ -4692,7 +4807,7 @@ TildeMenuItems() {
 ;  - 값이 있으면 '[F1]  인입 이름 : 값' (흰색, 키 있음 - 고르면 VarPick) / 빈 값이면 '[F1]  인입 이름 : -' (회색 666666, 키·동작 없음 = 고를 수 없음)
 ;  - 값 미리보기는 한 줄로 18자까지 (FitOneLine - 팝업 줄이 두 줄로 접혀 아래 줄과 겹치지 않게, 너비 400 기준 짐작)
 ;    / '&'는 '&&' (팝업 글 칸이 '&'를 밑줄 표시로 먹음 - 증상 팝업 안내 행과 같음)
-;  - 맨 아래 [F7] 변수삭제 (늘 고를 수 있음)
+;  - 맨 아래 [F8] 변수삭제 (늘 고를 수 있음 - 0.0.1 전에는 [F7])
 TildeMenuRows() {
     rows := []
     for it in TildeMenuItems() {
@@ -4703,17 +4818,18 @@ TildeMenuRows() {
             rows.Push({ text: "[" it[1] "]  " it[3] " : -", color: "666666", stepY: 26 })
     }
     rows.Push({ gap: 6 })
-    rows.Push({ key: "F7", text: "[F7]  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 28, action: BindAction(VarPick, "reset") })
+    rows.Push({ key: "F8", text: "[F8]  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 28, action: BindAction(VarPick, "reset") })
     return rows
 }
 
 ; [붙일 값] 값 이름 -> 지금 값 (없는 이름은 "") - 물결 메뉴 줄·VarPick 공통
 SessionVarText(which) {
-    global CurrentCustomerName, CurrentPhoneNumber, CurrentCsmsName, CurrentBirthDate, CurrentContractNo, CurrentCsmsAddr
+    global CurrentCustomerName, CurrentPhoneNumber, CurrentCsmsName, CurrentBirthDate, CurrentContractNo, CurrentCsmsAddr, CurrentCsmsPhone
     switch which {
         case "name":     return CurrentCustomerName
         case "phone":    return CurrentPhoneNumber
         case "csms":     return CurrentCsmsName
+        case "csmsPhone": return CurrentCsmsPhone   ; 0.0.1 계약자 전화번호 (숫자만 그대로 붙임 - 전화번호와 같게)
         case "birth":    return CurrentBirthDate
         case "contract": return CurrentContractNo
         case "addr":     return CurrentCsmsAddr
@@ -4731,7 +4847,7 @@ SessionVarLabel(which) {
 
 ; ==========================================================
 ; [상담 세션 변수 헬퍼 (물결 키 메뉴 연동 - 7.6.0, 예전 F4 통합 팝업)]
-;  - 인입 이름/전화번호/CSMS 이름/생년월일/계약번호/주소 붙여넣기 (값이 비어 있으면 안내만) / 변수삭제
+;  - 인입 이름/전화번호/CSMS 이름/계약자 전화번호(0.0.1 'csmsPhone')/생년월일/계약번호/주소 붙여넣기 (값이 비어 있으면 안내만) / 변수삭제
 ;  - v7 결정 c72: 대기값 인자를 빼고 이력셋과 같은 한 벌 값 (PasteToWorkWindow - 변수는 수십 ms 느려질 수 있음)
 ;  - 7.3.0 (사용자 2026-10-27): 'no'(계약번호) 대신 'birth'(생년월일)
 ;  - 7.6.0 (사용자 2026-10-27): 값은 SessionVarText (새 이름 'csms'·'contract'·'addr' - 계약번호를 다시 붙일 수 있음)
@@ -4758,6 +4874,7 @@ VarPick(which) {
 ; [선택 키 떼기 대기 - 붙여넣기 없는 경로] 변수삭제·빈 변수 안내처럼 바로 끝나는 선택에서도 선택 F키를 뗄 때까지 실행 중으로 표시하고 기다림
 ;  - 붙여넣기 경로(PasteToWorkWindow)와 같은 처리: 키를 계속 누르면 자동 반복이 팝업이 닫힌 상태의 F키(F5 새로고침·F8 일시정지 등)로 이어지던 문제 방지
 ;    (실행 중 표시 동안 F5~F11은 선입력이 받음 - 새 누름은 줄에 담고 같은 누름의 자동 반복은 버림 / F12는 '고른 키 자동 반복 무시'가 받음)
+;    / 0.0.1 점검: 기다림은 1초까지 - 그 뒤에도 누르고 있으면 뗄 때까지 자동 반복을 버림 (WaitSelectKeysUp)
 ;  - 다른 작업이 진행 중이면 그냥 끝냄 (그 작업이 이미 실행 중 표시를 켜 둠)
 WaitSelectKeysUpAbsorb(name) {
     if !CanStartMacro(true)
@@ -5191,35 +5308,76 @@ HudSetClientSize(w, h) {
     WinMove(, , Round(w * scale) + (ow - cw), Round(h * scale) + (oh - ch), HudGui.Hwnd)
 }
 
-; [HUD 줄 글] 7.6.0 (사용자 2026-10-27) - 전역 값 -> HUD 줄 배열 [{ label, text, filled }] (순수 함수 - 화면 없이 시험, t4 10절)
+; [HUD 줄 글] 7.6.0 (사용자 2026-10-27) - 전역 값 -> HUD 줄 배열 [{ label, text, filled[, labelColor, parts] }] (순수 함수 - 화면 없이 시험, t4 10절)
 ;  - 줄 1 '인입': 이름 | 전화번호 | 인입유형('ARS 구분') - F1 고객정보 기록 때 채워짐
-;  - 줄 2 'CSMS': CSMS 이름 | 계약자·실사용자 | 계약번호 (제품군) - 이름·종류는 F1 CSMS 결과, 계약번호·제품군은 F2 (F1 뒤 '-', F2 뒤 채워짐 - 예전 HUD 값 그대로)
+;  - 줄 2 'CSMS': CSMS 이름 | 계약자 / CSMS 이름 | 휴대폰번호 | 실사용자 - F1 CSMS 결과
+;    · 0.0.1 (사용자 2026-11-02): 계약번호·제품군(괄호)을 HUD에서 뺌 (값·F2·물결 메뉴·붙여넣기는 그대로 - 보이는 것만)
+;      / '실사용자' 결과면 이름 옆에 CSMS 화면 '휴대폰번호'(CurrentCsmsPhone - 숫자만 저장, HudPhone으로 하이픈) / '계약자'면 번호 칸 없음 (조회한 번호와 같음)
+;    · 개발 결정: 실사용자인데 번호를 못 읽었으면 '이름 | - | 실사용자' / 종류를 모르면(빈 값) '이름 | -' (예전처럼 이름 | 종류 두 칸)
 ;  - 줄 3 '주소': 실사용자 주소 (F1 CSMS 결과) - 길면 HUD가 값 칸 안에서 줄을 바꿈 (HudLayout)
 ;  - 빈 값은 '-' / 칸 사이는 ' | ' / 값 안 줄바꿈·탭·빈칸 여럿은 빈칸 하나 (OneLineText)
-;  - 제품군은 있을 때만 괄호로 붙임 (개발 결정: 둘 다 비면 '-' 하나 - 변수삭제 뒤 세 줄이 모두 '-'로 보이게 / 제품군만 있으면 '- (정수기)')
 ;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 하늘색 4FC3F7)
+;  - parts(선택 - 0.0.1): 줄 안 색 조각 [{ t, color? }] - 이어 붙이면 text와 똑같음 / color 없는 조각은 줄 기본색(흰색·회색) / 색 조각이 없는 줄은 parts 없음 (HudPartsRow)
 ;  - 줄 4 '선입력' (7.7.0 사용자 2026-10-27 - HUD 점검 H12): 남은 선입력 키가 있을 때만 'F1 → F4 → F3' (라벨 노랑 FFD54F - 추천 메뉴 [F4] 줄과 같은 색)
 ;    · 다 쓰거나 취소되면 줄이 사라지고 HUD가 원래 높이로 (라벨 '선입력' 폭: 맑은 고딕 10 굵게 39px < 라벨 칸 44px - 개발 PC GDI 잼 2026-10-27)
 ;  - HUD 개선 (사용자 선택 2026-10-27 - 보이는 것만, 붙이는 값은 그대로):
-;    · H6: 인입 줄 전화번호만 하이픈으로 보임 (HudPhone - 물결 메뉴 [F2] 미리보기·붙이는 값은 숫자만 그대로)
-;    · H7: ARS 본인확인 고객(CurrentArsVerified)이면 인입 줄 이름 뒤 '(확인)' (이름이 빈 값이면 붙이지 않음 - '-' 그대로)
-;    · H3: filled = 그 줄에 값이 하나라도 있는지 (모든 칸 '-'면 false -> HudLayout이 값 칸 글을 회색 777777로)
+;    · H6: 인입 줄 전화번호만 하이픈으로 보임 (HudPhone - 물결 메뉴 [F2] 미리보기·붙이는 값은 숫자만 그대로) / 0.0.1 CSMS 줄 휴대폰번호도
+;    · H7: ARS 본인확인 고객(CurrentArsVerified)이면 인입 줄 이름 뒤 '(확인)' (7.8.0 점검 gap3: 이름을 못 읽었으면 '(확인)'만)
+;    · H3: filled = 그 줄에 값이 하나라도 있는지 (모든 칸 '-'면 false -> HudLayout이 값 칸 글을 회색 777777로 - 색 조각은 제 색 그대로)
+;  - 색 글자 (0.0.1 사용자 2026-11-02 최종 선택 '다를 때만 주황' - 굵기는 원래 굵게, 색만):
+;    · 인입 줄 이름 부분('홍길동(확인)' 또는 '(확인)'): ARS 본인확인 고객(CurrentArsVerified)이면 빨강 FF5252 ('세일즈포스에서 확인된 경우 이름을 빨간색 진하게')
+;    · CSMS 줄 이름: 인입 이름과 CSMS 이름이 둘 다 비지 않았고 다르면 주황 FFA726 (계약자·실사용자 모두) - HudNamesDiffer
+;      (개발 결정: 한 줄로 고른 뒤 빈칸을 모두 지우고 비교 / 주황은 어두운 반투명 배경 141414에서 잘 보이고 빨강과 구별되는 색)
+;    · 그 밖(전화번호·' | '·인입유형·계약자·실사용자·주소 줄 등)은 지금 색 규칙 그대로
+;    · 예전 안(같으면 녹색·위아래 같은 번호 녹색)을 뺀 까닭 (사용자 2026-11-02): 같을 때 칠하면 평소 대부분 줄이 녹색이라 눈에 안 띔
+;      / 번호는 흐름상 거의 안 같음(계약자 검색이 먼저 - 실사용자 결과의 계약자 휴대폰번호가 인입 번호와 같을 일이 거의 없음) / 빨강·녹색을 함께 쓰면 색각이 약한 사람이 구별하기 어려움
 HudRows() {
     global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, CurrentArsVerified
-    global CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup, CurrentCsmsAddr
-    prod := OneLineText(CurrentProductGroup)
+    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
+    static red := "FF5252", orange := "FFA726"
     name := OneLineText(CurrentCustomerName)
     ; 7.8.0 점검 gap3: 이름을 못 읽었어도 ARS 본인확인이면 '(확인)'만 (7.7.x까지는 업무.txt 첫 줄에 '(확인)'만이라도 적었음)
     nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : (CurrentArsVerified ? "(확인)" : "-")
+    kind := OneLineText(CurrentCsmsKind)
     rows := []
-    rows.Push({ label: "인입", text: nameShown " | " HudVal(HudPhone(CurrentPhoneNumber)) " | " HudVal(CurrentArsType)
-              , filled: HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType) })
-    rows.Push({ label: "CSMS", text: HudVal(CurrentCsmsName) " | " HudVal(CurrentCsmsKind) " | " HudVal(CurrentContractNo) ((prod != "") ? " (" prod ")" : "")
-              , filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup) })
+    rows.Push(HudPartsRow("인입", [{ t: nameShown, color: CurrentArsVerified ? red : "" }
+            , { t: " | " HudVal(HudPhone(CurrentPhoneNumber)) " | " HudVal(CurrentArsType) }]
+        , HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType)))
+    rows.Push(HudPartsRow("CSMS", [{ t: HudVal(CurrentCsmsName), color: HudNamesDiffer(CurrentCustomerName, CurrentCsmsName) ? orange : "" }
+            , { t: ((kind == "실사용자") ? " | " HudVal(HudPhone(CurrentCsmsPhone)) : "") " | " HudVal(kind) }]
+        , HudAnyVal(CurrentCsmsName, CurrentCsmsKind)))   ; (번호는 종류가 '실사용자'일 때만 보이므로 종류로 셈)
     rows.Push({ label: "주소", text: HudVal(CurrentCsmsAddr), filled: HudAnyVal(CurrentCsmsAddr) })
     if (KeyQ.list.Length)   ; 7.7.0 선입력: 남은 키가 있을 때만
         rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F" })
     return rows
+}
+
+; [HUD 색 조각 줄] 0.0.1 - 조각 [{ t, color? }]를 이어 줄 하나로 { label, text, filled[, parts] } (순수 함수 - t4 10절)
+;  - color가 비거나 없는 조각은 줄 기본색 / 이웃한 같은 색 조각은 하나로 합침 (글 칸 수를 줄임)
+;  - 색 있는 조각이 하나도 없으면 parts를 넣지 않음 (HudLayout이 예전처럼 값 칸 하나에 그림)
+HudPartsRow(label, pieces, filled) {
+    text := "", parts := [], colored := false
+    for p in pieces {
+        c := p.HasOwnProp("color") ? p.color : ""
+        text .= p.t
+        if (c != "")
+            colored := true
+        last := parts.Length ? parts[parts.Length] : 0
+        if (last && (last.HasOwnProp("color") ? last.color : "") == c)
+            last.t .= p.t
+        else
+            parts.Push((c != "") ? { t: p.t, color: c } : { t: p.t })
+    }
+    row := { label: label, text: text, filled: filled }
+    if (colored)
+        row.parts := parts
+    return row
+}
+
+; [HUD 이름 다름] 0.0.1 - 두 이름이 모두 비지 않았고 다른지 (한 줄로 고른 뒤 빈칸을 모두 지우고 비교 - 개발 결정, 순수 함수) - CSMS 이름 주황
+HudNamesDiffer(a, b) {
+    x := RegExReplace(OneLineText(a), "\s"), y := RegExReplace(OneLineText(b), "\s")
+    return (x != "" && y != "" && x != y)
 }
 
 ; HUD 칸 값: 한 줄로 고른 값, 비었으면 '-'
@@ -5273,25 +5431,35 @@ OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), "
 ;    (글꼴 맑은 고딕 굵게 / 한 줄 높이는 글꼴로 잼 - 짐작: 글자 10에서 약 18)
 ;  - 7.7.2 (사용자 2026-11-02 'HUD 크기·글자 크기 키움'): 글자 크기 HudFontNow(기본 14 - [옵션] HUD글자크기)에 맞춰 여백·라벨 칸·너비를 같은 비율로
 ;    (라벨 '선입력'은 글자 10 굵게 39px -> 라벨 칸 44에 들어감, 같은 비율이라 크기가 바뀌어도 들어감)
+;  - 0.0.1 (사용자 2026-11-02 - 색 글자: 인입 이름 확인 빨강·CSMS 이름 다르면 주황): 색 조각(row.parts - HudRows)이 있는 줄은 값 칸 대신 조각마다 글 칸을 가로로 이어 그림 (한 줄)
+;    · 조각 너비는 한 줄로 잼 (HudTextW - DT_SINGLELINE, 배율 처리 / 앞뒤 빈칸도 너비에 듦: 개발 PC 잼 2026-11-02 맑은 고딕 14 굵게 '홍길동(확인)' 109px·끝 빈칸 하나 더 116px,
+;      ' | 010' 53px·'| 010' 46px) / 조각 앞 빈칸은 앞 조각 끝으로 옮겨 그림 (HudPartsForDraw - 글 칸이 맨 앞 빈칸을 그리는지에 기대지 않음)
+;    · 다음 조각 x = 앞 조각 x + 잰 너비 / 마지막 조각은 값 칸 오른쪽 끝까지 / 높이는 한 줄 / 조각 칸은 줄을 바꾸지 않음 (SS_LEFTNOWORDWRAP 0xC)
+;    · 개발 결정: 조각 너비를 못 쟀거나 합친 너비가 값 칸 너비를 넘으면(한 줄 - 이름·번호·인입유형/종류 - 너비 합이 값 칸을 넘을 때: 글자 14에서 값 칸 약 520px, 인입유형 글이 긴 고객도) 예전처럼 값 칸 하나에 줄 전체를 줄 바꿈해 기본색으로 (색 없이 - '(확인)' 글자는 남음)
+;      - 그 줄만 기본색 (줄마다 자기 줄의 판정 - 두 줄의 색은 서로 짝이 아님) / 줄마다 한 번 잰 판정(usePieces)을 그리기까지 그대로 씀 (점검 hud-1)
+;      - 되돌릴 때 로그 한 줄 'HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 n > 칸 m)' - 그 줄 상태가 바뀐 때만 (마지막 점검 hud-3)
+;    · 조각 칸은 줄마다 필요한 만큼 만들어(HudRowCtrls [5]) 다시 씀 / 남거나 안 쓰는 조각 칸은 숨김 / 색이 바뀔 때만 글꼴을 다시 정함([6])
+;    · 색 없는 조각은 줄 기본색 (값 있음 흰색 / 줄 전체가 비면 회색 777777 - H3)
 HudLayout() {
     global HudGui, HudRowCtrls, HudWidth, HudFontNow
+    static noFitLogged := Map()   ; 0.0.1 hud-3: 줄 이름 -> 마지막으로 로그에 남긴 판정 글 (HudNoFitLogText)
     f := HudFontNow / 10
     padX := Round(10 * f), padY := Round(6 * f), labW := Round(44 * f), gap := Round(3 * f)
     valX := padX + labW + Round(4 * f)
     valW := HudWidth - valX - padX
     rows := HudRows()
+    while (HudRowCtrls.Length < rows.Length) {   ; 줄 글 칸을 줄 수만큼 처음 한 번 만듦 (자리는 아래에서 정함)
+        HudGui.SetFont("s" HudFontNow " bold c4FC3F7", "Malgun Gothic")
+        lab := HudGui.Add("Text", "x" padX " y" padY " w" labW " +0x80")
+        HudGui.SetFont("s" HudFontNow " bold cWhite", "Malgun Gothic")
+        val := HudGui.Add("Text", "x" valX " y" padY " w" valW " +0x80")
+        HudRowCtrls.Push([lab, val, "White", "4FC3F7", [], []])   ; [3] 값 칸 글색 (7.6.0 H3 - 흰색으로 만듦) / [4] 라벨 글색 (7.7.0 - 하늘색으로 만듦)
+                                                                  ; [5] 색 조각 글 칸들 / [6] 그 글색들 (0.0.1 - 필요할 때 만듦)
+    }
     y := padY
     for i, row in rows {
-        if (i > HudRowCtrls.Length) {
-            HudGui.SetFont("s" HudFontNow " bold c4FC3F7", "Malgun Gothic")
-            lab := HudGui.Add("Text", "x" padX " y" y " w" labW " +0x80")
-            HudGui.SetFont("s" HudFontNow " bold cWhite", "Malgun Gothic")
-            val := HudGui.Add("Text", "x" valX " y" y " w" valW " +0x80")
-            HudRowCtrls.Push([lab, val, "White", "4FC3F7"])   ; [3] 값 칸 글색 (7.6.0 H3 - 흰색으로 만듦) / [4] 라벨 글색 (7.7.0 - 하늘색으로 만듦)
-        }
-        lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2]
+        lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2], pcs := HudRowCtrls[i][5], pcols := HudRowCtrls[i][6]
         lineH := HudTextH(val, "-", valW)
-        h := Max(lineH, HudTextH(val, row.text, valW))
         ; 7.7.0 (사용자 2026-10-27): 줄마다 라벨 글색 (row.labelColor - 없으면 하늘색 4FC3F7 / '선입력' 줄은 노랑) - 색이 바뀔 때만 글꼴을 다시 정함
         wantLab := row.HasOwnProp("labelColor") ? row.labelColor : "4FC3F7"
         if (HudRowCtrls[i][4] != wantLab) {
@@ -5300,23 +5468,118 @@ HudLayout() {
         }
         lab.Value := row.label
         ; 7.6.0 H3 (사용자 2026-10-27): 값이 하나도 없는 줄(모든 칸 '-')은 값 칸 글을 회색 777777, 하나라도 있으면 흰색 (색만 - 굵기·크기는 그대로)
-        ;  (물결 메뉴 빈 줄 666666보다 조금 밝게 - HUD가 반투명이라 / 색이 바뀔 때만 글꼴을 다시 정함)
+        ;  (물결 메뉴 빈 줄 666666보다 조금 밝게 - HUD가 반투명이라 / 색이 바뀔 때만 글꼴을 다시 정함 / 0.0.1 색 없는 조각도 이 색)
         want := (!row.HasOwnProp("filled") || row.filled) ? "White" : "777777"
-        if (HudRowCtrls[i][3] != want) {   ; [3] = 지금 값 칸 글색 (처음 만들 때 White)
-            val.SetFont("c" want)
-            HudRowCtrls[i][3] := want
+        ; 0.0.1 색 조각: 조각 너비를 재어 값 칸 안에 들면 조각 칸으로 (위 머리 주석)
+        parts := row.HasOwnProp("parts") ? HudPartsForDraw(row.parts) : []
+        ws := HudPartWidths(val, parts)
+        usePieces := (parts.Length && HudPiecesFit(ws, valW))
+        ; 0.0.1 마지막 점검 hud-3: 색 조각이 있는데 안 들어 기본색 한 칸으로 되돌릴 때 로그 한 줄 - 판정 글이 바뀐 때만 (HudNoFitLogText)
+        ;  (줄 이름·너비만 - 고객 값 없음 / 같은 상태로 다시 그릴 때는 되풀이 안 함 / 다시 들어가면 기억만 지움)
+        fitText := ""
+        if (parts.Length && !usePieces) {
+            wSum := 0, wBad := false
+            for w in ws
+                wSum += w, wBad := wBad || (w <= 0)
+            fitText := wBad ? "너비 못 잼" : "너비 합 " wSum " > 칸 " valW
         }
-        val.Value := row.text
+        if ((logText := HudNoFitLogText(row.label, fitText, noFitLogged)) != "")
+            Log(logText)
+        if (usePieces) {
+            while (pcs.Length < parts.Length) {   ; 이 줄에 조각 칸이 모자라면 만듦 (처음 한 번 - 다음부터 다시 씀)
+                HudGui.SetFont("s" HudFontNow " bold cWhite", "Malgun Gothic")
+                pcs.Push(HudGui.Add("Text", "x" valX " y" y " w" valW " +0x8C Hidden"))
+                pcols.Push("White")
+            }
+            x := valX
+            for k, p in parts {
+                c := (p.HasOwnProp("color") && p.color != "") ? p.color : want
+                if (pcols[k] != c) {
+                    pcs[k].SetFont("c" c)
+                    pcols[k] := c
+                }
+                pcs[k].Value := p.t
+                pcs[k].Move(x, y, (k == parts.Length) ? valX + valW - x : ws[k], lineH)
+                pcs[k].Visible := true
+                x += ws[k]
+            }
+            h := lineH
+            val.Visible := false
+        } else {
+            h := Max(lineH, HudTextH(val, row.text, valW))
+            if (HudRowCtrls[i][3] != want) {   ; [3] = 지금 값 칸 글색 (처음 만들 때 White)
+                val.SetFont("c" want)
+                HudRowCtrls[i][3] := want
+            }
+            val.Value := row.text
+            val.Move(valX, y, valW, h)
+            val.Visible := true
+        }
+        Loop pcs.Length - (usePieces ? parts.Length : 0)   ; 안 쓰는 조각 칸 숨김 (0 이하면 돌지 않음)
+            pcs[pcs.Length - A_Index + 1].Visible := false
         lab.Move(padX, y, labW, lineH)
-        val.Move(valX, y, valW, h)
-        lab.Visible := true, val.Visible := true
+        lab.Visible := true
         y += h + gap
     }
     Loop HudRowCtrls.Length - rows.Length {   ; 남는 칸 숨김 (0 이하면 돌지 않음)
         c := HudRowCtrls[rows.Length + A_Index]
         c[1].Visible := false, c[2].Visible := false
+        for pc in c[5]
+            pc.Visible := false
     }
     return y - gap + padY
+}
+
+; [HUD 조각 그리기 준비] 0.0.1 - 색 조각 [{ t, color? }]의 맨 앞 빈칸을 앞 조각 끝으로 옮긴 새 배열 (순수 함수 - t4 10절)
+;  - 예: '홍길동(확인)' + ' | ' + '010-…' -> '홍길동(확인) ' + '| ' + '010-…' (글 칸이 맨 앞 빈칸을 그리는지에 기대지 않음 - 끝 빈칸은 너비에 듦)
+;  - 빈칸만 있던 조각은 없어짐 / 첫 조각의 앞 빈칸은 그대로 / 넘긴 배열은 바꾸지 않음
+HudPartsForDraw(parts) {
+    out := []
+    for p in parts {
+        t := p.t
+        if (out.Length)
+            while (SubStr(t, 1, 1) == " ")
+                out[out.Length].t .= " ", t := SubStr(t, 2)
+        if (t != "")
+            out.Push((p.HasOwnProp("color") && p.color != "") ? { t: t, color: p.color } : { t: t })
+    }
+    return out
+}
+
+; [HUD 색 글자 안 들어감 로그 글] 0.0.1 마지막 점검 hud-3 - 남길 로그 글 또는 "" (순수 함수 - t4 10절 / mem: 줄 이름 -> 마지막으로 남긴 판정 글, 이 함수가 고침)
+;  - fitText: 안 들어간 판정 글 ('너비 합 n > 칸 m' / '너비 못 잼') - 들어가거나 색 조각이 없으면 ""
+;  - "" -> 기억을 지우고 "" (다시 안 들어가면 그때 다시 남김) / 지난번과 같은 판정 글 -> "" (같은 상태로 다시 그릴 때 되풀이 안 함)
+;  - 판정 글이 달라짐(처음·너비만 다름) -> 기억하고 'HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 n > 칸 m)' (줄 이름·숫자만 - 고객 값 없음)
+HudNoFitLogText(label, fitText, mem) {
+    if (fitText == "") {
+        if mem.Has(label)
+            mem.Delete(label)
+        return ""
+    }
+    if (mem.Has(label) && mem[label] == fitText)
+        return ""
+    mem[label] := fitText
+    return "HUD  색 글자 줄 안 들어감 (" label " 줄 · " fitText ")"
+}
+
+; [HUD 조각 너비들] 0.0.1 - 조각마다 한 줄 너비 (HudTextW - 값 칸 ctrl의 글꼴로 잼, 조각 칸은 같은 글꼴·크기·굵기 - 색만 다름)
+HudPartWidths(ctrl, parts) {
+    ws := []
+    for p in parts
+        ws.Push(HudTextW(ctrl, p.t))
+    return ws
+}
+
+; [HUD 조각이 들어가는지] 0.0.1 - 조각 너비들(논리 px)이 모두 잰 값(0보다 큼)이고 합이 값 칸 너비 valW 안이면 true (순수 함수 - t4 10절)
+;  - 개발 결정: 하나라도 못 쟀거나(0) 넘치면 false -> HudLayout이 값 칸 하나에 줄 전체를 기본색으로
+HudPiecesFit(ws, valW) {
+    sum := 0
+    for w in ws {
+        if (w <= 0)
+            return false
+        sum += w
+    }
+    return (ws.Length > 0 && sum <= valW)
 }
 
 ; [HUD 글 높이] 글 칸(ctrl)의 글꼴로 text를 너비 w(논리 px)에서 줄 바꿈 했을 때의 높이 (논리 px)
@@ -5340,6 +5603,26 @@ HudTextH(ctrl, text, w) {
         DllCall("ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
     }
     return (h > 0) ? Ceil(h / scale) : Round(18 * HudFontNow / 10)
+}
+
+; [HUD 글 너비] 0.0.1 - 글 칸(ctrl)의 글꼴로 text를 줄 바꿈 없이 한 줄로 그렸을 때의 너비 (논리 px) - HudLayout 색 조각 칸
+;  - HudTextH와 같은 방법 (DrawText DT_CALCRECT - 화면에 그리지 않음 / 배율 A_ScreenDPI / 96로 바꿈) + DT_SINGLELINE (끝 빈칸도 너비에 듦 - 개발 PC 잼 2026-11-02)
+;  - 못 재면 0 (HudPiecesFit이 false -> 줄 전체를 값 칸 하나에)
+HudTextW(ctrl, text) {
+    scale := A_ScreenDPI / 96
+    w := 0
+    hdc := DllCall("GetDC", "Ptr", ctrl.Hwnd, "Ptr")
+    if (hdc) {
+        hFont := DllCall("SendMessage", "Ptr", ctrl.Hwnd, "UInt", 0x31, "Ptr", 0, "Ptr", 0, "Ptr")   ; WM_GETFONT (글 칸 글꼴)
+        old := hFont ? DllCall("SelectObject", "Ptr", hdc, "Ptr", hFont, "Ptr") : 0
+        rc := Buffer(16, 0)
+        if DllCall("DrawText", "Ptr", hdc, "Str", text, "Int", -1, "Ptr", rc, "UInt", 0xC20)   ; DT_CALCRECT 0x400 | DT_NOPREFIX 0x800 | DT_SINGLELINE 0x20
+            w := NumGet(rc, 8, "Int")             ; RECT 오른쪽 = 너비
+        if (old)
+            DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
+        DllCall("ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
+    }
+    return (w > 0) ? Ceil(w / scale) : 0
 }
 
 ; [HUD 표시 / 숨김] F8 일시정지와 함께 바뀜 (기존 F7 HUD 토글을 F8에 합침 - 2026-10-21 사용자 요청)
@@ -5802,13 +6085,13 @@ ForgetPrevContract() {
     CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := "", CurrentBirthDate := ""
 }
 
-; [앞 고객 CSMS 값 지우기] 7.6.0 (사용자 2026-10-27) - F1 고객정보 추출을 시작할 때 HUD 'CSMS' 줄의 이름·종류와 '주소' 줄을 바로 '-'로
+; [앞 고객 CSMS 값 지우기] 7.6.0 (사용자 2026-10-27) - F1 고객정보 추출을 시작할 때 HUD 'CSMS' 줄의 이름·종류(0.0.1: + 계약자 전화번호)와 '주소' 줄을 바로 '-'로
 ;  (앞 고객의 CSMS 값이 새 인입 줄과 함께 보이지 않게 - CSMS 결과가 나오면 ExtractCustomerInfo가 다시 넣음)
 ;  - 계약번호·제품군은 여기서 지우지 않음 (지금처럼 새 통화·기록 성공 때 ForgetPrevContract - F2·이력셋 제목이 쓰는 값이라 지우는 때를 바꾸지 않음)
 ;  - 7.8.0 점검 f11: 이 값도 상태 파일에 저장하므로 지운 뒤 저장 (지운 직후 새로고침해도 앞 고객 CSMS 값이 되살아나지 않게)
 ForgetCsmsInfo() {
-    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
-    CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := ""
+    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
+    CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsmsPhone := ""
     SaveSessionState()
     UpdateHud()
 }
@@ -5832,6 +6115,7 @@ ForgetCsmsInfo() {
 ;    (7.7.x까지는 '업무.txt 기록이 끝났으므로' - 결과 글은 선입력 판정(KeyQueueExpect)이 보므로 그대로)
 ;  - 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): CSMS '조회' 뒤 결과를 기다림(최대 5초 x 대기배율) -> 계약자로 없으면 실사용자로 한 번 더
 ;    -> 결과가 있으면 생년월일 변수(CurrentBirthDate) + HUD CSMS 이름·종류·주소 (7.3.0~7.7.x는 업무.txt 둘째·셋째 줄도 - 7.8.0에서 뺌)
+;       + 0.0.1 (사용자 2026-11-02): 계약자 전화번호 CurrentCsmsPhone (CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 - HUD CSMS 줄에는 실사용자 결과일 때만 보임)
 ;    -> 끝나면 클립보드는 인입번호, 상담 크롬 창(CSMS 탭)이 앞 / 결과 없음이면 HUD CSMS 값 없이 완료 안내
 ;    · '조회'를 누른 뒤 결과를 못 가리면 결과 '완료(CSMS 결과 확인 못 함)' + 오류 파일
 ;    · [옵션] CSMS조회 = 끄기면 새 동작 없음
@@ -5847,6 +6131,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
     global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
     global IsMacroRunning, BgStopNote, CsmsLookupOn, CurrentBirthDate
     global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentArsVerified   ; 7.6.0 HUD 새 값 (+ H7 본인확인)
+    global CurrentCsmsPhone   ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호' - 숫자만)
 
     if !CanStartMacro(true)   ; 다른 매크로 진행 중이면 조용히 무시 (통화 감지/재확인 타이머에서도 호출됨)
         return
@@ -6070,8 +6355,11 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         cState := IsObject(csms) ? csms.state : ""
         if (CsmsLookupOn && cState == "found") {
             CurrentBirthDate := csms.birth
-            ; 7.6.0 (사용자 2026-10-27): HUD 'CSMS'·'주소' 줄과 물결 메뉴 [F3]·[F6] 값 (이름·주소는 한 줄로 고른 값 - OneLineText, 저장하지 않음)
+            ; 7.6.0 (사용자 2026-10-27): HUD 'CSMS'·'주소' 줄과 물결 메뉴 [F3]·[F7] 값 (이름·주소는 한 줄로 고른 값 - OneLineText / 7.8.0부터 상태 파일에 저장)
             CurrentCsmsName := OneLineText(csms.name), CurrentCsmsKind := csms.kind, CurrentCsmsAddr := OneLineText(csms.addr)
+            ; 0.0.1 (사용자 2026-11-02): 계약자 전화번호 = CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 (계약자·실사용자 모두 - HUD 줄에는 실사용자일 때만 보임, HudRows)
+            ;  (넣을지는 CsmsSearchPhone이 정함 - 묶음이 이 고객 것이 확실하지 않은 길은 csms.phone이 빈 값, 점검 gap-1)
+            CurrentCsmsPhone := RegExReplace(csms.phone, "\D")
             UpdateHud()
             SaveSessionState()
         }
@@ -6124,13 +6412,15 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;    · 연락처 종류 맞추기·번호 입력·'조회'는 CsmsKindAndSearch로 뗌 (첫 조회는 지금 동작 그대로)
 ;    · 다시 조회는 한 번만, 첫 조회 때 실제 콤보 값이 '계약자연락처'일 때만 (못 바꿔 다른 종류로 조회했으면 다시 하지 않음)
 ;    · 결과를 끝내 못 가리면 이유를 돌려줌 -> 호출부가 '완료(CSMS 결과 확인 못 함)' + 오류 파일 (고객정보 추출(HUD)은 이미 끝남)
-;  - out (7.3.0): { pressed('조회'를 눌렀는지), again(실사용자로 다시 조회했는지), state('found'·'none' - 반환 ""일 때), kind('계약자'·'실사용자'), name, birth, addr }
+;  - out (7.3.0): { pressed('조회'를 눌렀는지), again(실사용자로 다시 조회했는지), state('found'·'none' - 반환 ""일 때), kind('계약자'·'실사용자'), name, birth, addr, phone }
 ;    (name·birth·addr는 고객 정보 - 호출부가 HUD 값(CSMS 이름·종류·주소)·생년월일 변수에만 씀, 로그에는 글자 수만 / 7.7.x까지는 업무.txt 둘째·셋째 줄에도)
+;    (phone 0.0.1: 오른쪽 고객 정보 '휴대폰번호' 묶음 번호 - ScanCsmsResult custPhone, 보이는 그대로 / 호출부가 숫자만 계약자 전화번호(CurrentCsmsPhone)에, 로그에는 글자 수·묶음 개수만
+;     / 점검 gap-1: 묶음 번호가 조회 번호와 같거나(groupHit) 실사용자 다시 조회(again)로 결과가 난 때만 - 그 밖은 빈 값)
 ; ==========================================================
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     global IsMacroRunning, BgStopNote
     note := ""
-    out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "" }
+    out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "", phone: "" }
     IsCsmsTab() {
         t := ""
         try t := WinGetTitle("ahk_id " targetHwnd)
@@ -6216,9 +6506,20 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         ; 둘째 줄 종류 낱말 = 결과가 나온 조회의 연락처 종류 (콤보 값을 몰랐으면 번호가 보인 곳 - 오른쪽 묶음이면 계약자)
         out.kind := (mode != "") ? mode : (w.res.groupHit ? "계약자" : "실사용자")
         out.name := w.res.name, out.birth := w.res.birth, out.addr := w.addrOk ? w.res.addr : ""
+        ; 0.0.1: 오른쪽 '휴대폰번호' 묶음 번호 (보이는 그대로 - 호출부가 숫자만 CurrentCsmsPhone에)
+        ;  - 점검 gap-1 (2026-11-02 개발 결정): 그 묶음이 이 고객 것이 확실한 길에서만 넣음 - 그 밖은 빈 값
+        ;    · 묶음 번호가 조회한 번호와 같아 결과가 남 (groupHit - 계약자 조회, 연락처 종류를 몰라도 번호가 같으면 이 고객)
+        ;    · '계약자연락처' 결과 없음 뒤 '실사용자연락처'로 다시 조회해 결과가 남 (out.again - 결과 없음 단계에서 묶음이 라벨만으로 비워짐, 실측 2026-10-26)
+        ;    · 그 밖(연락처 종류를 못 바꿔 처음부터 실사용자·종류 모름으로 조회해 계약 목록 번호로 결과가 남)은 묶음이 앞 고객 것일 수 있음 -> 빈 값
+        phoneSure := (w.res.groupHit || out.again)
+        out.phone := phoneSure ? w.res.custPhone : ""
         if (!w.addrOk)   ; 점검 csms-1: 한도 안에 계약 목록이 조회 전과 달라지지 않음 -> 앞 고객 주소를 넣지 않게 빈 값
             Log("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (한도 " WaitMs(5000) "ms)")
+        ; 0.0.1: 휴대폰번호는 글자 수만 (번호 자체는 남기지 않음) + 늘 '휴대폰번호' 묶음 수·번호 가짓수 (점검 - 업무 PC 로그로 묶음이 결과 표와 함께 채워지는지 봄)
+        ;  - 꼬리: 번호 2가지 이상 ' - 빈 값' / 넣지 않는 길 ' - 앞 고객 것일 수 있어 안 넣음' (고정 낱말)
         Log("F1   CSMS 결과 있음 (" out.kind " 조회 · 고객 줄 " w.res.custRowN "개 · 이름 " StrLen(out.name) "자 · 생년월일 " StrLen(out.birth) "자 · 주소 " StrLen(out.addr) "자"
+            . " · 휴대폰 " StrLen(out.phone) "자(묶음 " w.res.custPhoneGrpN "개 · 번호 " w.res.custPhoneNumN "가지"
+            . (!phoneSure ? " - 앞 고객 것일 수 있어 안 넣음" : (w.res.custPhoneNumN >= 2) ? " - 빈 값" : "") ")"
             . (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "") ")")   ; 점검 fix-5 꼬리 (고정 낱말)
     } else
         Log("F1   CSMS 결과 없음" (out.again ? " (계약자연락처·실사용자연락처 모두)" : " (" ((mode != "") ? mode : "연락처 종류 모름") " 조회)"))
@@ -6816,11 +7117,11 @@ ProcessStep3_Salesforce() {
         if F2ProductUnmapped(CurrentProductGroup) {
             ; 점검 C4 (2026-10-24): 설정 파일 자체가 없으면(매핑이 비어 모든 제품군이 여기서 멈춤) 이유·안내를 '설정 파일 없음'으로 나눔
             ;  - 7.4.0 점검 fix-1 (2026-10-27): 할 일(TODO 로그·오류 파일)은 고정 문구만 - 제품군 원문은 엑셀 셀·클립보드 글이라 고객 정보가 섞일 수 있음
-            ;    (원문은 HUD에서 확인 - 위 SaveSessionState·UpdateHud가 이번 값을 보여 줌)
+            ;    (원문은 엑셀 제품군 셀에서 확인 - 0.0.1 (사용자 2026-11-02)부터 HUD에 제품군이 안 보여 예전 할 일 끝 '제품군은 HUD에서 확인'을 바꿈)
             if !FileExist(SettingsFile)
-                F2Stop("제품매핑에 없는 제품군 (설정 파일 없음)", "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 HUD에서 확인")
+                F2Stop("제품매핑에 없는 제품군 (설정 파일 없음)", "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 엑셀 셀에서 확인")
             else
-                F2Stop("제품매핑에 없는 제품군", "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 HUD에서 확인")
+                F2Stop("제품매핑에 없는 제품군", "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 엑셀 셀에서 확인")
             return
         }
 

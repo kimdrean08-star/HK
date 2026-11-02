@@ -886,7 +886,7 @@ Setup1()
 CopyQ := ["23456789", "공기청정기"]
 ProcessStep3_Salesforce()
 Ck("D4 매핑 없는 제품군 -> 상담 창 건드리기 전 멈춤 (7.4.0: 안내 문구 tip 없음)", LastStop().reason == "제품매핑에 없는 제품군" && ActivateN == 0 && Clicks.Length == 0 && LastStop().tip == "", LastStop().reason)
-Ck("7.4.0 점검 wrap-3·fix-1: D4 할 일(TODO)은 고치는 법만 - 제품군 원문(셀 글)은 넣지 않음 (HUD에서 확인)", LastStop().todo == "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 HUD에서 확인" && !InStr(LastStop().todo, "공기청정기"), LastStop().todo)
+Ck("7.4.0 점검 wrap-3·fix-1: D4 할 일(TODO)은 고치는 법만 - 제품군 원문(셀 글)은 넣지 않음 (0.0.1부터 엑셀 셀에서 확인)", LastStop().todo == "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 엑셀 셀에서 확인" && !InStr(LastStop().todo, "공기청정기"), LastStop().todo)
 Ck("G3 D4로 멈춰도 이번 계약번호·제품군 저장 + HUD 갱신 (D4 판정 앞)", SaveN == 1 && HudN == 1 && SavedNo == "23456789" && SavedProd == "공기청정기", "저장 " SaveN " / HUD " HudN)
 Setup1()
 CopyQ := ["23456789", "12345"]
@@ -1041,7 +1041,7 @@ SettingsFile := A_ScriptDir "\없는_설정_파일_시험.txt", ProductMap := Ma
 ProcessStep3_Salesforce()
 st := LastStop()
 Ck("C4 설정 파일 없음 + 제품군 있음 -> D4 '설정 파일 없음' 멈춤", st.reason == "제품매핑에 없는 제품군 (설정 파일 없음)" && st.tip == "" && ActivateN == 0 && Clicks.Length == 0, st.reason)
-Ck("  점검 fix-1: '설정 파일 없음' 할 일도 고정 문구 (제품군 원문 없음)", st.todo == "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 HUD에서 확인", st.todo)
+Ck("  점검 fix-1: '설정 파일 없음' 할 일도 고정 문구 (제품군 원문 없음)", st.todo == "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 엑셀 셀에서 확인", st.todo)
 Setup1()
 CopyQ := [""], FakeClipboard := "23456789"
 ProcessStep3_Salesforce()

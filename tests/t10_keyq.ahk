@@ -16,7 +16,7 @@ ErrOut(e, mode) {
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := "", MacroStartTick := 0
 global RecommendWatchActive := false, F2RecMenuPending := false, RecommendWaitSec := 20
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := false
-global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := ""
+global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := "", CurrentCsmsPhone := ""   ; (0.0.1 계약자 전화번호)
 global LogLines := [], TipLines := [], HudN := 0, HudSeen := [], Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
 global LogHook := 0, GlobalHooks := Map()
 global PressAt := 0   ; 7.7.1 같은 키 짧게 두 번 시험: 다음 누름의 '누른 때' (0이면 A_TickCount)
@@ -42,10 +42,12 @@ UpdateHud() {   ; 실제 UpdateHud 대신: 부른 수 + 그때 HUD 줄 (4번째 
     HudSeen.Push(rows.Length >= 4 ? rows[4].label ":" rows[4].text : "-")
 }
 FakeGetKeyState(k, mode := "") => (KeysDown.Has(k) && KeysDown[k])
-FakeKeyWait(k, opt := "") {
-    global KeyWaits
+FakeKeyWait(k, opt := "") {   ; (반환: KeyWaitRet - 1 = 뗌 / 0 = 한도 넘김 - 0.0.1 점검)
+    global KeyWaits, KeyWaitRet
     KeyWaits.Push(k)
+    return KeyWaitRet
 }
+global KeyWaitRet := 1
 FakeSetTimer(fn, period := "", prio := 0) {
     global Timers
     Timers.Push((IsObject(fn) && HasProp(fn, "Name") ? fn.Name : "?") ":" period)
@@ -67,6 +69,12 @@ OpenPopup(id, keys := 0) {
     PopupManager.KeyMap := IsObject(keys) ? keys : Map(), PopupManager.HeldKeys := Map(), PopupManager.OnCancel := ""
 }
 Pick(name, k) => (*) => Act(name ":" k)          ; 팝업 줄 동작: 고른 것만 적음
+; 0.0.1 다시 점검 key-3: 실제 VarPick·WaitSelectKeysUpAbsorb 블록이 부르는 것 (변수 지우기·붙여넣기·작업 시작은 가짜 - 창·클립보드 없음)
+BeginMacro(name, keep := false) => BeginTask(name)
+ResetSessionVariables() => Act("변수삭제")
+PasteToWorkWindow(text, what := "", item := "") => Act("붙여넣기:" item)
+SessionVarText(which) => ""
+SessionVarLabel(which) => which
 BeginTask(name) {                                ; 작업 시작 흉내 (실제 BeginMacro 대신)
     global IsMacroRunning, MacroName, MacroStartTick
     IsMacroRunning := true, MacroName := name, MacroStartTick := A_TickCount
@@ -350,6 +358,97 @@ Check("WaitSelectKeysUp: 바로 쓴 키(F1)만 기다리고 담은 키(F3)는 �
 KeysDown["F3"] := false, KeysDown["F1"] := false, KeyQueueHeldTick()
 FKeyDown("F3")
 Check("  뗀 뒤 다시 누름 -> 지금처럼 (F3 작업)", Calls.Length, 2)
+; 0.0.1 점검 (사용자 2026-11-02 '모든 팝업에서 버림'): 팝업에서 고른 키를 1초 넘게 누른 채 -> 'q'로 바꿔 자동 반복을 버림
+;  (물결 메뉴 [F8] 변수삭제를 길게 누르면 작업 끝 뒤 자동 반복이 $F8 일시정지로 가던 것 - $F8은 KeyQueueTake가 false면 KeyDispatch/일시정지)
+Reset()
+HeldAtPick := ""
+VarResetLong(*) {                                ; 물결 [F8] 변수삭제 - 실제 VarPick("reset") 길 (다시 점검 key-3): ResetSessionVariables(가짜) -> Tip -> WaitSelectKeysUpAbsorb -> WaitSelectKeysUp
+    global HeldAtPick, KeyWaitRet
+    HeldAtPick := KeyQ.held.Has("F8") ? KeyQ.held["F8"] : "없음"
+    KeyWaitRet := 0                              ; (키를 1초 넘게 누름 = KeyWait 한도 넘김)
+    VarPick("reset")
+    KeyWaitRet := 1
+    HeldAtPick .= ">" (KeyQ.held.Has("F8") ? KeyQ.held["F8"] : "없음")
+}
+OpenPopup("tilde", Map("F8", VarResetLong))
+KeysDown["F8"] := true
+if !KeyQueueTake("F8")                           ; ($F8: 선입력이 안 받으면 팝업 키로)
+    KeyDispatch("F8")
+Check("물결 메뉴 [F8] 고름 -> 실제 VarPick 길(변수삭제·키 떼기 기다림 작업) / 고를 때 'd' -> 1초 넘김 뒤 'q'", CallsText() "|" HeldAtPick "|" IsMacroRunning, "변수삭제|d>q|0")
+Check("  1초 넘게 누른 채 끝남 -> 'q'", KeyQ.held["F8"], "q")
+Check("  작업이 끝난 뒤 자동 반복 -> 선입력이 버림 (일시정지로 가지 않음)", KeyQueueTake("F8") "|" KeyQ.list.Length, "1|0")
+KeysDown["F8"] := false
+KeyQueueUp("$F8 up")
+Check("  떼면 풀림 (KeyQueueUp)", KeyQ.held.Has("F8"), 0)
+KeysDown["F8"] := true
+Check("  다음 새 누름은 지금처럼 ($F8 동작으로 - 선입력이 안 받음)", KeyQueueTake("F8") "|" KeyQ.held["F8"], "0|d")
+KeysDown["F8"] := false, KeyQueueHeldTick()
+Reset()
+KeysDown["F2"] := true
+BeginTask("이력셋 붙여넣기"), KeyWaitRet := 1
+WaitSelectKeysUp()
+EndMacro("완료")
+Check("  1초 안에 뗌(KeyWait 1) -> 'q'로 바꾸지 않음", KeyQ.held.Has("F2"), 0)
+KeysDown["F2"] := false
+; 0.0.1 점검 key-1: 'q' 키 단축키 판정 - 누름 묶음 #HotIf KeyHeldQIdle()(작업 밖·팝업 닫힘의 $F5~$F7·$F9~$F11 버림) / 뗌 묶음 #HotIf KeyHeldQ()('q' 지움)
+;  / 팝업 열림 = 팝업 단축키 KeyQueueTake / 담는 때 = *F키 KeyQueueStar / F8은 묶음에 없음($F8 KeyQueueTake) / F12 = 전역·팝업 $F12의 작업 밖 갈래
+Reset()
+KeyQ.held["F5"] := "q", KeyQ.held["F6"] := "d", KeyQ.held["F12"] := "q"
+Check("KeyHeldQ: 'q' 누름·뗌 단축키 이름 -> 참 / 'd'·없는 키 -> 거짓", KeyHeldQ("$F5") KeyHeldQ("$F5 up") KeyHeldQ("*F12") KeyHeldQ("$F6") KeyHeldQ("$F7") KeyHeldQ("F12"), "111001")
+srcK := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
+pq := InStr(srcK, "`n#HotIf KeyHeldQIdle()`n"), pu := InStr(srcK, "`n#HotIf KeyHeldQ()`n"), pp := InStr(srcK, "`n#HotIf PopupManager.IsOpen`n")
+Check("  누름 묶음 #HotIf KeyHeldQIdle(): $F5~$F7·$F9~$F11 버림 (F8 없음) / 뗌 묶음 #HotIf KeyHeldQ(): F5 KeyQueueUp·F6~F11 PopupFKey(pend도 지움) / 둘 다 팝업 단축키보다 먼저"
+    , (pq && pu && pp && pq < pp && pu < pp && InStr(srcK, "#HotIf KeyHeldQIdle()`n$F5::`n$F6::`n$F7::`n$F9::`n$F10::`n$F11:: return`n#HotIf KeyHeldQ()`n$F5 up:: KeyQueueUp(A_ThisHotkey)`n$F6 up::`n$F7 up::`n$F9 up::`n$F10 up::`n$F11 up:: PopupFKey(`"`", false, true)`n#HotIf")
+    && RegExMatch(srcK, "(?m)^\*F6 up::\s*$") && InStr(srcK, "*F12 up:: KeyQueueUp(A_ThisHotkey)")) ? 1 : 0, 1)   ; (*F6 up도 KeyQueueUp만 함 - 뗌 묶음이 먼저 받아도 같은 일)
+; 다시 점검 key-1 퇴행 막기 - 실제 차례 흉내: 담는 때 첫 F6을 담은 뒤, 긴 읽기 동안 '첫 F6 뗌 -> 둘째 F6 누름'이 함께 들어옴
+;  (#HotIf는 키 신호가 온 순간 판정 - 그때는 아직 'q' / 그 뒤 스레드가 차례로: 뗌(KeyQueueUp) -> 누름(KeyQueueTake))
+Reset()
+BeginTask("F2 상담입력 1부")
+KeysDown["F6"] := true
+KeyQueueTake("F6")                               ; 담는 때 누른 F6 -> 줄에 담고 'q'
+KeysDown["F6"] := false
+upOn := KeyHeldQ("$F6 up")                      ; 뗌 신호가 온 순간 판정 -> 뗌 묶음이 받음
+KeysDown["F6"] := true
+downOn := KeyHeldQIdle("$F6")                    ; 둘째 누름 신호가 온 순간 판정 ('q'가 아직 남음)
+Check("KeyHeldQIdle: 담는 때 'q'가 남은 채 둘째 F6 누름 판정 -> 누름 묶음 꺼짐 (KeyHeldQ는 참) / 뗌 묶음은 켜짐", KeyQ.held["F6"] "|" KeyHeldQ("$F6") "|" downOn "|" upOn, "q|1|0|1")
+if (!downOn) {                                   ; 묶음이 안 받을 때만 *F6이 받음 -> 스레드 차례: 뗌 먼저, 누름 다음
+    KeyQueueUp("$F6 up")
+    KeyQueueStar("*F6")
+}
+Check("  뗌 -> 둘째 누름 차례로 -> 둘째 F6도 줄에 담김 (묶음이 버리지 않음)", KeyQueueText(), "F6 → F6")
+KeysDown["F6"] := false, KeyQueueHeldTick()
+Reset()
+KeyQ.held["F6"] := "q"
+OpenPopup("history", Map("F6", Pick("이력셋", "F6")))
+Check("  팝업 열림 + 'q' -> 누름 묶음 꺼짐 / 뗌 묶음 켜짐 (담는 때 아님·pend 없음이어도 'q'를 지움)", KeyHeldQIdle("$F6") "|" KeyHeldQ("$F6 up") "|" KeyQueueCapturing(), "0|1|0")
+KeysDown["F6"] := true
+PopupFKey("F6")                                  ; 팝업 $F6 실제 처리: pend 적고 KeyQueueTake -> 'q'라 버림
+Check("  팝업 $F6(PopupFKey) 실제로 부름 -> 'q' 자동 반복은 고르지 않음 (Calls 빔·'q' 그대로)", Calls.Length "|" KeyQ.held["F6"], "0|q")
+KeysDown["F6"] := false
+PopupManager.Close()
+Check("  작업이 끝나고 팝업도 닫힘 + 'q' -> 누름 묶음 켜짐 / 'q' 아님 -> 꺼짐", KeyHeldQIdle("$F6") KeyHeldQIdle("$F7"), "10")
+Check("  전역 $F12 작업 밖·팝업 $F12: 'q'면 새로고침·선택 안 함 (작업 중 비상 중지 갈래 뒤)"
+    , (RegExMatch(srcK, "s)EmergencyStopMacro\(`"F12`"\).*?if KeyHeldQ\(`"F12`"\)\s+return\s+KeyQueueCancel\(`"F12`", false\)")
+    && RegExMatch(srcK, "s)EmergencyStopMacro\(`"F12\(팝업 열림\)`"\).*?if KeyHeldQ\(`"F12`"\).*?return\s+KeyQueueCancel\(`"F12`"\)")) ? 1 : 0, 1)
+; 0.0.1 점검 key-2: 팝업에서 고른 작업이 끝났는데 그 키를 아직 누르고 있으면 'q' (증상·발송·추천처럼 WaitSelectKeysUp을 거치지 않는 작업)
+Reset()
+OpenPopup("symptom", Map("F8", Pick("증상", "F8")))
+KeysDown["F8"] := true
+if !KeyQueueTake("F8")
+    KeyDispatch("F8")
+Check("HandleKey: 증상 [F8] 고른 작업이 끝나도 F8을 누르고 있음 -> 'q' / 자동 반복은 버림", CallsText() "|" KeyQ.held["F8"] "|" KeyQueueTake("F8"), "증상:F8|q|1")
+KeysDown["F8"] := false, KeyQueueHeldTick()
+Check("  떼면 풀림 (30ms 확인)", KeyQ.held.Has("F8"), 0)
+Reset()
+ReleaseIn(*) {
+    global KeysDown
+    Act("발송:F1")
+    KeysDown["F1"] := false   ; 작업 도중에 뗌
+}
+OpenPopup("sendopt", Map("F1", ReleaseIn))
+KeysDown["F1"] := true
+FKeyDown("F1")
+Check("  작업 도중에 뗌 -> 'q' 아님 (다음 F1은 지금처럼)", CallsText() "|" (KeyQ.held.Has("F1") ? KeyQ.held["F1"] : "없음"), "발송:F1|d")
 
 ; ---------- 14) 다음 단계 표 ----------
 Out("14) KeyQueueExpect 표 (순수 함수)")
