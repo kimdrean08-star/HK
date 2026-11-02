@@ -8,7 +8,8 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'WaitStableRect', 'FocusCheck', 'WaitF
          'F2ListCleared', 'F2ProductUnmapped', 'AiReclickSkipOk', 'ProcessStep3_Salesforce', 'ProcessStep3_Part2_Symptom',
          'StartRecommendWatcher', 'StopRecommendWatcher', 'WatchRecommendModal', 'ProcessRecommendSelect', 'RecStop',
          'ScanTreeBaseline', 'ClickTreeItemVerified', 'RecModalBlocks', 'ShowRecommendMenuIfIdle', 'WaitDrawerTabSwitch', 'class:ScreenRef',
-         'RecMenuAutoCloseTick', 'StartRecMenuAutoClose', 'RecDialogGone', 'RecNoDialogEnd', 'ShowRecommendMenu'   # 7.3.0 추천 메뉴 저절로 닫기·추천 창 없음 (ShowRecommendMenu는 아래에서 RealShowRecommendMenu로 이름을 바꿈 - 시험 파일의 가짜와 겹치지 않게)
+         'RecMenuAutoCloseTick', 'StartRecMenuAutoClose', 'RecDialogGone', 'RecNoDialogEnd', 'ShowRecommendMenu',  # 7.3.0 추천 메뉴 저절로 닫기·추천 창 없음 (ShowRecommendMenu는 아래에서 RealShowRecommendMenu로 이름을 바꿈 - 시험 파일의 가짜와 겹치지 않게)
+         'TreeRowForClick'   # 0.0.2 (2026-11-02): 사라진 목록 행 다시 읽기 (요소 사라짐 판정 TreeElGone은 실제 UIA 호출이라 떼지 않고 시험 파일의 가짜를 씀 - 실제 함수는 t3_real)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)

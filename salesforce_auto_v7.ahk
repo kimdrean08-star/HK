@@ -114,7 +114,9 @@ OnError(HandleGlobalError)
 ;    · 옛 번호(앞자리 6 이상)는 새 번호보다 낮은 판으로 봄 - 아래 [판 확인] HKLibFixFile
 ;  - 0.0.1 (사용자 2026-11-02): 실행 파일 (HUD 색 글자 - 확인된 고객 인입 이름 빨강·CSMS 이름이 다르면 주황 / CSMS 줄 계약번호·제품군 뺌·실사용자면 휴대폰번호
 ;    / 계약자 전화번호(CSMS '휴대폰번호') 값 + 물결 메뉴 [F4] - 변수삭제 F7 -> F8) + 라이브러리 0.0.1 (내용은 7.5.0과 같음 - 판 번호만 새로 시작)
-global ScriptVersion        := "0.0.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+;  - 0.0.2 (업무 PC 2026-11-02 15:15, 사용자 '다시 읽어 같은 행이면 누름'): 실행 파일만 (F2 목록 행이 누르기 직전 다시 그려져 사라졌으면
+;    같은 열을 한 번 다시 읽어 같은 번호·이름 행을 누름 - ClickTreeItemVerified·TreeRowForClick) - 라이브러리는 0.0.1 그대로
+global ScriptVersion        := "0.0.2"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
 global HKLibWant            := "0.0.1"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
@@ -7500,6 +7502,24 @@ ProcessStep3_Salesforce() {
             F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
             return
         }
+        ; [0.0.2 검증 f-1] 제품(소) 기준을 읽는 사이 목록이 다시 그려져 찾아 둔 제품(중) 행이 사라졌으면 (업무 PC 2026-11-02 15:15 보고가 바로 이 사이)
+        ;  -> 제품(중) 행을 먼저 다시 읽은 같은 행으로 바꾸고(TreeRowForClick), 제품(소) 기준(subBefore·subPrevSig·subSelCnt)도 한 번 더 읽어 그 값을 씀
+        ;  - 이유: 다시 그려지기 전·도중에 읽은 기준을 그대로 넘기면, 제품(소) 목록이 '같은 목록에 선택만 풀림'이나 '잠깐 빈 목록 뒤 옛 목록'으로 읽힐 때
+        ;    새 목록으로 잘못 인정해 엉뚱한 제품(소)를 고를 수 있음 (0.0.1은 이때 '다시 그려짐'으로 멈췄음 - 0.0.2 다시 누르기가 연 길)
+        ;  - 짐작: 제품(중)이 다시 그려질 때 제품(소) 목록이 어떤 모양으로 다시 그려지는지는 실측 전 (이 줄이 나오면 그 앞뒤 UIA 줄로 확인)
+        ;  - 멈춤을 늘리지 않음 (0.0.1은 이 경우 모두 멈췄음): 제품(중) 행을 못 바꿔도(다시 읽기 실패·이름 다름) 기준만 다시 읽고 진행 -> 아래 ClickTreeItemVerified가 지금처럼 처리
+        ;  - ClickTreeItemVerified 안의 다시 읽기는 그대로 둠 (이 확인 뒤 누르기까지의 아주 짧은 틈 대비 - 여기서 바꿨으면 안에서는 살아 있어 그대로 누름)
+        if TreeElGone(midItem) {
+            if !(midItem := TreeRowForClick(chromeHwnd, 2, prodInfo.midIndex, midItem, midItem, drawerLeftX, treeMinY)) {
+                RecModalBlocks("제품(중) 선택")   ; 다시 읽는 동안 추천 창이 서랍을 덮음 -> 누르지 않고 멈춤 (ClickTreeItemVerified -4와 같은 처리)
+                return
+            }
+            if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+                F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+                return
+            }
+            Log("UIA  제품(중) 행이 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " FlowScan.SelectedCount(subBefore) "개)")
+        }
         subPrevSig := FlowScan.TreeSignature(subBefore)
         subSelCnt  := FlowScan.SelectedCount(subBefore)   ; 1 이상이면 아래 대기가 '선택이 모두 풀림'을 새 목록 신호로 씀
         if RecModalBlocks("제품(중) 선택")
@@ -8276,12 +8296,17 @@ ScanTreeBaseline(chromeHwnd, col, drawerLeftX, treeMinY, allSel := false) {
 ;  - c114 두기(실측 뒤 정함 - M3): '선택 안 됨(0)'이 한도까지 계속되면 새로 읽은 같은 행을 1번 더 누름 (트리 행은 다시 눌러도 선택이 풀리지 않음)
 ;  - w137 빼기: 판정 불가(-1)·행 바뀜(-2)일 때 채우던 고정 대기를 뺌 -> 호출부가 정함 (제품(중)·(소): 진행 / 증상: [저장] 전 멈춤 D2·D3)
 ;  - 스캔 실패는 판정 보류 (다시 누르지 않음)
-;  - 반환: 1 선택 확인 / 0 다시 눌러도 선택 안 됨 / -1 판정 불가 / -2 행 이름이 바뀜 / -3 클릭 거부 / -4 추천 창이 서랍을 덮음
+;  - 0.0.2 (사용자 2026-11-02 '다시 읽어 같은 행이면 누름'): 누르기 직전(첫 누름·1회 다시 누름 둘 다) 누를 행이 아직 화면에 있는지 봄
+;    -> 목록이 다시 그려져 사라졌으면 같은 열을 한 번 다시 읽어 같은 번호·같은 이름 행을 누름 (TreeRowForClick - 자세한 것은 그 함수 머리)
+;  - 반환: 1 선택 확인 / 0 다시 눌러도 선택 안 됨 / -1 판정 불가 / -2 행 이름이 바뀜 / -3 클릭 거부
+;          -4 추천 창이 서랍을 덮음 (누른 뒤 확인하는 동안 / 0.0.2: 사라진 행을 다시 읽는 동안 - 그때는 누르지 않음)
 ; ==========================================================
 ClickTreeItemVerified(chromeHwnd, col, idx, item, drawerLeftX, treeMinY) {
     global IsMacroRunning
     ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 누르기 전 추천 창 확인을 뺌 - 부르는 3곳이 바로 앞에서 같은 스캔 결과로 RecModalBlocks를 봄)
-    if !SafeClick(item, 60)           ; 클릭 뒤 고정 대기는 짧게 (아래에서 선택 상태가 바뀐 것을 확인하며 기다림)
+    if !(target := TreeRowForClick(chromeHwnd, col, idx, item, item, drawerLeftX, treeMinY))
+        return -4                     ; 0.0.2: 사라진 행을 다시 읽는 동안 추천 창이 서랍을 덮음 -> 누르지 않음
+    if !SafeClick(target, 60)         ; 클릭 뒤 고정 대기는 짧게 (아래에서 선택 상태가 바뀐 것을 확인하며 기다림)
         return -3
     st := "", fresh := 0
     Check() {
@@ -8300,6 +8325,8 @@ ClickTreeItemVerified(chromeHwnd, col, idx, item, drawerLeftX, treeMinY) {
     if (st == 0 && IsMacroRunning) {
         Log("UIA  목록 행 선택 미반영 -> 1회 다시 누름 (" col "열 " idx "번)")   ; M3 실측용으로 남김
         again := fresh ? fresh : item
+        if !(again := TreeRowForClick(chromeHwnd, col, idx, again, item, drawerLeftX, treeMinY))
+            return -4                 ; 0.0.2: 다시 읽는 동안 추천 창이 서랍을 덮음 -> 누르지 않음
         if !SafeClick(again, 60)      ; w138 (신호 대기로): 120 -> 60 (바로 뒤 선택 상태 대기가 신호)
             return -3
         st := ""
@@ -8312,6 +8339,56 @@ ClickTreeItemVerified(chromeHwnd, col, idx, item, drawerLeftX, treeMinY) {
     else if (st == 0)
         Log("UIA  목록 행 선택 확인 안 됨 (다시 눌러도 선택 안 됨) (" col "열 " idx "번)")
     return st
+}
+
+; ==========================================================
+; [누를 목록 행 고르기] 0.0.2 (사용자 2026-11-02 '다시 읽어 같은 행이면 누름') - ClickTreeItemVerified가 누르기 직전마다 부름
+;  (+ 제품(중) 부르는 곳이 제품(소) 기준을 읽은 뒤 제품(중) 행이 사라졌을 때 - 검증 f-1, ProcessStep3_Salesforce)
+;  - 업무 PC 보고 (HK 0.0.1, 2026-11-02): 같은 제품 연속 상담에서 2열 행을 찾은 뒤 다음 열 기준 목록을 읽는 약 0.1초 사이에
+;    목록이 한 번 더 다시 그려져, 찾아 둔 행 요소가 사라짐 -> SafeClick이 누르지 않고 '찾아 둔 요소가 화면에서 사라짐 (다시 그려짐)'으로 멈춤
+;  - target(이번에 누르려던 행)이 아직 있으면 그대로 돌려줌 (TreeElGone - SafeClick 안의 판정과 같음)
+;  - 사라졌으면 같은 열을 한 번 다시 읽어 '같은 번호(idx) + 같은 이름(want.name)' 행이 있을 때만 그 새 행을 돌려줌
+;    · 다시 읽기는 선택 상태를 계산하지 않음 (검증 f-2 2026-11-02: 읽는 시간을 줄여 다시 그려지는 틈을 줄임 - 선택 확인은 누른 뒤 Check가 따로 함)
+;    · 짐작: 다시 그려진 목록에서 번호와 이름이 둘 다 같으면 같은 항목 (둘 중 하나만 같으면 인정하지 않음)
+;    · c13('사라진 요소를 같은 자리(좌표)에서 다시 찾기'를 뺌 - 좌표 판정이 엉뚱한 요소를 고름)과 다름: 좌표가 아니라 목록을 다시 읽어 번호·이름으로 찾음
+;    · 다시 읽기 실패·행 수 모자람·이름 다름이면 로그 한 줄(이유 - 행 수만) 뒤 target 그대로 -> SafeClick이 지금처럼 '다시 그려짐'으로 멈춤 (멈춤 길은 그대로)
+;    · 다시 찾기는 누름마다 한 번만 (새로 읽은 행마저 사라졌으면 SafeClick이 멈춤 - 되풀이 없음)
+;  - want: 이름을 맞출 처음 행 (ClickTreeItemVerified의 item) / target: 첫 누름 = item, 다시 누름 = 선택 확인 중 새로 읽은 행
+;  - 로그에는 열·번호·행 수만 (행 이름은 남기지 않음 - 같은 함수의 다른 'UIA  목록 행' 줄과 같음)
+;  - 반환: 누를 행 / 0 = 다시 읽는 동안 추천 창이 서랍을 덮음 (누르지 않음 - 호출부가 -4)
+; ==========================================================
+TreeRowForClick(chromeHwnd, col, idx, target, want, drawerLeftX, treeMinY) {
+    if !TreeElGone(target)
+        return target
+    rows := FlowScan.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, treeMinY, 0)   ; 선택 상태 계산 안 함 (f-2)
+    if (FlowScan.recModalSeen) {
+        Log("UIA  목록 행이 다시 그려짐 -> 다시 읽는 동안 추천 창이 서랍을 덮음 -> 누르지 않음 (" col "열 " idx "번)")
+        return 0
+    }
+    if (!FlowScan.lastScanOk)
+        why := "다시 읽기 실패"
+    else if (rows.Length < idx)
+        why := "다시 읽은 목록 " rows.Length "행" TreeCause()
+    else if !(rows[idx].name == want.name)
+        why := "다시 읽은 " idx "번 행 이름이 다름"
+    else {
+        Log("UIA  목록 행이 다시 그려짐 -> 다시 읽은 같은 행을 누름 (" col "열 " idx "번)")
+        return rows[idx]
+    }
+    Log("UIA  목록 행이 다시 그려짐 -> " why " -> 찾아 둔 요소로 누름 (" col "열 " idx "번)")
+    return target
+}
+
+; [찾아 둔 요소 사라짐 확인] 0.0.2 (사용자 2026-11-02) - 요소의 지금 컨트롤 종류를 읽어 실패(0)면 사라짐 (UIA 호출 1번)
+;  - SafeClick 안의 UIAHelper.ClickElement가 누르기 전에 보는 것과 같은 판정(get_CurrentControlType) -> 같은 판정을 누르기 전에 미리 봄
+;  - el.CT(UIAHelper.GetControlType)는 스캔 때 받아 둔 캐시 값을 먼저 읽음 -> 요소가 사라져도 값이 나와 이 판정에는 쓰지 않음
+;  - 요소가 없는 대상(ref 없음)은 false (여기서 판정하지 않음 - SafeClick이 '찾아 둔 요소가 없음'으로 멈춤)
+TreeElGone(t) {
+    if !(IsObject(t) && t.HasOwnProp("ref") && IsObject(t.ref))
+        return false
+    ct := 0
+    try ComCall(21, t.ref, "Int*", &ct)   ; get_CurrentControlType (요소가 사라졌으면 실패 -> 0)
+    return !ct
 }
 
 ; ==========================================================

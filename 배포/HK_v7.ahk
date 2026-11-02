@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.0.1"
+global ScriptVersion        := "0.0.2"
 global HKLibWant            := "0.0.1"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
@@ -4910,6 +4910,17 @@ if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY,
 F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
 return
 }
+if TreeElGone(midItem) {
+if !(midItem := TreeRowForClick(chromeHwnd, 2, prodInfo.midIndex, midItem, midItem, drawerLeftX, treeMinY)) {
+RecModalBlocks("제품(중) 선택")
+return
+}
+if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+return
+}
+Log("UIA  제품(중) 행이 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " FlowScan.SelectedCount(subBefore) "개)")
+}
 subPrevSig := FlowScan.TreeSignature(subBefore)
 subSelCnt  := FlowScan.SelectedCount(subBefore)
 if RecModalBlocks("제품(중) 선택")
@@ -5465,7 +5476,9 @@ return ok ? items : 0
 }
 ClickTreeItemVerified(chromeHwnd, col, idx, item, drawerLeftX, treeMinY) {
 global IsMacroRunning
-if !SafeClick(item, 60)
+if !(target := TreeRowForClick(chromeHwnd, col, idx, item, item, drawerLeftX, treeMinY))
+return -4
+if !SafeClick(target, 60)
 return -3
 st := "", fresh := 0
 Check() {
@@ -5484,6 +5497,8 @@ return -4
 if (st == 0 && IsMacroRunning) {
 Log("UIA  목록 행 선택 미반영 -> 1회 다시 누름 (" col "열 " idx "번)")
 again := fresh ? fresh : item
+if !(again := TreeRowForClick(chromeHwnd, col, idx, again, item, drawerLeftX, treeMinY))
+return -4
 if !SafeClick(again, 60)
 return -3
 st := ""
@@ -5496,6 +5511,34 @@ Log("UIA  목록 행 선택 확인 불가 (" ((st == -2) ? "행 이름이 바뀜
 else if (st == 0)
 Log("UIA  목록 행 선택 확인 안 됨 (다시 눌러도 선택 안 됨) (" col "열 " idx "번)")
 return st
+}
+TreeRowForClick(chromeHwnd, col, idx, target, want, drawerLeftX, treeMinY) {
+if !TreeElGone(target)
+return target
+rows := FlowScan.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, treeMinY, 0)
+if (FlowScan.recModalSeen) {
+Log("UIA  목록 행이 다시 그려짐 -> 다시 읽는 동안 추천 창이 서랍을 덮음 -> 누르지 않음 (" col "열 " idx "번)")
+return 0
+}
+if (!FlowScan.lastScanOk)
+why := "다시 읽기 실패"
+else if (rows.Length < idx)
+why := "다시 읽은 목록 " rows.Length "행" TreeCause()
+else if !(rows[idx].name == want.name)
+why := "다시 읽은 " idx "번 행 이름이 다름"
+else {
+Log("UIA  목록 행이 다시 그려짐 -> 다시 읽은 같은 행을 누름 (" col "열 " idx "번)")
+return rows[idx]
+}
+Log("UIA  목록 행이 다시 그려짐 -> " why " -> 찾아 둔 요소로 누름 (" col "열 " idx "번)")
+return target
+}
+TreeElGone(t) {
+if !(IsObject(t) && t.HasOwnProp("ref") && IsObject(t.ref))
+return false
+ct := 0
+try ComCall(21, t.ref, "Int*", &ct)
+return !ct
 }
 RecModalBlocks(stage) {
 global F2RecMenuPending, IsMacroRunning, MacroName

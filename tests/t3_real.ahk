@@ -269,6 +269,11 @@ Check("R-4 한도 안: 역할을 실시간 1회로 읽음", r2 != "…생략" &&
 Check("R-5 부모 줄 (dump 캐시로 받음 - 역할은 캐시 값만)", pc != "-" && pc != "" && !InStr(pc, "생략"))
 e2 := 0
 
+; ---------- 0.0.2 찾아 둔 요소 사라짐 판정 (TreeElGone - 실제 UIA 호출 1번, 바탕화면 루트만 읽음) ----------
+Check("0.0.2 TreeElGone 살아 있는 요소 = 사라지지 않음 (바탕화면 루트)", !TreeElGone({ ref: root }))
+Check("0.0.2 TreeElGone 요소 없는 대상(ref 없음·0) = 판정 안 함 (SafeClick이 '요소 없음'으로 멈춤)", !TreeElGone({ x: 1 }) && !TreeElGone(0))
+Check("0.0.2 TreeElGone 종류 읽기 실패 = 사라짐 (요소가 아닌 ref)", TreeElGone({ ref: {} }))
+
 ; ---------- 끝: 참조 수 ----------
 UIAEl.Prototype.DefineProp("__New", OrigNew), UIAEl.Prototype.DefineProp("__Delete", OrigDel)   ; 시험 고리 떼고 원래 메서드로
 arrS := 0

@@ -124,6 +124,11 @@ RestoreStep3Clipboard() {
 }
 SafeClick(t, post := 50) {
     global ClickQ, Clicks, FakeFocus, FocusOverride
+    if (TreeElGone(t)) {   ; 0.0.2: 사라진 요소 -> 실제처럼 누르지 않고 '다시 그려짐'으로 멈춤 (StopForBgClickFail 흉내 - 누른 기록은 'gone')
+        Clicks.Push("gone")
+        StopMacro("누르지 못함 - 찾아 둔 요소가 화면에서 사라짐 (다시 그려짐)")
+        return false
+    }
     ok := ClickQ.Length ? ClickQ.RemoveAt(1) : true
     Clicks.Push((IsObject(t) && t.HasOwnProp("tag")) ? t.tag : "?")
     if (IsObject(t) && t.HasOwnProp("tag") && (t.tag == "prod" || t.tag == "symp") && !FakeScan.tabClickScans.Has(t.tag))
@@ -131,6 +136,15 @@ SafeClick(t, post := 50) {
     if (ok && IsObject(t) && t.HasOwnProp("fname"))
         FakeFocus := (FocusOverride == "none") ? 0 : IsObject(FocusOverride) ? FocusOverride : { n: t.fname, ct: t.fct, v: "" }
     return ok
+}
+; 0.0.2: 찾아 둔 요소 사라짐 판정 흉내 (요소에 gone: true면 사라짐 - 실제 TreeElGone은 UIA 호출이라 t3_real에서 시험)
+TreeElGone(t) => (IsObject(t) && t.HasOwnProp("gone") && t.gone)
+ClickList() {   ; 누른 기록을 쉼표로 (0.0.2 시험)
+    global Clicks
+    s := ""
+    for c in Clicks
+        s .= ((s == "") ? "" : ",") c
+    return s
 }
 CountTag(tag) {
     global Clicks
@@ -244,7 +258,9 @@ class FakeScan {
                 t := d.%k%.Clone(), t.selected := -1, d.%k% := t
         return d
     }
+    static lastSel := ""   ; 0.0.2 f-2 시험: 마지막 목록 읽기의 선택 상태 인자
     static ScanDrawerTreeColumn(h, col, x, y, sel := 0) {
+        this.lastSel := sel
         this.treeScans++
         this.treeMixed := false, this.treeScrolled := false
         r := this.treeQ.Length ? this.treeQ.RemoveAt(1) : this.treeFn ? this.treeFn.Call(col) : []
@@ -387,6 +403,41 @@ StartUnit(), FakeScan.treeFn := (c) => "modal"   ; 7.0.3: 누르기 전 확인�
 Ck("T5 확인 중 추천 창 -4 (1번 누르고 다시 안 누름)", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == -4 && Clicks.Length == 1)
 StartUnit(), ClickQ := [false]
 Ck("T6 클릭 거부 -3", ClickTreeItemVerified(1, 3, 1, item, 0, 0) == -3)
+; 0.0.2 (사용자 2026-11-02 '다시 읽어 같은 행이면 누름'): 누르기 직전 찾아 둔 행이 사라졌으면 같은 열을 한 번 다시 읽어 같은 번호·이름 행을 누름
+GoneRow(name, sel, tag := "gone") => Rc({ name: name, selected: sel, tag: tag, gone: true })
+StartUnit(), FakeScan.treeQ := [[Row("A", 1)]]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("RG1 안 사라짐 -> 지금과 같음 (찾아 둔 행을 누름, 다시 읽기 로그 없음)", r == 1 && ClickList() == "item" && !HasLog("다시 그려짐"), r " / " ClickList())
+StartUnit(), FakeScan.treeQ := [[Row("A", 0, "new")], [Row("A", 1)]]
+r := ClickTreeItemVerified(1, 2, 1, GoneRow("A", 0), 0, 0)
+Ck("RG2 사라짐 + 같은 번호·이름 -> 다시 읽은 새 행을 누름 (로그)", r == 1 && ClickList() == "new" && Stops.Length == 0
+    && HasLog("UIA  목록 행이 다시 그려짐 -> 다시 읽은 같은 행을 누름 (2열 1번)"), r " / " ClickList())
+StartUnit(), FakeScan.treeQ := [[Row("B", 0, "new")]]
+r := ClickTreeItemVerified(1, 3, 1, GoneRow("A", 0), 0, 0)
+Ck("RG3 사라짐 + 이름 다름 -> 찾아 둔 요소로 SafeClick -> '다시 그려짐' 멈춤 -3", r == -3 && ClickList() == "gone" && Stops.Length == 1 && InStr(LastStop().reason, "다시 그려짐")
+    && HasLog("UIA  목록 행이 다시 그려짐 -> 다시 읽은 1번 행 이름이 다름 -> 찾아 둔 요소로 누름 (3열 1번)") && FakeScan.treeScans == 1, r " / " ClickList())
+StartUnit(), FakeScan.treeQ := [[Row("A", 0, "new")]]
+r := ClickTreeItemVerified(1, 2, 2, GoneRow("A", 0), 0, 0)
+Ck("RG3b 사라짐 + 행 수 모자람 -> 찾아 둔 요소로 (멈춤)", r == -3 && ClickList() == "gone" && HasLog("다시 읽은 목록 1행 -> 찾아 둔 요소로 누름 (2열 2번)"), r " / " ClickList())
+StartUnit(), FakeScan.treeQ := ["fail"]
+r := ClickTreeItemVerified(1, 3, 1, GoneRow("A", 0), 0, 0)
+Ck("RG4 사라짐 + 다시 읽기 안 됨(스캔 false) -> 찾아 둔 요소로 (멈춤)", r == -3 && ClickList() == "gone" && Stops.Length == 1 && HasLog("다시 읽기 실패 -> 찾아 둔 요소로 누름 (3열 1번)"), r " / " ClickList())
+StartUnit(), FakeScan.treeQ := ["modal"]
+r := ClickTreeItemVerified(1, 3, 1, GoneRow("A", 0), 0, 0)
+Ck("RG5 사라짐 + 다시 읽는 동안 추천 창 -> -4, 누르지 않음·멈추지 않음 (다시 읽기는 선택 상태 계산 안 함 - f-2)", r == -4 && FakeScan.lastSel == 0 && Clicks.Length == 0 && Stops.Length == 0 && HasLog("추천 창이 서랍을 덮음 -> 누르지 않음 (3열 1번)"), r " / " ClickList())
+StartUnit(), FakeScan.treeQ := [[GoneRow("A", 0, "new")]]
+r := ClickTreeItemVerified(1, 3, 1, GoneRow("A", 0), 0, 0)
+Ck("RG7 다시 읽은 행마저 사라짐 -> 다시 찾지 않고 SafeClick이 멈춤 (다시 읽기 1번)", r == -3 && ClickList() == "gone" && FakeScan.treeScans == 1 && HasLog("다시 읽은 같은 행을 누름"), r " / 읽기 " FakeScan.treeScans)
+; '선택 미반영 -> 1회 다시 누름' 쪽: 확인 중 새로 읽은 행(fresh)이 누르기 전에 사라짐
+StartUnit(), FakeScan.treeFn := (c) => CountTag("new2") ? [Row("A", 1)] : HasLog("1회 다시 누름") ? [Row("A", 0, "new2")] : [GoneRow("A", 0, "stale")]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("RG6 다시 누름 쪽 사라짐 + 같은 행 -> 다시 읽은 새 행을 누름 -> 1", r == 1 && ClickList() == "item,new2" && HasLog("다시 읽은 같은 행을 누름 (3열 1번)") && Stops.Length == 0, r " / " ClickList())
+StartUnit(), FakeScan.treeFn := (c) => HasLog("1회 다시 누름") ? "modal" : [GoneRow("A", 0, "stale")]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("RG6b 다시 누름 쪽 사라짐 + 추천 창 -> -4 (다시 누르지 않음)", r == -4 && ClickList() == "item" && Stops.Length == 0 && HasLog("추천 창이 서랍을 덮음 -> 누르지 않음"), r " / " ClickList())
+StartUnit(), FakeScan.treeFn := (c) => HasLog("1회 다시 누름") ? [Row("B", 0, "new2")] : [GoneRow("A", 0, "stale")]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
+Ck("RG6c 다시 누름 쪽 사라짐 + 이름 다름 -> 찾아 둔(확인 중 읽은) 요소로 -> 멈춤 -3", r == -3 && ClickList() == "item,gone" && Stops.Length == 1 && HasLog("행 이름이 다름 -> 찾아 둔 요소로 누름"), r " / " ClickList())
 Ck("T7 D2·D3 문구", F2SympStopWhy(1) == "" && F2SympStopWhy(0) == "증상 행 선택 안 됨 (다시 눌러도)" && F2SympStopWhy(-1) == "증상 행 선택 상태 못 읽음" && F2SympStopWhy(-2) == "증상 행 이름이 바뀜")
 Ck("T8 D4 판정 (매핑된 이름은 속성 오류 없이 거짓 / 매핑 없음 참 / 빈 값 거짓)", !F2ProductUnmapped(" 정수기 ") && F2ProductUnmapped("공기청정기") && !F2ProductUnmapped(""))
 StartUnit()
@@ -869,7 +920,44 @@ Ck("F2-1 1부 서랍 연 뒤 탭 전 다시 읽기 없음 (탭 누를 때까지 
     , FakeScan.tabClickScans.Has("prod") ? FakeScan.tabClickScans["prod"] : "탭 안 누름")
 Ck("(d3) 대기 인자: 제품(중) staleSig·선택 수 / 제품(소) 4초", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].selBefore == 1 && FakeScan.waitArgs[1].kw == "정수기" && FakeScan.waitArgs[2].ms == WaitMs(4000) && LastProdSearch.term == "정수기")
 Ck("(d4) 클립보드 백업은 팝업 대기 중 남김 (복원 0번)", Restores == 0)
+Ck("(d5) 0.0.2 f-1: 제품(중) 행이 그대로면 제품(소) 기준을 다시 읽지 않음 (다시 그려짐 로그 없음)", !HasLog("제품(소) 기준 목록 다시 읽음") && !HasLog("다시 그려짐"))
 PopupManager.Close()
+; 0.0.2 검증 f-1 (2026-11-02): 제품(소) 기준을 읽는 사이 제품(중) 목록이 다시 그려져 찾아 둔 제품(중) 행이 사라짐
+;  -> 제품(중) 행을 다시 읽은 같은 행으로 바꾸고, 제품(소) 기준도 한 번 더 읽어 그 값을 제품(소) 대기에 넘김
+global Sub3N := 0
+F1fTree(c) {   ; 2열 = 다시 그려진 같은 이름 행 / 3열 = 첫 기준(다시 그려지기 전, 선택 1) -> 다시 읽은 기준(새 목록, 선택 0) -> 제품(소) 누른 뒤
+    global Sub3N
+    if (c == 2)
+        return [Row("M", 1, "mid2")]
+    if CountTag("sub")
+        return [Row("S", 1)]
+    Sub3N++
+    return (Sub3N == 1) ? [Row("old", 1)] : [Row("s0", 0), Row("s1", 0)]
+}
+Setup1()
+Sub3N := 0, FakeScan.treeFn := F1fTree, FakeScan.waitItemQ := [GoneRow("M", 1, "midgone"), Row("S", 0, "sub")]
+ProcessStep3_Salesforce()
+order := ""
+for c in Clicks
+    order .= c " "
+Ck("(f1) 기준 읽는 사이 제품(중) 다시 그려짐 -> 제품(중)은 다시 읽은 행을 누름·1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && Stops.Length == 0
+    && Trim(order) == "pencil combo Y contract util prod search mid2 sub" && HasLog("UIA  목록 행이 다시 그려짐 -> 다시 읽은 같은 행을 누름 (2열 1번)"), LastRun() " / " order)
+Ck("(f1b) 제품(소) 기준을 다시 읽어 그 값을 제품(소) 대기에 넘김 (서명·선택 수) + 로그 한 줄", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[2].prevSig == "2:|s0|s1" && FakeScan.waitArgs[2].selBefore == 0
+    && CountLog("UIA  제품(중) 행이 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (2행 · 선택 0개)") == 1 && Sub3N == 2
+    , (FakeScan.waitArgs.Length == 2) ? FakeScan.waitArgs[2].prevSig " / 선택 " FakeScan.waitArgs[2].selBefore : "대기 " FakeScan.waitArgs.Length)
+PopupManager.Close()
+Setup1()
+FakeScan.waitItemQ := [GoneRow("M", 1, "midgone"), Row("S", 0, "sub")]
+FakeScan.treeFn := (c) => (c == 2) ? (FakeScan.waitArgs.Length ? "modal" : [Row("M", 1)]) : [Row("s0", 1)]
+ProcessStep3_Salesforce()
+Ck("(f1c) 제품(중) 다시 읽는 동안 추천 창 -> 누르지 않고 추천 창 멈춤 (제품(소) 기준 다시 읽지 않음)", CountTag("midgone") == 0 && CountTag("gone") == 0 && CountTag("row") == 0
+    && InStr(LastStop().reason, "추천 창") && InStr(LastStop().reason, "제품(중) 선택") && !HasLog("제품(소) 기준 목록 다시 읽음"), LastStop().reason)
+Setup1()
+FakeScan.waitItemQ := [GoneRow("M", 1, "midgone"), Row("S", 0, "sub")]
+FakeScan.treeFn := (c) => (c == 2) ? (FakeScan.waitArgs.Length ? [Row("X", 1)] : [Row("M", 1)]) : [Row("s0", 1)]
+ProcessStep3_Salesforce()
+Ck("(f1d) 제품(중) 다시 읽은 행 이름이 다름 -> 기준만 다시 읽고 진행 -> 찾아 둔 요소로 '다시 그려짐' 멈춤 (0.0.1과 같은 멈춤)", CountTag("gone") == 1 && CountTag("sub") == 0
+    && InStr(LastStop().reason, "다시 그려짐") && HasLog("제품(소) 기준 목록 다시 읽음") && CountLog("행 이름이 다름 -> 찾아 둔 요소로 누름 (2열 1번)") == 2, LastStop().reason)
 ; (c) #106 계약번호 못 찾음
 ResetAll()
 CopyQ := [""], FakeClipboard := ""
