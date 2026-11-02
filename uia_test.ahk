@@ -41,7 +41,8 @@ CoordMode("Mouse", "Screen")
 ;  - 1.3.0 = 변화 기록(Ctrl+F10·Ctrl+Shift+F10)에 상태(status)·진행 표시(progressbar·진행 막대 50012)를 이름과 상관없이 기록 (2026-10-26 AI 추천 로딩 점 실측용 - 예전에는 알림 낱말이 든 상태 글만이라 'Loading'이 빠졌음, 읽기만)
 ;  - 1.3.1 = 결과 창 '항상 위' 뺌 (2026-10-26 사용자 - 항상 위라 더 불편 / 다른 창 뒤로 갈 수 있음, 단축키는 그대로)
 ;  - 1.3.2 = Ctrl+F9 라벨 낱말에 '구독고객명'·'조회결과가 없습니다' (2026-10-27 사용자 - CSMS 결과 표 머리글·결과 없음 칸이 모양 대신 글자 그대로, v7 7.3.0 F1 CSMS)
-global ToolVersion := "1.3.2"
+;  - 1.3.3 = HK 팝업 판정(V6PopupShown)에서 HUD 창(CounselingHUD)을 뺌 (2026-11-02 업무 PC 'F10을 누르면 크롬 메뉴가 켜짐' - v7 7.6.0 HUD 테두리 때문에 늘 팝업으로 보여 F9·F10이 꺼졌음)
+global ToolVersion := "1.3.3"
 
 ; ==========================================================
 ; [v6가 찾는 요소 이름] - v6와 맞출 곳 1 (v6에서 name == "..." / InStr(name, "...")로 찾는 이름)
@@ -1397,12 +1398,14 @@ RunCsmsDump() {
 ;  - v6 팝업 = 다른 AHK 프로세스의 AutoHotkeyGUI 창 중 보이고(WS_VISIBLE 0x10000000), 제목줄 없이 테두리만 있고
 ;    (WS_CAPTION 0xC00000 중 WS_BORDER 0x800000만 - v6 PopupManager.Show의 Gui 옵션 '-Caption +Border'), 도구 창(WS_EX_TOOLWINDOW 0x80)인 것
 ;    v6 HUD(CounselingHUD)는 항상 떠 있지만 '-Caption +ToolWindow'에 +Border가 없어 WS_BORDER도 없음 -> 팝업으로 보지 않음
-;  - 이 도구 자신의 창(같은 프로세스)은 뺌 / 창 제목은 읽지 않음 (팝업 제목은 v6가 바꿀 수 있어 모양으로 판정)
+;  - 1.3.3 (업무 PC 보고 2026-11-02 'F10을 누르면 크롬 메뉴가 켜짐'): v7 HUD는 7.6.0부터 +Border(얇은 테두리)라 팝업 모양과 같아져
+;    HUD가 늘 팝업으로 보였음 -> F9·F10이 꺼져 키가 크롬으로 감 / HUD 창(제목 정확히 'CounselingHUD' - v6·v7 같은 이름)은 뺌
+;  - 이 도구 자신의 창(같은 프로세스)은 뺌 / 팝업 창 제목은 읽지 않음 (팝업 제목은 v6가 바꿀 수 있어 모양으로 판정 - HUD 제목만 비교)
 V6PopupShown() {
     me := ProcessExist()
     for h in WinGetList("ahk_class AutoHotkeyGUI") {
         try {
-            if (WinGetPID(h) != me && IsV6PopupStyle(WinGetStyle(h), WinGetExStyle(h)))
+            if (WinGetPID(h) != me && IsV6PopupStyle(WinGetStyle(h), WinGetExStyle(h)) && WinGetTitle(h) != "CounselingHUD")
                 return true
         }
     }
