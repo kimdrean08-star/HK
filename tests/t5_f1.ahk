@@ -19,17 +19,17 @@ global IsWaitingCall := false, CallDeferNoticed := false, CallDeferPending := fa
 global CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSawWait := false, CallWaitAfterCnt := 0
 global StaleRecheck := { active: false, hwnd: 0, startTick: 0, checks: 0, kind: "samePhone", sec: 10 }
 global FakeClipboard := "", FakeIdle := 5000, Sent := [], Tips := [], Logs := [], Stops := [], Runs := []
-global NoteRet := "", NoteSent := false, NoteCalls := 0, CsmsRet := "", CsmsNoteRet := "", CsmsCalls := 0, ReCalls := []
+global CsmsRet := "", CsmsNoteRet := "", CsmsCalls := 0, ReCalls := [], StepLog := []   ; (7.8.0: 업무.txt 기록 흉내 NoteRet·NoteSent·NoteCalls를 뺌 / StepLog: 지나간 단계 이름)
 global SoftHwndRet := 7, SoftResult := 0, WatcherNotice := "", InCallRet := 0, InCallStatus := "", FocusRet := false, FocusName := ""
 global TargetRet := 1, ActivateRet := true, WinExistRet := true
 global FocusCt := 50004, FocusVal := "", EchoText := false, CsmsClicks := [], ClickHook := 0   ; 7.0.3 연락처 종류 키보드 시험 (커서 종류·값 / 입력 글자를 커서 칸 값으로 / 누른 요소 / 누를 때 할 일)
 global CallWaitSoftWarn := { tick: 0, run: 0, seq: 0 }, MacroStartTick := 0, TipSeq := 0   ; (2차 점검 R3·G2·3차 T1 - 못 찾음 경고 뒤 다른 안내가 떴는지)
-; 7.3.0 F1 CSMS 기능 1·2 시험: 생년월일 변수 / CsmsSearchPhone out 흉내 / 둘째 줄 넣기 흉내 / 입력칸 값 / 메모장 본문·커서 흉내
-global CurrentBirthDate := "", CsmsOutRet := 0, NoteAtCsms := "", SecondCalls := 0, SecondRet := "", SecondSent := false, SecondArgs := [], ActN := 0
+; 7.3.0 F1 CSMS 기능 1·2 시험: 생년월일 변수 / CsmsSearchPhone out 흉내 / 입력칸 값 (7.8.0: 업무.txt 둘째 줄 넣기·메모장 본문·커서 흉내를 뺌)
+global CurrentBirthDate := "", CsmsOutRet := 0, NoteAtCsms := "", ActN := 0
 global InputVal := "", InputClearOnKind := false, BtnClicks := 0, LastPasteTick := 0
-global NoteHwndRet := 5, NoteText := "", NoteSel := -1, SelRet := "", SelOk := true, NotePasteOn := true, NoteMsgs := [], ClipWaitRet := true
+global ClipWaitRet := true
 ; 7.6.0 HUD 새 값 (인입유형·CSMS 이름·종류·주소) / HUD 갱신 수·그때 CSMS 이름
-global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", HudN := 0, HudCsmsSeen := [], CurrentArsVerified := false, NoteFirstArg := ""   ; (+ H7 본인확인·업무.txt 첫 줄 이름 칸)
+global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", HudN := 0, HudCsmsSeen := [], CurrentArsVerified := false   ; (+ H7 본인확인)
 
 FakeSend(k) {
     global Sent
@@ -41,30 +41,8 @@ FakeSendText(k) {
     if (EchoText)   ; 7.0.3 시험: 입력한 글자가 커서 칸 값이 됨 (7.3.0: 입력칸 값으로도 남음 - 실사용자 다시 조회 시험)
         FocusVal := k, InputVal := k
 }
-FakeSendInput(k) {   ; 7.3.0: 메모장 ^v 흉내 - 커서 자리(NoteSel)에 클립보드 글을 끼워 넣음 (NotePasteOn 거짓이면 반영 안 됨)
-    global NoteText, NoteSel, NotePasteOn, FakeClipboard
-    FakeSend(k)
-    if (k == "^v" && NotePasteOn && NoteSel >= 0)
-        NoteText := SubStr(NoteText, 1, NoteSel) FakeClipboard SubStr(NoteText, NoteSel + 1)
-}
-; 7.3.0 메모장 흉내 (WriteNotepadSecondLine): 창 5 / 본문 칸 77 / EM_SETSEL(0xB1)은 SelOk면 커서 자리를 바꿈 / EM_GETSEL(0xB0)은 SelRet(""이면 커서 자리 두 번)
-GetWorkNotepadHwnd() => NoteHwndRet
-SelectWorkNotepadTab() => 0
-NoteEditCtl(h) => { hwnd: 77 }
-NoteBodyIds(eb) => [77]
-FakeControlFocus(*) => 0
-FakeControlGetFocus(*) => 77
-FakeControlGetHwnd(*) => 77
-FakeControlGetText(*) => NoteText
-FakeSendMessage(msg, wp := 0, lp := 0, ctl := "", win := "") {
-    global NoteSel, SelRet, SelOk, NoteMsgs
-    NoteMsgs.Push(Format("0x{:X}", msg))
-    if (msg == 0xB1 && SelOk)
-        NoteSel := wp
-    if (msg == 0xB0)
-        return (SelRet != "") ? SelRet : (NoteSel | (NoteSel << 16))
-    return 0
-}
+FakeSendInput(k) => FakeSend(k)   ; (7.8.0: 메모장 ^v 흉내를 뺌 - 보낸 키만 적음, ^v·^{Home}이 있으면 업무.txt에 붙인 것)
+; (7.8.0: 메모장 흉내 GetWorkNotepadHwnd·SelectWorkNotepadTab·NoteEditCtl·NoteBodyIds·FakeControl*·FakeSendMessage를 뺌 - 실행 파일에서 그 함수들이 빠짐)
 FakeClipWait(*) => ClipWaitRet   ; (7.3.0 점검 f1note-2: 거짓이면 클립보드에 안 들어감 흉내)
 FakeToolTip(*) => 0
 FakeMsgBox(*) => ""
@@ -94,8 +72,9 @@ Log(msg, rawTail := "") {
     Logs.Push(msg)
 }
 SetStep(n) {
-    global MacroStep
+    global MacroStep, StepLog
     MacroStep := n
+    StepLog.Push(n)   ; 7.8.0: 지나간 단계 ('업무.txt 기록'·'업무.txt 둘째·셋째 줄' 단계가 없는지)
 }
 CanStartMacro(quiet := false) => !(IsMacroRunning || IsConfirming)
 BeginMacro(name, keep := false) {
@@ -152,13 +131,7 @@ IsSoftphoneInCall(h, &status := "") {
     status := InCallStatus
     return InCallRet
 }
-WriteToNotepad(phone, name, ars, &pasteSent := false) {
-    global NoteRet, NoteSent, NoteCalls, NoteFirstArg
-    NoteCalls++
-    NoteFirstArg := name   ; 7.6.0 H7 시험: 업무.txt 첫 줄 이름 칸 ('이름(확인)' 판정이 HUD와 같은지)
-    pasteSent := NoteSent
-    return NoteRet
-}
+; (7.8.0: 업무.txt 첫 줄 기록 흉내 WriteToNotepad를 뺌 - 실행 파일 ExtractCustomerInfo가 부르지 않음)
 CsmsSearchPhoneStub(h, p, &note := "", &out := 0) {   ; 7.3.0: out (CsmsOutRet - 0이면 예전 시험처럼 결과 상태 없음) / 부를 때의 '이미 끝난 일'
     global CsmsRet, CsmsNoteRet, CsmsCalls, CsmsOutRet, NoteAtCsms, BgStopNote
     CsmsCalls++
@@ -169,14 +142,7 @@ CsmsSearchPhoneStub(h, p, &note := "", &out := 0) {   ; 7.3.0: out (CsmsOutRet -
         BgStopNote := CsmsOutRet.stage
     return CsmsRet
 }
-WriteNotepadSecondLineStub(first, second, &pasteSent := false) {   ; 7.3.0: ExtractCustomerInfo 안의 둘째 줄 넣기 흉내
-    global SecondCalls, SecondRet, SecondSent, SecondArgs, FakeClipboard
-    SecondCalls++, SecondArgs := [first, second]
-    pasteSent := SecondSent
-    if (SecondSent)
-        FakeClipboard := "`r`n" second   ; 실제 함수처럼 ^v를 보냈으면 클립보드는 줄바꿈 + 둘째 줄
-    return SecondRet
-}
+; (7.8.0: 업무.txt 둘째·셋째 줄 흉내 WriteNotepadSecondLineStub을 뺌)
 SafeClick(t, post := 50) {   ; 7.0.3 시험: 누른 요소(tag)를 적고, ClickHook이 있으면 그 요소로 부름 (늘 성공)
     global CsmsClicks, ClickHook
     CsmsClicks.Push((IsObject(t) && t.HasOwnProp("tag")) ? t.tag : "?")
@@ -246,6 +212,13 @@ HasSent(key) {
             return true
     return false
 }
+StepHas(word) {   ; 7.8.0: 지나간 단계 이름 중 word가 든 것이 있는지
+    global StepLog
+    for s in StepLog
+        if InStr(s, word)
+            return true
+    return false
+}
 StartStalePhoneRecheckSpy(h, kind := "samePhone") {   ; (7.4.0: 직전 고객 번호 인자를 뺌)
     global ReCalls
     ReCalls.Push(kind)
@@ -263,11 +236,11 @@ Check(name, got, want) {
 Reset(seq, first := 0) {
     global
     FakeScan.seq := seq, FakeScan.i := 0, FakeScan.ticks := [], TitleReads := 0
-    Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], ReCalls := [], NoteCalls := 0, CsmsCalls := 0
-    NoteRet := "", NoteSent := false, CsmsRet := "", CsmsNoteRet := "", CsmsLookupOn := true, TargetRet := 1, ActivateRet := true
+    Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], ReCalls := [], CsmsCalls := 0, StepLog := []
+    CsmsRet := "", CsmsNoteRet := "", CsmsLookupOn := true, TargetRet := 1, ActivateRet := true
     CurrentPhoneNumber := "", LastRecordedPhone := "", CallWaitBasePhone := "", CurrentContractNo := "99999999", StopRecorded := false
     FakeClipboard := ""
-    CsmsOutRet := 0, NoteAtCsms := "", SecondCalls := 0, SecondRet := "", SecondSent := false, SecondArgs := [], ActN := 0, CurrentBirthDate := "옛생일"   ; 7.3.0
+    CsmsOutRet := 0, NoteAtCsms := "", ActN := 0, CurrentBirthDate := "옛생일"   ; 7.3.0
     CurrentArsType := "옛유형", CurrentCsmsName := "옛이름", CurrentCsmsKind := "계약자", CurrentCsmsAddr := "옛주소", HudN := 0, HudCsmsSeen := [], CurrentArsVerified := "옛"   ; 7.6.0 (앞 고객 값 - H7은 기록 성공 때만 바뀌는지 보려고 "옛")
 }
 ; ExtractCustomerInfo 안의 CsmsSearchPhone 호출은 make_t5.ps1이 CsmsSearchPhoneStub으로 바꿈 (실제 CsmsSearchPhone은 아래 D1 시험에서 따로)
@@ -277,7 +250,8 @@ Reset([Info("01011112222", "가", "렌탈")])
 ExtractCustomerInfo(true)
 Check("1차 완료: 번호", CurrentPhoneNumber, "01011112222")
 Check("1차 완료: 2차 없음 (Ctrl+1 안 보냄)", Sent.Length >= 1 && Sent[1] == "^1", 0)
-Check("1차 완료: 업무.txt 1번", NoteCalls, 1)
+Check("1차 완료: 7.8.0 업무.txt에 붙이지 않음 (^v·Ctrl+Home 없음 / 업무.txt 단계 없음)", (HasSent("^v") || HasSent("^{Home}") || StepHas("업무.txt")) ? 1 : 0, 0)
+Check("  상담 창 앞으로는 ^2 전 1번 (메모장으로 가지 않음)", ActN, 1)
 Check("1차 완료: 결과", Runs.Length ? Runs[Runs.Length] : "", "완료")
 lastTip := Tips.Length ? Tips[Tips.Length].msg : ""
 Check("  완료 툴팁이 떴고 고객 정보 없음 (번호·이름·ARS) - 문구는 16절(결과 있음·없음)에서", (InStr(lastTip, "✅ [F1] 완료") == 1 && !InStr(lastTip, "0101111") && !InStr(lastTip, "가 렌탈") && !InStr(lastTip, "`n")) ? 1 : 0, 1)   ; (점검 fix-5: 빈 글이면 실패)
@@ -323,12 +297,12 @@ Check("  수동이면 계약번호 안 지움", CurrentContractNo, "99999999")
 Reset([Info()])
 ExtractCustomerInfo(true, false, 0, 0, true)
 Check("미룬 통화 끝남 + 번호 없음 -> 툴팁 (안내창 아님 - 7.4.0: 안내 문구·시간 인자 없음)", Stops.Length ? (OptGet(Stops[1].opt, "box", false) "|" Stops[1].opt.HasOwnProp("tip") "|" Stops[1].opt.HasOwnProp("ms")) : "", "0|0|0")
-EndedTodo := "이 통화는 업무.txt에 직접 적기 - 지금 F1은 콜대기를 누름"
-Check("  7.4.0 점검 tips-2: 할 일(TODO 로그) = 업무.txt에 직접 적기 (F1 다시 아님)", OptGet(Stops[1].opt, "todo", ""), EndedTodo)
+EndedTodo := "HUD에 안 들어감 - 화면 직접 확인 (F1은 콜대기)"   ; (7.8.0 점검 f12 - 40자 안)   ; (7.8.0: 예전 '이 통화는 업무.txt에 직접 적기 - …')
+Check("  7.4.0 점검 tips-2: 할 일(TODO 로그) = 상담 화면에서 직접 확인 (F1 다시 아님 / 7.8.0 업무.txt 아님)", OptGet(Stops[1].opt, "todo", ""), EndedTodo)
 Reset([Info("01099990000", "옛")])
 LastRecordedPhone := "01099990000"
 ExtractCustomerInfo(true, false, 0, 0, true)
-Check("미룬 통화 끝남 + 직전 고객 화면 -> 할 일도 업무.txt에 직접 (재인입 F1 아님)", (Stops.Length ? Stops[1].reason : "") "|" (Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""), "화면이 직전 고객 번호(기록 안 함)|" EndedTodo)
+Check("미룬 통화 끝남 + 직전 고객 화면 -> 할 일도 상담 화면에서 직접 확인 (재인입 F1 아님)", (Stops.Length ? Stops[1].reason : "") "|" (Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""), "화면이 직전 고객 번호(기록 안 함)|" EndedTodo)
 Reset([Info()])
 TargetRet := 0
 ExtractCustomerInfo(false)
@@ -337,7 +311,7 @@ Check("  7.4.0 안내창 할 일", Stops.Length ? OptGet(Stops[1].opt, "todo", "
 Reset([Info()])
 TargetRet := 0
 ExtractCustomerInfo(true, false, 0, 0, true)
-Check("7.4.0 점검 sweep-3: 미룬 통화 끝남 + 상담 창 없음 -> 할 일 '업무.txt에 직접' (Alt+Q 뒤 F1 아님)", (Stops.Length && Stops[1].opt.box) ? OptGet(Stops[1].opt, "todo", "") : "", EndedTodo)
+Check("7.4.0 점검 sweep-3: 미룬 통화 끝남 + 상담 창 없음 -> 할 일 '상담 화면에서 직접 확인' (Alt+Q 뒤 F1 아님)", (Stops.Length && Stops[1].opt.box) ? OptGet(Stops[1].opt, "todo", "") : "", EndedTodo)
 Reset([Info()])
 ActivateRet := false
 ExtractCustomerInfo(true, false, 0, 0, true)
@@ -396,27 +370,41 @@ ExtractCustomerInfo(true, false, Info("01055556666", "다", "해지"), 1)
 Check("재확인 틱 화면(preInfo)은 CSMS 제목이어도 그대로 씀 (제목 안 읽음·^1 없음)", TitleReads "/" (HasSent("^1") ? 1 : 0), "0/0")
 FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
 
-Out("4) 업무.txt 실패·CSMS (B1 멈춤 한 길)")
-Reset([Info("01011112222", "가", "렌탈")])
-NoteRet := "업무.txt 본문을 읽을 수 없어 기록하지 않았습니다.", NoteSent := false
+Out("4) 7.8.0 업무.txt(메모장)를 건드리지 않음 · CSMS (B1 멈춤 한 길)")
+; 7.8.0 (사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어'): 예전 '업무.txt 실패 -> 안내창 멈춤'·'^v 뒤 확인 안 됨' 시험 2개를 이 시험으로 바꿈
+;  - 뗀 블록(ExtractCustomerInfo·CsmsSearchPhone 등) 코드 줄에 메모장·업무.txt 함수·메모장 칸 함수 이름이 없음 (주석 줄·줄 끝 주석은 뺌)
+T5CodeOnly() {
+    s := ""
+    for l in StrSplit(FileRead(A_ScriptDir "\t5_blocks.ahk", "UTF-8"), "`n", "`r") {
+        l := Trim(l)
+        if (l == "" || SubStr(l, 1, 1) == ";")
+            continue
+        if (p := InStr(l, " `;"))   ; 빈칸 뒤 ; 부터는 주석 (AHK 규칙)
+            l := SubStr(l, 1, p - 1)
+        s .= l "`n"
+    }
+    return s
+}
+codeT5 := T5CodeOnly()
+Check("뗀 블록 코드에 메모장·업무.txt 부르기 없음 (Notepad·WorkText·WorkBlock·NoteNormLines·CsmsNoteLines·notepad.exe·업무.txt·Control*·SendMessage)"
+    , RegExMatch(codeT5, "i)Notepad|WorkText|WorkBlock|NoteNorm|NoteSecond|CsmsNoteLines|NotePasted|NoteEditCtl|NoteBodyIds|업무\.txt|(?<![\w.])(SendMessage|ControlGetText|ControlFocus|ControlGetFocus|ControlGetHwnd|ControlSend|ControlSetText)\(") ? 1 : 0, 0)
+Check("  (읽은 코드가 비지 않음 - ExtractCustomerInfo 블록이 있음)", InStr(codeT5, "ExtractCustomerInfo(fast := false") ? 1 : 0, 1)
+Reset([Info("01011112222", "가", "렌탈", false, true)])
 ExtractCustomerInfo(false)
-Check("업무.txt 실패 -> 안내창 멈춤", Stops.Length && Stops[1].opt.box ? Stops[1].reason : "", "업무.txt 본문을 읽을 수 없어 기록하지 않았습니다.")
-Check("  ^v 전 실패 -> 클립보드 = 기록할 줄", FakeClipboard, "01011112222 가 렌탈")
-Check("  7.4.0 안내창 할 일 '클립보드에 있음' (기록할 줄은 안내창에 없음 - tip 인자 없음)", OptGet(Stops[1].opt, "todo", "") "|" Stops[1].opt.HasOwnProp("tip"), "클립보드에 있음 - 업무.txt 맨 위에 Ctrl+V|0")
-Check("  CSMS 안 감", CsmsCalls, 0)
-Reset([Info("01011112222", "가", "렌탈")])
-NoteRet := "업무.txt 맨 윗줄에 기록된 것을 확인하지 못했습니다.", NoteSent := true
-ExtractCustomerInfo(false)
-Check("^v 보낸 뒤 확인 안 됨 -> 클립보드 그대로", FakeClipboard, "")
-Check("  제목 '확인 필요'", Stops[1].opt.boxTitle, "업무.txt 기록 확인 필요")
+Check("평소 F1 (본인확인 고객) -> 완료 / 키는 ^2·CSMS뿐 (^v·Ctrl+Home 없음) / 업무.txt 단계 없음", (Runs.Length ? Runs[1] : "") "|" JoinArr(Sent) "|" (StepHas("업무.txt") ? 1 : 0), "완료|^2|0")
+Check("  HUD 값: 이름은 이름만·본인확인 참·인입유형 / 클립보드 = 인입번호", CurrentCustomerName "|" CurrentArsVerified "|" CurrentArsType "|" FakeClipboard, "가|1|렌탈|01011112222")
+Check("  CSMS로 감 (조회 1번) / 상담 창 앞으로 1번", CsmsCalls "|" ActN, "1|1")
+Check("  이미 끝난 일 (CSMS를 부를 때) = 'HUD에 넣음 + CSMS 조회만 직접'", NoteAtCsms, "고객정보는 HUD에 넣었습니다. CSMS 조회만 직접 해 주세요. (전화번호는 클립보드에 있습니다)")
+Check("  로그에 업무.txt 낱말 없음", LogHas("업무.txt"), 0)
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsRet := "입력칸 커서를 읽지 못해(판정 불가) 입력하지 않음"
 ExtractCustomerInfo(false)
 Check("CSMS 못 함 -> 결과 '완료(CSMS 조회 못 함)'", Runs.Length ? Runs[1] : "", "완료(CSMS 조회 못 함)")
 Check("  오류 기록 (StopMacro)", Stops.Length ? Stops[1].opt.step : "", "CSMS 조회")
 Check("  2번 탭 Ctrl+2", Sent.Length ? Sent[Sent.Length] : "", "^2")
-Check("  7.4.0 점검 lib-2·tips-3: 완료 툴팁 낱말·할 일 (TODO 로그 - F1 다시 누르지 않기)", Stops.Length ? (OptGet(Stops[1].opt, "tipWord", "") "|" OptGet(Stops[1].opt, "todo", "")) : ""
-    , "CSMS 못 함|CSMS 조회는 직접 (전화번호는 클립보드에) - 기록은 끝남, F1 다시 누르지 않기")
+Check("  7.4.0 점검 lib-2·tips-3: 완료 툴팁 낱말·할 일 (TODO 로그 - 7.8.0 꼬리 '고객정보는 HUD에 넣음')", Stops.Length ? (OptGet(Stops[1].opt, "tipWord", "") "|" OptGet(Stops[1].opt, "todo", "")) : ""
+    , "CSMS 못 함|CSMS 조회는 직접 (전화번호는 클립보드에) - 고객정보는 HUD에 넣음")
+Check("  7.8.0 이미 끝난 일 ('조회' 누르기 전)", Stops.Length ? Stops[1].opt.done : "", "고객정보는 HUD에 넣었습니다 (전화번호는 클립보드에)")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsRet := "'조회' 뒤 결과 있음·없음을 가리지 못함 (머리글 0개)"
 CsmsOutRet := { pressed: true, again: false, state: "", kind: "", name: "", birth: "", addr: "", stage: "조회 뒤 단계 문구" }
@@ -587,6 +575,7 @@ Check("재확인 끝 -> StopMacro(run)", Stops.Length ? Stops[1].opt.run : "", "
 Check("  이유 (번호 없음)", Stops[1].reason, "재확인 10초 동안 화면이 직전 고객 번호 그대로")
 Check("  7.4.0 화면 안내 문구(tip) 없음 (멈춤 툴팁 한 줄은 멈춤 도우미)", Stops[1].opt.HasOwnProp("tip"), 0)
 Check("  7.4.0 점검 wrap-1: 할 일(TODO 로그) '같은 고객 재인입이면 F1'", OptGet(Stops[1].opt, "todo", ""), "같은 고객 재인입이면 F1")
+Check("  7.8.0 이미 끝난 일 'HUD에 넣지 않음' (예전 '업무.txt에 기록하지 않았습니다')", OptGet(Stops[1].opt, "done", ""), "고객정보를 HUD에 넣지 않았습니다")
 Check("  재확인 꺼짐", StaleRecheck.active, 0)
 SetTimer(StalePhoneRecheckTick, 0)
 StaleRecheckSec := 3
@@ -746,7 +735,7 @@ Check("콤보 커서 안 들어감 -> 화살표·Enter 없이 조회", k.keys "|
 Check("  안내에 이유", InStr(k.note, "커서가 들어가지 않아 키보드로 고르지 않음") ? 1 : 0, 1)
 FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, FocusCt := 50004, FocusVal := ""
 
-Out("13) CsmsWaitResult - 결과 기다림 (7.3.0, 한도 5초·1.5초 x 대기배율 0.1 = 0.5초·0.15초)")
+Out("13) CsmsWaitResult - 결과 기다림 (7.3.0, 한도 5초·계약 없음 1.5초·결과 없음 0.5초(7.8.0) x 대기배율 0.1 = 0.5초·0.15초·0.05초)")
 ; preKind: 조회 전 화면 (CsRes 종류 - "other" 앞 고객 결과 / "none" 결과 없음 / "found" 같은 번호) 또는 CsRes 결과 그대로 (점검 csms-1: 서명과 함께 넘김)
 WR(fn, preKind, mode := "계약자") {
     global IsMacroRunning
@@ -764,7 +753,7 @@ Always(kind, ready := true, con := "", cust := "") => (n) => CsRes(kind, ready, 
 w := WR(Always("found"), "other")
 Check("결과 있음 (고객·계약 목록 모두 조회 전과 다름) -> found (읽기 1번)·주소 씀", w.st "/" w.n "/" w.addrOk, "found/1/1")
 w := WR(Always("none"), "other")
-Check("결과 없음 (조회 전 화면은 결과 없음 아님) -> 바로 none", w.st "/" w.n, "none/1")
+Check("결과 없음 (조회 전 화면은 결과 없음 아님) -> 첫 읽기는 안 받고 0.5초(x0.1) 지난 다음 읽기에 none (7.8.0 - 예전: 바로)", w.st "/" w.n, "none/2")
 w := WR(Always("none"), "none")
 Check("조회 전 이미 결과 없음 -> 1.5초(x0.1 = 150ms) 지켜본 뒤 none", (w.st == "none" && w.n >= 2 && w.ms >= 150) ? 1 : 0, 1)
 w := WR((n) => CsRes((n >= 2) ? "found" : "none"), "none")
@@ -796,14 +785,14 @@ w := WR((n) => CsRes("found", true, (n == 1) ? "none" : ""), "other")
 Check("계약 목록이 잠깐 비었다가 그려짐 -> 그려진 것으로 found (읽기 2번)", w.st "/" w.n "/" w.addrOk, "found/2/1")
 w := WR(Always("found"), CsRes("fail"))
 Check("조회 전 읽기 실패 -> 서명 비교 없이 found", w.st "/" w.n, "found/1")
-; 점검 recmenu-2: 대기배율 1.0으로 '조회 전 결과 없음이면 1.5초 지켜봄'을 실제 시간으로
+; 점검 recmenu-2: 대기배율 1.0으로 '결과 없음은 조회 뒤 0.5초 지켜봄'(7.8.0 - 예전: 조회 전이 결과 없음일 때만 1.5초)을 실제 시간으로
 WaitScale := 1.0
 w := WR(Always("none"), "none")
-Check("[1.0배] 조회 전 이미 결과 없음 -> 1.5초 전 읽기들은 정하지 않고 1.5초 뒤 none", (w.st == "none" && FakeScan.resTicks[1] - w.t0 < 1500 && w.n >= 5 && w.ms >= 1500) ? 1 : 0, 1)
+Check("[1.0배] 조회 전 이미 결과 없음 -> 0.5초 전 읽기들은 정하지 않고 0.5초 뒤 none (1.5초 기다리지 않음)", (w.st == "none" && FakeScan.resTicks[1] - w.t0 < 500 && w.n >= 2 && w.ms >= 500 && w.ms < 1500) ? 1 : 0, 1)
 w := WR((n) => CsRes((n >= 4) ? "found" : "none"), "none")
-Check("[1.0배] 1.5초 안에 새 결과가 보이면 결과 있음 (그 전의 결과 없음은 안 받음)", (w.st == "found" && w.n == 4 && w.ms < 1500) ? 1 : 0, 1)
+Check("[1.0배] 0.5초 안에 새 결과가 보이면 결과 있음 (그 전의 결과 없음은 안 받음)", (w.st == "found" && w.n == 4 && w.ms < 1500) ? 1 : 0, 1)
 w := WR(Always("none"), "other")
-Check("[1.0배] 조회 전 결과 없음이 아니면 결과 없음을 바로 받음", (w.st == "none" && w.n == 1 && w.ms < 500) ? 1 : 0, 1)
+Check("[1.0배] 조회 전 결과 없음이 아니어도 결과 없음은 0.5초 지나야 받음 (7.8.0 사용자 2026-11-02 - 계약자 결과가 나오기 전에 실사용자로 넘어가지 않게)", (w.st == "none" && w.n >= 2 && w.ms >= 500 && w.ms < 1500) ? 1 : 0, 1)
 ; 점검 fix-1: 묶음이 먼저 B 번호 -> 고객 목록 1.6초 -> 계약 목록 2.0초에 바뀜 (조회 전 앞 고객은 '계약 없음')
 ;  - '계약 없음' 1.5초를 고객 목록이 바뀐 뒤부터 세야 B 계약이 그려진 뒤 주소를 읽음 (예전: 1.6초에 '계약 없음'으로 받아 주소 빈 값)
 LateB(n) {
@@ -889,115 +878,54 @@ k := KindRun("계약자연락처", 0, false, true, PreFailThenFound)
 Check("조회 전 읽기 끝내 실패 -> 로그 한 줄 + 결과는 받음", (k.r == "" && k.out.state == "found" && LogHas("F1   CSMS 조회 전 결과 표를 읽지 못함 -> 조회 뒤 결과를 조회 전과 비교하지 않음")) ? 1 : 0, 1)
 ; 점검 f1note-4: '조회'를 누른 뒤의 '이미 끝난 일' (단계마다 - 고객 정보 없음)
 BgStopNote := ""
+FakeClipboard := "01011112222"   ; (7.8.0 점검 f14: 꼬리 '(전화번호는 클립보드에 있습니다)'는 클립보드에 그 번호가 있을 때만)
 k := KindRun("계약자연락처", 0, false, true, Always("other"))
-Check("조회 뒤 결과 못 가림 -> 이미 끝난 일 '조회는 끝 - 결과 확인·둘째 줄은 직접'", BgStopNote, "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)")
+Check("조회 뒤 결과 못 가림 -> 이미 끝난 일 '조회는 끝 - 결과 확인은 직접' (7.8.0: 업무.txt 줄 뺌)", BgStopNote, "고객정보 추출·CSMS 조회는 끝났습니다. 결과 확인은 직접 해 주세요 (전화번호는 클립보드에 있습니다)")
 k := KindRun("계약자연락처", 0, true, true, Always("none"))
-Check("실사용자 다시 조회 중 멈춤 -> '실사용자연락처 조회·결과 확인과 둘째 줄은 직접'", InStr(BgStopNote, "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회") ? 1 : 0, 1)
+Check("실사용자 다시 조회 중 멈춤 -> '실사용자연락처 조회·결과 확인은 직접'", BgStopNote, "고객정보 추출·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인은 직접 해 주세요 (전화번호는 클립보드에 있습니다)")
 k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
-Check("실사용자 다시 조회 '조회' 뒤 -> '조회(계약자 -> 실사용자)는 끝'", InStr(BgStopNote, "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다") ? 1 : 0, 1)
-Check("  이미 끝난 일에 고객 정보 없음", InStr(BgStopNote, "0101") + InStr(BgStopNote, "홍길동"), 0)
+Check("실사용자 다시 조회 '조회' 뒤 -> '조회(계약자 -> 실사용자)는 끝'", BgStopNote, "고객정보 추출·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인은 직접 해 주세요 (전화번호는 클립보드에 있습니다)")
+Check("  이미 끝난 일에 고객 정보·업무.txt 없음", InStr(BgStopNote, "0101") + InStr(BgStopNote, "홍길동") + InStr(BgStopNote, "업무.txt"), 0)
+FakeClipboard := "앞 고객 번호"
+k := KindRun("계약자연락처", 0, false, true, Always("other"))
+Check("  클립보드가 이번 번호가 아니면(F1이 못 넣음) 꼬리 '(전화번호는 클립보드에 있습니다)' 없음 (7.8.0 점검 f14)", BgStopNote, "고객정보 추출·CSMS 조회는 끝났습니다. 결과 확인은 직접 해 주세요")
+FakeClipboard := ""
 FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, FocusCt := 50004, FocusVal := ""
 
-Out("15) WriteNotepadSecondLine - 업무.txt 둘째 줄 (7.3.0, 메모장 메시지·본문 흉내 - 개발 PC 메모장에 보내지 않음)")
-global First1 := "01011112222 가 렌탈", Second1 := "홍길동 계약자`r`n서울 A동"   ; 7.3.1: 둘째 줄 '이름 종류' + 셋째 줄 주소
-NoteCase(text, aSel := "", aSelOk := true, aPaste := true, aHwnd := 5, aLines := "") {   ; (인자 이름은 전역과 겹치지 않게 - 대소문자 무시) / aLines: 붙일 줄 (""이면 Second1)
-    global NoteText, NoteSel, SelRet, SelOk, NotePasteOn, NoteMsgs, NoteHwndRet, Sent, Logs, FakeClipboard, IsMacroRunning, LastPasteTick, ActivateRet
-    NoteText := text, NoteSel := -1, SelRet := aSel, SelOk := aSelOk, NotePasteOn := aPaste, NoteMsgs := [], NoteHwndRet := aHwnd
-    Sent := [], Logs := [], FakeClipboard := "01011112222", IsMacroRunning := true, LastPasteTick := 0, ActivateRet := true
-    ps := false
-    e := WriteNotepadSecondLine(First1, (aLines != "") ? aLines : Second1, &ps)
-    IsMacroRunning := false
-    return { e: e, sent: ps, v: HasSent("^v"), text: NoteText, clip: FakeClipboard, msgs: JoinArr(NoteMsgs) }
-}
-n := NoteCase(First1 "`r`n예전 줄`r`n")
-Check("넣고 확인 -> '' / ^v 1번", n.e "|" n.sent "|" n.v, "|1|1")
-Check("  본문 = 첫 줄 + 둘째 줄 + 나머지 그대로", n.text == First1 "`r`n" Second1 "`r`n예전 줄`r`n" ? 1 : 0, 1)
-Check("  EM_SETSEL(첫 줄 끝) -> EM_GETSEL 확인 뒤 붙임", InStr(n.msgs, "0xB1 0xB0") ? 1 : 0, 1)
-Check("  클립보드 = 줄바꿈 + 둘째 줄 (호출부가 인입번호로 되돌림) / LastPasteTick 비움", (n.clip == "`r`n" Second1 && LastPasteTick == 0) ? 1 : 0, 1)
-noteLn := StrSplit(NoteNormLines(n.text), "`n")
-Check("  7.3.1 세 줄: 1 첫 줄 / 2 '이름 종류' / 3 주소 / 4 예전 줄 (한 번에 붙임)", noteLn[1] "|" noteLn[2] "|" noteLn[3] "|" noteLn[4] "|" (Sent.Length), First1 "|홍길동 계약자|서울 A동|예전 줄|1")
-n := NoteCase(First1 "`r`n예전 줄`r`n", "", true, true, 5, "홍길동 계약자")
-Check("  주소 없음 -> 두 줄만 (빈 셋째 줄 없음)", (n.e == "" && n.text == First1 "`r`n홍길동 계약자`r`n예전 줄`r`n") ? 1 : 0, 1)
-NoteText := First1 "`r`n홍길동 계약자`r`n예전 줄`r`n"
-Check("  다시 읽기 확인은 세 줄 모두 (셋째 줄이 빠지면 확인 안 됨)", NoteSecondPasted(77, 5, First1 "`n홍길동 계약자`n서울 A동`n예전 줄`n") ? 1 : 0, 0)
-n := NoteCase(First1 "`r`n예전 줄`r`n", 5)
-Check("커서 자리 확인 안 됨 -> 붙이지 않음", n.e "|" n.sent "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다.|0|0")
-Check("  로그 (글자 수·자리만)", LogHas("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " StrLen(First1) "자 / 읽은 자리 5~0)"), 1)
-Check("  본문 그대로", n.text == First1 "`r`n예전 줄`r`n" ? 1 : 0, 1)
-n := NoteCase(First1 "`r`n예전 줄`r`n", "", false)
-Check("EM_SETSEL을 안 받음(커서 그대로 -1) -> 붙이지 않음", n.e "|" n.v, "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다.|0")
-n := NoteCase(First1 "`r`n예전 줄`r`n", -1)
-Check("EM_GETSEL -1 (자리 65535 넘음) -> 붙이지 않음", n.v, 0)
-n := NoteCase("다른 줄`r`n" First1 "`r`n")
-Check("첫 줄이 방금 넣은 줄이 아님 -> 넣지 않음 (키 없음)", n.e "|" n.v "|" n.msgs, "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다.|0|0x1F")
-n := NoteCase(First1 " 덧붙임`r`n")
-Check("첫 줄 뒤에 글이 더 있음 -> 넣지 않음", n.v, 0)
-n := NoteCase(First1 "`r예전 줄`r")
-Check("줄바꿈이 \r 하나인 본문도 같은 꼴로 비교 -> ''", n.e "|" n.v, "|1")
-n := NoteCase(First1 "`r`n")
-Check("본문이 첫 줄뿐 -> 둘째 줄 넣음", (n.e == "" && n.text == First1 "`r`n" Second1 "`r`n") ? 1 : 0, 1)
-n := NoteCase(First1 "`r`n예전 줄`r`n", "", true, false)
-Check("^v 반영 안 됨 -> 확인 못 함 (pasteSent 1)", n.e "|" n.sent, "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다.|1")
-n := NoteCase(First1 "`r`n", "", true, true, 0)
-Check("업무.txt 메모장 없음 -> 넣지 않음 (새로 열지 않음)", n.e "|" n.v, "업무.txt 메모장을 찾지 못해 둘째·셋째 줄을 넣지 않았습니다.|0")
-ClipWaitRet := false
-n := NoteCase(First1 "`r`n예전 줄`r`n")
-ClipWaitRet := true
-Check("클립보드에 둘째 줄이 안 들어감(ClipWait 실패) -> 커서 메시지·^v 없이 멈춤 (점검 f1note-2)", n.e "|" n.v "|" n.msgs, "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다.|0|0x1F")
-n := NoteCase(First1 "`r`n예전 줄`r`n")
-Check("  클립보드는 비운 뒤 넣음 (넣고 확인 뒤 붙임)", (n.e == "" && n.clip == "`r`n" Second1) ? 1 : 0, 1)
-Check("f1note-3 확인: 붙인 뒤 첫 줄까지 글자 그대로 비교 (첫 줄이 바뀌면 확인 안 됨)", NoteSecondPasted(77, 5, "다른 첫 줄`n" Second1 "`n예전 줄`n") ? 1 : 0, 0)
-Check("로그에 둘째 줄 글 없음", LogHas("홍길동") + LogHas("서울"), 0)
+; (7.8.0 사용자 2026-11-02: 예전 15절 'WriteNotepadSecondLine - 업무.txt 둘째 줄'과 16절 CsmsNoteLines 모양 시험을 뺌 - 두 함수가 실행 파일에서 빠짐)
 
-Out("16) CsmsNoteLines · ExtractCustomerInfo CSMS 결과 -> 둘째·셋째 줄·생년월일 (7.3.0 / 7.3.1 둘째 줄 '이름 종류' + 셋째 줄 주소)")
-Check("둘째·셋째 줄 모양 (쉼표 없음)", CsmsNoteLines("홍길동", "계약자", "서울 A동 101호"), "홍길동 계약자`r`n서울 A동 101호")
-Check("  줄바꿈·탭·빈칸 여럿 -> 빈칸 하나 (각 줄 안)", CsmsNoteLines(" 홍길동 ", "실사용자", "서울`r`n  A동`t101호"), "홍길동 실사용자`r`n서울 A동 101호")
-Check("  주소 빈 값 -> 둘째 줄만 (빈 셋째 줄 안 만듦)", CsmsNoteLines("홍길동", "계약자", " "), "홍길동 계약자")
-Check("  이름 빈 값 -> 둘째 줄은 종류만", CsmsNoteLines("", "실사용자", "서울 A동"), "실사용자`r`n서울 A동")
+Out("16) ExtractCustomerInfo CSMS 결과 -> HUD·생년월일 (7.3.0 / 7.8.0: 업무.txt 둘째·셋째 줄 없음)")
 FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
 FoundOut(kind := "계약자") => { pressed: true, again: (kind == "실사용자"), state: "found", kind: kind, name: "홍길동", birth: "19900101", addr: "서울 A동" }
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := FoundOut()
 ExtractCustomerInfo(false)
-Check("결과 있음 -> 둘째·셋째 줄 넣기 1번 (첫 줄 = 방금 기록한 줄)", SecondCalls "|" (SecondArgs.Length ? SecondArgs[1] "|" SecondArgs[2] : ""), "1|01011112222 가 렌탈|홍길동 계약자`r`n서울 A동")
+Check("결과 있음 -> 7.8.0 업무.txt 둘째·셋째 줄 없음 (^v·Ctrl+Home 없음 / 업무.txt 단계 없음 / 키는 ^2뿐)", JoinArr(Sent) "|" (StepHas("업무.txt") ? 1 : 0), "^2|0")
 Check("  생년월일 변수", CurrentBirthDate, "19900101")
 Check("  끝나면 클립보드 = 인입번호", FakeClipboard, "01011112222")
-Check("  결과 완료 + 상담 창 앞으로 (^2 전 1번 + 끝 1번)", (Runs.Length ? Runs[1] : "") "|" ActN, "완료|2")
+Check("  결과 완료 + 상담 창 앞으로는 ^2 전 1번만 (7.8.0: 메모장에서 돌아오는 끝 1번 없음 - 예전 2번)", (Runs.Length ? Runs[1] : "") "|" ActN, "완료|1")
 Check("  7.4.0 완료 안내 한 줄 '✅ [F1] 완료 - CSMS 계약자'", Tips.Length ? Tips[Tips.Length].msg : "", "✅ [F1] 완료 - CSMS 계약자")
-Check("  7.4.0 안내에 둘째·셋째 줄·업무.txt 줄(고객 정보) 없음 (툴팁이 떴는지부터)", (Tips.Length && Tips[Tips.Length].msg != "" && !InStr(Tips[Tips.Length].msg, "홍길동") && !InStr(Tips[Tips.Length].msg, "서울") && !InStr(Tips[Tips.Length].msg, "0101111")) ? 1 : 0, 1)
+Check("  7.4.0 안내에 고객 정보 없음 (툴팁이 떴는지부터)", (Tips.Length && Tips[Tips.Length].msg != "" && !InStr(Tips[Tips.Length].msg, "홍길동") && !InStr(Tips[Tips.Length].msg, "서울") && !InStr(Tips[Tips.Length].msg, "0101111")) ? 1 : 0, 1)
 Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101") + LogHas("서울"), 0)
-Check("  CSMS를 부를 때 이미 끝난 일은 'CSMS 조회만 직접' (그 뒤 둘째 줄 단계로 바뀜)", (InStr(NoteAtCsms, "CSMS 조회만 직접") && BgStopNote == "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째·셋째 줄은 직접 확인해 주세요") ? 1 : 0, 1)
+Check("  CSMS를 부를 때 이미 끝난 일은 'HUD에 넣음 + CSMS 조회만 직접' (7.8.0: 그 뒤 둘째 줄 단계로 바뀌지 않음)", (InStr(NoteAtCsms, "고객정보는 HUD에 넣었습니다. CSMS 조회만 직접") && BgStopNote == NoteAtCsms) ? 1 : 0, 1)
+Check("  HUD CSMS 값 (이름·종류·주소)", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr, "홍길동|계약자|서울 A동")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "" }
 ExtractCustomerInfo(false)
-Check("결과 없음 -> 둘째 줄 없음·결과 '완료(CSMS 결과 없음)'", SecondCalls "|" (Runs.Length ? Runs[1] : ""), "0|완료(CSMS 결과 없음)")
+Check("결과 없음 -> 결과 '완료(CSMS 결과 없음)'", Runs.Length ? Runs[1] : "", "완료(CSMS 결과 없음)")
 Check("  7.4.0 안내 한 줄 'CSMS 결과 없음'", Tips.Length ? Tips[Tips.Length].msg : "", "✅ [F1] 완료 - CSMS 결과 없음")
 Check("  새 통화 -> 옛 생년월일 지움 (ForgetPrevContract)", CurrentBirthDate, "")
 Check("  클립보드 = 인입번호 / 상담 창 앞으로는 ^2 전 1번만", FakeClipboard "|" ActN, "01011112222|1")
+; (7.8.0: 예전 '둘째 줄 못 넣음 -> 안내창'·'클립보드에 다시 넣기도 확인 안 됨'·'^v 뒤 확인 안 됨' 시험 3개를 뺌 - 그 멈춤이 없어짐)
 Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := FoundOut("실사용자"), SecondRet := "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
-ExtractCustomerInfo(false)
-st := Stops.Length ? Stops[1] : { reason: "", opt: { box: false, tip: "" } }
-Check("둘째 줄 못 넣음 -> 안내창 멈춤·결과", (st.opt.box ? (Runs.Length ? Runs[1] : "") : ""), "완료(업무.txt 둘째·셋째 줄 못 넣음)")
-Check("  7.4.0 안내창 할 일 '클립보드에 있음' / 안내창·이유에 넣을 줄(고객 정보) 없음", (OptGet(st.opt, "todo", "") == "클립보드에 있음 - 업무.txt 첫 줄 끝에서 Ctrl+V" && !st.opt.HasOwnProp("tip") && !InStr(st.reason, "홍길동")) ? 1 : 0, 1)
-Check("  7.4.0 클립보드 = 줄바꿈 + 넣을 줄 (^v 전 실패) / 생년월일은 저장됨", (FakeClipboard == "`r`n홍길동 실사용자`r`n서울 A동" && CurrentBirthDate == "19900101") ? 1 : 0, 1)
-Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := FoundOut("실사용자"), SecondRet := "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
-ClipWaitRet := false
+CsmsOutRet := FoundOut("실사용자"), ClipWaitRet := false   ; (예전 '클립보드에 못 넣음' 길 - 이제 ClipWait을 쓰지 않아 그대로 완료)
 ExtractCustomerInfo(false)
 ClipWaitRet := true
-st := Stops.Length ? Stops[1] : { reason: "", opt: {} }
-Check("  7.4.0 점검 tips-5: 클립보드에 다시 넣기도 확인 안 됨 -> 할 일 '못 넣음 - 직접 적기'", OptGet(st.opt, "todo", ""), "클립보드에 못 넣음 - 둘째·셋째 줄은 CSMS 화면을 보고 직접 적기")
-Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := FoundOut(), SecondRet := "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다.", SecondSent := true
-ExtractCustomerInfo(false)
-Check("^v 뒤 확인 안 됨 -> 클립보드 그대로 (줄바꿈 + 둘째·셋째 줄)", (FakeClipboard == "`r`n홍길동 계약자`r`n서울 A동") ? 1 : 0, 1)
-Check("  결과·제목", (Runs.Length ? Runs[1] : "") "|" (Stops.Length ? Stops[1].opt.boxTitle : ""), "완료(업무.txt 둘째·셋째 줄 확인 안 됨)|업무.txt 둘째·셋째 줄 확인 필요")
-Check("  7.4.0 안내창 할 일", Stops.Length ? OptGet(Stops[1].opt, "todo", "") : "", "둘째·셋째 줄 확인 - 없으면 클립보드에 있음, 첫 줄 끝에서 Ctrl+V")
+Check("7.8.0 실사용자 결과 -> 멈춤 없이 완료 / 클립보드 = 인입번호 / 생년월일 저장", (Runs.Length ? Runs[1] : "") "|" Stops.Length "|" FakeClipboard "|" CurrentBirthDate, "완료|0|01011112222|19900101")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := { pressed: true, again: false, state: "found", kind: "계약자", name: "홍길동", birth: "19900101", addr: "" }
 ExtractCustomerInfo(false)
-Check("7.3.1: 주소 빈 값 -> 둘째 줄만 넣음", (SecondArgs.Length ? SecondArgs[2] : "") "|" (Runs.Length ? Runs[1] : ""), "홍길동 계약자|완료")
+Check("7.3.1: 주소 빈 값 -> 완료 / HUD 주소 빈 값", CurrentCsmsAddr "|" (Runs.Length ? Runs[1] : ""), "|완료")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsRet := "'조회' 뒤 결과 있음·없음을 가리지 못함 (머리글 0개)"
 CsmsOutRet := { pressed: true, again: false, state: "", kind: "", name: "", birth: "", addr: "", stage: "조회 뒤 단계 문구" }
@@ -1005,7 +933,8 @@ ExtractCustomerInfo(false)
 Check("조회 뒤 결과 못 가림 -> '완료(CSMS 결과 확인 못 함)'", Runs.Length ? Runs[1] : "", "완료(CSMS 결과 확인 못 함)")
 Check("  이미 끝난 일 = 그때 단계 문구 (점검 f1note-4)", Stops.Length ? Stops[1].opt.done : "", "조회 뒤 단계 문구")
 Check("  단계는 그때 단계(기본) / 요소 정보에 표 칸·찾던 것", (Stops.Length && !Stops[1].opt.HasOwnProp("step") && Stops[1].opt.els.cts[1] == 50029 && Stops[1].opt.els.want[1] == "구독고객명") ? 1 : 0, 1)
-Check("  7.4.0 안내 문구(tip) 없음 (툴팁 한 줄은 멈춤 도우미)·둘째 줄 없음", (!Stops[1].opt.HasOwnProp("tip") && !Stops[1].opt.HasOwnProp("ms") && SecondCalls == 0) ? 1 : 0, 1)
+Check("  7.4.0 안내 문구(tip) 없음 (툴팁 한 줄은 멈춤 도우미)", (!Stops[1].opt.HasOwnProp("tip") && !Stops[1].opt.HasOwnProp("ms")) ? 1 : 0, 1)
+Check("  7.8.0 할 일 'CSMS 결과 확인은 직접 - 고객정보는 HUD에 넣음' (업무.txt 둘째·셋째 줄 없음)", OptGet(Stops[1].opt, "todo", ""), "CSMS 결과 확인은 직접 - 고객정보는 HUD에 넣음")
 
 Out("17) 7.6.0 HUD 새 값 - F1 시작 때 CSMS 값 비우기 · 인입유형 · CSMS 결과 (사용자 2026-10-27)")
 ; 시작하자마자 멈춰도(상담 창 없음) CSMS 이름·종류·주소는 '-'로 / 인입 줄(이름·인입유형)은 그대로 (기록 성공 때만 바뀜)
@@ -1025,28 +954,28 @@ hs := ""
 for s in HudCsmsSeen
     hs .= "[" s "]"
 Check("  HUD 갱신 때 CSMS 이름: 시작 비우기 '' -> 기록 성공 '' -> CSMS 결과 '홍길동' (앞 고객 이름이 새 인입 줄과 함께 안 보임)", hs, "[][][홍길동]")
-Check("  결과 완료 / 업무.txt 둘째·셋째 줄 글은 예전 그대로 (CsmsNoteLines)", (Runs.Length ? Runs[1] : "") "|" (SecondArgs.Length ? SecondArgs[2] : ""), "완료|홍길동 계약자`r`n서울 A동 101호")
+Check("  결과 완료 / 7.8.0 업무.txt에 붙이지 않음 (^v 없음)", (Runs.Length ? Runs[1] : "") "|" (HasSent("^v") ? 1 : 0), "완료|0")
 Check("  로그에 인입유형·CSMS 주소 없음", LogHas("렌탈") + LogHas("서울"), 0)
 ; CSMS 결과 없음 -> CSMS 값은 빈 값 그대로 (앞 고객 값이 남지 않음) / 인입유형은 새 고객 값
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "" }
 ExtractCustomerInfo(false)
 Check("CSMS 결과 없음 -> CSMS 이름·종류·주소 빈 값 / 인입유형 새 값", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr "|" CurrentArsType, "|||렌탈")
-; 둘째·셋째 줄 넣기가 실패해도 HUD CSMS 값은 들어감 (넣기 전에 넣음)
+; 실사용자 결과 -> HUD CSMS 값 (7.8.0: 예전 '둘째·셋째 줄 넣기 실패해도 CSMS 값 들어감' 시험 - 그 넣기가 없어짐)
 Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := FoundOut("실사용자"), SecondRet := "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
+CsmsOutRet := FoundOut("실사용자")
 ExtractCustomerInfo(false)
-Check("둘째·셋째 줄 넣기 실패해도 CSMS 값 들어감 (결과 '완료(업무.txt 둘째·셋째 줄 못 넣음)')", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr "|" (Runs.Length ? Runs[1] : ""), "홍길동|실사용자|서울 A동|완료(업무.txt 둘째·셋째 줄 못 넣음)")
+Check("실사용자 결과 -> CSMS 값 들어감·결과 완료", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr "|" (Runs.Length ? Runs[1] : ""), "홍길동|실사용자|서울 A동|완료")
 ; CSMS 조회 끄기 -> CSMS 값은 시작 때 비운 채 / ARS 구분이 없는 고객 -> 인입유형 빈 값
 Reset([Info("01011112222", "가", "", true)])
 CsmsLookupOn := false
 ExtractCustomerInfo(false)
 Check("CSMS 조회 끄기 -> CSMS 값 빈 값 / ARS 구분 없는 고객 -> 인입유형 빈 값", CurrentCsmsName "|" CurrentArsType "|" (Runs.Length ? Runs[1] : ""), "||완료")
 CsmsLookupOn := true
-; H7 (사용자 선택 2026-10-27): 본인확인(ARS 확인 문구)이면 HUD '(확인)' 표시값 true - 업무.txt 첫 줄 '이름(확인)'과 같은 판정 / 기록 성공 때만 바뀜
+; H7 (사용자 선택 2026-10-27): 본인확인(ARS 확인 문구)이면 HUD '(확인)' 표시값 true / 추출 성공 때만 바뀜 (7.8.0: 업무.txt 첫 줄 '이름(확인)'은 없어짐)
 Reset([Info("01011112222", "가", "렌탈", false, true)])
 ExtractCustomerInfo(false)
-Check("H7 본인확인 고객 -> CurrentArsVerified 참 / 업무.txt 첫 줄은 예전처럼 '가(확인)'", CurrentArsVerified "|" (InStr(NoteFirstArg, "가(확인)") ? 1 : 0), "1|1")
+Check("H7 본인확인 고객 -> CurrentArsVerified 참 / 이름 변수는 이름만 ('(확인)' 안 붙음)", CurrentArsVerified "|" CurrentCustomerName, "1|가")
 Reset([Info("01011112222", "가", "렌탈")])
 ExtractCustomerInfo(false)
 Check("  확인 아님 -> 거짓", CurrentArsVerified, 0)
@@ -1058,7 +987,7 @@ Check("  기록 전에 멈추면 앞 고객 값 그대로 (인입 줄과 함께 
 Check("ForgetCsmsInfo 실제 블록 (세 값만 비우고 HUD 갱신 - 계약번호는 그대로)", (CurrentContractNo := "23456789", CurrentCsmsName := "a", HudN := 0, ForgetCsmsInfo(), CurrentCsmsName "|" CurrentContractNo "|" HudN), "|23456789|1")
 
 Out("17) 7.7.0 선입력 - 통화 자동 기록은 남은 키 취소 (콜대기 감시·미룬 통화·직전 고객 재확인 / F1 직접 기록은 아님)")
-CsmsOutRet := 0, SecondRet := ""
+CsmsOutRet := 0
 KQCancels := [], Reset([Info("01011112222", "가", "렌탈")])
 ExtractCustomerInfo(false)
 Check("F1 직접 기록 (fast 아님) -> 취소 없음", KQCancels.Length, 0)

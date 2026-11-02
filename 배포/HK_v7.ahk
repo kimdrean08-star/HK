@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.7.2"
+global ScriptVersion        := "7.8.0"
 global HKLibWant            := "7.5.0"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
@@ -44,12 +44,10 @@ ExitApp()
 }
 UIAHelper.stateCacheOK := false
 StopFactsFn := ObjBindMethod(FlowScan, "StopFacts")
-global WorkFilePath         := A_Desktop "\업무.txt"
 global SettingsFile         := A_ScriptDir "\HK_설정.txt"
 global HudIniFile           := A_ScriptDir "\hud_config.ini"
 global LogEnabledIni        := true
 global LogKeepDays          := 14
-SplitPath(WorkFilePath, &WorkFileName, , , &WorkFileNameNoExt)
 global ContractNoPattern    := "^[1-9]\d{7}$"
 global DummyContractNo      := "12345678"
 global ProductMap           := Map()
@@ -887,7 +885,7 @@ static expect  := ""
 static endTick := 0
 static waitMs  := 3000
 static starting := 0
-static dupMs    := 500
+static dupMs    := 300
 static dupBlock := false
 static errHold  := false
 }
@@ -1151,90 +1149,6 @@ IsValidContractNo(no) {
 global ContractNoPattern, DummyContractNo, CurrentPhoneNumber
 no := Trim(no)
 return (no != "" && no != DummyContractNo && no != CurrentPhoneNumber && RegExMatch(no, ContractNoPattern))
-}
-GetWorkNotepadHwnd() {
-global WorkFileName, WorkFileNameNoExt
-titleRx := "^[*●]?\s*(?:\Q" WorkFileName "\E|\Q" WorkFileNameNoExt "\E)\s+-\s+(?:Windows\s+)?(?:메모장|Notepad)$"
-for hwnd in WinGetList("ahk_exe notepad.exe") {
-try {
-if RegExMatch(WinGetTitle("ahk_id " hwnd), titleRx)
-return hwnd
-}
-}
-return 0
-}
-SelectWorkNotepadTab() {
-global WorkFileName, WorkFileNameNoExt
-if !UIAHelper.Init()
-return 0
-nameRx := "^[*●•]?\s*(?:\Q" WorkFileName "\E(?:$|\.\s|[\s,:;•●*(\-])|\Q" WorkFileNameNoExt "\E(?:$|\.\s))"
-cond := UIAHelper.CondCT(50019)
-if (!cond)
-return 0
-selected := false
-for hwnd in WinGetList("ahk_exe notepad.exe") {
-rootEl := 0, arr := 0, len := 0
-try ComCall(6, UIAHelper.uia, "Ptr", hwnd, "Ptr*", &rootEl)
-if (!rootEl)
-continue
-try ComCall(6, rootEl, "Int", 4, "Ptr", cond, "Ptr*", &arr)
-ObjRelease(rootEl)
-if (!arr)
-continue
-try ComCall(3, arr, "Int*", &len)
-Loop len {
-el := 0
-try ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
-if (!el)
-continue
-if (!selected && RegExMatch(Trim(UIAHelper.GetName(el)), nameRx)) {
-pat := 0
-try ComCall(16, el, "Int", 10010, "Ptr*", &pat)
-if (pat) {
-try {
-ComCall(3, pat)
-selected := true
-}
-ObjRelease(pat)
-}
-}
-ObjRelease(el)
-}
-ObjRelease(arr)
-if (selected)
-break
-}
-if (!selected)
-return 0
-if (h := WaitUntil(GetWorkNotepadHwnd, WaitMs(1500), 50, 1))
-return h
-Log("NOTE 업무.txt 탭을 선택했지만 메모장 제목이 바뀌지 않음 -> 기존처럼 파일 열기")
-return 0
-}
-GetWorkText() {
-global WorkFilePath
-if (hwnd := GetWorkNotepadHwnd()) {
-for ctrl in NoteBodyIds(NoteEditCtl(hwnd)) {
-try {
-t := ControlGetText(ctrl, "ahk_id " hwnd)
-if (t != "")
-return t
-}
-}
-}
-return ""
-}
-ExtractCurrentWorkBlock(text, phone) {
-if (text == "" || phone == "")
-return ""
-if !(startPos := InStr(text, phone))
-return ""
-nl := InStr(text, "`n", , startPos)
-if (!nl)
-return SubStr(text, startPos)
-if RegExMatch(text, "m)^0\d{8,10}(?=\s|$)", &mNext, nl + 1)
-return SubStr(text, startPos, mNext.Pos - startPos)
-return SubStr(text, startPos)
 }
 class ScreenRef {
 static WinW    := 1936
@@ -2461,10 +2375,13 @@ return what
 SaveSessionState(isEmergencyStopped := false) {
 global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
 global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
 pairs := ""
 for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
 , ["BirthDate", CurrentBirthDate]
 , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
+, ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
+, ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr]
 , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
 , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
 pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
@@ -2483,6 +2400,7 @@ Tip("⚠️ hud_config.ini 저장 실패 - 재시작 뒤 등록이 풀릴 수 �
 LoadSessionState() {
 global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
 global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
 wasStopped := false
 if !FileExist(HudIniFile)
 return false
@@ -2493,6 +2411,11 @@ LastRecordedPhone   := IniRead(HudIniFile, "Session", "LastPhone", CurrentPhoneN
 CurrentBirthDate    := IniRead(HudIniFile, "Session", "BirthDate", CurrentBirthDate)
 CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)
 CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
+CurrentArsType      := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
+CurrentArsVerified  := (IniRead(HudIniFile, "Session", "ArsVerified", "0") == "1")
+CurrentCsmsName     := IniRead(HudIniFile, "Session", "CsmsName", CurrentCsmsName)
+CurrentCsmsKind     := IniRead(HudIniFile, "Session", "CsmsKind", CurrentCsmsKind)
+CurrentCsmsAddr     := IniRead(HudIniFile, "Session", "CsmsAddr", CurrentCsmsAddr)
 TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
 SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
 if (IniRead(HudIniFile, "Session", "EmergencyStopped", "0") == "1") {
@@ -2806,7 +2729,7 @@ static specs := [
 { key: "CSMS조회",   kind: "onoff", def: true },
 { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },
 { key: "단계기록",   kind: "onoff", def: true },
-{ key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 },
+{ key: "같은키간격", kind: "num",   def: 300,         min: 0,   max: 2000 },
 { key: "HUD글자크기", kind: "num",  def: 14,          min: 8,   max: 24 } ]
 return specs
 }
@@ -3526,7 +3449,7 @@ global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, CurrentArsVerifi
 global CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup, CurrentCsmsAddr
 prod := OneLineText(CurrentProductGroup)
 name := OneLineText(CurrentCustomerName)
-nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : "-"
+nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : (CurrentArsVerified ? "(확인)" : "-")
 rows := []
 rows.Push({ label: "인입", text: nameShown " | " HudVal(HudPhone(CurrentPhoneNumber)) " | " HudVal(CurrentArsType)
 , filled: HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType) })
@@ -3879,7 +3802,7 @@ el := A_TickCount - rc.startTick
 if RecheckDone(el, rc.checks, rc.sec) {
 StopStalePhoneRecheck()
 StopMacro((rc.kind == "noPhone") ? "재확인 " rc.sec "초 동안 인입번호가 보이지 않음" : "재확인 " rc.sec "초 동안 화면이 직전 고객 번호 그대로"
-, { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "업무.txt에 기록하지 않았습니다"
+, { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "고객정보를 HUD에 넣지 않았습니다"
 , els: { hwnd: rc.hwnd, cts: [50007, 50019] }
 , todo: (rc.kind == "noPhone") ? "1번 탭 화면 확인 뒤 F1" : "같은 고객 재인입이면 F1" })
 return
@@ -3912,6 +3835,7 @@ CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := "", Curre
 ForgetCsmsInfo() {
 global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
 CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := ""
+SaveSessionState()
 UpdateHud()
 }
 ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false) {
@@ -3929,7 +3853,7 @@ ForgetCsmsInfo()
 ReleaseModifiers(fast ? 10 : 30)
 Tip("🚀 [F1] 고객정보 읽는 중...", 0)
 SetStep("상담 창 찾기")
-endedTodo := "이 통화는 업무.txt에 직접 적기 - 지금 F1은 콜대기를 누름"
+endedTodo := "HUD에 안 들어감 - 화면 직접 확인 (F1은 콜대기)"
 targetHwnd := GetTargetChromeHwnd()
 if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
 StopMacro("상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"
@@ -4024,7 +3948,6 @@ WaitUntil(Sup, WaitMs(3000), 200, 1 + 7, "보완")
 if (!IsMacroRunning)
 return
 }
-recName := verified ? custName "(확인)" : custName
 Log("F1   고객명 출처 " (nameSrc != "" ? nameSrc : "없음"))
 CurrentCustomerName := custName
 CurrentPhoneNumber  := phoneNum
@@ -4035,25 +3958,14 @@ CallWaitBasePhone   := ""
 ForgetPrevContract()
 SaveSessionState()
 UpdateHud()
-pasteResult := phoneNum . (recName != "" ? " " recName : "") . (arsType != "" ? " " arsType : "")
-SetStep("업무.txt 기록")
-pasteSent := false
-if ((noteErr := WriteToNotepad(phoneNum, recName, arsType, &pasteSent)) != "") {
-if (!pasteSent)
-A_Clipboard := pasteResult
-StopMacro(noteErr, { step: "업무.txt 기록", box: true, boxTitle: pasteSent ? "업무.txt 기록 확인 필요" : "업무.txt 기록 실패"
-, done: pasteSent ? "붙여넣기(Ctrl+V)는 보냈습니다" : "업무.txt에는 아무것도 넣지 않았습니다"
-, todo: pasteSent ? "업무.txt 맨 위 확인 - 없으면 클립보드에 있음, 맨 위에 Ctrl+V" : "클립보드에 있음 - 업무.txt 맨 위에 Ctrl+V" })
-return
-}
 phoneClip := true
 try A_Clipboard := phoneNum
 catch {
 phoneClip := false
-Log("CLIP 업무.txt 기록 뒤 전화번호를 클립보드에 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
+Log("CLIP F1 고객정보 추출 뒤 전화번호를 클립보드에 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
 }
-BgStopNote := CsmsLookupOn ? "업무.txt 기록은 이미 끝났습니다. CSMS 조회만 직접 해 주세요." (phoneClip ? " (전화번호는 클립보드에 있습니다)" : "")
-: "업무.txt 기록은 이미 끝났습니다 (2번 탭 이동만 남음" (phoneClip ? " - 전화번호는 클립보드에 있습니다)" : ")")
+BgStopNote := CsmsLookupOn ? "고객정보는 HUD에 넣었습니다. CSMS 조회만 직접 해 주세요." (phoneClip ? " (전화번호는 클립보드에 있습니다)" : "")
+: "고객정보는 HUD에 넣었습니다 (2번 탭 이동만 남음" (phoneClip ? " - 전화번호는 클립보드에 있습니다)" : ")")
 SetStep(CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동")
 csmsErr := "", csmsNote := ""
 csms := 0
@@ -4069,52 +3981,23 @@ if (csmsErr == "중지됨")
 return
 pressed := IsObject(csms) && csms.pressed
 opt := { result: !CsmsLookupOn ? "완료(2번 탭 이동 못 함)" : pressed ? "완료(CSMS 결과 확인 못 함)" : "완료(CSMS 조회 못 함)"
-, done: pressed ? BgStopNote : "업무.txt 기록은 끝났습니다 (전화번호는 클립보드에)"
+, done: pressed ? BgStopNote : "고객정보는 HUD에 넣었습니다" (phoneClip ? " (전화번호는 클립보드에)" : "")
 , els: pressed ? { hwnd: targetHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }
 : { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
 , tipWord: !CsmsLookupOn ? "2번 탭 이동 못 함" : pressed ? "CSMS 결과 확인 못 함" : "CSMS 못 함"
-, todo: (!CsmsLookupOn ? "2번 탭 이동은 직접" : pressed ? "CSMS 결과·업무.txt 둘째·셋째 줄은 직접" : "CSMS 조회는 직접 (전화번호는 클립보드에)")
-. " - 기록은 끝남, F1 다시 누르지 않기" }
+, todo: (!CsmsLookupOn ? "2번 탭 이동은 직접" : pressed ? "CSMS 결과 확인은 직접" : "CSMS 조회는 직접" (phoneClip ? " (전화번호는 클립보드에)" : ""))
+. " - 고객정보는 HUD에 넣음" }
 if (!pressed)
 opt.step := CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동"
 StopMacro(csmsErr, opt)
 return
 }
 cState := IsObject(csms) ? csms.state : ""
-second := ""
 if (CsmsLookupOn && cState == "found") {
 CurrentBirthDate := csms.birth
 CurrentCsmsName := OneLineText(csms.name), CurrentCsmsKind := csms.kind, CurrentCsmsAddr := OneLineText(csms.addr)
 UpdateHud()
 SaveSessionState()
-BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째·셋째 줄은 직접 확인해 주세요"
-second := CsmsNoteLines(csms.name, csms.kind, csms.addr)
-SetStep("업무.txt 둘째·셋째 줄")
-sent2 := false
-noteErr2 := WriteNotepadSecondLine(pasteResult, second, &sent2)
-clip2 := true
-if (noteErr2 == "") {
-try A_Clipboard := phoneNum
-catch
-Log("F1   업무.txt 둘째·셋째 줄 뒤 클립보드에 인입번호를 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
-} else if (!sent2) {
-try {
-A_Clipboard := ""
-A_Clipboard := "`r`n" second
-clip2 := ClipWait(1)
-} catch
-clip2 := false
-}
-if (noteErr2 != "") {
-StopMacro(noteErr2, { box: true, boxTitle: sent2 ? "업무.txt 둘째·셋째 줄 확인 필요" : "업무.txt 둘째·셋째 줄 넣기 실패"
-, result: sent2 ? "완료(업무.txt 둘째·셋째 줄 확인 안 됨)" : "완료(업무.txt 둘째·셋째 줄 못 넣음)"
-, done: "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다" (sent2 ? " / 둘째·셋째 줄 붙여넣기(Ctrl+V)는 보냈습니다" : " / 둘째·셋째 줄은 넣지 않았습니다")
-, todo: sent2 ? "둘째·셋째 줄 확인 - 없으면 클립보드에 있음, 첫 줄 끝에서 Ctrl+V"
-: clip2 ? "클립보드에 있음 - 업무.txt 첫 줄 끝에서 Ctrl+V" : "클립보드에 못 넣음 - 둘째·셋째 줄은 CSMS 화면을 보고 직접 적기" })
-return
-}
-if !ActivateWin(targetHwnd)
-Log("F1   업무.txt 둘째·셋째 줄 뒤 상담 크롬 창을 앞으로 가져오지 못함")
 }
 cTail := (cState == "found") ? "CSMS " csms.kind : (cState == "none") ? "CSMS 결과 없음" : "CSMS 조회"
 if (!CsmsLookupOn) {
@@ -4129,6 +4012,11 @@ Tip("✅ [F1] 완료 - " cTail, 3000)
 } else {
 runResult := "완료"
 Tip("✅ [F1] 완료 - " cTail, 2500)
+}
+if (!phoneClip) {
+if (runResult == "완료")
+runResult := "완료(클립보드 못 넣음)"
+Tip("⚠️ [F1] 완료 - 클립보드에 전화번호 못 넣음 (클립보드 확인)", 4000)
 }
 } finally {
 EndMacro(runResult)
@@ -4171,7 +4059,9 @@ kindVal := "", pre := 0, preSig := 0
 if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, pair, "계약자연락처", false, IsCsmsTab, &note, &kindVal, &pre, &preSig)) != "")
 return r
 out.pressed := true
-BgStopNote := "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+clipTail := ""
+try clipTail := (A_Clipboard == phoneNum) ? " (전화번호는 클립보드에 있습니다)" : ""
+BgStopNote := "고객정보 추출·CSMS 조회는 끝났습니다. 결과 확인은 직접 해 주세요" clipTail
 mode := CsmsKindMode(kindVal)
 SetStep("CSMS 결과 기다림")
 w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
@@ -4183,14 +4073,14 @@ if (w.state == "none" && kindVal == "계약자연락처") {
 Log("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
 SetStep("CSMS 실사용자 다시 조회")
 out.again := true
-BgStopNote := "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+BgStopNote := "고객정보 추출·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인은 직접 해 주세요" clipTail
 s := 0
 if !WaitUntil(() => (IsCsmsTab() && (s := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s : 0, WaitMs(1500), 100)
 return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
 note2 := ""
 if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, s, "실사용자연락처", true, IsCsmsTab, &note2, &kindVal, &pre, &preSig)) != "")
 return (r == "중지됨") ? r : "'계약자연락처' 결과 없음 -> 다시 조회 못 함: " r
-BgStopNote := "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+BgStopNote := "고객정보 추출·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인은 직접 해 주세요" clipTail
 mode := "실사용자"
 SetStep("CSMS 실사용자 결과 기다림")
 w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
@@ -4221,9 +4111,9 @@ return "머리글 " r.hdrN "개 · '구독고객명' 머리글 " (r.custHdr ? "�
 . ((r.groupHit || r.contractHit) ? "있음" : "없음") " · '조회결과가 없습니다' " r.noResN "개(고객 목록 " r.noResCust ")"
 }
 CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
-start := A_TickCount, hold := WaitMs(1500), last := 0, sig := 0
 known := (IsObject(pre) && pre.ok && IsObject(preSig))
 wasNone := (!known || pre.none)
+start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0, sig := 0
 preHit := (known && pre.found)
 custOk := false, conOk := false, noneSince := 0
 Check() {
@@ -4232,7 +4122,7 @@ last := FlowScan.ScanCsmsResult(targetHwnd, phone, mode, &chkSig)
 sig := chkSig
 if (!last.found) {
 custOk := false, conOk := false, noneSince := 0
-return (last.none && A_TickCount - start >= (wasNone ? hold : 0))
+return (last.none && A_TickCount - start >= noneHold)
 }
 if (preHit) {
 custOk := true, conOk := true
@@ -4257,7 +4147,7 @@ if IsObject(last) {
 if (last.found) {
 st := "found"
 stale := !custOk
-} else if (last.none && A_TickCount - start >= (wasNone ? hold : 0))
+} else if (last.none && A_TickCount - start >= noneHold)
 st := "none"
 }
 return { state: st, res: last, addrOk: (st == "found" && conOk), stale: stale }
@@ -4418,133 +4308,6 @@ return why
 Send("{Enter}")
 return ""
 }
-WriteToNotepad(phone, name, ars, &pasteSent := false) {
-global WorkFilePath, IsMacroRunning, LastPasteTick
-pasteSent := false
-lineText := phone . (name != "" ? " " name : "") . (ars != "" ? " " ars : "")
-noteHwnd := GetWorkNotepadHwnd()
-if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))
-Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
-if (!noteHwnd) {
-if !FileExist(WorkFilePath)
-try FileAppend("", WorkFilePath, "UTF-8")
-try Run('notepad.exe "' WorkFilePath '"')
-catch
-return "메모장(notepad.exe)을 실행하지 못해 기록하지 못했습니다."
-noteHwnd := WaitUntil(GetWorkNotepadHwnd, WaitMs(8000), 100, 1)
-if (!noteHwnd)
-return "업무.txt 메모장을 열지 못해 기록하지 못했습니다."
-}
-if !ActivateWin(noteHwnd, 2)
-return "업무.txt 메모장을 앞으로 가져오지 못해 기록하지 못했습니다."
-Sleep(80)
-A_Clipboard := lineText "`r`n"
-ClipWait(1)
-eb := NoteEditCtl(noteHwnd)
-ctl := 0
-try SendMessage(0x001F, 0, 0, , "ahk_id " noteHwnd)
-for c in NoteBodyIds(eb) {
-try {
-ControlFocus(c, "ahk_id " noteHwnd)
-if (ControlGetFocus("ahk_id " noteHwnd) == ControlGetHwnd(c, "ahk_id " noteHwnd)) {
-ctl := c
-break
-}
-}
-}
-if (!ctl)
-return "업무.txt 본문에 커서를 넣지 못해 기록하지 않았습니다."
-Sleep(80)
-if !WinActive("ahk_id " noteHwnd)
-return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 기록하지 않았습니다."
-before := ""
-try before := ControlGetText(ctl, "ahk_id " noteHwnd)
-catch
-return "업무.txt 본문을 읽을 수 없어 기록하지 않았습니다."
-SendInput("^{Home}")
-Sleep(80)
-SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
-if WaitUntil(() => NotePasted(ctl, noteHwnd, before, lineText), WaitMs(1500), 30) {
-LastPasteTick := 0
-return ""
-}
-if (!IsMacroRunning)
-return "기록 도중 중지되어 업무.txt 기록을 확인하지 못했습니다."
-return "업무.txt 맨 윗줄에 기록된 것을 확인하지 못했습니다."
-}
-CsmsNoteLines(name, kind, addr) {
-One(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
-nm := One(name), ad := One(addr)
-return ((nm != "") ? nm " " kind : kind) ((ad != "") ? "`r`n" ad : "")
-}
-WriteNotepadSecondLine(first, second, &pasteSent := false) {
-global IsMacroRunning, LastPasteTick
-pasteSent := false
-noteHwnd := GetWorkNotepadHwnd()
-if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))
-Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
-if (!noteHwnd)
-return "업무.txt 메모장을 찾지 못해 둘째·셋째 줄을 넣지 않았습니다."
-if !ActivateWin(noteHwnd, 2)
-return "업무.txt 메모장을 앞으로 가져오지 못해 둘째·셋째 줄을 넣지 않았습니다."
-Sleep(80)
-eb := NoteEditCtl(noteHwnd)
-ctl := 0
-try SendMessage(0x001F, 0, 0, , "ahk_id " noteHwnd)
-for c in NoteBodyIds(eb) {
-try {
-ControlFocus(c, "ahk_id " noteHwnd)
-if (ControlGetFocus("ahk_id " noteHwnd) == ControlGetHwnd(c, "ahk_id " noteHwnd)) {
-ctl := c
-break
-}
-}
-}
-if (!ctl)
-return "업무.txt 본문에 커서를 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
-before := ""
-try before := ControlGetText(ctl, "ahk_id " noteHwnd)
-catch
-return "업무.txt 본문을 읽을 수 없어 둘째·셋째 줄을 넣지 않았습니다."
-norm := NoteNormLines(before)
-pos := StrLen(first)
-if (SubStr(norm, 1, pos + 1) !== first "`n")
-return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다."
-clipOk := false
-try {
-A_Clipboard := ""
-A_Clipboard := "`r`n" second
-clipOk := ClipWait(1)
-}
-if !clipOk
-return "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
-Sleep(30)
-sel := -1
-try {
-SendMessage(0x00B1, pos, pos, ctl, "ahk_id " noteHwnd)
-sel := SendMessage(0x00B0, 0, 0, ctl, "ahk_id " noteHwnd)
-}
-if (sel < 0 || (sel & 0xFFFF) != pos || ((sel >> 16) & 0xFFFF) != pos) {
-Log("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " pos "자 / 읽은 자리 " ((sel < 0) ? "없음" : (sel & 0xFFFF) "~" ((sel >> 16) & 0xFFFF)) ")")
-return "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
-}
-if !WinActive("ahk_id " noteHwnd)
-return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 둘째·셋째 줄을 넣지 않았습니다."
-SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
-want := SubStr(norm, 1, pos) "`n" NoteNormLines(second) SubStr(norm, pos + 1)
-if WaitUntil(() => NoteSecondPasted(ctl, noteHwnd, want), WaitMs(1500), 30) {
-LastPasteTick := 0
-return ""
-}
-if (!IsMacroRunning)
-return "기록 도중 중지되어 업무.txt 둘째·셋째 줄을 확인하지 못했습니다."
-return "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다."
-}
-NoteNormLines(s) => StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
-NoteSecondPasted(ctl, hwnd, want) {
-try return (NoteNormLines(ControlGetText(ctl, "ahk_id " hwnd)) == want)
-return false
-}
 F2Step(name) => SetStep(name)
 F2Stop(reason, todo := "", cts := 0, focus := false) {
 global IsMacroRunning, MacroName, BgStopNote
@@ -4673,25 +4436,13 @@ extractedNo := mClip[1]
 if (extractedNo != "")
 sourceLabel := "클립보드"
 }
-if (extractedNo == "") {
-block := ExtractCurrentWorkBlock(GetWorkText(), CurrentPhoneNumber)
-if (block != "") {
-if (RegExMatch(block, labeledBothRx, &mBothFile) && IsValidContractNo(mBothFile[1])) {
-extractedNo := mBothFile[1], extractedProduct := Trim(mBothFile[2], " `t`r`n")
-} else if (RegExMatch(block, labeledRx, &mFile) && IsValidContractNo(mFile[1])) {
-extractedNo := mFile[1]
-}
-if (extractedNo != "")
-sourceLabel := "업무.txt"
-}
-}
 if (extractedNo != "" && extractedNo == CurrentContractNo) {
 if (extractedProduct != "" && CurrentProductGroup == "")
 CurrentProductGroup := extractedProduct
 } else if (extractedNo != "") {
 needConfirm := true
 } else {
-F2Stop("계약번호 못 찾음 (셀·클립보드·업무.txt)", "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")
+F2Stop("계약번호 못 찾음 (셀·클립보드)", "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")
 return
 }
 }

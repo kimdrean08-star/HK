@@ -35,7 +35,7 @@ global ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex:
 global Configs := { Product: { Load: (*) => 0 } }
 global FakeClipboard := "", FakeFocus := 0, FocusOverride := "", NoTypeEcho := false, MsgRet := "OK"
 global Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := [], ClickQ := [], InnerQ := []
-global Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := [], WorkTextRet := "", BlockRet := ""
+global Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := []   ; (7.8.0: 업무.txt 3차 흉내 WorkTextRet·BlockRet을 뺌)
 global Recs := [], TabSelFixed := ""   ; 점검 고침(2026-10-24): StopRecord(WARN) 기록 / 탭 선택 상태 고정값 ("" = 누르기 전 0·누른 뒤 1)
 global SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""   ; 2차 점검 G3: 상태 저장·HUD 갱신 흉내 기록
 global ScrollArgs := []   ; 최적화 ENG-5: ScrollToTopFor가 넘겨받은 스캔
@@ -154,8 +154,7 @@ CopySelection(*) {
     CopyN++   ; 최적화 GAP-5 시험: 복사 횟수
     return CopyQ.Length ? CopyQ.RemoveAt(1) : ""
 }
-GetWorkText() => WorkTextRet
-ExtractCurrentWorkBlock(t, p) => BlockRet
+; (7.8.0: F2 3차(업무.txt 지금 고객 묶음) 흉내 GetWorkText·ExtractCurrentWorkBlock을 뺌 - 실행 파일에서 빠짐)
 SaveSessionState(*) {   ; 2차 점검 G3: 저장한 횟수와 그때의 계약번호·제품군 (D4로 멈춰도 저장되는지)
     global SaveN, SavedNo, SavedProd, CurrentContractNo, CurrentProductGroup
     SaveN++, SavedNo := CurrentContractNo, SavedProd := CurrentProductGroup
@@ -325,7 +324,7 @@ ResetAll() {
     LastProdSearch := { term: "", sig: "" }, F2RecMenuPending := false, AiClickTick := 0, AiClickContract := "", RecShownTick := 0
     FakeClipboard := "", FakeFocus := 0, FocusOverride := "", NoTypeEcho := false, MsgRet := "OK"
     Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := [], ClickQ := [], InnerQ := []
-    Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := [], WorkTextRet := "", BlockRet := ""
+    Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := []   ; (7.8.0: 업무.txt 3차 흉내 WorkTextRet·BlockRet을 뺌)
     Recs := [], TabSelFixed := ""
     SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""
     ScrollArgs := [], CopyN := 0
@@ -873,15 +872,15 @@ Ck("(d4) 클립보드 백업은 팝업 대기 중 남김 (복원 0번)", Restore
 PopupManager.Close()
 ; (c) #106 계약번호 못 찾음
 ResetAll()
-CopyQ := [""], FakeClipboard := "", WorkTextRet := "", BlockRet := ""
+CopyQ := [""], FakeClipboard := ""
 ProcessStep3_Salesforce()
 st := LastStop()
-Ck("(c) #106 셀·클립보드·업무.txt 모두 없음 -> 멈춤 (이전 값 안 씀)", st.reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && st.step == "계약번호·제품군 읽기" && Restores >= 1 && !IsConfirming && st.cts == 0 && ActivateN == 0
+Ck("(c) #106 셀·클립보드 모두 없음 -> 멈춤 (이전 값 안 씀 / 7.8.0: 업무.txt 3차 없음)", st.reason == "계약번호 못 찾음 (셀·클립보드)" && st.step == "계약번호·제품군 읽기" && Restores >= 1 && !IsConfirming && st.cts == 0 && ActivateN == 0
     , st.reason " / " st.step)
 ResetAll()
 CurrentContractNo := "23456789", CopyQ := [""], FakeClipboard := ""
 ProcessStep3_Salesforce()
-Ck("(c2) 기억된 계약번호가 있어도 못 찾으면 멈춤 (#106)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && ActivateN == 0 && LastStop().todo == "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")
+Ck("(c2) 기억된 계약번호가 있어도 못 찾으면 멈춤 (#106)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드)" && ActivateN == 0 && LastStop().todo == "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")
 ; D4 매핑에 없는 제품군 -> 창을 건드리기 전에 멈춤
 Setup1()
 CopyQ := ["23456789", "공기청정기"]
@@ -1094,11 +1093,11 @@ for c in Clicks
 Ck("E3 제품군만 + 서랍 열림 -> 접기 없이 search·mid·sub로 완료", LastRun() == "완료(증상 선택 팝업으로)" && Trim(order) == "search mid sub" && HasLog("'제품검색' 탭이 이미 선택됨")
     , LastRun() " / " order (Stops.Length ? " / " LastStop().reason : ""))
 PopupManager.Close()
-; E4 셀 값이 계약번호도 매핑 제품군도 아님 -> 예전 길 (2차 클립보드·3차 업무.txt·#106)
+; E4 셀 값이 계약번호도 매핑 제품군도 아님 -> 예전 길 (2차 클립보드·#106 - 7.8.0: 3차 업무.txt는 뺌)
 Setup1()
 CopyQ := ["공기청정기"], FakeClipboard := ""
 ProcessStep3_Salesforce()
-Ck("E4 매핑에 없는 글자 셀 -> #106 멈춤 (제품군만 아님)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && ActivateN == 0 && CopyN == 1 && !HasLog("선택 셀이 제품군"), LastStop().reason)
+Ck("E4 매핑에 없는 글자 셀 -> #106 멈춤 (제품군만 아님)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드)" && ActivateN == 0 && CopyN == 1 && !HasLog("선택 셀이 제품군"), LastStop().reason)
 Setup1()
 CopyQ := ["공기청정기"], FakeClipboard := "23456789"
 ProcessStep3_Salesforce()
@@ -1117,11 +1116,22 @@ Setup1()
 CopyQ := [""], FakeClipboard := "문의내용 : 234567890 / 정수기"
 ProcessStep3_Salesforce()
 rL9 := LastStop().reason
-Setup1()
-CopyQ := [""], FakeClipboard := "", BlockRet := "01011112222 홍길동`n계약번호 : 2345678"
-ProcessStep3_Salesforce()
-rB7 := LastStop().reason
-Ck("E5 셀 7자리·9자리 / 클립보드 라벨 9자리 / 업무.txt 라벨 7자리 -> 모두 #106", r7 == "계약번호 못 찾음 (셀·클립보드·업무.txt)" && r9 == r7 && rL9 == r7 && rB7 == r7, r7 " / " r9 " / " rL9 " / " rB7)
+Ck("E5 셀 7자리·9자리 / 클립보드 라벨 9자리 -> 모두 #106 (7.8.0: 업무.txt 라벨 7자리 시험은 3차와 함께 뺌)", r7 == "계약번호 못 찾음 (셀·클립보드)" && r9 == r7 && rL9 == r7, r7 " / " r9 " / " rL9)
+; 7.8.0 (사용자 2026-11-02): F2 1부 블록 코드에 업무.txt 3차 찾기(메모장 읽기·지금 고객 묶음)가 없음 (주석 줄·줄 끝 주석은 뺌)
+T6CodeOnly() {
+    s := ""
+    for l in StrSplit(FileRead(A_ScriptDir "\t6_blocks.ahk", "UTF-8"), "`n", "`r") {
+        l := Trim(l)
+        if (l == "" || SubStr(l, 1, 1) == ";")
+            continue
+        if (p := InStr(l, " `;"))   ; 빈칸 뒤 ; 부터는 주석 (AHK 규칙)
+            l := SubStr(l, 1, p - 1)
+        s .= l "`n"
+    }
+    return s
+}
+codeT6 := T6CodeOnly()
+Ck("7.8.0 F2 블록 코드에 업무.txt 찾기 없음 (GetWorkText·ExtractCurrentWorkBlock·Notepad·업무.txt)", InStr(codeT6, "ProcessStep3_Salesforce() {") && !RegExMatch(codeT6, "i)WorkText|WorkBlock|Notepad|업무\.txt"))
 Setup1()
 CopyQ := [""], FakeClipboard := "문의내용 : 23456789 / 정수기"
 ProcessStep3_Salesforce()

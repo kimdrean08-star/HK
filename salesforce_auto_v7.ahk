@@ -3,7 +3,7 @@
 
 ; ==========================================================
 ; [구성] v7 (2026-10-24, 사용자 결정 2026-10-23) 업무 PC 한 폴더에 세 파일 (각각 전체 복사 -> 붙여넣기)
-;  - HK.ahk      : 실행 파일 (이 파일) - 단축키·F1~F4 흐름·팝업·HUD·화면별 스캔(FlowScan)·설정 구역별 읽기·업무.txt·계약번호 규칙
+;  - HK.ahk      : 실행 파일 (이 파일) - 단축키·F1~F4 흐름·팝업·HUD·화면별 스캔(FlowScan)·설정 구역별 읽기·계약번호 규칙
 ;                  + 화면 글·기록(툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미 - [파트 0], 7.5.0 라이브러리에서 옮김)
 ;                  개발 PC 원본 salesforce_auto_v7.ahk -> 배포본 배포\HK_v7.ahk (주석·빈 줄·들여쓰기를 뺀 것) -> 업무 PC HK.ahk
 ;  - HK_lib.ahk  : 라이브러리 - 거의 안 고치는 기반 (조건 대기·키/클립보드·붙여넣기 확인·창 도구·SafeClick·화면 읽기 엔진(UIAHelper)·설정 파일 틀) (아래 #Include로 불러옴)
@@ -51,9 +51,9 @@
 ;     처리결과 = 기타_기타
 ;     # 작업 중 화면 대기마다 실행 로그에 'WAIT [작업] 단계 | 통과 n ms / 한도 n ms' 한 줄 (켜기 / 끄기, 기본 켜기 - 서브 로직이 필요한 곳 가리기용)
 ;     단계기록 = 켜기
-;     # 같은 F키를 이 시간(ms) 안에 두 번 누르면 실수로 보고 둘째는 버림 (0~2000, 기본 500 / 0 = 끔 - 7.7.1)
+;     # 같은 F키를 이 시간(ms) 안에 두 번 누르면 실수로 보고 둘째는 버림 (0~2000, 기본 300 / 0 = 끔 - 7.7.1, 7.8.0에서 500 -> 300)
 ;     #  (일부러 같은 키를 이어 미리 누를 때 - F2 -> 증상 F2, F3 -> 발송 F3 - 는 이보다 천천히 / Esc·F12는 해당 없음)
-;     같은키간격 = 500
+;     같은키간격 = 300
 ;     # HUD 글자 크기 (8~24, 기본 14 - 7.7.2, 예전 10 / HUD 너비·여백도 같은 비율로 커짐 - F12 새로고침 뒤 반영)
 ;     HUD글자크기 = 14
 ; ==========================================================
@@ -105,7 +105,9 @@ OnError(HandleGlobalError)
 ;    - 라이브러리는 7.5.0 그대로
 ;  - 7.7.0 (사용자 2026-10-27): 실행 파일만 (조작키 선입력 - 작업 중 누른 F키를 순서대로 담아 다음 단계가 준비되면 하나씩 넣음, HUD 아래 '선입력' 줄 - [파트 0-1])
 ;    - 라이브러리는 7.5.0 그대로
-global ScriptVersion        := "7.7.2"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+;  - 7.8.0 (사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어'): 실행 파일만 (F1 업무.txt(메모장) 기록을 모두 뺌 - 고객정보·CSMS 결과는 HUD에만
+;    / F2 계약번호 3차(업무.txt 지금 고객 묶음) 찾기도 뺌 - 1차 엑셀 칸·2차 클립보드만) - 라이브러리는 7.5.0 그대로 (라이브러리의 메모장 도구는 안 쓰여도 남김)
+global ScriptVersion        := "7.8.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
 global HKLibWant            := "7.5.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
@@ -116,7 +118,7 @@ global HKLibWant            := "7.5.0"   ; 이 실행 파일이 원하는 라이
 global LogDir              := A_ScriptDir "\logs"   ; A_ScriptDir = 실행 파일 폴더 (#Include한 파일 안에서도 같음)
 global LogEnabled          := true                   ; 실행 파일 시작 코드·ApplyOptions가 hud_config.ini [Debug] Log / [옵션] '로그' 값으로 바꿈
 global MacroStartTick      := 0                      ; 실행 시작 시각 (소요시간 로그용)
-global BgStopNote          := ""                     ; 멈출 때 안내·오류 파일에 덧붙일 '이미 끝난 일' (흐름이 넣음 - 예: F1 업무.txt 기록 끝남 / BeginMacro에서 지움)
+global BgStopNote          := ""                     ; 멈출 때 안내·오류 파일에 덧붙일 '이미 끝난 일' (흐름이 넣음 - 예: F1 고객정보 HUD에 넣음 / F2 [저장] 누름 / BeginMacro에서 지움)
 ; [멈춤 한 길] v7 (2026-10-23, 명세 2장 1 / design_review 2장 A·B1)
 ;  - v6의 '안내창 뒤 비상 중지의 원래 원인' 전역은 결정 c2로 지움 -> StopRecorded가 대신함
 ;    (안내창이 떠 있는 동안 Esc·F12로 EmergencyStopMacro가 먼저 불려도 StopRecorded가 참이면 기록을 다시 쓰지 않아 원래 이유가 남음)
@@ -190,7 +192,7 @@ StopFactsFn := ObjBindMethod(FlowScan, "StopFacts")
 ; ==========================================================
 
 ; 외부 데이터 파일 경로 (Rule 6: 데이터와 로직의 철저한 분리)
-global WorkFilePath         := A_Desktop "\업무.txt"
+;  - 7.8.0 (사용자 2026-11-02): 업무.txt 경로(WorkFilePath)·파일 이름(WorkFileName·WorkFileNameNoExt) 전역을 뺌 (F1 메모장 기록·F2 3차 찾기를 뺌)
 global SettingsFile         := A_ScriptDir "\HK_설정.txt"   ; 설정 파일(제품매핑/이력셋/증상목록/발송문구, 일반 텍스트 - #Include 하지 않고 읽기만)
 global HudIniFile           := A_ScriptDir "\hud_config.ini"
 
@@ -200,11 +202,8 @@ global HudIniFile           := A_ScriptDir "\hud_config.ini"
 global LogEnabledIni        := true   ; hud_config.ini [Debug] Log 값 ([옵션] '로그' 줄이 없을 때 쓰는 값 - 시작할 때 1번 읽음)
 global LogKeepDays          := 14     ; 로그 보관 일수 (기본 14 - [옵션] 로그보관일 / 시작할 때 CleanupOldLogs가 씀)
 
-; [업무.txt 전용 메모장 창 식별] 파일명 기준 (GetWorkNotepadHwnd에서 "업무.txt - 메모장" / "업무 - 메모장" 제목만 정확히 매칭)
-SplitPath(WorkFilePath, &WorkFileName, , , &WorkFileNameNoExt)
-
 ; [계약번호 유효성 패턴] 정확히 8자리 숫자 + 0으로 시작 불가 (국내 전화번호는 항상 0으로 시작하므로 원천 배제)
-;  - 7.0.3 (사용자 2026-10-26 '계약번호는 꼭 8자리'): 예전 7~10자리("^[1-9]\d{6,9}$")에서 8자리로 좁힘 (F2 셀·클립보드·업무.txt 찾기도 8자리)
+;  - 7.0.3 (사용자 2026-10-26 '계약번호는 꼭 8자리'): 예전 7~10자리("^[1-9]\d{6,9}$")에서 8자리로 좁힘 (F2 셀·클립보드 찾기도 8자리)
 global ContractNoPattern    := "^[1-9]\d{7}$"
 global DummyContractNo      := "12345678"
 
@@ -232,26 +231,27 @@ global CurrentContractNo    := ""  ; 계약번호
 global CurrentProductGroup  := ""  ; 제품군
 ; 생년월일 - 7.3.0 (사용자 2026-10-27): F1이 CSMS 고객 목록에서 읽은 '생년월일/사업자번호' (사업자번호일 수 있음 - 물결 키 메뉴 '생년월일' 줄이 붙임, 7.5.0까지는 F4 변수 줄)
 ;  - 이름·전화번호처럼 hud_config.ini [Session]에 저장·복원 / 새 통화(ForgetPrevContract)·변수삭제(ResetSessionVariables) 때 지움
-;  - 업무.txt에는 쓰지 않음 / 로그·오류 파일에 남기지 않음
+;  - 로그·오류 파일에 남기지 않음
 global CurrentBirthDate     := ""
-; [HUD 새 값] 7.6.0 (사용자 2026-10-27) - HUD 3줄·물결 키 메뉴가 보여 주고 붙이는 값 (업무.txt 기록은 그대로)
+; [HUD 새 값] 7.6.0 (사용자 2026-10-27) - HUD 3줄·물결 키 메뉴가 보여 주고 붙이는 값 (7.8.0부터 업무.txt 기록은 뺌 - 고객정보는 HUD에만)
 ;  - hud_config.ini [Session]에 저장하지 않음 (F12·비상 중지 뒤 빈칸 '-') / 변수삭제(ResetSessionVariables)로 지움
 ;  - 로그·툴팁·오류 파일에는 값 대신 항목 이름·글자 수만
-;  - CurrentArsType: F1이 1번 탭에서 이름·전화번호와 함께 읽는 'ARS 구분' (예: 렌탈해지 - 업무.txt 첫 줄 끝 낱말) -> HUD '인입' 줄 셋째 칸
-;      F1 고객정보 기록이 성공할 때 이름·전화번호와 함께 넣음
+;  - CurrentArsType: F1이 1번 탭에서 이름·전화번호와 함께 읽는 'ARS 구분' (예: 렌탈해지) -> HUD '인입' 줄 셋째 칸
+;      F1 고객정보 추출이 성공할 때 이름·전화번호와 함께 넣음
 ;  - CurrentCsmsName·CurrentCsmsKind·CurrentCsmsAddr: F1 CSMS 결과의 이름 / 결과가 나온 연락처 종류('계약자'·'실사용자') / 주소(계약 목록 '실사용자' 묶음의 '주소' 칸)
-;      (업무.txt 둘째·셋째 줄과 같은 값 - 이름·주소는 한 줄로 고른 값) -> HUD 'CSMS' 줄·'주소' 줄, 물결 메뉴 [F3] CSMS 이름·[F6] 주소
+;      (이름·주소는 한 줄로 고른 값 - OneLineText) -> HUD 'CSMS' 줄·'주소' 줄, 물결 메뉴 [F3] CSMS 이름·[F6] 주소
 ;      F1 고객정보 추출을 시작할 때 비움(ForgetCsmsInfo - 앞 고객 값이 새 인입 줄과 함께 보이지 않게) -> CSMS 결과가 나오면 넣음
 global CurrentArsType       := ""
 global CurrentCsmsName      := ""
 global CurrentCsmsKind      := ""
 global CurrentCsmsAddr      := ""
 ;  - CurrentArsVerified: 7.6.0 H7 (사용자 2026-10-27) - F1이 ARS 본인확인 문구를 본 고객이면 true -> HUD '인입' 줄 이름 뒤 '(확인)'
-;      (업무.txt 첫 줄 '이름(확인)'과 같은 판정 - ExtractCustomerInfo의 verified) / F1 기록 성공 때 이름과 함께 정함 / HUD 표시만 (물결 메뉴 [F1]로 붙는 이름은 이름만)
+;      (ExtractCustomerInfo의 verified - ARS 본인확인 문구가 보였는지) / F1 추출 성공 때 이름과 함께 정함 / HUD 표시만 (물결 메뉴 [F1]로 붙는 이름은 이름만)
 global CurrentArsVerified   := false
-; [통화 연결 때 '이전 고객 화면' 판단 기준] (빠른 모드 F1에서 화면 번호가 이 값들과 같으면 아직 이전 고객으로 보고 기록하지 않음)
-;  - LastRecordedPhone: 마지막으로 F1이 기록한 인입번호 - 변수삭제(ResetSessionVariables)로 지우지 않음 (상태 파일에 유지)
-;  - CallWaitBasePhone: F1 콜대기를 누르기 직전 상담 창에 보이던 인입번호 (1번 탭이 앞에 있을 때만 읽힘 / 기록 성공 시 비움)
+; [통화 연결 때 '이전 고객 화면' 판단 기준] (빠른 모드 F1에서 화면 번호가 이 값들과 같으면 아직 이전 고객으로 보고 추출하지 않음)
+;  - LastRecordedPhone: 마지막으로 F1이 추출한 인입번호 - 변수삭제(ResetSessionVariables)로 지우지 않음 (상태 파일에 유지)
+;      (이름은 업무.txt에 기록하던 때(7.7.x까지) 그대로 둠 - 7.8.0부터 뜻은 '마지막으로 추출해 HUD에 넣은 번호')
+;  - CallWaitBasePhone: F1 콜대기를 누르기 직전 상담 창에 보이던 인입번호 (1번 탭이 앞에 있을 때만 읽힘 / 추출 성공 시 비움)
 global LastRecordedPhone    := ""
 global CallWaitBasePhone    := ""
 
@@ -468,7 +468,7 @@ if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "")
 
 ; ==========================================================
 ; [메인 단축키 (F1 ~ F4 · F8 단독 실행 + 팝업 오픈 시 F1 ~ F12 선택 자동 전환)]
-; F1            : [1단계] 고객정보 추출 -> 메모장 기록 -> 2번 탭 이동
+; F1            : [1단계] 고객정보 추출 -> HUD -> 2번 탭 이동·CSMS 조회 (7.8.0: 메모장(업무.txt) 기록 뺌)
 ; F2            : [2단계] 세일즈포스 상담 입력 12단계 완결
 ; F3            : [3단계] 발송 제목 & 내용 초고속 자동 입력 (팝업 [F3]·[F4]는 '보내기'까지 누르고 발송 확인 뒤 변수삭제)
 ; F4            : [4단계] 이력셋 템플릿 다크 팝업 (7.6.0: 상담 변수 줄·변수삭제 줄은 아래 ` 키 메뉴로 옮김)
@@ -1419,8 +1419,9 @@ StopMacro(reason, opt := 0) {
         done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
         file := StopRecord(reason, opt)
         ; 툴팁 한 줄 (지역 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
-        ;  - 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 결과(opt.result)가 '완료…'인 멈춤(F1 업무.txt 기록은 끝나고 CSMS만 실패 등)은
-        ;    완료 꼴 '✅ [작업] 완료 - 짧은 낱말 (로그 확인)' (짧은 낱말 = opt.tipWord, 호출부가 넘김) - '멈춤'을 보고 F1을 다시 눌러 같은 줄을 또 적지 않게
+        ;  - 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 결과(opt.result)가 '완료…'인 멈춤(F1 고객정보 추출은 끝나고 CSMS만 실패 등)은
+        ;    완료 꼴 '✅ [작업] 완료 - 짧은 낱말 (로그 확인)' (짧은 낱말 = opt.tipWord, 호출부가 넘김) - 끝난 일이 있음을 보이게
+        ;    (7.7.x까지는 '멈춤'을 보고 F1을 다시 눌러 업무.txt에 같은 줄을 또 적지 않게 - 7.8.0에서 업무.txt 기록을 뺌)
         ;  - 7.4.0 점검 lib-1: [옵션] 로그 = 끄기(LogEnabled 거짓 - 볼 로그가 없음)면 '(로그 확인)' 대신 이유 한 줄(40자까지) '⚠️ [작업] 멈춤: 이유'
         ;    + 점검 fix-2: 로그 끄기 툴팁만 둘째 줄에 할 일(opt.todo - 없으면 이미 끝난 일, 40자까지) - 로그·오류 파일이 없어 그 둘이 어디에도 안 남으므로
         ;      (로그가 켜져 있으면 지금처럼 한 줄 - 할 일·끝난 일은 TODO·STOP 줄)
@@ -1450,7 +1451,7 @@ StopMacro(reason, opt := 0) {
             return file
         }
         ; (7.1.0 2026-10-26 - 필요 없는 로직 정리: 정리(cleanup) 앞 '확인 안 된 ^v 직후 0.5초 대기'를 뺌 - cleanup을 넘기는 곳은 F2 멈춤 하나이고 F2는 ^v를 보내지 않음
-        ;  / ^v를 보내는 F1·F3·F4는 cleanup을 넘기지 않음(F3·F4는 스스로 클립보드를 되돌린 뒤 멈춤) / 비상 중지의 같은 대기는 그대로)
+        ;  / ^v를 보내는 F3·F4는 cleanup을 넘기지 않음(스스로 클립보드를 되돌린 뒤 멈춤 - F1은 7.8.0부터 ^v를 보내지 않음) / 비상 중지의 같은 대기는 그대로)
         cleanup := OptGet(opt, "cleanup", 0)
         if IsObject(cleanup)
             try cleanup.Call()
@@ -1510,7 +1511,7 @@ WaitSelectKeysUp() {
 ; [검증 단계] 백그라운드 클릭을 못 했을 때: 안내창 후 비상 중지 (클립보드 복원 + 리로드)
 ;  - 마우스 클릭으로 대신하지 않음 (업무 PC에서 백그라운드 클릭이 모든 단계에서 되는지 확인하기 위함 - 2026-10-22 사용자 요청)
 ;  - v7 (2026-10-23, 결정 c21 빼기 + 명세 2장 1): 좌표·F2 단계 목록·'알려 주시면 고치겠습니다'는 뺌 (오류 파일에 작업 로그·누르려던 요소 정보가 남음)
-;    · '이미 끝난 일'은 흐름이 BgStopNote에 넣음 (F2 '[저장] 이미 누름 - 다시 저장하지 마세요'·F1 '업무.txt 기록 끝남' 등) -> STOP 줄·오류 파일에 남음
+;    · '이미 끝난 일'은 흐름이 BgStopNote에 넣음 (F2 '[저장] 이미 누름 - 다시 저장하지 마세요'·F1 '고객정보는 HUD에 넣었습니다' 등) -> STOP 줄·오류 파일에 남음
 ;  - target: 누르려던 스캔 결과 영역 (오류 파일 '멈춘 순간 요소 정보'에 그 요소 - els.targets)
 ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내창은 멈춤 도우미가 '[작업] 이유' + 이미 끝난 일(BgStopNote) 두 줄, 제목 끝 '확인 = 다시 시작' (단계는 로그·오류 파일에)
 StopForBgClickFail(target, why) {
@@ -1563,7 +1564,7 @@ class KeyQ {
     static endTick := 0       ; 앞 작업이 끝난 시각 (3초 한도 기준)
     static waitMs  := 3000    ; '다음 창' 한도 (사용자 2026-10-27: 3초 - [옵션]으로 두지 않음)
     static starting := 0      ; 키를 넣는 중인 수 (KeyDispatch·KeyQueueTick) - 1 이상이면 다른 F키를 담음 (작업 시작 전·꺼낸 뒤 넣기 전 틈 - 점검 cap2·cap4)
-    static dupMs    := 500    ; 같은 F키를 이 ms 안에 두 번 = 둘째 버림 (7.7.1 사용자 2026-10-30 - [옵션] 같은키간격, 0 = 끔 / KeyQueueDup)
+    static dupMs    := 300    ; 같은 F키를 이 ms 안에 두 번 = 둘째 버림 (7.7.1 사용자 2026-10-30 - [옵션] 같은키간격, 0 = 끔 / KeyQueueDup / 7.8.0 사용자 2026-11-02 "너무 길다" 500 -> 300)
     static dupBlock := false  ; 작업 중 같은 키 두 번이 걸림 -> 담는 때가 끝날 때까지 미리 누른 키 안 받음 (KeyQueueTake / 작업 끝 KeyQueueOnEnd에서도 풂)
     static errHold  := false  ; 오류 창이 떠 있음 (HandleGlobalError가 켜고, 그 스레드가 끝나면 KeyQueueErrHoldEnd가 끔) - 그동안 F키는 담지도 쓰지도 않음 (점검 q1)
                               ;  (계속 가능 오류에서 '계속'을 고르면 그 작업이 끝날 때까지 켜져 있음 - 버린 키는 로그 'KEY  오류 뒤라 버림 F1')
@@ -1610,7 +1611,7 @@ KeyQueueStar(hk) {
     KeyQueueTake(k)
 }
 
-; [같은 키 짧게 두 번] 7.7.1 (사용자 2026-10-30: '같은 키를 실수로 두 번 눌렀을 때 방지' - 0.5초, [옵션] 같은키간격)
+; [같은 키 짧게 두 번] 7.7.1 (사용자 2026-10-30: '같은 키를 실수로 두 번 눌렀을 때 방지' - 0.5초 / 7.8.0 사용자 2026-11-02 '너무 길다' 0.3초, [옵션] 같은키간격)
 ;  - 반환 true = 바로 앞 새 누름과 같은 키를 KeyQ.dupMs 안에 다시 누름 -> 부른 쪽(KeyQueueTake)이 그 누름을 버림
 ;  - 누른 때 = KeyPressTick (단축키 메시지가 큐에 들어온 때) -> 긴 화면 읽기 동안 밀려 한꺼번에 처리되거나, 첫 누름은 바로 처리되고 둘째는
 ;    읽기 뒤에 처리돼도 실제로 누른 간격으로 봄 (7.7.1 확인 2026-10-30: 예전 '처리한 간격도 짧을 때만' 조건은 F2 -> 1.25초 읽기 동안 튄 F2를 못 걸렀음)
@@ -1771,7 +1772,7 @@ KeyQueueOnEnd(name, result) {
     nx := KeyQueueExpect(name, result, RecommendWatchActive || F2RecMenuPending)
     KeyQ.dupBlock := false   ; 7.7.1: 같은 키 두 번 뒤 '이번 작업 동안 안 받음'은 그 작업 끝까지
     ; 7.7.1 F1 점검 note1 (사용자 2026-10-30 'F1 뒤 바로 잇는 F1은 취소'): F1 작업(콜대기·고객정보 기록) 끝 다음 키가 F1이면 취소
-    ;  (기록 중에 한 번 더 누른 F1 - 이어서 돌면 같은 고객을 업무.txt에 다시 적거나, 콜대기 중이면 통화 감지를 끔 / 7.6.0은 그 누름을 버렸음)
+    ;  (추출 중에 한 번 더 누른 F1 - 이어서 돌면 같은 고객을 다시 추출·CSMS 조회하거나(7.7.x까지는 업무.txt에 다시 적음), 콜대기 중이면 통화 감지를 끔 / 7.6.0은 그 누름을 버렸음)
     if (SubStr(nx, 1, 3) != "취소:" && SubStr(name, 1, 3) == "F1 " && KeyQ.list.Length && KeyQ.list[1] == "F1")
         nx := "취소:F1 뒤 F1"
     KeyQ.endTick := A_TickCount
@@ -1903,10 +1904,10 @@ KeyQueueNext(&popId) {
 }
 
 ; ##########################################################
-; ## [파트 1] 업무.txt·계약번호 규칙 · F2 클립보드 되돌리기 (실행 파일)
+; ## [파트 1] 계약번호 규칙 · F2 클립보드 되돌리기 (실행 파일)
 ; ##########################################################
 ;  - v7 (2026-10-24, 8단계): 공통 도우미(툴팁·로그·조건 대기·작업 시작/끝·클립보드·붙여넣기·창 도구·SafeClick)는 라이브러리 HK_lib.ahk L1~L5로 옮김 (7.5.0: 툴팁·로그·작업 시작/끝은 다시 이 파일 [파트 0]으로)
-;    -> 이 파트에는 업무 규칙이 든 것만 남음 (design_review B11: 업무.txt 함수는 실행 파일)
+;    -> 이 파트에는 업무 규칙이 든 것만 남음 (design_review B11: 업무.txt 함수는 실행 파일 - 7.8.0에서 업무.txt 함수는 뺌)
 
 ; [F2 클립보드 백업 1회성 복원] 복원 후 백업을 즉시 비워, 이후 다른 매크로(Esc 등)에서 과거 백업이 재복원되는 사고 방지
 ;  - 바이너리 백업(Step3ClipBakAll - 텍스트가 없던 클립보드(이미지 등)·탐색기 파일 복사일 때만 있음)이 있으면 그것으로, 없으면 텍스트 백업으로 복원
@@ -1921,7 +1922,7 @@ RestoreStep3Clipboard() {
 }
 
 ; ==========================================================
-; [계약번호 유효성 검사] 모든 추출 단계(셀/클립보드/업무.txt) 공통 기준
+; [계약번호 유효성 검사] 모든 추출 단계(셀/클립보드) 공통 기준
 ; 형식 패턴(ContractNoPattern) 충족 + 더미 번호 아님 + 현재 인입 전화번호 아님
 ; ==========================================================
 IsValidContractNo(no) {
@@ -1930,117 +1931,9 @@ IsValidContractNo(no) {
     return (no != "" && no != DummyContractNo && no != CurrentPhoneNumber && RegExMatch(no, ContractNoPattern))
 }
 
-; ==========================================================
-; [업무.txt 실시간 본문 읽기]
-; F1 기록은 메모장에 붙여넣기만 하고 저장하지 않으므로, 열려 있는 메모장 창의 실제 내용을 읽음
-;  - v7 (2026-10-23, 결정 c17 - Claude 결정 '디스크 파일 읽기만 뺌'): 메모장을 못 읽으면 디스크 파일로 대신 읽지 않고 ""
-;    (저장 안 된 최신 기록이 빠진 옛 내용을 읽을 수 있어서 - ""을 받은 F2는 '계약번호 확인 불가'로 멈춤, 결정 #106)
-;  - 업무.txt가 메모장의 뒤 탭이면 앞으로 가져오기(SelectWorkNotepadTab)는 그대로 둠
-; ==========================================================
-GetWorkNotepadHwnd() {
-    global WorkFileName, WorkFileNameNoExt
-    ; 제목이 정확히 "업무.txt - 메모장" / "업무 - 메모장" (미저장 시 앞에 * 또는 ●) 형태인 창만 인정
-    ; -> 다른 메모장 문서(또는 Win11 메모장의 다른 탭)에 고객 정보가 붙여넣어지는 사고 방지 (없으면 호출부에서 업무.txt를 새로 엶)
-    titleRx := "^[*●]?\s*(?:\Q" WorkFileName "\E|\Q" WorkFileNameNoExt "\E)\s+-\s+(?:Windows\s+)?(?:메모장|Notepad)$"
-    for hwnd in WinGetList("ahk_exe notepad.exe") {
-        try {
-            if RegExMatch(WinGetTitle("ahk_id " hwnd), titleRx)
-                return hwnd
-        }
-    }
-    return 0
-}
-
-; [탭 메모장] 업무.txt가 메모장의 다른 탭 뒤에 열려 있으면 그 탭을 앞으로 가져옴 (Win11 탭 메모장 - 창 제목은 앞에 있는 탭 이름만 보여 줌)
-;  - 창 제목으로 못 찾았을 때만 호출 / 메모장 탭 머리(TabItem 50019) 중 이름이 업무.txt인 탭을 UIA '선택'으로 앞으로 (클릭 없음)
-;  - 선택 뒤 창 제목이 업무.txt로 바뀌면(최대 1.5초) 그 창 반환, 못 찾거나 바뀌지 않으면 0 (호출부는 기존처럼 업무.txt를 엶)
-;  - 이미 열린 업무.txt를 새 탭으로 한 번 더 열어 기록이 두 탭으로 갈라지는 것 방지 (탭 이름은 로그에 남기지 않음)
-SelectWorkNotepadTab() {
-    global WorkFileName, WorkFileNameNoExt
-    if !UIAHelper.Init()
-        return 0
-    ; 탭 이름 형식(Win11 메모장 실측): '파일명. 상태 설명.' (파일명 바로 뒤 마침표+공백) -> 파일명 뒤는 끝 / '. ' / 공백·기호만 인정
-    ;  ('업무.txt.bak' 같은 다른 파일은 제외)
-    ;  - 기호 허용은 전체 파일명('업무.txt') 뒤에만, 확장자 없는 이름('업무') 뒤는 끝 또는 '. '만 ('업무 - 복사본.txt' / '업무(1).txt' 제외)
-    nameRx := "^[*●•]?\s*(?:\Q" WorkFileName "\E(?:$|\.\s|[\s,:;•●*(\-])|\Q" WorkFileNameNoExt "\E(?:$|\.\s))"
-    cond := UIAHelper.CondCT(50019)
-    if (!cond)                   ; v7 (design_review B7): 조건을 못 만들면 '모든 요소' 조건으로 대신하지 않고 그만 (결정 c33 - 작은 대체 길 빼기)
-        return 0
-    selected := false
-    for hwnd in WinGetList("ahk_exe notepad.exe") {
-        rootEl := 0, arr := 0, len := 0
-        try ComCall(6, UIAHelper.uia, "Ptr", hwnd, "Ptr*", &rootEl)                           ; ElementFromHandle
-        if (!rootEl)
-            continue
-        try ComCall(6, rootEl, "Int", 4, "Ptr", cond, "Ptr*", &arr)   ; FindAll (메모장 창은 요소가 적음)
-        ObjRelease(rootEl)
-        if (!arr)
-            continue
-        try ComCall(3, arr, "Int*", &len)
-        Loop len {
-            el := 0
-            try ComCall(4, arr, "Int", A_Index - 1, "Ptr*", &el)
-            if (!el)
-                continue
-            if (!selected && RegExMatch(Trim(UIAHelper.GetName(el)), nameRx)) {   ; (7.0.3 정리: 종류 다시 읽기를 뺌 - 위 FindAll 조건이 이미 탭(50019)만)
-                pat := 0
-                try ComCall(16, el, "Int", 10010, "Ptr*", &pat)   ; SelectionItem 패턴
-                if (pat) {
-                    try {
-                        ComCall(3, pat)                            ; Select (탭 전환)
-                        selected := true
-                    }
-                    ObjRelease(pat)
-                }
-            }
-            ObjRelease(el)
-        }
-        ObjRelease(arr)
-        if (selected)
-            break
-    }
-    if (!selected)
-        return 0
-    ; 선택 뒤 창 제목이 업무.txt로 바뀔 때까지 (최대 1.5초 x 대기배율 - v7 design_review B22-7: while 대신 조건 대기 WaitUntil, F1 작업 안에서만 불림)
-    if (h := WaitUntil(GetWorkNotepadHwnd, WaitMs(1500), 50, 1))
-        return h
-    Log("NOTE 업무.txt 탭을 선택했지만 메모장 제목이 바뀌지 않음 -> 기존처럼 파일 열기")
-    return 0
-}
-
-GetWorkText() {
-    global WorkFilePath
-    if (hwnd := GetWorkNotepadHwnd()) {
-        ; 화면에 보이는 본문 컨트롤 먼저 (탭 메모장은 탭마다 본문 컨트롤이 있어 RichEditD2DPT1이 숨은 다른 탭일 수 있음) -> Win11 신형 / 구형
-        for ctrl in NoteBodyIds(NoteEditCtl(hwnd)) {
-            try {
-                t := ControlGetText(ctrl, "ahk_id " hwnd)
-                if (t != "")
-                    return t
-            }
-        }
-    }
-    return ""   ; v7: 메모장 창을 못 읽으면 "" (디스크 파일 읽기는 뺌 - 결정 c17)
-}
-
-; ==========================================================
-; [업무.txt 현재 고객 블록 추출]
-; 현재 인입번호 줄부터 다음 고객 인입번호 줄 직전까지만 반환 -> 직전 고객 계약번호 오입력 원천 차단
-; 현재 인입번호가 업무.txt에 없으면 안전을 위해 빈 문자열 반환
-; ==========================================================
-ExtractCurrentWorkBlock(text, phone) {
-    if (text == "" || phone == "")
-        return ""
-    if !(startPos := InStr(text, phone))
-        return ""
-    nl := InStr(text, "`n", , startPos)
-    if (!nl)
-        return SubStr(text, startPos)
-    ; 다음 고객 줄: 0으로 시작하는 9~11자리 전화번호로 시작하는 줄
-    if RegExMatch(text, "m)^0\d{8,10}(?=\s|$)", &mNext, nl + 1)
-        return SubStr(text, startPos, mNext.Pos - startPos)
-    return SubStr(text, startPos)
-}
+; (7.8.0 사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어': 업무.txt 함수 4개를 뺌
+;  - GetWorkNotepadHwnd(업무.txt 메모장 창 찾기)·SelectWorkNotepadTab(Win11 탭 메모장 업무.txt 탭 앞으로)·GetWorkText(본문 읽기)·ExtractCurrentWorkBlock(지금 고객 묶음)
+;  - F1은 업무.txt에 쓰지 않고, F2는 계약번호를 1차 엑셀 칸·2차 클립보드에서만 찾음 / 원문은 git v7.7.2의 이 자리)
 
 ; (v5의 AllowGuessClick - 위치를 추정해 누르는 보조 경로 허용 판정 - 은 v6에서 보조 경로와 함께 없앰:
 ;  연필 = 구독여부 라벨 x+326 / 구독여부 콤보 = 계약번호 칸 x-263 / 추천 n번 행 = 1행 + 40px / 무상 = 유/무상 그룹 x+145
@@ -2410,7 +2303,7 @@ class FlowScan {
                 if !el.Off
                     res.arsSeen := true                          ; 'ARS 구분' 항목은 있는데 값이 비어 있음 (원래 빈 고객)
             }
-            ; (2-1) ARS 본인확인 안내 문구: [텍스트] (확인된 고객만 이 문구가 보임 -> F1 기록 시 '이름(확인)' / 확인되지 않은 고객은 이름만)
+            ; (2-1) ARS 본인확인 안내 문구: [텍스트] (확인된 고객만 이 문구가 보임 -> HUD 인입 줄 '이름(확인)' / 확인되지 않은 고객은 이름만 - 7.7.x까지는 업무.txt 첫 줄에도)
             if (!res.verified && this.IsArsVerifiedText(txt) && !el.Off)
                 res.verified := true
             ; (2-2) ARS 이름 일치여부: [목록 항목] " ARS 이름 일치여부(인입) : Y " (확인되지 않은 고객은 값이 비어 있음)
@@ -3747,16 +3640,21 @@ class FlowScan {
 ;    · 개발 PC 시험(2026-10-23 cfgtest t_basics): 구역 통째 쓰기는 [Session]만 바꾸고 [HUD]·[Debug]·[Stop]은 그대로, 한글·'='가 든 값·빈 값 그대로 읽힘
 ;  - 값에 줄바꿈이 있으면 빈칸으로 (엑셀 셀 안 줄바꿈 등 - 한 줄 'key=value' 형식이 깨지지 않도록)
 ;  - 7.0.3 (사용자 선택 2026-10-26 - 필요 없는 로직 정리): 더미 계약번호 거르기를 뺌 (계약번호에는 IsValidContractNo(더미 제외)를 지난 값만 들어옴)
-;    / ARS 구분(ArsType)은 쓰지 않음 (저장만 하고 읽는 곳이 없었음 - 업무.txt 줄은 F1의 지역 값으로 만듦)
+;    / ARS 구분(ArsType)은 쓰지 않음 (저장만 하고 읽는 곳이 없었음 - 7.6.0부터 HUD 값 CurrentArsType / 7.8.0부터 다시 저장하고 읽음 - 아래)
 ;  - 7.3.0 (사용자 2026-10-27): 생년월일(CurrentBirthDate - F1 CSMS에서 읽음)도 이름·전화번호처럼 저장 (BirthDate)
 ;  - 7.6.0 (사용자 2026-10-27): HUD 새 값(인입유형·CSMS 이름·종류·주소 - [HUD 새 값] 전역)은 저장하지 않음 (F12·비상 중지 뒤 빈칸)
+;  - 7.8.0 점검 f11 (사용자 2026-11-02 '남김'): HUD 새 값도 저장 - ArsType·ArsVerified·CsmsName·CsmsKind·CsmsAddr
+;    (업무.txt 기록을 빼서 이 값이 남는 곳이 없어짐 -> Esc 비상 중지·F12 뒤에도 HUD·물결 메뉴에 그대로 / 지울 때(새 F1의 ForgetCsmsInfo·변수삭제)도 저장)
 SaveSessionState(isEmergencyStopped := false) {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
     pairs := ""
     for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
              , ["BirthDate", CurrentBirthDate]
              , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
+             , ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
+             , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr]
              , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
              , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
         pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
@@ -3784,6 +3682,7 @@ NoteWriteFail(what) {
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
     wasStopped := false
     if !FileExist(HudIniFile)
         return false
@@ -3794,6 +3693,12 @@ LoadSessionState() {
         CurrentBirthDate    := IniRead(HudIniFile, "Session", "BirthDate", CurrentBirthDate)     ; 7.3.0 (7.2.0 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
         CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)   ; (7.0.3 정리: 더미 거르기 뺌 - 저장할 때부터 확인된 번호만 씀)
         CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
+        ; 7.8.0 점검 f11: HUD 새 값 (7.7.x 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
+        CurrentArsType      := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
+        CurrentArsVerified  := (IniRead(HudIniFile, "Session", "ArsVerified", "0") == "1")
+        CurrentCsmsName     := IniRead(HudIniFile, "Session", "CsmsName", CurrentCsmsName)
+        CurrentCsmsKind     := IniRead(HudIniFile, "Session", "CsmsKind", CurrentCsmsKind)
+        CurrentCsmsAddr     := IniRead(HudIniFile, "Session", "CsmsAddr", CurrentCsmsAddr)
         TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
         SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
         if (IniRead(HudIniFile, "Session", "EmergencyStopped", "0") == "1") {
@@ -3826,7 +3731,7 @@ ResetSessionVariables() {
     global CurrentPhoneNumber, Step3Context, PrevHwnd
     global AiClickContract   ; 같은 계약 AI 추천 생략 기억 (개선사항 12번 ② - 변수삭제 때 함께 지움, 메모리만이라 저장할 것 없음 / F2 6단계가 이 전역을 빼면 이 줄도 뺌)
     global CurrentBirthDate  ; 7.3.0 (사용자 2026-10-27): 생년월일도 지움
-    global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr   ; 7.6.0 HUD 새 값 (저장하지 않는 값이라 메모리만 지움)
+    global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr   ; 7.6.0 HUD 새 값 (7.8.0부터 상태 파일에도 저장 - 아래 SaveSessionState가 지운 값으로 씀)
     global CurrentArsVerified   ; 7.6.0 H7: HUD 이름 뒤 '(확인)'도 지움
     AiClickContract     := ""
     CurrentContractNo   := ""
@@ -4187,8 +4092,6 @@ ApplyProductMap(data) {
 ; 개선사항 2-3 (2026-10-22 사용자 요청: 추천대로) - 사용자가 바꿔 볼 만한 값만 HK_설정.txt [옵션] 구역의 '키 = 값' 줄로 조정
 ;  - 키 목록·기본값·범위는 OptionSpecs 한 곳 (기본값 = 예전 코드 값 그대로 / 전역 변수의 처음 값과 같게 둘 것)
 ;  - 서랍 판정 기준선·AI 추천 영역·위치 기준은 업무 PC 실측 안전 기준이라 옵션으로 빼지 않음 (잘못 바꾸면 엉뚱한 곳을 누르거나 매번 멈춤)
-;  - 업무.txt 위치('업무파일')는 넣지 않음: 경로에서 만든 파일 이름(WorkFileName)으로 메모장 창·탭을 찾고 안내 문구도 '업무.txt'로 고정이라
-;    실행 중 바꾸면 기록이 두 파일로 갈라지거나 메모장을 못 찾을 수 있음
 ;  - hud_config.ini는 합치지 않음 (스크립트가 자주 쓰는 상태 파일 - 로그 켜기/끄기만 [옵션] 줄이 있으면 우선)
 ;  - 적용 시점 (파일을 다시 읽을 때 - 시작·작업 시작(BeginMacro)·팝업 띄울 때(PopupManager.Show)):
 ;    팝업 투명도 = 다음 팝업부터 / HUD 투명도 = 바로 HUD에 / 추천 대기 = 다음 감시부터 / 기본 검색어 = 다음 F2부터
@@ -4215,7 +4118,7 @@ OptionSpecs() {
         { key: "CSMS조회",   kind: "onoff", def: true },                               ; CsmsLookupOn (v7 - F1 끝 CSMS 조회)
         { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },         ; F3ResultTarget (v7 - "" = F3 처리결과 단계 건너뜀)
         { key: "단계기록",   kind: "onoff", def: true },                               ; StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄, 점검 모드 ②)
-        { key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔)
+        { key: "같은키간격", kind: "num",   def: 300,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔 / 7.8.0: 500 -> 300)
         { key: "HUD글자크기", kind: "num",  def: 14,          min: 8,   max: 24 } ]   ; HudFontSize (7.7.2 사용자 2026-11-02: 기본 14 - 예전 10, 너비·여백도 같은 비율 / 다음 HUD 만들 때(F12) 반영)
     return specs
 }
@@ -5000,7 +4903,7 @@ SymptomMenuInfoRows(ctx) {
 ;    · 이때 다른 작업이 클립보드를 쓰는 중일 수 있어 F2 클립보드 백업은 여기서 되돌리지 않음 -> 1부 결과(Step3Context)와 함께 남겨 두면
 ;      다음 F2가 시작할 때 되돌림 (ProcessStep3_Salesforce '잔여 팝업 정리' - 이 순서를 지킬 것)
 ;    · 멈춤 도우미(StopMacro)는 부르지 않음: 지금 도는 작업은 '다른 작업'이라 EndMacro를 부르면 그 작업의 실행 표시가 풀림
-;  - [겹침 방지] 2부가 진행 중인 F1을 끊고 창 활성화·클릭·저장을 하면 F1 기록이 빠지거나 엉뚱한 클립보드가 기록될 수 있음 (v6 그대로)
+;  - [겹침 방지] 2부가 진행 중인 F1을 끊고 창 활성화·클릭·저장을 하면 F1 고객정보 추출·CSMS 입력이 꼬일 수 있음 (v6 그대로 - 7.7.x까지는 업무.txt 기록이 빠지거나 엉뚱한 클립보드가 기록될 수 있었음)
 SelectSymptom(num) {
     global SymptomList, IsMacroRunning, IsConfirming
     if (num < 1 || num > SymptomList.Length)
@@ -5297,7 +5200,7 @@ HudSetClientSize(w, h) {
 ;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 하늘색 4FC3F7)
 ;  - 줄 4 '선입력' (7.7.0 사용자 2026-10-27 - HUD 점검 H12): 남은 선입력 키가 있을 때만 'F1 → F4 → F3' (라벨 노랑 FFD54F - 추천 메뉴 [F4] 줄과 같은 색)
 ;    · 다 쓰거나 취소되면 줄이 사라지고 HUD가 원래 높이로 (라벨 '선입력' 폭: 맑은 고딕 10 굵게 39px < 라벨 칸 44px - 개발 PC GDI 잼 2026-10-27)
-;  - HUD 개선 (사용자 선택 2026-10-27 - 보이는 것만, 붙이는 값·업무.txt는 그대로):
+;  - HUD 개선 (사용자 선택 2026-10-27 - 보이는 것만, 붙이는 값은 그대로):
 ;    · H6: 인입 줄 전화번호만 하이픈으로 보임 (HudPhone - 물결 메뉴 [F2] 미리보기·붙이는 값은 숫자만 그대로)
 ;    · H7: ARS 본인확인 고객(CurrentArsVerified)이면 인입 줄 이름 뒤 '(확인)' (이름이 빈 값이면 붙이지 않음 - '-' 그대로)
 ;    · H3: filled = 그 줄에 값이 하나라도 있는지 (모든 칸 '-'면 false -> HudLayout이 값 칸 글을 회색 777777로)
@@ -5306,7 +5209,8 @@ HudRows() {
     global CurrentCsmsName, CurrentCsmsKind, CurrentContractNo, CurrentProductGroup, CurrentCsmsAddr
     prod := OneLineText(CurrentProductGroup)
     name := OneLineText(CurrentCustomerName)
-    nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : "-"
+    ; 7.8.0 점검 gap3: 이름을 못 읽었어도 ARS 본인확인이면 '(확인)'만 (7.7.x까지는 업무.txt 첫 줄에 '(확인)'만이라도 적었음)
+    nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : (CurrentArsVerified ? "(확인)" : "-")
     rows := []
     rows.Push({ label: "인입", text: nameShown " | " HudVal(HudPhone(CurrentPhoneNumber)) " | " HudVal(CurrentArsType)
               , filled: HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType) })
@@ -5357,7 +5261,7 @@ HudPhone(p) {
     return d
 }
 
-; [한 줄 글] 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로, 앞뒤 빈칸 지움 (7.6.0 - HUD 칸·CSMS 이름·주소 저장 / 업무.txt 둘째·셋째 줄 CsmsNoteLines와 같은 규칙)
+; [한 줄 글] 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로, 앞뒤 빈칸 지움 (7.6.0 - HUD 칸·CSMS 이름·주소 저장)
 OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
 
 ; [HUD 줄 배치] 7.6.0 (사용자 2026-10-27) - HudRows의 줄마다 라벨 칸(왼쪽, 하늘색 굵게 - 7.7.0 '선입력' 줄은 노랑)·값 칸(오른쪽, 흰색 굵게, 왼쪽 맞춤)을 놓음
@@ -5457,12 +5361,12 @@ SetHudVisible(show) {
 }
 
 ; ##########################################################
-; ## [파트 6] F1 흐름: 소프트폰 업무예약/콜대기 -> 통화 감지 -> 고객정보 추출 -> 업무.txt 기록
+; ## [파트 6] F1 흐름: 소프트폰 업무예약/콜대기 -> 통화 감지 -> 고객정보 추출 -> HUD·CSMS 조회 (7.8.0: 업무.txt 기록 뺌)
 ; ##########################################################
 
 ; ==========================================================
 ; [1번 기능 (F1)] 순수 UIA 백그라운드 소프트폰 업무예약 체크 + 콜대기
-;                -> 소프트폰 '통화중' UIA 감지 즉시 고객정보 무클립보드 추출 & 메모장 기록
+;                -> 소프트폰 '통화중' UIA 감지 즉시 고객정보 무클립보드 추출 & HUD (7.8.0: 메모장 기록 뺌)
 ;  - 읽는 곳: 소프트폰 창(업무예약 체크·콜대기 단추·통화중) / 상담 창 1번 탭(콜대기 전 화면 번호)
 ;  - 하는 일: 업무예약 체크가 꺼져 있으면 켜고(1번만 누름, 1.5초 x 대기배율 안에 확인) -> 콜대기 누름 -> 통화 연결 감시 시작
 ;  - v7 (2026-10-23, design_f1 3-1 / design_review B1·B9):
@@ -5715,7 +5619,7 @@ WatchSoftphoneCall() {
         return
     ; [지금 기록을 시작하면 안 되는 때] 매크로 진행 중(스캔 도중 시작된 작업) / 확인창 /
     ;  선택 팝업(증상 선택·이력셋/변수·추천 선택 등)이 열려 있음 / 팝업에서 고른 작업이 시작되는 중(PopupManager.Busy - 팝업은 닫혔지만 매크로 시작 전)
-    ;  -> 고객정보 추출(창 활성화·탭 이동·메모장 기록)과 그 작업이 겹쳐 클립보드·기록·입력 창이 꼬이던 문제 방지
+    ;  -> 고객정보 추출(창 활성화·탭 이동·CSMS 입력 - 7.7.x까지는 메모장 기록도)과 그 작업이 겹쳐 클립보드·기록·입력 창이 꼬이던 문제 방지
     busy := (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
     if (inCall == 1) {
         ; [기록을 미룸] c96 두기 - 감시를 계속하다가 위 상태가 끝나면 다음 주기에 바로 기록 / 이번 콜대기에서 화면 안내는 1회만 (매크로 진행 중에는 그 작업 안내를 가리지 않도록 로그만)
@@ -5836,7 +5740,7 @@ StalePhoneRecheckTick() {
         return
     }
     ; 다른 매크로 진행 중 / 팝업 열림 / 사용자가 방금 키보드·마우스를 조작한 경우(0.8초 이내)는 이번 주기 건너뜀
-    ; (진행 중인 작업이나 사용자 입력 사이에 메모장 기록·탭 이동이 끼어들지 않도록)
+    ; (진행 중인 작업이나 사용자 입력 사이에 고객정보 추출·탭 이동이 끼어들지 않도록)
     ;  - 다른 작업(F2 진행·증상 팝업)에 양보한 주기는 확인 횟수에 셈 -> 그 작업이 재확인초를 넘기면 끝난 뒤 첫 주기에 기록 없이 종료 (v4와 같음)
     ;  - 사용자가 방금 조작한 주기만 세지 않음 (타이핑 중 몇 번 못 보고 끝나는 것 방지)
     ;  - 팝업에서 고른 작업이 시작되는 중(PopupManager.Busy - 팝업은 닫혔지만 매크로 시작 전)도 양보
@@ -5857,7 +5761,7 @@ StalePhoneRecheckTick() {
         ; [멈춤 기록] 작업 없는 타이머 -> run 이름으로 기록 (EndMacro 없음)
         ;  (점검 뒤 공통 고침: StopRecord의 '두 번째 파일 안 씀'은 기록한 작업 이름이 같을 때만 -> 앞 작업의 기록 표시를 따로 비우지 않음)
         StopMacro((rc.kind == "noPhone") ? "재확인 " rc.sec "초 동안 인입번호가 보이지 않음" : "재확인 " rc.sec "초 동안 화면이 직전 고객 번호 그대로"
-            , { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "업무.txt에 기록하지 않았습니다"
+            , { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "고객정보를 HUD에 넣지 않았습니다"
               , els: { hwnd: rc.hwnd, cts: [50007, 50019] }   ; 7.4.0: 화면 안내는 툴팁 한 줄 '⚠️ [F1] 멈춤 (로그 확인)'
               , todo: (rc.kind == "noPhone") ? "1번 탭 화면 확인 뒤 F1" : "같은 고객 재인입이면 F1" })   ; 7.4.0 점검 wrap-1: 할 일은 로그 'TODO [F1] …'
         return
@@ -5901,16 +5805,22 @@ ForgetPrevContract() {
 ; [앞 고객 CSMS 값 지우기] 7.6.0 (사용자 2026-10-27) - F1 고객정보 추출을 시작할 때 HUD 'CSMS' 줄의 이름·종류와 '주소' 줄을 바로 '-'로
 ;  (앞 고객의 CSMS 값이 새 인입 줄과 함께 보이지 않게 - CSMS 결과가 나오면 ExtractCustomerInfo가 다시 넣음)
 ;  - 계약번호·제품군은 여기서 지우지 않음 (지금처럼 새 통화·기록 성공 때 ForgetPrevContract - F2·이력셋 제목이 쓰는 값이라 지우는 때를 바꾸지 않음)
-;  - 저장하지 않는 값이라 상태 파일은 쓰지 않음 / HUD만 갱신
+;  - 7.8.0 점검 f11: 이 값도 상태 파일에 저장하므로 지운 뒤 저장 (지운 직후 새로고침해도 앞 고객 CSMS 값이 되살아나지 않게)
 ForgetCsmsInfo() {
     global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr
     CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := ""
+    SaveSessionState()
     UpdateHud()
 }
 
 ; ==========================================================
-; [F1 본작업] 메인 상담창 1번 탭 고객정보 순수 UIA 추출 -> 업무.txt 기록 -> 2번 탭 이동 -> CSMS 전화번호 조회
-;  - 읽는 곳: 상담 창 1번 탭(인입번호·ARS 구분·인사말 이름·ARS 확인 문구 - 화면 안 요소만, c37) / 쓰는 곳: 업무.txt 맨 위 1줄, 2번 탭 CSMS 입력칸
+; [F1 본작업] 메인 상담창 1번 탭 고객정보 순수 UIA 추출 -> HUD 값·상태 파일 -> 2번 탭 이동 -> CSMS 전화번호 조회 -> CSMS 결과를 HUD에
+;  - 읽는 곳: 상담 창 1번 탭(인입번호·ARS 구분·인사말 이름·ARS 확인 문구 - 화면 안 요소만, c37)
+;    / 넣는 곳: HUD 값(이름·전화번호·인입유형·본인확인)·hud_config.ini [Session]·클립보드(인입번호), 2번 탭 CSMS 입력칸
+;  - 7.8.0 (사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어 - 메모장 로직을 다 빼줘'):
+;    업무.txt 첫 줄·둘째·셋째 줄 쓰기와 그 준비(메모장 창·탭 찾기·열기·본문 읽기·붙여넣기 확인)를 모두 뺌 (WriteToNotepad·WriteNotepadSecondLine·CsmsNoteLines)
+;    -> 메모장 단계 실패 멈춤('업무.txt 기록 실패/확인 필요'·'완료(업무.txt 둘째·셋째 줄 …)')과 둘째 줄 뒤 상담 크롬 창을 다시 앞으로 가져오기도 없어짐
+;    / 끝나면 클립보드는 인입번호(그대로)
 ;  - 1차 (UIA 백그라운드): 창 활성화(ActivateWin) 및 키 입력 없이 DOM에서 직접 추출 시도 (창 제목이 CSMS면 건너뜀 - 최적화 F1-3)
 ;  - 2차 (탭 전환 후 UIA 다시 읽기): 1번 탭이 아니거나 콜 인입 화면 로딩 중일 때만 창 활성화 + Ctrl+1 후 받을 수 있는 인입번호가 보일 때까지
 ;    (빠른 모드 4초 + 10회 / 수동 1.6초 + 4회, 한도 x 대기배율 - w101: Ctrl+1 뒤 고정 120/180ms 대기 없음, c88: 공통 WaitUntil)
@@ -5918,14 +5828,15 @@ ForgetCsmsInfo() {
 ;  - 보완: 이름·ARS 구분이 비었거나 'ARS 이름 일치 Y'인데 확인 문구가 아직 없으면 최대 3초 x 대기배율·새 읽기 7회 이상 다시 읽음 (c88 - 예전 1.5초이던 경우가 3초로 늘 수 있음)
 ;    (첫 회는 읽지 않고 200ms 뒤부터 읽음 - 최적화 F1-2, 7.0.0의 8회 중 첫 회는 같은 화면 다시 읽기라 새 읽기 수는 그대로)
 ;  - [옵션] CSMS조회 = 끄기 (Q3 답 (가)): 2번 탭으로 옮기기까지 하고 조회만 건너뜀
-;  - 멈춤은 모두 StopMacro 한 길 (design_f1 4장 표) / CSMS 부분 실패는 업무.txt 기록이 끝났으므로 결과 '완료(CSMS 조회 못 함)' + 오류 파일
+;  - 멈춤은 모두 StopMacro 한 길 (design_f1 4장 표) / CSMS 부분 실패는 고객정보 추출(HUD)이 끝났으므로 결과 '완료(CSMS 조회 못 함)' + 오류 파일
+;    (7.7.x까지는 '업무.txt 기록이 끝났으므로' - 결과 글은 선입력 판정(KeyQueueExpect)이 보므로 그대로)
 ;  - 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): CSMS '조회' 뒤 결과를 기다림(최대 5초 x 대기배율) -> 계약자로 없으면 실사용자로 한 번 더
-;    -> 결과가 있으면 업무.txt 첫 줄 밑에 둘째 줄 '이름 계약자|실사용자' + 셋째 줄 주소 (7.3.1 - 주소가 빈 값이면 둘째 줄만, CsmsNoteLines·WriteNotepadSecondLine) + 생년월일 변수(CurrentBirthDate)
-;    -> 끝나면 클립보드는 인입번호, 상담 크롬 창(CSMS 탭)을 앞으로 / 결과 없음이면 둘째·셋째 줄 없이 완료 안내
-;    · '조회'를 누른 뒤 결과를 못 가리면 결과 '완료(CSMS 결과 확인 못 함)' + 오류 파일 / 둘째·셋째 줄을 못 넣으면 '완료(업무.txt 둘째·셋째 줄 …)' + 안내창(7.4.0: 넣을 줄은 클립보드에 - 안내창에 보이지 않음)
+;    -> 결과가 있으면 생년월일 변수(CurrentBirthDate) + HUD CSMS 이름·종류·주소 (7.3.0~7.7.x는 업무.txt 둘째·셋째 줄도 - 7.8.0에서 뺌)
+;    -> 끝나면 클립보드는 인입번호, 상담 크롬 창(CSMS 탭)이 앞 / 결과 없음이면 HUD CSMS 값 없이 완료 안내
+;    · '조회'를 누른 뒤 결과를 못 가리면 결과 '완료(CSMS 결과 확인 못 함)' + 오류 파일
 ;    · [옵션] CSMS조회 = 끄기면 새 동작 없음
-;  - 7.6.0 (사용자 2026-10-27 - HUD 3줄): 시작하면 HUD CSMS 이름·종류·주소를 바로 비움(ForgetCsmsInfo) / 기록 성공 때 인입유형(ARS 구분)을 이름·전화번호와 함께 HUD 값으로
-;    / CSMS 결과가 나오면 CSMS 이름·종류·주소를 HUD 값으로 넣고 HUD 갱신 (업무.txt 줄·저장 파일은 그대로 - 새 값은 저장하지 않음)
+;  - 7.6.0 (사용자 2026-10-27 - HUD 3줄): 시작하면 HUD CSMS 이름·종류·주소를 바로 비움(ForgetCsmsInfo) / 추출 성공 때 인입유형(ARS 구분)을 이름·전화번호와 함께 HUD 값으로
+;    / CSMS 결과가 나오면 CSMS 이름·종류·주소를 HUD 값으로 넣고 HUD 갱신 (저장 파일은 그대로 - 새 값은 저장하지 않음)
 ; ==========================================================
 ;  - fast: 빠른 모드(새 통화 - 통화 연결 자동 감지·콜대기 중 F1) = 직전 고객 번호(IsOldCustomerPhone)는 받지 않음 (c97)
 ;  - fromWatcher: 자동 감지 - 화면이 직전 고객이거나 번호가 아직 없으면 창 조작 없이 백그라운드 재확인으로 넘김 (c87)
@@ -5952,8 +5863,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 
         SetStep("상담 창 찾기")
         ; [미룬 통화가 끝난 뒤의 할 일] 7.4.0 점검 sweep-3·tips-2 (사용자 2026-10-27): callEnded면 F1을 다시 누르라고 하지 않음
-        ;  (통화가 끝나 지금 F1은 기록 대신 업무예약·콜대기를 누름 - 함수 머리 주석) -> 할 일 = 업무.txt에 직접 적기
-        endedTodo := "이 통화는 업무.txt에 직접 적기 - 지금 F1은 콜대기를 누름"
+        ;  (통화가 끝나 지금 F1은 추출 대신 업무예약·콜대기를 누름 - 함수 머리 주석) -> 할 일 = 상담 화면에서 직접 확인
+        ;  - 7.8.0: 예전 할 일 '업무.txt에 직접 적기'를 HUD 기준으로 (업무.txt 기록을 뺌)
+        endedTodo := "HUD에 안 들어감 - 화면 직접 확인 (F1은 콜대기)"   ; (7.8.0 점검 f12: 로그 끄기 툴팁은 할 일을 40자에서 자름 - 31자로)
         targetHwnd := GetTargetChromeHwnd()
         if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
             StopMacro("상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
@@ -6025,7 +5937,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             opt := { step: "인입번호 읽기", done: fast ? "직전 고객 계약번호·제품군 기억을 지웠습니다" : "", els: { hwnd: targetHwnd, cts: [50007, 50019] } }
             ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 미룬 통화가 끝난 경우(callEnded - c86)·직전 고객 화면은 툴팁 한 줄 '⚠️ [F1] 멈춤 (로그 확인)'
             ;  (화면의 직전 고객 번호는 뺌) / 번호를 못 찾은 수동 F1만 안내창
-            ;  - 7.4.0 점검 lib-3·tips-2·wrap-1: 예전 안내의 할 일은 로그 'TODO [F1] …'·오류 파일 '할 일:'로 (callEnded = 업무.txt에 직접 / 직전 고객 = 재인입이면 F1)
+            ;  - 7.4.0 점검 lib-3·tips-2·wrap-1: 예전 안내의 할 일은 로그 'TODO [F1] …'·오류 파일 '할 일:'로 (callEnded = 상담 화면에서 직접 확인(7.7.x까지 업무.txt에 직접) / 직전 고객 = 재인입이면 F1)
             if (callEnded)
                 opt.todo := endedTodo
             else if (same)
@@ -6074,60 +5986,48 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
                 return
         }
 
-        ; [ARS 본인확인 표기] 안내 문구("ARS를 통해 이름 및 전화번호가 확인된 고객입니다")가 화면에 보이면 업무.txt에 '이름(확인)'으로 기록
+        ; [ARS 본인확인 표기] 안내 문구("ARS를 통해 이름 및 전화번호가 확인된 고객입니다")가 화면에 보이면 HUD '인입' 줄 이름 뒤 '(확인)' (CurrentArsVerified)
         ;  - 세션 변수(CurrentCustomerName)에는 이름만 저장 -> HUD / 이력셋 {고객명} 치환 / 물결 키 메뉴 '인입 이름' 붙여넣기에는 (확인)이 붙지 않음
-        ;  - 확인됐는데 이름을 못 읽은 경우는 "(확인)"만
-        ;  - (v7 결정 c82: ARS 문구 결과 기록 줄을 뺌)
-        recName := verified ? custName "(확인)" : custName
+        ;  - (v7 결정 c82: ARS 문구 결과 기록 줄을 뺌 / 7.8.0: 업무.txt 첫 줄 '이름(확인)' 기록을 뺌 - HUD 표시만 남음)
         Log("F1   고객명 출처 " (nameSrc != "" ? nameSrc : "없음"))   ; #37 확인용 (고정 낱말뿐 - 인사말/탭/제목/없음, 고객 정보 없음 / 확인이 끝나면 뺌)
 
-        ; [세션 전역 변수에 할당]
+        ; [세션 전역 변수에 할당] -> HUD·상태 파일 (7.8.0부터 F1이 고객정보를 넣는 곳은 여기뿐 - 업무.txt에는 쓰지 않음)
         CurrentCustomerName := custName
         CurrentPhoneNumber  := phoneNum
-        CurrentArsType      := arsType    ; 7.6.0: HUD '인입' 줄 인입유형 (업무.txt 첫 줄 끝 낱말과 같은 값 - 저장하지 않음)
-        CurrentArsVerified  := verified ? true : false   ; 7.6.0 H7: HUD 이름 뒤 '(확인)' (위 recName '(확인)'과 같은 판정 - 저장하지 않음)
-        LastRecordedPhone   := phoneNum   ; 다음 통화 연결 때 '이전 고객 화면' 비교 기준 (변수삭제로 지우지 않음)
-        CallWaitBasePhone   := ""         ; 이번 콜대기의 기준 화면 번호는 기록이 끝났으므로 더 쓰지 않음
+        CurrentArsType      := arsType    ; 7.6.0: HUD '인입' 줄 인입유형 (7.8.0부터 상태 파일에도 저장)
+        CurrentArsVerified  := verified ? true : false   ; 7.6.0 H7: HUD 이름 뒤 '(확인)' (ARS 본인확인 문구를 봤는지 - 7.8.0부터 상태 파일에도 저장)
+        LastRecordedPhone   := phoneNum   ; 다음 통화 연결 때 '이전 고객 화면' 비교 기준 (변수삭제로 지우지 않음 - 이름은 그대로, 뜻은 '마지막으로 추출한 번호')
+        CallWaitBasePhone   := ""         ; 이번 콜대기의 기준 화면 번호는 추출이 끝났으므로 더 쓰지 않음
         ForgetPrevContract()              ; 새 상담: 이전 계약번호·제품군·AI 기억 지움 (c97)
         SaveSessionState()
         UpdateHud()
-        pasteResult := phoneNum . (recName != "" ? " " recName : "") . (arsType != "" ? " " arsType : "")
 
-        ; [업무.txt 기록] 실패·확인 안 됨이면 완료로 표시하지 않고 안내창으로 멈춤 (2번 탭 이동·CSMS로 가지 않음)
-        ;  - ^v를 보내기 전 실패: 기록할 한 줄을 클립보드에 넣어 직접 붙여넣기 가능하게
-        ;  - ^v를 이미 보냄: 클립보드는 '기록할 줄 + 줄바꿈' 그대로 둠 (메모장이 늦게 붙여도 올바른 한 줄이 들어감)
-        ;  - 안내창이 떠 있는 동안 F1~F4 시작 차단, Esc는 안내창 닫기로만 (StopMacro box - IsConfirming)
-        ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내창은 '이유 + 할 일' 두 줄 - 기록할 줄(고객 정보)은 안내창에 보이지 않고 '클립보드에 있음'
-        SetStep("업무.txt 기록")
-        pasteSent := false
-        if ((noteErr := WriteToNotepad(phoneNum, recName, arsType, &pasteSent)) != "") {
-            if (!pasteSent)
-                A_Clipboard := pasteResult
-            StopMacro(noteErr, { step: "업무.txt 기록", box: true, boxTitle: pasteSent ? "업무.txt 기록 확인 필요" : "업무.txt 기록 실패"
-                , done: pasteSent ? "붙여넣기(Ctrl+V)는 보냈습니다" : "업무.txt에는 아무것도 넣지 않았습니다"
-                , todo: pasteSent ? "업무.txt 맨 위 확인 - 없으면 클립보드에 있음, 맨 위에 Ctrl+V" : "클립보드에 있음 - 업무.txt 맨 위에 Ctrl+V" })
-            return
-        }
+        ; [업무.txt 기록] 7.8.0 (사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어 - 메모장 로직을 다 빼줘'): 뺌
+        ;  - 7.7.x까지: 여기서 업무.txt 맨 위에 '번호 이름(확인) ARS구분' 한 줄을 붙이고(WriteToNotepad), 못 붙이거나 확인이 안 되면 안내창으로 멈춤 (2번 탭·CSMS로 가지 않음)
+        ;  - 지금: 메모장을 찾거나 앞으로 가져오지 않음 -> 바로 클립보드(인입번호) -> 2번 탭·CSMS
 
-        ; [최종 클립보드에 전화번호(인입번호) 보존] 업무.txt 기록 확인 직후 바로 (기록 줄에는 고객 이름이 있음)
-        ;  - 아래 CSMS 단계(최대 수 초) 중 Esc·포커스 잃음으로 멈춰도 클립보드에 이름이 든 기록 줄이 남지 않도록 / CSMS 입력은 SendText라 클립보드를 쓰지 않음
-        ;  - 7.7.1 F1 점검 note4: try - 다른 프로그램이 클립보드를 1초 넘게 잡으면 대입이 오류 -> 기록은 끝났는데 'F1 멈춤'이 떠 다시 기록하게 되던 것 (7.4.0 fix-3과 같은 이유)
+        ; [최종 클립보드에 전화번호(인입번호) 보존] 지금 규칙 '끝나면 클립보드는 인입번호' (7.8.0: 그대로 둠)
+        ;  - CSMS 단계 전에 넣음 -> 아래 CSMS 단계(최대 수 초)에서 멈춰도 '전화번호는 클립보드에 있습니다'가 맞음 / CSMS 입력은 SendText라 클립보드를 쓰지 않음
+        ;    (7.7.x까지는 업무.txt 기록 줄(고객 이름이 든 줄)을 클립보드로 붙인 뒤 이 자리에서 인입번호로 바꿈 - 이름이 든 줄이 클립보드에 남지 않게)
+        ;  - 7.7.1 F1 점검 note4: try - 다른 프로그램이 클립보드를 1초 넘게 잡으면 대입이 오류 -> 전역 오류 'F1 멈춤'으로 가지 않게 (7.4.0 fix-3과 같은 이유)
         phoneClip := true
         try A_Clipboard := phoneNum
-        catch {   ; (7.7.1 확인: 실패하면 기록 줄이 클립보드에 남으므로 로그 한 줄 + 아래 안내에서 '클립보드에 있음'을 뺌)
+        catch {   ; (실패하면 클립보드는 F1 전 내용 그대로 - 로그 한 줄 + 아래 안내에서 '클립보드에 있음'을 뺌)
             phoneClip := false
-            Log("CLIP 업무.txt 기록 뒤 전화번호를 클립보드에 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
+            Log("CLIP F1 고객정보 추출 뒤 전화번호를 클립보드에 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
         }
-        ; 아래 CSMS 단계에서 멈출 때 안내·오류 파일의 '이미 끝난 일' (기록이 끝났는지 몰라 다시 기록하는 일 방지)
+        ; 아래 CSMS 단계에서 멈출 때 안내·오류 파일의 '이미 끝난 일' (고객정보 추출이 끝났음을 알림 - 고객 정보 없음)
         ;  - [점검 B2 2026-10-24] [옵션] CSMS조회 = 끄기면 조회를 하라고 적지 않음 (2번 탭 이동만 남음)
-        BgStopNote := CsmsLookupOn ? "업무.txt 기록은 이미 끝났습니다. CSMS 조회만 직접 해 주세요." (phoneClip ? " (전화번호는 클립보드에 있습니다)" : "")
-                                   : "업무.txt 기록은 이미 끝났습니다 (2번 탭 이동만 남음" (phoneClip ? " - 전화번호는 클립보드에 있습니다)" : ")")
+        ;  - 7.8.0: '업무.txt 기록은 이미 끝났습니다' -> '고객정보는 HUD에 넣었습니다'
+        BgStopNote := CsmsLookupOn ? "고객정보는 HUD에 넣었습니다. CSMS 조회만 직접 해 주세요." (phoneClip ? " (전화번호는 클립보드에 있습니다)" : "")
+                                   : "고객정보는 HUD에 넣었습니다 (2번 탭 이동만 남음" (phoneClip ? " - 전화번호는 클립보드에 있습니다)" : ")")
 
-        ; [2번 탭 + CSMS 조회] 상담 크롬 창 다시 활성화 -> 2번 탭으로 이동 (Ctrl + 2)
+        ; [2번 탭 + CSMS 조회] 상담 크롬 창 활성화 -> 2번 탭으로 이동 (Ctrl + 2)
+        ;  - 1차(백그라운드 읽기)로 끝났으면 상담 창이 앞 창이 아닐 수 있음 (7.7.x까지는 업무.txt 메모장에서 상담 창으로 '다시' 활성화)
         ;  - 상담 창 활성화에 실패하면 소프트폰 등 다른 크롬 창에 Ctrl+2가 들어가지 않도록 탭 이동 생략
         ;  - v7 결정 c82: Ctrl+2 뒤 창 제목 바뀜 대기(0.2초)와 그 기록 줄을 뺌 - CsmsSearchPhone의 3초(x 대기배율) 대기가 'CSMS 탭'을 확인함
         ;  - [옵션] CSMS조회 = 끄기 (Q3 답 (가)): 2번 탭으로 옮기기까지만 하고 조회는 건너뜀
-        ;    (2번 탭 이동은 CSMS 조회가 생기기 전부터 있던 F1 동작 '메모장 기록 -> 2번 탭 이동')
+        ;    (2번 탭 이동은 CSMS 조회가 생기기 전부터 있던 F1 동작 '메모장 기록 -> 2번 탭 이동' - 7.8.0부터 '추출 -> 2번 탭 이동')
         SetStep(CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동")
         csmsErr := "", csmsNote := ""   ; csmsNote: 조회는 했지만 연락처 종류를 '계약자연락처'로 못 바꾼 경우의 안내 (2026-10-22 사용자 선택: 그래도 조회)
         csms := 0                       ; 7.3.0: CsmsSearchPhone의 out ('조회' 누름·결과 있음/없음·이름·생년월일·주소)
@@ -6140,74 +6040,42 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             csmsErr := "상담 창을 앞으로 가져오지 못함"
 
         if (csmsErr != "") {
-            ; [CSMS 부분 실패] 업무.txt 기록은 끝남 -> 결과는 '완료(…)' + 오류 파일 (design_f1 5장 제안 1 - 남은 일(조회)을 사용자가 해야 하므로 '멈추면 기록')
+            ; [CSMS 부분 실패] 고객정보 추출(HUD)은 끝남 -> 결과는 '완료(…)' + 오류 파일 (design_f1 5장 제안 1 - 남은 일(조회)을 사용자가 해야 하므로 '멈추면 기록')
             ;  - D1(입력칸 커서 판정 불가)도 여기로 옴 / 중지(Esc)는 비상 중지가 따로 기록하므로 제외
             ;  - 7.3.0: '조회'를 누른 뒤(결과 기다림·실사용자 다시 조회)의 실패는 '완료(CSMS 결과 확인 못 함)' - 단계는 그때 단계(MacroStep), 요소 정보에 결과 표 칸·묶음도
+            ;  - 결과 글('완료(…)')은 선입력 판정(KeyQueueExpect)이 보므로 7.8.0에서도 그대로
             if (csmsErr == "중지됨")
                 return
             pressed := IsObject(csms) && csms.pressed
             opt := { result: !CsmsLookupOn ? "완료(2번 탭 이동 못 함)" : pressed ? "완료(CSMS 결과 확인 못 함)" : "완료(CSMS 조회 못 함)"
-                , done: pressed ? BgStopNote : "업무.txt 기록은 끝났습니다 (전화번호는 클립보드에)"   ; 조회 뒤면 그때 단계의 '이미 끝난 일' (CsmsSearchPhone이 정함 - 점검 f1note-4)
+                , done: pressed ? BgStopNote : "고객정보는 HUD에 넣었습니다" (phoneClip ? " (전화번호는 클립보드에)" : "")   ; 조회 뒤면 그때 단계의 '이미 끝난 일' (CsmsSearchPhone이 정함 - 점검 f1note-4)
                 , els: pressed ? { hwnd: targetHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }
                                : { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
-                ; 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 업무.txt 첫 줄 기록은 끝났으므로 툴팁은 완료 꼴 '✅ [F1] 완료 - CSMS 못 함 (로그 확인)'
-                ;  (결과가 '완료(…)'라 멈춤 도우미가 완료 꼴로 - '멈춤'을 보고 F1을 다시 눌러 같은 줄을 또 적지 않게) / 할 일은 로그 'TODO [F1] …'
+                ; 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 고객정보 추출은 끝났으므로 툴팁은 완료 꼴 '✅ [F1] 완료 - CSMS 못 함 (로그 확인)'
+                ;  (결과가 '완료(…)'라 멈춤 도우미가 완료 꼴로 - 7.7.x까지는 '멈춤'을 보고 F1을 다시 눌러 업무.txt에 같은 줄을 또 적지 않게) / 할 일은 로그 'TODO [F1] …'
+                ;  - 7.8.0: 할 일 꼬리 '기록은 끝남, F1 다시 누르지 않기'(업무.txt 중복 막기) -> '고객정보는 HUD에 넣음' / '조회' 뒤 할 일에서 '업무.txt 둘째·셋째 줄'을 뺌
                 , tipWord: !CsmsLookupOn ? "2번 탭 이동 못 함" : pressed ? "CSMS 결과 확인 못 함" : "CSMS 못 함"
-                , todo: (!CsmsLookupOn ? "2번 탭 이동은 직접" : pressed ? "CSMS 결과·업무.txt 둘째·셋째 줄은 직접" : "CSMS 조회는 직접 (전화번호는 클립보드에)")
-                    . " - 기록은 끝남, F1 다시 누르지 않기" }
+                , todo: (!CsmsLookupOn ? "2번 탭 이동은 직접" : pressed ? "CSMS 결과 확인은 직접" : "CSMS 조회는 직접" (phoneClip ? " (전화번호는 클립보드에)" : ""))
+                    . " - 고객정보는 HUD에 넣음" }
             if (!pressed)
                 opt.step := CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동"
             StopMacro(csmsErr, opt)
             return
         }
-        ; [CSMS 결과 -> 업무.txt 둘째·셋째 줄·생년월일] 7.3.0 (사용자 2026-10-27)
-        ;  - 결과 있음: 생년월일 변수 저장 -> 업무.txt 메모장으로 가서 첫 줄 밑에 둘째·셋째 줄 -> 클립보드는 인입번호 -> 상담 크롬 창(CSMS 탭)을 앞으로
-        ;  - 결과 없음: 둘째·셋째 줄 없이 완료 안내 (크롬 창이 그대로 앞)
-        ;  - 7.3.1 (사용자 2026-10-27): 둘째 줄 '이름 종류' + 셋째 줄 주소 (second는 두 줄일 수 있음)
-        ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 완료 툴팁에 둘째·셋째 줄(고객 정보)을 보이지 않음 / 못 넣으면 안내창에 넣을 줄을 보이는 대신
-        ;    클립보드에 '줄바꿈 + 둘째·셋째 줄'을 두고 '클립보드에 있음' (^v를 보내기 전 실패도 - 예전에는 이때 클립보드가 인입번호, 안내창에 넣을 줄)
+        ; [CSMS 결과 -> HUD·생년월일] 7.3.0 (사용자 2026-10-27) / 7.6.0 HUD 값
+        ;  - 결과 있음: 생년월일 변수 저장 + HUD CSMS 이름·종류·주소 (상담 크롬 창(CSMS 탭)이 그대로 앞)
+        ;  - 결과 없음: HUD CSMS 값 없이 완료 안내
+        ;  - 7.8.0 (사용자 2026-11-02): 업무.txt 둘째·셋째 줄('이름 종류' + 주소 - 7.3.0~7.7.x, WriteNotepadSecondLine·CsmsNoteLines) 넣기를 뺌
+        ;    -> 메모장으로 가지 않으므로 끝에 상담 크롬 창을 다시 앞으로 가져오기·클립보드를 인입번호로 다시 넣기도 없음 (클립보드는 위에서 넣은 인입번호 그대로)
         cState := IsObject(csms) ? csms.state : ""
-        second := ""
         if (CsmsLookupOn && cState == "found") {
             CurrentBirthDate := csms.birth
-            ; 7.6.0 (사용자 2026-10-27): HUD 'CSMS'·'주소' 줄과 물결 메뉴 [F3]·[F6] 값 (이름·주소는 한 줄로 고른 값 - 업무.txt 둘째·셋째 줄과 같은 규칙, 저장하지 않음)
-            ;  - 업무.txt 둘째·셋째 줄을 넣기 전에 넣음 (그 줄 넣기가 실패해도 HUD에는 결과가 보임)
+            ; 7.6.0 (사용자 2026-10-27): HUD 'CSMS'·'주소' 줄과 물결 메뉴 [F3]·[F6] 값 (이름·주소는 한 줄로 고른 값 - OneLineText, 저장하지 않음)
             CurrentCsmsName := OneLineText(csms.name), CurrentCsmsKind := csms.kind, CurrentCsmsAddr := OneLineText(csms.addr)
             UpdateHud()
             SaveSessionState()
-            BgStopNote := "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다. 업무.txt 둘째·셋째 줄은 직접 확인해 주세요"   ; (점검 f1note-4 - 고객 정보 없음)
-            second := CsmsNoteLines(csms.name, csms.kind, csms.addr)
-            SetStep("업무.txt 둘째·셋째 줄")
-            sent2 := false
-            noteErr2 := WriteNotepadSecondLine(pasteResult, second, &sent2)
-            clip2 := true   ; ^v 전 실패 때 넣을 줄을 클립보드에 넣었는지 (7.4.0 점검 tips-5 - 들어간 것을 확인한 때만 '클립보드에 있음')
-            if (noteErr2 == "") {
-                try A_Clipboard := phoneNum   ; 지금 규칙: 끝나면 클립보드는 인입번호
-                catch                         ; 7.4.0 점검 fix-3: 클립보드 잠금이면 대입이 오류를 던짐 -> 전역 오류(F1 '멈춤')로 가지 않게 로그 한 줄
-                    Log("F1   업무.txt 둘째·셋째 줄 뒤 클립보드에 인입번호를 넣지 못함 (다른 프로그램이 클립보드를 잡고 있음)")
-            } else if (!sent2) {
-                ; 7.4.0: ^v 전 실패 -> 넣을 줄을 클립보드에 (^v를 보냈는데 확인 안 됨이면 이미 '줄바꿈 + 둘째·셋째 줄' 그대로 - 늦게 붙어도 올바른 줄)
-                ;  - 점검 tips-5: 비우고 넣은 뒤 ClipWait(1초)로 들어간 것을 확인 (다른 프로그램이 클립보드를 잡고 있으면 실패 -> '못 넣음 - 직접 적기')
-                ;  - 점검 fix-3: 클립보드 잠금이면 대입이 오류를 던짐 -> try로 받아 '못 넣음' 갈래로 (비우기만 되고 넣기가 실패해 인입번호가 지워진 경우도 같은 안내)
-                try {
-                    A_Clipboard := ""
-                    A_Clipboard := "`r`n" second
-                    clip2 := ClipWait(1)
-                } catch
-                    clip2 := false
-            }
-            if (noteErr2 != "") {
-                StopMacro(noteErr2, { box: true, boxTitle: sent2 ? "업무.txt 둘째·셋째 줄 확인 필요" : "업무.txt 둘째·셋째 줄 넣기 실패"
-                    , result: sent2 ? "완료(업무.txt 둘째·셋째 줄 확인 안 됨)" : "완료(업무.txt 둘째·셋째 줄 못 넣음)"
-                    , done: "업무.txt 첫 줄 기록과 CSMS 조회는 끝났습니다" (sent2 ? " / 둘째·셋째 줄 붙여넣기(Ctrl+V)는 보냈습니다" : " / 둘째·셋째 줄은 넣지 않았습니다")
-                    , todo: sent2 ? "둘째·셋째 줄 확인 - 없으면 클립보드에 있음, 첫 줄 끝에서 Ctrl+V"
-                          : clip2 ? "클립보드에 있음 - 업무.txt 첫 줄 끝에서 Ctrl+V" : "클립보드에 못 넣음 - 둘째·셋째 줄은 CSMS 화면을 보고 직접 적기" })
-                return
-            }
-            if !ActivateWin(targetHwnd)
-                Log("F1   업무.txt 둘째·셋째 줄 뒤 상담 크롬 창을 앞으로 가져오지 못함")
         }
-        ; [완료 안내] 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '✅ [F1] 완료 - CSMS 계약자' 꼴 - 업무.txt 줄·둘째·셋째 줄(고객 정보)은 보이지 않음
+        ; [완료 안내] 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '✅ [F1] 완료 - CSMS 계약자' 꼴 - 고객 정보(이름·번호·주소)는 보이지 않음
         ;  (결과 있음 = 결과가 나온 연락처 종류 / 결과 없음 = 'CSMS 결과 없음' / 연락처 종류를 못 바꿈 = 뒤에 ' · 종류 못 바꿈')
         cTail := (cState == "found") ? "CSMS " csms.kind : (cState == "none") ? "CSMS 결과 없음" : "CSMS 조회"
         if (!CsmsLookupOn) {
@@ -6223,6 +6091,13 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         } else {
             runResult := "완료"
             Tip("✅ [F1] 완료 - " cTail, 2500)
+        }
+        ; 7.8.0 점검 gap2: 클립보드에 인입번호를 못 넣었으면(다른 프로그램이 잡음) 완료 안내에 덧붙임 + 결과를 경고 붙은 완료로
+        ;  (클립보드에는 F1 전 내용 - 대개 앞 고객 번호 - 이 남아 '끝나면 클립보드 = 지금 고객 번호'로 붙이면 섞임 / 경고 붙은 완료라 미리 누른 키도 취소)
+        if (!phoneClip) {
+            if (runResult == "완료")
+                runResult := "완료(클립보드 못 넣음)"
+            Tip("⚠️ [F1] 완료 - 클립보드에 전화번호 못 넣음 (클립보드 확인)", 4000)
         }
     } finally {
         EndMacro(runResult)   ; 멈춤 도우미가 이미 끝냈으면 아무것도 안 함
@@ -6248,9 +6123,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;    '계약자연락처'로 결과 없음이면 '실사용자연락처'로 한 번 다시 조회한 뒤, 결과가 있으면 이름·생년월일·주소를 out에 담음
 ;    · 연락처 종류 맞추기·번호 입력·'조회'는 CsmsKindAndSearch로 뗌 (첫 조회는 지금 동작 그대로)
 ;    · 다시 조회는 한 번만, 첫 조회 때 실제 콤보 값이 '계약자연락처'일 때만 (못 바꿔 다른 종류로 조회했으면 다시 하지 않음)
-;    · 결과를 끝내 못 가리면 이유를 돌려줌 -> 호출부가 '완료(CSMS 결과 확인 못 함)' + 오류 파일 (업무.txt 첫 줄은 이미 끝남)
+;    · 결과를 끝내 못 가리면 이유를 돌려줌 -> 호출부가 '완료(CSMS 결과 확인 못 함)' + 오류 파일 (고객정보 추출(HUD)은 이미 끝남)
 ;  - out (7.3.0): { pressed('조회'를 눌렀는지), again(실사용자로 다시 조회했는지), state('found'·'none' - 반환 ""일 때), kind('계약자'·'실사용자'), name, birth, addr }
-;    (name·birth·addr는 고객 정보 - 호출부가 업무.txt 둘째·셋째 줄·생년월일 변수에만 씀, 로그에는 글자 수만)
+;    (name·birth·addr는 고객 정보 - 호출부가 HUD 값(CSMS 이름·종류·주소)·생년월일 변수에만 씀, 로그에는 글자 수만 / 7.7.x까지는 업무.txt 둘째·셋째 줄에도)
 ; ==========================================================
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     global IsMacroRunning, BgStopNote
@@ -6298,9 +6173,13 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, pair, "계약자연락처", false, IsCsmsTab, &note, &kindVal, &pre, &preSig)) != "")
         return r
     out.pressed := true
-    ; [이미 끝난 일] 7.3.0 점검 f1note-4: '조회'를 누른 뒤 멈추면 남은 일은 결과 확인과 둘째·셋째 줄 (고객 정보 없음)
-    BgStopNote := "업무.txt 첫 줄·CSMS 조회는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
-    ; [결과 기다림] 7.3.0 (사용자 2026-10-27): 결과 있음·없음이 보일 때까지 최대 5초 x 대기배율 (조회 전 화면이 이미 '결과 없음'이면 1.5초 x 대기배율 더 지켜봄)
+    ; [이미 끝난 일] 7.3.0 점검 f1note-4: '조회'를 누른 뒤 멈추면 남은 일은 결과 확인 (고객 정보 없음)
+    ;  - 7.8.0: '업무.txt 첫 줄'·'업무.txt 둘째·셋째 줄'을 뺌 (업무.txt 기록을 뺌 - 고객정보는 HUD에) / 아래 실사용자 다시 조회 두 문구도 같음
+    ;  - 7.8.0 점검 f14: '(전화번호는 클립보드에 있습니다)'는 클립보드에 그 번호가 실제로 있을 때만 (F1이 넣지 못했으면 F1 전 내용 - 앞 고객 번호일 수 있음)
+    clipTail := ""
+    try clipTail := (A_Clipboard == phoneNum) ? " (전화번호는 클립보드에 있습니다)" : ""
+    BgStopNote := "고객정보 추출·CSMS 조회는 끝났습니다. 결과 확인은 직접 해 주세요" clipTail
+    ; [결과 기다림] 7.3.0 (사용자 2026-10-27): 결과 있음·없음이 보일 때까지 최대 5초 x 대기배율 ('결과 없음'은 조회 뒤 0.5초 x 대기배율이 지나야 받음 - 7.8.0)
     ;  - 점검 csms-1: 조회 전과 화면이 달라진 뒤에만 결과를 받음 (CsmsWaitResult - 앞 고객 이름·주소를 읽지 않게)
     mode := CsmsKindMode(kindVal)
     SetStep("CSMS 결과 기다림")
@@ -6311,19 +6190,19 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         return "'조회' 뒤 결과 있음·없음을 가리지 못함 (" CsmsResultCounts(w.res) ")"
     ; [실사용자 다시 조회] 7.3.0 (사용자 2026-10-26 설계): '계약자연락처'로 결과 없음 -> 연락처 종류만 '실사용자연락처'로 바꿔 한 번 더
     ;  - 입력칸 번호는 남음 (사용자 확인) -> 숫자가 인입번호와 같으면 바로 '조회', 다르면 다시 입력 (CsmsKindAndSearch again)
-    ;  - 다시 결과 없음이면 둘째·셋째 줄 없이 완료 (호출부 안내)
+    ;  - 다시 결과 없음이면 HUD CSMS 값 없이 완료 (호출부 안내)
     if (w.state == "none" && kindVal == "계약자연락처") {
         Log("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
         SetStep("CSMS 실사용자 다시 조회")
         out.again := true
-        BgStopNote := "업무.txt 첫 줄·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+        BgStopNote := "고객정보 추출·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인은 직접 해 주세요" clipTail
         s := 0
         if !WaitUntil(() => (IsCsmsTab() && (s := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s : 0, WaitMs(1500), 100)
             return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
         note2 := ""
         if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, s, "실사용자연락처", true, IsCsmsTab, &note2, &kindVal, &pre, &preSig)) != "")
             return (r == "중지됨") ? r : "'계약자연락처' 결과 없음 -> 다시 조회 못 함: " r
-        BgStopNote := "업무.txt 첫 줄·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인과 업무.txt 둘째·셋째 줄은 직접 해 주세요 (전화번호는 클립보드에 있습니다)"
+        BgStopNote := "고객정보 추출·CSMS 조회(계약자연락처 결과 없음 -> 실사용자연락처)는 끝났습니다. 결과 확인은 직접 해 주세요" clipTail
         mode := "실사용자"
         SetStep("CSMS 실사용자 결과 기다림")
         w := CsmsWaitResult(targetHwnd, phoneNum, mode, pre, preSig)
@@ -6363,8 +6242,8 @@ CsmsResultCounts(r) {
 ; [F1 CSMS 결과 기다림] 7.3.0 (사용자 2026-10-27 / 점검 csms-1 고침)
 ;  - 읽는 곳: CSMS 결과 표·고객 정보 묶음 (FlowScan.ScanCsmsResult를 0.15초마다) / 한도 5초 x 대기배율
 ;  - pre·preSig: '조회'를 누르기 바로 전에 읽은 결과와 서명 (CsmsKindAndSearch - 서명은 메모리만, 로그·Keep에 넣지 않음)
-;  - 결과 없음: 조회 전 화면이 이미 '결과 없음'이었으면(그 읽기가 실패했어도) 조회 뒤 1.5초 x 대기배율 동안은 받지 않음
-;    (그 사이 새 결과가 보이면 결과 있음 - 새 결과가 그려지기 전의 옛 '결과 없음' 화면을 잘못 보지 않게)
+;  - 결과 없음: 조회 뒤 0.5초 x 대기배율 동안은 받지 않음 (7.8.0 - 조회 전 화면이 앞 고객 결과였어도 늘 / 조회 전이 이미 '결과 없음'이면 1초 - 예전: 그때만 1.5초, 평소 0초)
+;    (그 사이 새 결과가 보이면 결과 있음 - 결과가 그려지기 전의 '결과 없음' 화면을 잘못 보지 않게)
 ;  - 결과 있음 (조회한 번호가 보임):
 ;    · 조회 전에도 그 번호가 보였으면(같은 고객 다시 조회) 바로 받음
 ;    · 아니면 고객 목록 서명이 조회 전과 달라졌고 계약 목록도 달라졌을 때 받음 (앞 고객 이름·주소를 읽지 않게)
@@ -6377,9 +6256,15 @@ CsmsResultCounts(r) {
 ;  - 반환 { state: 'found' / 'none' / '' (한도 넘김·중지), res: 마지막 읽기, addrOk, stale }
 ; ==========================================================
 CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
-    start := A_TickCount, hold := WaitMs(1500), last := 0, sig := 0
+    ; noneHold: '조회결과가 없습니다'를 결과 없음으로 받기 전 늘 기다리는 시간 (7.8.0 사용자 2026-11-02 '계약자 결과가 나오기 전에 실사용자로 바뀜' - 0.5초 x 대기배율)
+    ;  - 예전: 조회 전 화면이 이미 '결과 없음'일 때만 1.5초, 앞 고객 결과가 떠 있던 평소에는 0초 -> 조회 직후 잠깐 보이는 '조회결과가 없습니다'를
+    ;    바로 받아 계약자 결과가 그려지기 전에 실사용자로 넘어감 (F1 점검 csms1과 같은 원인) / 사용자: 보통 1초 안에 끝남, 기다림은 0.5초 정도로
+    ;  - 7.8.0 점검 gap1 (사용자 2026-11-02 '그 경우는 1초'): 조회 전 화면이 이미 '결과 없음'이면(실사용자 다시 조회는 늘 이 경우) 1초 x 대기배율
+    ;    (새 결과가 그려질 때까지 옛 '조회결과가 없습니다'가 그대로 보여 0.5초면 그 뒤에 그려지는 결과를 놓침 - 예전 1.5초)
+    ;  - hold(1.5초)는 계약 목록 '계약 없음' 확인에만 그대로 씀 (주소)
     known := (IsObject(pre) && pre.ok && IsObject(preSig))
     wasNone := (!known || pre.none)
+    start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0, sig := 0
     preHit := (known && pre.found)
     custOk := false, conOk := false, noneSince := 0
     Check() {
@@ -6388,7 +6273,7 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
         sig := chkSig
         if (!last.found) {
             custOk := false, conOk := false, noneSince := 0
-            return (last.none && A_TickCount - start >= (wasNone ? hold : 0))
+            return (last.none && A_TickCount - start >= noneHold)
         }
         if (preHit) {                                    ; 같은 번호 다시 조회 - 화면이 그대로여도 그 번호의 결과
             custOk := true, conOk := true
@@ -6413,7 +6298,7 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
         if (last.found) {
             st := "found"
             stale := !custOk                             ; 점검 fix-5: 한도까지 고객 목록 글자가 조회 전과 같아도, 조회 전에는 안 보이던 번호가 보이면 받음 (같은 이름·생년월일의 다른 기록) - 호출부가 로그 꼬리
-        } else if (last.none && A_TickCount - start >= (wasNone ? hold : 0))
+        } else if (last.none && A_TickCount - start >= noneHold)
             st := "none"
     }
     return { state: st, res: last, addrOk: (st == "found" && conOk), stale: stale }
@@ -6638,191 +6523,9 @@ CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
     return ""
 }
 
-; ==========================================================
-; [메모장 기록] 업무.txt 최상단에 인입 정보 1줄 추가
-;  - 반환: "" = 맨 윗줄에 기록된 것을 확인함 / 그 밖 = 멈춘 이유 (고정 문구 - 호출부가 완료로 표시하지 않고 안내창으로 멈춤)
-;  - pasteSent: ^v를 이미 보냈는지 -> 보냈으면 호출부는 클립보드('기록할 줄 + 줄바꿈')를 그대로 둠
-;    (메모장이 늦게 붙여도 올바른 한 줄이 들어가고, 기록이 없으면 사용자가 Ctrl+V로 바로 붙일 수 있음)
-;  - 기록 확인은 매번 시도 (확인되지 않으면 '성공'으로 넘기지 않음)
-;  - v7 결정 c91 (2026-10-23): 다시 시도·대체 판정을 뺌 -> 키 입력 직전 메모장이 앞 창이 아니면 다시 활성화하지 않고 멈춤
-;    / 본문을 읽을 수 없으면 붙이기 전에 멈춤(w102 140ms 대기도 없어짐) / '확인 못 함' 문구는 하나로 (안내창이 '다른 위치면 맨 위로' 안내)
-;  - 결정 w23: 붙여넣기 반영을 확인하면 LastPasteTick을 비움 (비상 중지 때 0.5초 기다리지 않음)
-; ==========================================================
-WriteToNotepad(phone, name, ars, &pasteSent := false) {
-    global WorkFilePath, IsMacroRunning, LastPasteTick
-    pasteSent := false
-
-    lineText := phone . (name != "" ? " " name : "") . (ars != "" ? " " ars : "")
-
-    noteHwnd := GetWorkNotepadHwnd()
-    if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))   ; 탭 메모장: 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 (새로 열어 두 탭으로 갈라지지 않게 - #17 두기)
-        Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
-    if (!noteHwnd) {
-        if !FileExist(WorkFilePath)
-            try FileAppend("", WorkFilePath, "UTF-8")
-        try Run('notepad.exe "' WorkFilePath '"')
-        catch
-            return "메모장(notepad.exe)을 실행하지 못해 기록하지 못했습니다."
-        ; 제목이 정확히 업무.txt인 메모장 창이 뜰 때까지 최대 8초 x 대기배율 (로그인 직후 메모장 첫 실행 지연 대응)
-        ; (다른 메모장 문서가 활성 상태여도 그 창에는 기록하지 않음 / F1 실행 중이라 Esc로 끊을 수 있음)
-        noteHwnd := WaitUntil(GetWorkNotepadHwnd, WaitMs(8000), 100, 1)
-        if (!noteHwnd)
-            return "업무.txt 메모장을 열지 못해 기록하지 못했습니다."
-    }
-    if !ActivateWin(noteHwnd, 2)
-        return "업무.txt 메모장을 앞으로 가져오지 못해 기록하지 못했습니다."
-
-    Sleep(80)
-    A_Clipboard := lineText "`r`n"   ; 줄바꿈까지 한 번에 붙여넣기 (Enter가 붙여넣기보다 먼저 처리돼 줄 순서가 꼬이는 위험 없음)
-    ClipWait(1)
-
-    ; [본문 포커스] WinActivate 전환 시 메모장 상단 메뉴바(Alt 모드)로 포커스가 빠지는 현상을 해제하고 입력 커서를 본문에 고정 (안전장치 #98)
-    ;  [백그라운드] (2026-10-22 사용자 요청 - 마우스 포인터를 움직이지 않음, 예전: 본문 안 한 곳을 마우스로 클릭)
-    ;   - 메뉴 모드 취소(WM_CANCELMODE) -> 본문 컨트롤에 포커스(ControlFocus) -> 실제로 그 컨트롤에 포커스가 간 것을 확인한 뒤 진행
-    ;     (보이는 본문 컨트롤 -> Win11 신형 -> 구형 메모장 순서로, 포커스가 확인되는 것까지 시도)
-    ;   - 확인되지 않으면 마우스로 대신 누르지 않고 기록하지 않음 -> 호출부가 '업무.txt 기록 실패' 안내 (기록할 줄은 클립보드에)
-    eb := NoteEditCtl(noteHwnd)          ; 화면에 보이는 본문 컨트롤 (못 찾으면 0 -> 기존 컨트롤 이름 사용)
-    ctl := 0
-    try SendMessage(0x001F, 0, 0, , "ahk_id " noteHwnd)   ; WM_CANCELMODE
-    for c in NoteBodyIds(eb) {
-        try {
-            ControlFocus(c, "ahk_id " noteHwnd)
-            if (ControlGetFocus("ahk_id " noteHwnd) == ControlGetHwnd(c, "ahk_id " noteHwnd)) {
-                ctl := c
-                break
-            }
-        }
-    }
-    if (!ctl)
-        return "업무.txt 본문에 커서를 넣지 못해 기록하지 않았습니다."
-    Sleep(80)
-
-    ; [키 입력 직전 앞 창 확인] c91 ①: 메모장이 앞 창이 아니면 다시 활성화하지 않고 멈춤 (다른 창에 입력하지 않음 - 기록할 줄은 클립보드에)
-    if !WinActive("ahk_id " noteHwnd)
-        return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 기록하지 않았습니다."
-    ; [붙이기 전 본문 읽기] c91 ②: 포커스를 확인한 그 칸으로 읽음 / 못 읽으면 붙이기 전에 멈춤 (붙었는지 확인할 방법이 없음)
-    ;  (v6는 Ctrl+Home 뒤에 읽었지만 Ctrl+Home은 글을 바꾸지 않아 같은 값 - 키를 보내기 전에 읽어 '못 읽으면 키 없이 멈춤'을 지킴)
-    before := ""
-    try before := ControlGetText(ctl, "ahk_id " noteHwnd)
-    catch
-        return "업무.txt 본문을 읽을 수 없어 기록하지 않았습니다."
-    SendInput("^{Home}")
-    Sleep(80)                            ; 유지: 커서가 맨 앞으로 간 뒤 붙여넣기 (어긋나면 기존 기록 중간에 끼어듦)
-    SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
-    ; [붙여넣기 완료 확인] 맨 윗줄이 기록한 줄이고 나머지는 그대로일 때 (넉넉히 1.5초 x 대기배율, 큰 업무.txt를 너무 자주 읽지 않도록 30ms 이상 간격)
-    if WaitUntil(() => NotePasted(ctl, noteHwnd, before, lineText), WaitMs(1500), 30) {
-        LastPasteTick := 0               ; w23: 반영을 확인했으므로 비상 중지 때 0.5초 기다리지 않음
-        return ""
-    }
-    if (!IsMacroRunning)                 ; 비상 중지
-        return "기록 도중 중지되어 업무.txt 기록을 확인하지 못했습니다."
-    return "업무.txt 맨 윗줄에 기록된 것을 확인하지 못했습니다."   ; c91 ③: 한 번 더 확인·문구 나누기 없음
-}
-
-; [업무.txt 둘째·셋째 줄 글] 7.3.1 (사용자 2026-10-27): 둘째 줄 = '이름 계약자' 또는 '이름 실사용자' / 셋째 줄 = 주소 (쉼표 없음 - 가독성)
-;  - 7.3.0은 한 줄 '이름, 계약자, 주소'였음 -> 업무 PC에서 주소를 셋째 줄로 (사용자 요청)
-;  - kind: 결과가 나온 조회의 연락처 종류 ('계약자' / '실사용자') / 전화번호·생년월일은 쓰지 않음
-;  - 값 안 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로 (한 줄이 깨지지 않게)
-;  - 주소가 빈 값이면 셋째 줄을 넣지 않음 (빈 줄을 만들지 않음 - 7.3.1 개발 결정) / 이름이 빈 값이면 둘째 줄은 종류만
-;  - 반환: 첫 줄 뒤에 붙일 글 (줄 사이는 `r`n, 끝 줄바꿈 없음 - WriteNotepadSecondLine이 앞에 `r`n을 붙임)
-CsmsNoteLines(name, kind, addr) {
-    One(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
-    nm := One(name), ad := One(addr)
-    return ((nm != "") ? nm " " kind : kind) ((ad != "") ? "`r`n" ad : "")
-}
-
-; ==========================================================
-; [업무.txt 둘째·셋째 줄] 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 2): F1이 방금 넣은 맨 윗줄(first) 바로 밑에 CSMS 결과 줄(second)
-;  - 7.3.1 (사용자 2026-10-27): second는 두 줄일 수 있음 (둘째 줄 '이름 종류' + 셋째 줄 주소 - CsmsNoteLines) -> 첫 줄 끝에 '`r`n둘째`r`n셋째'를 한 번에 붙이고
-;    다시 읽어 '첫 줄 + 둘째(·셋째) 줄 + 나머지 그대로'인지 확인 (첫 줄 확인·EM_SETSEL/EM_GETSEL 확인·클립보드 안착은 7.3.0 그대로)
-;    / 업무 PC 7.3.0에서 신형 메모장도 EM_SETSEL로 첫 줄 끝에 넣기가 됨 (사용자 2026-10-27)
-;  - 읽는 곳·쓰는 곳: 업무.txt 메모장 본문 (창·본문 칸 찾기·커서 넣기는 WriteToNotepad와 같음 - 새로 열지는 않음: 첫 줄을 넣은 창이 있어야 함)
-;  - 본문 첫 줄이 방금 넣은 첫 줄과 같을 때만 넣음 (그 사이 사용자가 고쳤거나 다른 문서면 넣지 않음)
-;  - 커서 자리: 자동 줄 바꿈이 켜져 있으면 {Down}·{End}가 화면 줄로 움직여 믿을 수 없음
-;    -> 본문 칸에 EM_SETSEL(첫 줄 글자 수, 같은 값)로 커서를 첫 줄 끝에 두고, EM_GETSEL로 그 자리인지 확인된 때만 붙여넣기
-;       (글자 위치로 움직이므로 줄 바꿈 모양과 상관없음 / 확인이 안 되면 키를 보내지 않고 멈춤 - 짐작: 신형 메모장(RichEditD2DPT)도 두 메시지를 받는지는 업무 PC 확인 전)
-;  - 붙여넣기: 클립보드 = 줄바꿈 + 둘째(·셋째) 줄 -> ^v -> 본문을 다시 읽어 '첫 줄 + 둘째(·셋째) 줄 + 나머지 그대로'인지 확인 (1.5초 x 대기배율, 30ms 이상 간격)
-;    (줄바꿈 표현(\r\n·\r)은 읽은 두 글을 같은 꼴로 바꿔 비교 - NoteNormLines)
-;  - 반환: "" = 넣고 확인함 / 그 밖 = 멈출 이유 (고정 문구 - 고객 정보 없음)
-;  - pasteSent: ^v를 보냈는지 (보냈으면 호출부는 클립보드를 그대로 둠 - 메모장이 늦게 붙여도 올바른 줄, WriteToNotepad와 같음)
-; ==========================================================
-WriteNotepadSecondLine(first, second, &pasteSent := false) {
-    global IsMacroRunning, LastPasteTick
-    pasteSent := false
-    noteHwnd := GetWorkNotepadHwnd()
-    if (!noteHwnd && (noteHwnd := SelectWorkNotepadTab()))
-        Log("NOTE 다른 탭 뒤에 있던 업무.txt 탭을 앞으로 가져옴")
-    if (!noteHwnd)
-        return "업무.txt 메모장을 찾지 못해 둘째·셋째 줄을 넣지 않았습니다."
-    if !ActivateWin(noteHwnd, 2)
-        return "업무.txt 메모장을 앞으로 가져오지 못해 둘째·셋째 줄을 넣지 않았습니다."
-    Sleep(80)
-    ; [본문 포커스] WriteToNotepad와 같음 (메뉴 모드 취소 -> 본문 컨트롤에 포커스 -> 확인)
-    eb := NoteEditCtl(noteHwnd)
-    ctl := 0
-    try SendMessage(0x001F, 0, 0, , "ahk_id " noteHwnd)   ; WM_CANCELMODE
-    for c in NoteBodyIds(eb) {
-        try {
-            ControlFocus(c, "ahk_id " noteHwnd)
-            if (ControlGetFocus("ahk_id " noteHwnd) == ControlGetHwnd(c, "ahk_id " noteHwnd)) {
-                ctl := c
-                break
-            }
-        }
-    }
-    if (!ctl)
-        return "업무.txt 본문에 커서를 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
-    ; [첫 줄 확인] 방금 넣은 줄이 맨 위에 그대로 있을 때만 (대소문자까지 같게 - !==)
-    before := ""
-    try before := ControlGetText(ctl, "ahk_id " noteHwnd)
-    catch
-        return "업무.txt 본문을 읽을 수 없어 둘째·셋째 줄을 넣지 않았습니다."
-    norm := NoteNormLines(before)
-    pos := StrLen(first)
-    if (SubStr(norm, 1, pos + 1) !== first "`n")
-        return "업무.txt 첫 줄이 방금 넣은 줄과 달라 둘째·셋째 줄을 넣지 않았습니다."
-    ; [클립보드 안착] 점검 f1note-2: 비우기 -> 넣기 -> 들어간 것을 확인(ClipWait 1초)한 뒤 짧은 쉼 / 확인이 안 되면 붙이지 않음 (앞 클립보드를 붙이지 않게)
-    ;  - 7.7.1 F1 점검 csms4: try - 클립보드가 1초 넘게 잠기면 대입이 오류 -> 전역 오류 'F1 멈춤'으로 가지 않고 같은 '넣지 못함'으로
-    clipOk := false
-    try {
-        A_Clipboard := ""
-        A_Clipboard := "`r`n" second   ; 줄바꿈까지 한 번에 붙여넣기 (Enter를 따로 보내지 않음)
-        clipOk := ClipWait(1)
-    }
-    if !clipOk
-        return "클립보드에 둘째·셋째 줄을 넣지 못해 둘째·셋째 줄을 넣지 않았습니다."
-    Sleep(30)
-    ; [커서 자리] EM_SETSEL(첫 줄 끝) -> EM_GETSEL(낮은 16비트 = 시작, 높은 16비트 = 끝 / 위치가 65535를 넘으면 -1)로 확인 - 붙이기 바로 전
-    sel := -1
-    try {
-        SendMessage(0x00B1, pos, pos, ctl, "ahk_id " noteHwnd)          ; EM_SETSEL
-        sel := SendMessage(0x00B0, 0, 0, ctl, "ahk_id " noteHwnd)       ; EM_GETSEL
-    }
-    if (sel < 0 || (sel & 0xFFFF) != pos || ((sel >> 16) & 0xFFFF) != pos) {
-        Log("NOTE 업무.txt 첫 줄 끝 커서 확인 안 됨 (첫 줄 " pos "자 / 읽은 자리 " ((sel < 0) ? "없음" : (sel & 0xFFFF) "~" ((sel >> 16) & 0xFFFF)) ")")
-        return "업무.txt 첫 줄 끝에 커서를 둔 것을 확인하지 못해 둘째·셋째 줄을 넣지 않았습니다."
-    }
-    ; [키 입력 직전 앞 창 확인] c91 ①과 같음 (다른 창에 입력하지 않음)
-    if !WinActive("ahk_id " noteHwnd)
-        return "업무.txt 메모장이 앞 창이 아니어서(다른 창이 앞으로 나옴) 둘째·셋째 줄을 넣지 않았습니다."
-    SendInput("^v"), pasteSent := true, LastPasteTick := A_TickCount
-    want := SubStr(norm, 1, pos) "`n" NoteNormLines(second) SubStr(norm, pos + 1)
-    if WaitUntil(() => NoteSecondPasted(ctl, noteHwnd, want), WaitMs(1500), 30) {
-        LastPasteTick := 0               ; w23: 반영을 확인했으므로 비상 중지 때 0.5초 기다리지 않음
-        return ""
-    }
-    if (!IsMacroRunning)
-        return "기록 도중 중지되어 업무.txt 둘째·셋째 줄을 확인하지 못했습니다."
-    return "업무.txt 둘째·셋째 줄이 들어간 것을 확인하지 못했습니다."
-}
-
-; 줄바꿈 표현을 '\n' 하나로 (\r\n·\r -> \n) - 붙이기 전·뒤 본문을 같은 꼴로 비교 (7.3.0)
-NoteNormLines(s) => StrReplace(StrReplace(s, "`r`n", "`n"), "`r", "`n")
-; 본문이 기대한 글(want - NoteNormLines 꼴)과 같은지 (대소문자까지 - ==) / 못 읽으면 거짓
-NoteSecondPasted(ctl, hwnd, want) {
-    try return (NoteNormLines(ControlGetText(ctl, "ahk_id " hwnd)) == want)
-    return false
-}
+; (7.8.0 사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어 - 메모장 로직을 다 빼줘': 업무.txt 쓰기 함수 5개를 뺌
+;  - WriteToNotepad(맨 위 첫 줄)·CsmsNoteLines(둘째·셋째 줄 글)·WriteNotepadSecondLine(첫 줄 밑에 둘째·셋째 줄)·NoteNormLines·NoteSecondPasted(붙인 뒤 확인)
+;  - 라이브러리의 메모장 도구(NotePasted·NoteEditCtl·NoteBodyIds)는 안 쓰여도 남김 (다음에 라이브러리를 고칠 때 지움) / 원문은 git v7.7.2의 이 자리)
 
 ; ##########################################################
 ; ## [파트 7] F2 흐름: 세일즈포스 상담 입력(1부/2부) 및 상담 결과 추천
@@ -6897,7 +6600,8 @@ AiReclickSkipOk(contractNo, aiContract, aiTick, recTick) {
 
 ; ==========================================================
 ; [F2 1부] 계약번호·제품군 -> 상담 화면 구독여부 'Y'·구독계약번호 -> 검색 도구 제품(중)·(소) -> 증상 선택 팝업
-;  - 읽는 곳: 엑셀 선택 셀(계약번호)·오른쪽 셀(제품군) / 셀에 없으면 F2 전 클립보드·업무.txt 현재 고객 블록(확인창)
+;  - 읽는 곳: 엑셀 선택 셀(계약번호)·오른쪽 셀(제품군) / 셀에 없으면 F2 전 클립보드(확인창)
+;    (7.8.0 사용자 2026-11-02: 3차 업무.txt 현재 고객 블록 찾기를 뺌 - F1이 업무.txt에 쓰지 않음)
 ;  - 넣는 곳: 상담 화면 구독여부(콤보 'Y')·구독계약번호 칸, 검색 도구 서랍 제품검색 Search 칸·제품(중)·(소) 행
 ;  - [제품군만] 7.0.3 (사용자 2026-10-26): 선택 셀 값이 계약번호(8자리)가 아니고 [제품매핑]에 있는 제품군이면 계약번호 없이 진행
 ;    -> 오른쪽 셀 복사·확인창·구독여부 'Y'·계약번호 입력을 건너뛰고 '검색 도구 열기'부터 (상담 창 열기·상담 화면 확인은 그대로)
@@ -6961,8 +6665,9 @@ ProcessStep3_Salesforce() {
 
         ; =============================================================
         ; [계약번호 & 제품군 다중 추출]
-        ; 1차: 활성 셀(엑셀/테이블) 직접 복사 / 2차: 직전 클립보드(양식/단일번호) / 3차: 업무.txt의 '현재 고객 블록'(현재 인입번호 줄 ~ 다음 고객 줄 직전)
-        ; 방어: 모든 단계 IsValidContractNo() 공통 검증 (더미/전화번호/형식 불일치 차단) / 2차·3차(간접 추출)는 사용자 확인 후 진행
+        ; 1차: 활성 셀(엑셀/테이블) 직접 복사 / 2차: 직전 클립보드(양식/단일번호)
+        ;  (7.8.0: 3차 업무.txt의 '현재 고객 블록'(현재 인입번호 줄 ~ 다음 고객 줄 직전)을 뺌 - 사용자 2026-11-02, F1이 업무.txt에 쓰지 않음)
+        ; 방어: 모든 단계 IsValidContractNo() 공통 검증 (더미/전화번호/형식 불일치 차단) / 2차(간접 추출)는 사용자 확인 후 진행
         ; [#106] 어디서도 못 찾으면 기억해 둔 계약번호('이전 값')를 쓰지 않고 멈춤 (v7 결정 c106 - 직전 고객 번호가 새 화면에 이어지지 않도록)
         ; =============================================================
         extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := "", productOnly := false
@@ -6973,7 +6678,7 @@ ProcessStep3_Salesforce() {
         if (v != "" && RegExMatch(v, noRx, &mCell) && IsValidContractNo(mCell[1]))
             extractedNo := mCell[1]
         ; [제품군만] 7.0.3 (사용자 2026-10-26): 셀 값이 계약번호가 아니고, 앞뒤 빈칸·줄바꿈을 뺀 한 줄 값이 [제품매핑]에 있는 제품군이면
-        ;  계약번호 없이 그 제품군만으로 진행 (D4와 같은 판정 F2ProductUnmapped / 매핑에 없는 글자면 아래 2차·3차·#106 그대로)
+        ;  계약번호 없이 그 제품군만으로 진행 (D4와 같은 판정 F2ProductUnmapped / 매핑에 없는 글자면 아래 2차·#106 그대로)
         cellProd := Trim(v, " `t`r`n")
         if (extractedNo == "" && cellProd != "" && !RegExMatch(cellProd, "[\r\n]") && !F2ProductUnmapped(cellProd))
             productOnly := true
@@ -7055,20 +6760,7 @@ ProcessStep3_Salesforce() {
                     sourceLabel := "클립보드"
             }
 
-            ; [3차 시도: 업무.txt 현재 고객 블록에서만 탐색 (직전 고객 계약번호 오입력 차단)]
-            ;  - 메모장을 못 읽으면 "" (v7 결정 c17 - 디스크 파일로 대신 읽지 않음) -> 아래 #106 멈춤
-            if (extractedNo == "") {
-                block := ExtractCurrentWorkBlock(GetWorkText(), CurrentPhoneNumber)
-                if (block != "") {
-                    if (RegExMatch(block, labeledBothRx, &mBothFile) && IsValidContractNo(mBothFile[1])) {
-                        extractedNo := mBothFile[1], extractedProduct := Trim(mBothFile[2], " `t`r`n")
-                    } else if (RegExMatch(block, labeledRx, &mFile) && IsValidContractNo(mFile[1])) {
-                        extractedNo := mFile[1]
-                    }
-                    if (extractedNo != "")
-                        sourceLabel := "업무.txt"
-                }
-            }
+            ; (7.8.0 사용자 2026-11-02: [3차 시도: 업무.txt 현재 고객 블록 탐색]을 뺌 - F1이 업무.txt에 쓰지 않으므로 2차에서 못 찾으면 바로 아래 #106 멈춤)
 
             ; 이미 현재 세션에서 사용 중인 계약번호와 같으면 재확인 생략 (같은 고객 F2 재실행 시 불필요한 팝업 방지)
             if (extractedNo != "" && extractedNo == CurrentContractNo) {
@@ -7078,12 +6770,12 @@ ProcessStep3_Salesforce() {
                 needConfirm := true
             } else {
                 ; [#106] 어디서도 못 찾으면 기억해 둔 계약번호('이전 값')를 쓰지 않고 멈춤 (직전 고객 번호가 새 화면에 이어지지 않도록)
-                F2Stop("계약번호 못 찾음 (셀·클립보드·업무.txt)", "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")
+                F2Stop("계약번호 못 찾음 (셀·클립보드)", "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")   ; (7.7.x까지 '(셀·클립보드·업무.txt)')
                 return
             }
         }
 
-        ; [간접 추출 확인] 클립보드/업무.txt에서 찾은 번호는 실제 입력 전 사용자 확인 (시간제한 없음)
+        ; [간접 추출 확인] 클립보드에서 찾은 번호는 실제 입력 전 사용자 확인 (시간제한 없음)
         if (needConfirm) {
             ; 확인창 표시 중에도 IsMacroRunning은 유지 (F2 재진입 / 콜 감시 타이머 끼어들기 차단)
             ; Esc는 IsConfirming 플래그로 비상 중지 대신 확인창 취소로만 동작
@@ -7123,7 +6815,7 @@ ProcessStep3_Salesforce() {
         Configs.Product.Load()   ; 확인창이 떠 있는 동안 고친 [제품매핑]도 반영 (안 바뀌었으면 0ms)
         if F2ProductUnmapped(CurrentProductGroup) {
             ; 점검 C4 (2026-10-24): 설정 파일 자체가 없으면(매핑이 비어 모든 제품군이 여기서 멈춤) 이유·안내를 '설정 파일 없음'으로 나눔
-            ;  - 7.4.0 점검 fix-1 (2026-10-27): 할 일(TODO 로그·오류 파일)은 고정 문구만 - 제품군 원문은 엑셀 셀·클립보드·업무.txt 글이라 고객 정보가 섞일 수 있음
+            ;  - 7.4.0 점검 fix-1 (2026-10-27): 할 일(TODO 로그·오류 파일)은 고정 문구만 - 제품군 원문은 엑셀 셀·클립보드 글이라 고객 정보가 섞일 수 있음
             ;    (원문은 HUD에서 확인 - 위 SaveSessionState·UpdateHud가 이번 값을 보여 줌)
             if !FileExist(SettingsFile)
                 F2Stop("제품매핑에 없는 제품군 (설정 파일 없음)", "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 HUD에서 확인")

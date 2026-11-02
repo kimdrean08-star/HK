@@ -272,7 +272,7 @@ SaveSessionState()
 IsMacroRunning := false
 Check("작업 중에도 바로 씀", IniRead(HudIniFile, "Session", "CustomerName", "?"), "홍길동")
 Check("계약번호 그대로 저장 (7.0.3: 더미 거르기 뺌 - 확인된 번호만 옴)", IniRead(HudIniFile, "Session", "ContractNo", "?"), "23456789")
-Check("ARS 구분 줄 안 씀 (7.0.3)", IniRead(HudIniFile, "Session", "ArsType", "(없음)"), "(없음)")
+Check("ARS 구분 줄도 씀 (7.8.0 점검 f11 - 여기서는 빈 값)", IniRead(HudIniFile, "Session", "ArsType", "(없음)"), "")
 Check("줄바꿈 -> 빈칸", IniRead(HudIniFile, "Session", "ProductGroup", "?"), "정수기 870L")
 Check("비상 중지 0", IniRead(HudIniFile, "Session", "EmergencyStopped", "?"), "0")
 Check("옛 키 지워짐 (구역 통째)", IniRead(HudIniFile, "Session", "OldKey", "(없음)"), "(없음)")
@@ -483,7 +483,7 @@ Check("  인입 줄에만 하이픈 / 전역·물결 메뉴 [F2] 미리보기·�
 CurrentArsVerified := true
 Check("H7 본인확인 -> 이름 뒤 '(확인)' / 물결 [F1] 미리보기·붙일 값은 이름만", HudRows()[1].text "|" TildeMenuRows()[1].text "|" SessionVarText("name"), "홍길동(확인) | 010-1234-5678 | 렌탈해지|[F1]  인입 이름 : 홍길동|홍길동")
 CurrentCustomerName := ""
-Check("  이름 빈 값 -> '(확인)' 없이 '-'", HudRows()[1].text, "- | 010-1234-5678 | 렌탈해지")
+Check("  이름 빈 값 + 본인확인 -> '(확인)'만 (7.8.0 점검 gap3)", HudRows()[1].text, "(확인) | 010-1234-5678 | 렌탈해지")
 CurrentArsVerified := false, CurrentCustomerName := "홍길동"
 Check("  확인 아님 -> 이름만", HudRows()[1].text, "홍길동 | 010-1234-5678 | 렌탈해지")
 ; H3 값 있음 표시 (모든 칸 '-'인 줄만 false -> HudLayout이 회색 777777)
@@ -500,7 +500,7 @@ Check("  CSMS 줄 모두 빈 값(빈칸만 포함)·주소 줄바꿈만 -> 그 �
 CurrentProductGroup := "정수기"
 Check("  제품군 하나만 있어도 CSMS 줄은 값 있음 (일부 칸만 비면 흰색 그대로)", Fl(), "110")
 CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := true
-Check("  인입 줄 모두 빈 값 (본인확인 표시만 남아도) -> 값 없음", Fl() "|" HudRows()[1].text, "010|- | - | -")
+Check("  인입 줄 모두 빈 값 (본인확인 표시만 남아도) -> 값 없음(회색) - 글은 '(확인)' (7.8.0 점검 gap3)", Fl() "|" HudRows()[1].text, "010|(확인) | - | -")
 srcH := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
 Check("H3 HudLayout: 값 없음이면 777777·있으면 White (실행 파일 글)", InStr(srcH, "want := (!row.HasOwnProp(`"filled`") || row.filled) ? `"White`" : `"777777`"") ? 1 : 0, 1)
 Check("H1 HUD 기본 불투명도 225 (HudAlpha·[옵션] 기본값) / +Border / 크기는 안쪽 크기로", (InStr(srcH, "global HudAlpha             := 225") && OptionValue(Map(), "HUD투명도") == 225 && InStr(srcH, "Gui(`"+AlwaysOnTop -Caption +Border +ToolWindow") && InStr(srcH, "HudSetClientSize(HudWidth, h)") && !InStr(srcH, "HudGui.Move(, , HudWidth, h)")) ? 1 : 0, 1)
@@ -557,9 +557,9 @@ SetAll()
 LastRecordedPhone := "01012345678"
 try FileDelete(HudIniFile)
 SaveSessionState()
-Check("새 값(인입유형·CSMS 이름·종류·주소)은 저장 파일에 없음", IniRead(HudIniFile, "Session", "ArsType", "(없음)") IniRead(HudIniFile, "Session", "CsmsName", "(없음)") IniRead(HudIniFile, "Session", "CsmsKind", "(없음)") IniRead(HudIniFile, "Session", "CsmsAddr", "(없음)"), "(없음)(없음)(없음)(없음)")
+Check("새 값(인입유형·본인확인·CSMS 이름·종류·주소)도 저장 파일에 씀 (7.8.0 점검 f11 - 새로고침 뒤에도 HUD에)", IniRead(HudIniFile, "Session", "ArsType", "(없음)") "|" IniRead(HudIniFile, "Session", "CsmsName", "(없음)") "|" IniRead(HudIniFile, "Session", "CsmsKind", "(없음)") "|" IniRead(HudIniFile, "Session", "CsmsAddr", "(없음)"), CurrentArsType "|" CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr)
 f4body := FileRead(HudIniFile)
-Check("  저장 파일에 CSMS 이름·주소 글이 없음", (InStr(f4body, "실사용자") || InStr(f4body, "테헤란로") || InStr(f4body, "렌탈해지")) ? 1 : 0, 0)
+Check("  저장 파일에 CSMS 종류·주소·인입유형 글이 있음 (7.8.0)", (InStr(f4body, "실사용자") && InStr(f4body, "테헤란로") && InStr(f4body, "렌탈해지")) ? 1 : 0, 1)
 LoadSessionState()
 Check("  복원은 기존 값만 (새 값은 메모리 그대로 - F12 뒤에는 처음 빈 값)", CurrentCustomerName "|" CurrentCsmsName, "홍길동|홍길동")
 PrevHwnd := 0, PopupManager.shown := 0
