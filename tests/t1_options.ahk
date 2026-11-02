@@ -5,6 +5,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ; [1단계 흉내 실행] [옵션] 새 키 4개 - 실제 salesforce_auto_v7.ahk에서 뗀 OptionSpecs·ParseOptions·OptionValue·ApplyOptions (t1o_blocks.ahk)
 #Include %A_ScriptDir%\t1o_blocks.ahk
 global HudAlpha := 170, HudGui := "", DefaultSearchTerm := "정수기", RecommendWaitSec := 20, LogEnabled := true, LogEnabledIni := true, LogKeepDays := 14
+global HudFontSize := 14   ; 7.7.2 [옵션] HUD글자크기
 global WaitScale := 1.0, StaleRecheckSec := 10, CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true
 global Logged := [], LabelsRefreshed := 0
 class PopupManager {
@@ -99,4 +100,14 @@ ApplyOptions(Map("같은키간격", 300))
 Check("KeyQ.dupMs 300 + 요약 줄", KeyQ.dupMs "/" (InStr(Logged[Logged.Length], "· 같은키간격 300") > 0), "300/1")
 ApplyOptions(Map())
 Check("KeyQ.dupMs 기본 500", KeyQ.dupMs, 500)
+; 8) [옵션] HUD글자크기 (7.7.2 사용자 2026-11-02 - 기본 14, 8~24, 다음 HUD 만들 때(F12) 반영)
+Check("HUD글자크기 줄 없음 -> 14", OptionValue(Map(), "HUD글자크기"), 14)
+r := ParseOptions("HUD 글자 크기 = 18")
+Check("HUD글자크기 18 받음", r.data["HUD글자크기"] "/" r.warnings.Length, "18/0")
+r := ParseOptions("HUD글자크기 = 40")
+Check("HUD글자크기 40 -> 기본 14 + 경고", r.data["HUD글자크기"] "/" r.warnings.Length, "14/1")
+ApplyOptions(Map("HUD글자크기", 12))
+Check("HudFontSize 12 + 요약 줄", HudFontSize "/" (InStr(Logged[Logged.Length], "· HUD글자크기 12") > 0), "12/1")
+ApplyOptions(Map())
+Check("HudFontSize 기본 14", HudFontSize, 14)
 ExitApp(0)

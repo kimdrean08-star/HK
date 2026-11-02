@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "7.7.1"
+global ScriptVersion        := "7.7.2"
 global HKLibWant            := "7.5.0"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
@@ -81,6 +81,8 @@ global PendingRelease       := ""
 global HudGui               := ""
 global HudRowCtrls          := []
 global HudWidth             := 440
+global HudFontSize          := 14
+global HudFontNow           := 14
 global HudAlpha             := 225
 global IsWaitingCall        := false
 global CallDeferNoticed     := false
@@ -2804,7 +2806,8 @@ static specs := [
 { key: "CSMS조회",   kind: "onoff", def: true },
 { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },
 { key: "단계기록",   kind: "onoff", def: true },
-{ key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 } ]
+{ key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 },
+{ key: "HUD글자크기", kind: "num",  def: 14,          min: 8,   max: 24 } ]
 return specs
 }
 ParseOptions(text) {
@@ -2935,7 +2938,7 @@ return "'===== [옵션] =====' 줄이 없어 옵션 줄(" firstKey " 등 " total
 }
 ApplyOptions(data) {
 global HudAlpha, HudGui, DefaultSearchTerm, RecommendWaitSec, LogEnabled, LogEnabledIni, LogKeepDays
-global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn
+global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, HudFontSize
 static lastSummary := ""
 popupA := OptionValue(data, "팝업투명도")
 hudA   := OptionValue(data, "HUD투명도")
@@ -2958,12 +2961,13 @@ CsmsLookupOn      := OptionValue(data, "CSMS조회")
 F3ResultTarget    := OptionValue(data, "처리결과")
 StepLogOn         := OptionValue(data, "단계기록")
 KeyQ.dupMs        := OptionValue(data, "같은키간격")
+HudFontSize       := OptionValue(data, "HUD글자크기")
 RefreshScreenLabels()
 summary := "팝업투명도 " popupA " · HUD투명도 " hudA " · 추천대기초 " recSec " · 기본검색어 " term
 . " · 로그 " (logOn ? "켜기" : "끄기") (data.Has("로그") ? "" : "(hud_config)") " · 로그보관일 " keep
 . " · 대기배율 " WaitScale " · 재확인초 " StaleRecheckSec " · CSMS조회 " (CsmsLookupOn ? "켜기" : "끄기")
 . " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
-. " · 같은키간격 " KeyQ.dupMs
+. " · 같은키간격 " KeyQ.dupMs " · HUD글자크기 " HudFontSize
 first   := (lastSummary == "")
 changed := (summary != lastSummary) && (!first || data.Count > 0)
 lastSummary := summary
@@ -3425,47 +3429,43 @@ try return RegExMatch(WinGetClass("ahk_id " ControlGetFocus("ahk_id " hwnd)), "^
 return 0
 }
 CreateHudGui() {
-global HudGui, HudIniFile, HudAlpha, HudWidth
+global HudGui, HudIniFile, HudAlpha, HudWidth, HudFontSize, HudFontNow
 if (HudGui != "")
 return
+HudFontNow := HudFontSize
+HudWidth   := Round(440 * HudFontNow / 10)
 HudGui := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Owner +E0x08000000", "CounselingHUD")
 HudGui.BackColor := "141414"
 OnMessage(0x0201, OnHudLButtonDown)
 OnMessage(0x0232, OnHudExitSizeMove)
 hudW := HudWidth
-hudH := 72
+hudH := Round(72 * HudFontNow / 10)
 try hudH := HudLayout()
 catch Any as e
 try Log("HUD  줄 만들기 오류: " e.Message)
 hudPxW := Round(hudW * A_ScreenDPI / 96)
-hudPxH := Round(hudH * A_ScreenDPI / 96)
 posX := A_ScreenWidth - hudPxW - 145
 posY := 0
+saved := false
 try {
 if FileExist(HudIniFile) {
-savedX := IniRead(HudIniFile, "HUD", "X", posX)
-savedY := IniRead(HudIniFile, "HUD", "Y", posY)
+savedX := IniRead(HudIniFile, "HUD", "X", "")
+savedY := IniRead(HudIniFile, "HUD", "Y", "")
 if (IsNumber(savedX) && IsNumber(savedY)) {
 posX := Integer(savedX)
 posY := Integer(savedY)
+saved := true
 }
 }
 }
-onScreen := false
-try {
-Loop MonitorGetCount() {
-MonitorGet(A_Index, &ml, &mt, &mr, &mb)
-if (posX >= ml && posX + hudPxW <= mr && posY >= mt && posY + hudPxH <= mb) {
-onScreen := true
-break
-}
-}
-}
-if (!onScreen) {
-if (posX < 0 || posX > A_ScreenWidth - hudPxW)
+if (saved) {
+if HudPosOnScreen(posX, posY) {
+try Log("HUD  위치 되살림 " posX "," posY " (모니터 " MonitorGetCount() "개)")
+} else {
+try Log("HUD  저장된 위치 " posX "," posY "가 모니터 밖 -> 기본 자리 (모니터 " MonitorGetCount() "개)")
 posX := A_ScreenWidth - hudPxW - 145
-if (posY < 0 || posY > A_ScreenHeight - hudPxH)
 posY := 0
+}
 }
 HudGui.Show("x" posX " y" posY " w" hudW " h" hudH " NoActivate")
 WinSetTransparent(HudAlpha, HudGui)
@@ -3490,9 +3490,14 @@ return
 try {
 IniWrite(currX, HudIniFile, "HUD", "X")
 IniWrite(currY, HudIniFile, "HUD", "Y")
+try Log("HUD  위치 저장 " currX "," currY)
 } catch {
 NoteWriteFail("HUD 위치")
 }
+}
+HudPosOnScreen(x, y) {
+try return DllCall("MonitorFromPoint", "Int64", ((y + 10) << 32) | ((x + 20) & 0xFFFFFFFF), "UInt", 0, "Ptr") != 0
+return false
 }
 UpdateHud() {
 global HudGui, HudWidth
@@ -3564,17 +3569,18 @@ return d
 }
 OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
 HudLayout() {
-global HudGui, HudRowCtrls, HudWidth
-static padX := 10, padY := 6, labW := 44, gap := 3
-valX := padX + labW + 4
+global HudGui, HudRowCtrls, HudWidth, HudFontNow
+f := HudFontNow / 10
+padX := Round(10 * f), padY := Round(6 * f), labW := Round(44 * f), gap := Round(3 * f)
+valX := padX + labW + Round(4 * f)
 valW := HudWidth - valX - padX
 rows := HudRows()
 y := padY
 for i, row in rows {
 if (i > HudRowCtrls.Length) {
-HudGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
+HudGui.SetFont("s" HudFontNow " bold c4FC3F7", "Malgun Gothic")
 lab := HudGui.Add("Text", "x" padX " y" y " w" labW " +0x80")
-HudGui.SetFont("s10 bold cWhite", "Malgun Gothic")
+HudGui.SetFont("s" HudFontNow " bold cWhite", "Malgun Gothic")
 val := HudGui.Add("Text", "x" valX " y" y " w" valW " +0x80")
 HudRowCtrls.Push([lab, val, "White", "4FC3F7"])
 }
@@ -3605,6 +3611,7 @@ c[1].Visible := false, c[2].Visible := false
 return y - gap + padY
 }
 HudTextH(ctrl, text, w) {
+global HudFontNow
 scale := A_ScreenDPI / 96
 h := 0
 hdc := DllCall("GetDC", "Ptr", ctrl.Hwnd, "Ptr")
@@ -3619,7 +3626,7 @@ if (old)
 DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
 DllCall("ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
 }
-return (h > 0) ? Ceil(h / scale) : 18
+return (h > 0) ? Ceil(h / scale) : Round(18 * HudFontNow / 10)
 }
 SetHudVisible(show) {
 global HudGui, HudAlpha

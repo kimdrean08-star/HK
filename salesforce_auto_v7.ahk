@@ -54,6 +54,8 @@
 ;     # 같은 F키를 이 시간(ms) 안에 두 번 누르면 실수로 보고 둘째는 버림 (0~2000, 기본 500 / 0 = 끔 - 7.7.1)
 ;     #  (일부러 같은 키를 이어 미리 누를 때 - F2 -> 증상 F2, F3 -> 발송 F3 - 는 이보다 천천히 / Esc·F12는 해당 없음)
 ;     같은키간격 = 500
+;     # HUD 글자 크기 (8~24, 기본 14 - 7.7.2, 예전 10 / HUD 너비·여백도 같은 비율로 커짐 - F12 새로고침 뒤 반영)
+;     HUD글자크기 = 14
 ; ==========================================================
 
 
@@ -103,7 +105,7 @@ OnError(HandleGlobalError)
 ;    - 라이브러리는 7.5.0 그대로
 ;  - 7.7.0 (사용자 2026-10-27): 실행 파일만 (조작키 선입력 - 작업 중 누른 F키를 순서대로 담아 다음 단계가 준비되면 하나씩 넣음, HUD 아래 '선입력' 줄 - [파트 0-1])
 ;    - 라이브러리는 7.5.0 그대로
-global ScriptVersion        := "7.7.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "7.7.2"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
 global HKLibWant            := "7.5.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
@@ -267,7 +269,9 @@ global PendingRelease       := ""
 ; 실시간 미니 HUD
 global HudGui               := ""
 global HudRowCtrls          := []    ; 7.6.0: HUD 줄마다 [라벨 글 칸, 값 글 칸, 값 칸 글색(H3), 라벨 글색(7.7.0)] (HudLayout이 줄 수만큼 만듦 - 예전 글 칸 하나 HudTextCtrl 대신)
-global HudWidth             := 440   ; 7.6.0: HUD 너비 (논리 px, 예전과 같음 - 높이는 줄 수·주소 줄 바꿈에 따라 HudLayout이 정함)
+global HudWidth             := 440   ; 7.6.0: HUD 너비 (논리 px - 높이는 줄 수·주소 줄 바꿈에 따라 HudLayout이 정함) / 7.7.2: 글자 크기 10 기준 440 -> CreateHudGui가 글자 크기 비율로 정함
+global HudFontSize          := 14    ; 7.7.2 (사용자 2026-11-02 'HUD 크기·글자 크기 키움' - 1.4배): HUD 글자 크기 (예전 10 / [옵션] HUD글자크기, 다음 HUD 만들 때(F12) 반영)
+global HudFontNow           := 14    ; 지금 HUD를 만든 글자 크기 (HudLayout이 글꼴·여백·라벨 칸을 이 비율로 - 옵션이 바뀌어도 F12 전까지 그대로)
 global HudAlpha             := 225   ; HUD 불투명도 (기본 225 - [옵션] HUD투명도 / CreateHudGui·SetHudVisible·ApplyOptions)
                                      ;  (7.6.0 H1 사용자 2026-10-27: 170 -> 225, 팝업과 같음 - 흰 글이 덜 비쳐 진하게 보이게 / HK_설정.txt [옵션]에 'HUD투명도 =' 줄이 있으면 그 값)
 
@@ -4211,7 +4215,8 @@ OptionSpecs() {
         { key: "CSMS조회",   kind: "onoff", def: true },                               ; CsmsLookupOn (v7 - F1 끝 CSMS 조회)
         { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },         ; F3ResultTarget (v7 - "" = F3 처리결과 단계 건너뜀)
         { key: "단계기록",   kind: "onoff", def: true },                               ; StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄, 점검 모드 ②)
-        { key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 } ] ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔)
+        { key: "같은키간격", kind: "num",   def: 500,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔)
+        { key: "HUD글자크기", kind: "num",  def: 14,          min: 8,   max: 24 } ]   ; HudFontSize (7.7.2 사용자 2026-11-02: 기본 14 - 예전 10, 너비·여백도 같은 비율 / 다음 HUD 만들 때(F12) 반영)
     return specs
 }
 
@@ -4373,7 +4378,7 @@ StrayOptionLinesNote(fileText) {
 ;  - v7 새 키 4개: 전역에 넣기만 함 (대기배율 = 다음 조건 대기부터 / 재확인초 = 다음 재확인부터 / CSMS조회 = 다음 F1부터 / 처리결과 = 다음 F3부터)
 ApplyOptions(data) {
     global HudAlpha, HudGui, DefaultSearchTerm, RecommendWaitSec, LogEnabled, LogEnabledIni, LogKeepDays
-    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn
+    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, HudFontSize
     static lastSummary := ""
     popupA := OptionValue(data, "팝업투명도")
     hudA   := OptionValue(data, "HUD투명도")
@@ -4397,13 +4402,14 @@ ApplyOptions(data) {
     F3ResultTarget    := OptionValue(data, "처리결과")   ; v7 - 다음 F3부터 ("" = 처리결과 단계 건너뜀)
     StepLogOn         := OptionValue(data, "단계기록")   ; 사용자 요청 2026-10-24 - 다음 조건 대기부터 (라이브러리 WaitUntil의 'WAIT' 줄)
     KeyQ.dupMs        := OptionValue(data, "같은키간격") ; 7.7.1 - 다음 F키 누름부터 (KeyQueueDup)
+    HudFontSize       := OptionValue(data, "HUD글자크기") ; 7.7.2 - 다음 HUD 만들 때부터 (F12 새로고침 - CreateHudGui, 지금 HUD는 그대로)
     RefreshScreenLabels()               ; v7 - 오류 파일 라벨 목록에 처리결과·기본검색어 이름 (q_answers Q2)
 
     summary := "팝업투명도 " popupA " · HUD투명도 " hudA " · 추천대기초 " recSec " · 기본검색어 " term
              . " · 로그 " (logOn ? "켜기" : "끄기") (data.Has("로그") ? "" : "(hud_config)") " · 로그보관일 " keep
              . " · 대기배율 " WaitScale " · 재확인초 " StaleRecheckSec " · CSMS조회 " (CsmsLookupOn ? "켜기" : "끄기")
              . " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
-             . " · 같은키간격 " KeyQ.dupMs
+             . " · 같은키간격 " KeyQ.dupMs " · HUD글자크기 " HudFontSize
     first   := (lastSummary == "")      ; 이번이 처음 적용인지 (갱신 전에 잡아 둠 - 검토 지적 #20)
     changed := (summary != lastSummary) && (!first || data.Count > 0)
     lastSummary := summary
@@ -5148,9 +5154,12 @@ NotepadBodyFocused(hwnd) {
 ;    · 끌어 옮긴 자리 기억은 그대로 (WM_EXITSIZEMOVE -> SaveHudPosition)
 ; ==========================================================
 CreateHudGui() {
-    global HudGui, HudIniFile, HudAlpha, HudWidth
+    global HudGui, HudIniFile, HudAlpha, HudWidth, HudFontSize, HudFontNow
     if (HudGui != "")
         return
+    ; 7.7.2 (사용자 2026-11-02): 글자 크기([옵션] HUD글자크기, 기본 14)에 맞춰 너비도 같은 비율로 (글자 10일 때 440 - 예전 크기)
+    HudFontNow := HudFontSize
+    HudWidth   := Round(440 * HudFontNow / 10)
 
     ; +E0x08000000 (WS_EX_NOACTIVATE): HUD를 클릭·끌어도 HUD가 활성 창이 되지 않음 -> 작업 창(크롬·메모장) 포커스 유지
     ;  (팝업 메뉴와 같은 방식 / 끌어서 옮기기(WM_NCLBUTTONDOWN)와 끝난 뒤 위치 저장(WM_EXITSIZEMOVE)은 그대로)
@@ -5165,47 +5174,43 @@ CreateHudGui() {
 
     hudW := HudWidth
     ; 7.6.0: 줄 글 칸을 만들고 지금 값으로 높이를 정함 (예전: 가운데 맞춤 글 칸 하나, 높이 32 고정)
-    ;  - 만들다 오류가 나도 시작은 계속 (세 줄 한 줄씩 높이 72 - 로그 한 줄)
-    hudH := 72
+    ;  - 만들다 오류가 나도 시작은 계속 (세 줄 한 줄씩 높이 72 x 글자 크기 비율 - 로그 한 줄)
+    hudH := Round(72 * HudFontNow / 10)
     try hudH := HudLayout()
     catch Any as e
         try Log("HUD  줄 만들기 오류: " e.Message)
-    hudPxW := Round(hudW * A_ScreenDPI / 96)   ; 실제 표시 크기 (창 크기는 배율만큼 커짐, 배율 100%면 440 x 높이)
-    hudPxH := Round(hudH * A_ScreenDPI / 96)
+    hudPxW := Round(hudW * A_ScreenDPI / 96)   ; 실제 표시 너비 (창 크기는 배율만큼 커짐, 배율 100%면 440 - 기본 자리 계산용 / 7.7.2: 높이는 화면 확인에 안 씀)
     posX := A_ScreenWidth - hudPxW - 145 ; 기본 위치: 화면 우측 상단 윈도우 버튼 왼쪽
     posY := 0                            ; 기본 위치: 화면 최상단 밀착
 
     ; 이전에 드래그하여 옮겨둔 위치가 있으면 그대로 복원
+    saved := false
     try {
         if FileExist(HudIniFile) {
-            savedX := IniRead(HudIniFile, "HUD", "X", posX)
-            savedY := IniRead(HudIniFile, "HUD", "Y", posY)
+            savedX := IniRead(HudIniFile, "HUD", "X", "")
+            savedY := IniRead(HudIniFile, "HUD", "Y", "")
             if (IsNumber(savedX) && IsNumber(savedY)) {
                 posX := Integer(savedX)
                 posY := Integer(savedY)
+                saved := true
             }
         }
     }
 
-    ; 화면 범위 내 안착 검증 (해상도 변경/모니터 분리로 인한 오프스크린 증발 방지)
-    ;  - 연결된 모니터 중 하나의 안에 HUD 전체가 들어가면 그대로 (왼쪽 보조 모니터 등 음수 좌표 포함 - 기존: 주 모니터 밖이면 매번 기본 위치로)
-    ;  - 어느 모니터에도 다 들어가지 않으면 기존 판정 그대로 (주 모니터 기준으로 가로/세로를 각각 기본 위치로)
-    ;  - 7.6.0: 높이는 시작 때 값의 높이 (보통 세 줄 - 주소가 길어 늘어난 높이는 이 판정에 넣지 않음)
-    onScreen := false
-    try {
-        Loop MonitorGetCount() {
-            MonitorGet(A_Index, &ml, &mt, &mr, &mb)
-            if (posX >= ml && posX + hudPxW <= mr && posY >= mt && posY + hudPxH <= mb) {
-                onScreen := true
-                break
-            }
-        }
-    }
-    if (!onScreen) {
-        if (posX < 0 || posX > A_ScreenWidth - hudPxW)
+    ; 화면 범위 확인 (해상도 변경·모니터 분리로 HUD가 화면 밖에 뜨는 것 방지)
+    ;  - 7.7.2 (사용자 2026-11-02 '보조 모니터에 둔 HUD가 F12·다시 켜면 처음 자리로'): 저장된 왼쪽 위 점(조금 안쪽 +20,+10)이
+    ;    어느 모니터 안이면 그대로 (HudPosOnScreen - MonitorFromPoint, 저장할 때 WinGetPos와 같은 좌표 기준)
+    ;    예전: HUD 전체(주 모니터 배율로 셈한 크기)가 모니터 하나 안에 다 들어가야 했음 -> AHK v2는 모니터별 배율을 따로 다루지 않아
+    ;    배율이 다른 보조 모니터에서는 좌표·크기가 어긋나 검사에 떨어지고 기본 자리로 돌아간 것으로 짐작 (도움말 DPIScaling - 업무 PC 로그로 확인)
+    ;  - 어느 모니터에도 없으면 기본 자리 (모니터를 뺀 경우 등) / 로그 'HUD  위치 …' 한 줄 (좌표·모니터 수만 - 고객 정보 없음)
+    if (saved) {
+        if HudPosOnScreen(posX, posY) {   ; (try 한 줄 뒤 else는 try의 else로 읽힘 - 중괄호로 감쌈)
+            try Log("HUD  위치 되살림 " posX "," posY " (모니터 " MonitorGetCount() "개)")
+        } else {
+            try Log("HUD  저장된 위치 " posX "," posY "가 모니터 밖 -> 기본 자리 (모니터 " MonitorGetCount() "개)")
             posX := A_ScreenWidth - hudPxW - 145
-        if (posY < 0 || posY > A_ScreenHeight - hudPxH)
             posY := 0
+        }
     }
 
     HudGui.Show("x" posX " y" posY " w" hudW " h" hudH " NoActivate")
@@ -5235,9 +5240,18 @@ SaveHudPosition() {
     try {
         IniWrite(currX, HudIniFile, "HUD", "X")
         IniWrite(currY, HudIniFile, "HUD", "Y")
+        try Log("HUD  위치 저장 " currX "," currY)   ; 7.7.2: 끌어 옮긴 뒤·F8로 숨길 때 (좌표만 - 위치 되살림 확인용)
     } catch {
         NoteWriteFail("HUD 위치")
     }
+}
+
+; [HUD 자리가 화면 안인지] 7.7.2 - 왼쪽 위 점에서 조금 안쪽(+20, +10)이 어느 모니터 안이면 true (MonitorFromPoint, 모니터 없음 = 0)
+;  - WinGetPos·Show와 같은 좌표 기준(이 스크립트의 DPI 방식)으로 보므로 배율이 다른 보조 모니터에서도 저장한 자리를 그대로 받음
+;  - HUD가 모니터 끝에 조금 걸쳐도 받음 (끌어서 옮길 수 있으면 됨)
+HudPosOnScreen(x, y) {
+    try return DllCall("MonitorFromPoint", "Int64", ((y + 10) << 32) | ((x + 20) & 0xFFFFFFFF), "UInt", 0, "Ptr") != 0   ; MONITOR_DEFAULTTONULL
+    return false
 }
 
 ; [HUD 갱신] 지금 값으로 줄 글·높이를 다시 정함 (7.6.0 - HudLayout) -> HUD 창은 높이만 바뀜 (왼쪽 위 자리·너비 그대로)
@@ -5351,20 +5365,23 @@ OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), "
 ;  - 글 칸은 줄 수만큼 처음 한 번 만들고(HudRowCtrls) 다음부터는 글·자리만 바꿈 / 줄이 줄면 남는 칸은 숨김
 ;    (7.7.0 '선입력' 줄처럼 HudRows에 줄을 더하면 칸이 더 생김 - 그 줄이 사라지면 칸은 숨김)
 ;  - 글 칸은 '&'를 그대로 보임 (SS_NOPREFIX 0x80) / 글 칸에 SS_NOTIFY가 없어 클릭은 HUD 창으로 감 (끌어 옮기기 그대로)
-;  - 자리(논리 px - 화면 배율 100% 기준, Gui가 배율만큼 키움): 위아래 여백 6 · 라벨 칸 x10 너비 44 · 값 칸 x58 너비 372 · 줄 사이 3
-;    (글꼴 맑은 고딕 10 굵게 - 예전 HUD 글과 같음 / 한 줄 높이는 글꼴로 잼 - 짐작: 약 18)
+;  - 자리(논리 px - 화면 배율 100% 기준, Gui가 배율만큼 키움): 글자 10일 때 위아래 여백 6 · 라벨 칸 x10 너비 44 · 값 칸 x58 너비 372 · 줄 사이 3
+;    (글꼴 맑은 고딕 굵게 / 한 줄 높이는 글꼴로 잼 - 짐작: 글자 10에서 약 18)
+;  - 7.7.2 (사용자 2026-11-02 'HUD 크기·글자 크기 키움'): 글자 크기 HudFontNow(기본 14 - [옵션] HUD글자크기)에 맞춰 여백·라벨 칸·너비를 같은 비율로
+;    (라벨 '선입력'은 글자 10 굵게 39px -> 라벨 칸 44에 들어감, 같은 비율이라 크기가 바뀌어도 들어감)
 HudLayout() {
-    global HudGui, HudRowCtrls, HudWidth
-    static padX := 10, padY := 6, labW := 44, gap := 3
-    valX := padX + labW + 4
+    global HudGui, HudRowCtrls, HudWidth, HudFontNow
+    f := HudFontNow / 10
+    padX := Round(10 * f), padY := Round(6 * f), labW := Round(44 * f), gap := Round(3 * f)
+    valX := padX + labW + Round(4 * f)
     valW := HudWidth - valX - padX
     rows := HudRows()
     y := padY
     for i, row in rows {
         if (i > HudRowCtrls.Length) {
-            HudGui.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
+            HudGui.SetFont("s" HudFontNow " bold c4FC3F7", "Malgun Gothic")
             lab := HudGui.Add("Text", "x" padX " y" y " w" labW " +0x80")
-            HudGui.SetFont("s10 bold cWhite", "Malgun Gothic")
+            HudGui.SetFont("s" HudFontNow " bold cWhite", "Malgun Gothic")
             val := HudGui.Add("Text", "x" valX " y" y " w" valW " +0x80")
             HudRowCtrls.Push([lab, val, "White", "4FC3F7"])   ; [3] 값 칸 글색 (7.6.0 H3 - 흰색으로 만듦) / [4] 라벨 글색 (7.7.0 - 하늘색으로 만듦)
         }
@@ -5401,8 +5418,9 @@ HudLayout() {
 ; [HUD 글 높이] 글 칸(ctrl)의 글꼴로 text를 너비 w(논리 px)에서 줄 바꿈 했을 때의 높이 (논리 px)
 ;  - 계산만 (DrawText DT_CALCRECT - 화면에 그리지 않음) / 글 칸(Text, SS_LEFT·SS_NOPREFIX)이 그릴 때와 같은 규칙: 낱말 단위 줄 바꿈 + 탭 펼침 + '&' 그대로
 ;  - DrawText는 실제 픽셀이라 화면 배율(A_ScreenDPI / 96)로 바꿔 넘기고 받음 (Gui 자리·크기는 배율 전 논리 px)
-;  - 계산을 못 하면 18 (한 줄 - 주소가 길면 아래가 잘려 보일 수 있음)
+;  - 계산을 못 하면 18 x 글자 크기 비율 (한 줄 - 주소가 길면 아래가 잘려 보일 수 있음)
 HudTextH(ctrl, text, w) {
+    global HudFontNow
     scale := A_ScreenDPI / 96
     h := 0
     hdc := DllCall("GetDC", "Ptr", ctrl.Hwnd, "Ptr")
@@ -5417,7 +5435,7 @@ HudTextH(ctrl, text, w) {
             DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
         DllCall("ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
     }
-    return (h > 0) ? Ceil(h / scale) : 18
+    return (h > 0) ? Ceil(h / scale) : Round(18 * HudFontNow / 10)
 }
 
 ; [HUD 표시 / 숨김] F8 일시정지와 함께 바뀜 (기존 F7 HUD 토글을 F8에 합침 - 2026-10-21 사용자 요청)

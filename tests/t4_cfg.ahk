@@ -603,5 +603,13 @@ FakePasteRes := 1
 Check("붙여넣기 확인 안 됨 멈춤 -> 'VAR' 줄은 멈춤 전 작업 로그에 / 할 일 '물결 키 메뉴로'", (LogLines.Length >= 2 ? LogLines[2] : "") "|" (StopCalls.Length ? StopCalls[1].opt.todo : ""), "VAR  붙일 값: 주소 (5자)|칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 물결 키 메뉴로 다시)")
 Check("  원래 클립보드는 되돌린 뒤 (백업 비움)", Step4ClipBakText Step4ClipBakAll, "")
 
+; 7.7.2 HUD 자리가 화면 안인지 (사용자 2026-11-02 '보조 모니터에 둔 HUD가 F12 뒤 처음 자리로' - 저장된 왼쪽 위 점이 어느 모니터 안이면 그대로)
+MonitorGet(MonitorGetPrimary(), &ml, &mt, &mr, &mb)
+Check("HudPosOnScreen: 주 모니터 안 -> 참 / 오른쪽 아래 끝에 걸침 -> 참 / 멀리 밖 -> 거짓", HudPosOnScreen(ml + 100, mt + 100) "|" HudPosOnScreen(mr - 25, mb - 15) "|" HudPosOnScreen(-99999, -99999) HudPosOnScreen(99999, 99999), "1|1|00")
+Loop MonitorGetCount() {   ; 이 PC의 모든 모니터 (보조 모니터 음수 좌표 포함)
+    MonitorGet(A_Index, &l, &t, &r, &b)
+    Check("  모니터 " A_Index " 안쪽 -> 참", HudPosOnScreen(l + 50, t + 50), 1)
+}
+
 Out(Fails ? "실패 " Fails "건" : "모두 통과")
 ExitApp(Fails ? 1 : 0)
