@@ -9,6 +9,7 @@ ErrOut(e, mode) {
 ; [4단계 흉내 실행] cfgtest\t_cfg.ahk를 v7 실제 블록(make_t4.ps1 -> t4_blocks.ahk)으로 바꾼 것 - 창·키·클립보드 안 건드림
 #Include t4_blocks.ahk
 #Include t4p_blocks.ahk   ; 7.6.0 점검 menu1: 실제 PasteToWorkWindow (이름 RealPasteToWorkWindow - make_t4.ps1)
+#Include t4m_blocks.ahk   ; 0.1.0 고침 검증: HUD 누름·끌기·뗌 메시지 함수·설정 창 저절로 닫힘 (창·마우스·타이머 가짜 - 10-3절)
 
 ; ---------- 가짜 함수·전역 ----------
 global LogLines := [], TipLines := [], StopCalls := [], Warned := []
@@ -72,9 +73,88 @@ class PopupManager {
 ; 7.6.0 HUD 새 값 (HudRows·물결 메뉴·변수삭제가 씀)
 global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentArsVerified := false   ; (+ H7 본인확인)
 global CurrentCsmsPhone := ""   ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호' - 숫자만)
+; 0.1.0 HUD 칸 복사·HUD 설정 창 (HudLoadLook·ActiveWorkWin·ApplyOptions가 봄 / 물결 메뉴 [F9]는 가짜 HudSettingsFromMenu)
+global HudAlphaUser := 0, HudClickThrough := false, HudSetGui := "", HudSetPrevHwnd := 0, HudCellMap := [], MenuSetOpened := 0, MenuSetState := ""
+global HudSetNum := "", HudSetBtn := "", HudSetCloseBtn := "", HudSetOpenAlpha := 0, HudPress := { on: false, cap: false, cx: 0, cy: 0, up: 0 }
+global Step3ClipBak := "", Step3ClipBakAll := "", HudTips := [], FocusN := 0, DestroyN := 0
+; 0.1.0 점검 docs-5: 불릴 때 '고른 작업 표시'(PopupManager.Busy)·'F키 넣는 중'(KeyQ.starting)을 기록 -> 풀린 뒤 불렸는지 검사
+HudSettingsFromMenu() {
+    global MenuSetOpened, MenuSetState
+    MenuSetOpened += 1
+    MenuSetState := (PopupManager.Busy ? 1 : 0) "|" KeyQ.starting
+}
+; 0.1.0 HUD 툴팁(HudTip - 2번 툴팁) 가짜: 번호와 글만 적음 (지우기는 적지 않음)
+FakeToolTip(msg := "", x := "", y := "", n := 1) {
+    global HudTips
+    if (msg != "")
+        HudTips.Push(n ":" msg)
+}
+; 설정 창 가짜 단추·창 (창 없이 - Focus·Destroy는 부른 수만)
+FakeFocus(*) {
+    global FocusN
+    FocusN += 1
+}
+FakeDestroy(*) {
+    global DestroyN
+    DestroyN += 1
+}
+; 0.1.0 고침 검증 press-2·set-2: t4m_blocks의 창·마우스·타이머 가짜 (부른 순서를 MSeq에 - 창을 만들거나 마우스를 잡지 않음)
+;  MVisible = HUD가 보임 / MDown = 왼쪽 버튼 누름 / MCurX·MCurY = 커서(화면) / MCapture = 지금 마우스를 잡은 창 / MWin = HUD 자리·크기
+global MSeq := [], MVisible := 1, MDown := 1, MCurX := 0, MCurY := 0, MCapture := 0, MWin := [1000, 0, 600, 150]
+FakeDllCall(fn, args*) {
+    global MSeq, MVisible, MCurX, MCurY, MCapture
+    switch fn {
+        case "IsWindowVisible":
+            return MVisible
+        case "GetCursorPos":
+            NumPut("Int", MCurX, "Int", MCurY, args[2])
+            return 1
+        case "SetCapture":
+            MSeq.Push("SetCapture"), MCapture := args[2]
+            return 0
+        case "GetCapture":
+            return MCapture
+        case "ReleaseCapture":
+            MSeq.Push("ReleaseCapture"), MCapture := 0
+            return 1
+        case "GetSystemMetrics":
+            return 4
+    }
+    return 0
+}
+FakeGetKeyState(k, mode := "") => MDown
+FakeWinGetPos(&x := 0, &y := 0, &w := 0, &h := 0, win*) {
+    x := MWin[1], y := MWin[2], w := MWin[3], h := MWin[4]
+}
+FakeWinMove(x := "", y := "", w := "", h := "", win*) {
+    global MSeq
+    MSeq.Push("Move:" x "," y)
+}
+FakePostMessage(msg, wp := 0, lp := 0, ctl := "", win*) {
+    global MSeq
+    MSeq.Push("Post:" Format("0x{:X}", msg))
+}
+FakeSetTimer(fn, period := "") {
+    global MSeq
+    MSeq.Push("Timer:" ((Type(fn) == "BoundFunc") ? "BoundFunc" : fn.Name) ":" period)
+}
+FakeOnMessage(msg, fn, mt := 1) {
+    global MSeq
+    MSeq.Push("OnMsg:" Format("0x{:X}", msg) ":" mt)
+}
+MSeqText() {
+    s := ""
+    for x in MSeq
+        s .= ((A_Index > 1) ? "|" : "") x
+    return s
+}
+LP(x, y) => ((y & 0xFFFF) << 16) | (x & 0xFFFF)
+; 가짜 글 너비 (HudCellEntry 시험 - 글자마다 10px, 창 없이): 실제는 값 칸 글꼴로 DrawText
+HudTextW(ctrl, text) => StrLen(text) * 10
 ; 7.6.0 점검 menu1: RealPasteToWorkWindow 시험용 가짜 (클립보드·작업 시작/끝·붙여넣기 확인 - 창·키를 건드리지 않음, PrevHwnd 0이면 창 전환 없음)
 global FakeClipboard := "원래", FakePasteRes := 1
-FakeClipWait(*) => true
+global FakeClipOk := true   ; 0.1.0 HudClickCell 시험: false면 클립보드에 못 넣음 흉내
+FakeClipWait(*) => FakeClipOk
 FakeClipboardAll() => "ALL"
 CanStartMacro(quiet := false) => !(IsMacroRunning || IsConfirming)
 BeginMacro(name, keep := false) {
@@ -584,13 +664,13 @@ IsMacroRunning := false, IsConfirming := false
 ShowTildeMenu()
 tc := PopupManager.shown
 Check("물결 메뉴가 뜸 (id tilde)", IsObject(tc) ? tc.id : "", "tilde")
-Check("  키 순서 F1~F8 / 아래 안내 '[F1 ~ F8] 선택'", PopupKeys(tc) "|" (IsObject(tc) ? tc.footer : ""), "F1 F2 F3 F4 F5 F6 F7 F8|[F1 ~ F8] 선택   |   [Esc] 닫기")
-Check("  줄 글 (값 미리보기)", PopupRowsText(tc), "[F1]  인입 이름 : 홍길동`n[F2]  전화번호 : 01012345678`n[F3]  CSMS 이름 : 홍길동`n[F4]  계약자 전화번호 : 01098765432`n[F5]  생년월일 : 19900101`n[F6]  계약번호 : 23456789`n[F7]  주소 : 서울 강남구 테헤란로 1 A동…`n[F8]  🧹 변수삭제 (전체 초기화)`n")
+Check("  키 순서 F1~F9 / 아래 안내 '[F1 ~ F9] 선택' (0.1.0 [F9] HUD 설정)", PopupKeys(tc) "|" (IsObject(tc) ? tc.footer : ""), "F1 F2 F3 F4 F5 F6 F7 F8 F9|[F1 ~ F9] 선택   |   [Esc] 닫기")
+Check("  줄 글 (값 미리보기)", PopupRowsText(tc), "[F1]  인입 이름 : 홍길동`n[F2]  전화번호 : 01012345678`n[F3]  CSMS 이름 : 홍길동`n[F4]  계약자 전화번호 : 01098765432`n[F5]  생년월일 : 19900101`n[F6]  계약번호 : 23456789`n[F7]  주소 : 서울 강남구 테헤란로 1 A동…`n[F8]  🧹 변수삭제 (전체 초기화)`n[F9]  ⚙ HUD 설정 (투명도·클릭 통과)`n")
 Check("  PrevHwnd = 열 때 앞 창 (붙일 창)", PrevHwnd == WinActive("A") ? 1 : 0, 1)
 ; 고르면 그 값을 붙임 (VarPick -> PasteToWorkWindow '변수')
 picks := "", items := ""
 for rw in tc.rows
-    if (rw.HasOwnProp("key") && rw.key != "F8") {
+    if (rw.HasOwnProp("key") && rw.key != "F8" && rw.key != "F9") {
         Pasted := [], PastedItems := []
         rw.action.Call()
         picks .= rw.key "=" (Pasted.Length ? Pasted[1] : "") " "
@@ -598,6 +678,29 @@ for rw in tc.rows
     }
 Check("  F1~F7 고르면 각 값을 붙임 ([F4] 계약자 전화번호는 숫자 그대로)", Trim(picks), "F1=변수:홍길동 F2=변수:01012345678 F3=변수:홍길동 F4=변수:01098765432 F5=변수:19900101 F6=변수:23456789 F7=변수:서울 강남구 테헤란로 1 A동 101호")
 Check("  붙여넣기에 넘기는 항목 이름 (로그 'VAR' 줄용 - 고객 값 아님)", items, "인입 이름/전화번호/CSMS 이름/계약자 전화번호/생년월일/계약번호/주소/")
+; 0.1.0 [F9] HUD 설정 -> 바로 열지 않고 메뉴가 닫히고 고른 작업 표시가 풀린 뒤(타이머 30ms 한 번) 설정 창 (가짜 HudSettingsFromMenu)
+f9 := 0
+for rw in tc.rows
+    if (rw.HasOwnProp("key") && rw.key == "F9")
+        f9 := rw
+MenuSetOpened := 0, MenuSetState := "", Pasted := []
+; (실제 길 흉내: KeyDispatch가 F키 넣는 중 표시(KeyQ.starting)를, HandleKey가 고른 작업 표시(Busy)를 켠 채 동작을 부르고 끝에 끔)
+PopupManager.Busy := true, KeyQ.starting := 1
+if IsObject(f9)
+    f9.action.Call()
+nowCnt := MenuSetOpened
+PopupManager.Busy := false, KeyQ.starting := 0
+Sleep(100)
+Check("  0.1.0 [F9] HUD 설정 -> 그 자리에서는 안 열고 타이머로 한 번 / 붙여넣기 없음 / 글색", nowCnt "|" MenuSetOpened "|" Pasted.Length "|" (IsObject(f9) ? f9.color : ""), "0|1|0|90CAF9")
+Check("  0.1.0 점검 docs-5: 설정 창을 여는 때는 고른 작업 표시(Busy)·F키 넣는 중(starting)이 풀린 뒤", MenuSetState, "0|0")
+; 0.1.0 점검 settings-4·5: HUD 설정 창이 앞이면 물결 메뉴·F4 이력셋이 먼저 설정 창을 닫고(앞에 있던 창 되돌림) 지금 앞 창을 붙일 창으로 (ActiveWorkWin)
+;  (가짜 설정 창 = 지금 앞 창 번호 / 되돌릴 창은 0 - 시험이 다른 창을 앞으로 가져오지 않게. 되돌리는 판정은 HudSetRestoreTarget 시험 10-2절)
+HudSetGui := { Hwnd: WinActive("A"), Destroy: FakeDestroy }, HudSetPrevHwnd := 0, PrevHwnd := 0, PopupManager.shown := 0, DestroyN := 0
+HudAlpha := 225, HudAlphaUser := 0, HudSetOpenAlpha := 225
+ShowTildeMenu()
+Check("  0.1.0 설정 창이 앞 -> 물결 메뉴가 먼저 설정 창을 닫음 (창 없앰·비움) · PrevHwnd = 지금 앞 창 · 메뉴는 뜸", DestroyN "|" (HudSetGui == "") "|" (PrevHwnd == WinActive("A") ? 1 : 0) "|" (IsObject(PopupManager.shown) ? PopupManager.shown.id : ""), "1|1|1|tilde")
+HudSetGui := ""
+Check("  0.1.0 설정 창 없음 -> 지금 앞 창 (닫지 않음)", (ActiveWorkWin() == WinActive("A") ? 1 : 0) "|" DestroyN, "1|1")
 ; 빈 값 -> 회색·키 없음
 CurrentCsmsName := "", CurrentCsmsAddr := "", CurrentContractNo := "", CurrentCsmsPhone := ""
 PopupManager.shown := 0
@@ -608,7 +711,7 @@ for rw in tc.rows
     if (rw.HasOwnProp("text") && !rw.HasOwnProp("key"))
         grayRows .= rw.text "(" rw.color ") "
 Check("빈 값 줄은 회색·키 없음 (CSMS 이름·계약자 전화번호·계약번호·주소)", Trim(grayRows), "[F3]  CSMS 이름 : -(666666) [F4]  계약자 전화번호 : -(666666) [F6]  계약번호 : -(666666) [F7]  주소 : -(666666)")
-Check("  고를 수 있는 키 = 값 있는 줄 + F8", PopupKeys(tc), "F1 F2 F5 F8")
+Check("  고를 수 있는 키 = 값 있는 줄 + F8·F9", PopupKeys(tc), "F1 F2 F5 F8 F9")
 ; '&'는 '&&'로 (팝업 글 칸이 & 를 밑줄로 먹음) / 긴 값은 18자까지
 CurrentCustomerName := "R&D 홍길동"
 Check("  '&' -> '&&'", TildeMenuRows()[1].text, "[F1]  인입 이름 : R&&D 홍길동")
@@ -662,6 +765,261 @@ CurrentArsVerified := true
 ResetSessionVariables()   ; F3 팝업 [F3]·[F4] 보내기 뒤와 같은 함수
 Check("ResetSessionVariables(F3 보내기 뒤) -> 새 값도 지움 (H7 본인확인·계약자 전화번호 포함) / 세 줄 모두 값 없음(H3 회색)", CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentCsmsAddr CurrentCsmsPhone "|" CurrentArsVerified "|" Fl(), "|0|000")
 try FileDelete(HudIniFile)
+
+; ---------- 10-2) 0.1.0 HUD 칸 복사·HUD 설정 창 (사용자 2026-11-02 '칸을 누르면 클립보드로 · 투명도 슬라이드 · 클릭 통과 단추') ----------
+;  (누름·타이머·클립보드 넣기·설정 창 만들기는 창이 있어야 해 흉내 실행 못 함 - 순수 함수·저장 값 읽기·실행 파일 글만)
+Out("10-2) HUD 칸 복사·설정 창 (0.1.0)")
+CellsText(r) {
+    s := ""
+    for c in (r.HasOwnProp("cells") ? r.cells : [])
+        s .= ((A_Index > 1) ? " / " : "") c.name "=" c.copy
+    return r.HasOwnProp("cells") ? s : "(칸 없음)"
+}
+CellsJoin(r) {
+    s := ""
+    for c in r.cells
+        s .= ((A_Index > 1) ? " | " : "") c.t
+    return s
+}
+SetAll()
+KeyQ.list := ["F1", "F4"]
+r := HudRows()
+Check("cells: 인입 줄 (이름·숫자만 번호·인입유형)", CellsText(r[1]), "인입 이름=홍길동 / 전화번호=01012345678 / 인입유형=렌탈해지")
+Check("  CSMS 줄 실사용자 (이름·계약자 전화번호 숫자만·구분) / 주소 줄 하나 / 선입력 줄 칸 없음", CellsText(r[2]) "|" CellsText(r[3]) "|" CellsText(r[4]), "CSMS 이름=홍길동 / 계약자 전화번호=01098765432 / CSMS 구분=실사용자|주소=서울 강남구 테헤란로 1 A동 101호|(칸 없음)")
+Check("  칸 글을 ' | '로 이으면 줄 글과 같음 (세 줄)", (CellsJoin(r[1]) == r[1].text) (CellsJoin(r[2]) == r[2].text) (CellsJoin(r[3]) == r[3].text), "111")
+KeyQ.list := []
+CurrentArsVerified := true, CurrentCsmsKind := "계약자", CurrentCsmsName := "김철수"
+r := HudRows()
+Check("  본인확인 -> 보이는 글 '홍길동(확인)'·넣을 글 이름만 / 계약자 -> 번호 칸 없음 (두 칸)", r[1].cells[1].t "|" r[1].cells[1].copy "|" CellsText(r[2]) "|" (CellsJoin(r[2]) == r[2].text), "홍길동(확인)|홍길동|CSMS 이름=김철수 / CSMS 구분=계약자|1")
+CurrentCustomerName := "", CurrentPhoneNumber := " ", CurrentCsmsAddr := "서울`n강남구"
+r := HudRows()
+Check("  빈 값 -> 보이는 글 '(확인)'·'-' / 넣을 글 '' / 주소는 한 줄로", r[1].cells[1].t "|" r[1].cells[1].copy "|" r[1].cells[2].t "|" r[1].cells[2].copy "|" r[3].cells[1].copy, "(확인)||-||서울 강남구")
+; HudCellBounds: ' | ' 가운데가 경계 / 마지막 칸은 값 칸 끝까지 / 첫 줄에 다 들어가는지 / 못 잼 -> 빈 표
+BT(b) {
+    s := ""
+    for i, v in b.bounds
+        s .= ((v == Floor(v)) ? Integer(v) : v) (b.fits[i] ? "" : "x") " "   ; (경계는 소수일 수 있음 - 정수면 정수로 보임)
+    return Trim(s)
+}
+Check("HudCellBounds: 한 줄 (30·190·260 / 칸 520)", BT(HudCellBounds([30, 190, 260], [60, 220], 520)), "45 205 520")
+Check("  줄 바꿈 (칸 200 - 셋째 칸은 첫 줄에 안 들어감, 경계는 칸 끝까지)", BT(HudCellBounds([30, 190, 260], [60, 220], 200)), "45 200 200x")
+Check("  칸 하나 / 못 잼(0) -> 빈 표 (끝 칸·구분 너비)", BT(HudCellBounds([30], [], 520)) "|" BT(HudCellBounds([30, 0], [60], 520)) "|" BT(HudCellBounds([30, 190], [0], 520)), "520||")
+; HudCellEntry (가짜 HudTextW = 글자마다 10px): 칸 경계 = 앞에서부터 이은 글 너비
+SetAll()
+r := HudRows()
+m := [HudCellEntry(0, r[1], 8, 25, 25, 80, 520), HudCellEntry(0, r[2], 36, 25, 25, 80, 520), HudCellEntry(0, r[3], 64, 50, 25, 80, 520), HudCellEntry(0, { label: "선입력", text: "F1" }, 117, 25, 25, 80, 520)]
+Check("HudCellEntry: 인입 줄 경계 ('홍길동' 30·' | ' 60 -> 45 / +'010-1234-5678' 190·220 -> 205 / 끝 520) · 주소 줄 520 · 선입력 줄 없음", BT(m[1]) "|" BT(m[3]) "|" BT(m[4]) "|" m[1].label m[1].top m[1].bottom, "45 205 520|520||인입833")
+CellAt(x, y) => (t := HudCellHit(m, x, y), t.r ":" t.c)
+Check("HudCellHit: 이름·경계 바로 앞·경계·번호·인입유형·값 칸 끝 넘음", CellAt(90, 10) " " CellAt(124, 10) " " CellAt(125, 10) " " CellAt(284, 10) " " CellAt(285, 10) " " CellAt(599, 10) " " CellAt(600, 10), "1:1 1:1 1:2 1:2 1:3 1:3 1:0")
+Check("  라벨 칸·줄 사이·주소 둘째 줄·선입력 줄·HUD 아래", CellAt(50, 10) " " CellAt(90, 34) " " CellAt(300, 100) " " CellAt(100, 120) " " CellAt(100, 300), "1:0 0:0 3:1 4:0 0:0")
+mw := [HudCellEntry(0, r[1], 8, 50, 25, 80, 200)]   ; 인입 줄이 칸 200에서 두 줄로
+CellAtW(x, y) => (t := HudCellHit(mw, x, y), t.r ":" t.c)
+Check("  줄 바꿈 된 인입 줄: 첫 줄 이름·번호 / 첫 줄 끝 / 둘째 줄 -> 알 수 없음(-1)", CellAtW(90, 10) " " CellAtW(200, 10) " " CellAtW(279, 10) " " CellAtW(90, 40), "1:1 1:2 1:2 1:-1")
+mf := [{ label: "인입", top: 0, bottom: 25, lineH: 25, valX: 80, valW: 520, cells: r[1].cells, bounds: [], fits: [] }]   ; 너비 못 잼
+Check("  너비 못 잼 -> 알 수 없음", HudCellHit(mf, 100, 10).c, -1)
+; HudCopyPlan: 칸 아님 / 작업 중 / 알 수 없음 / 빈 칸 / 복사
+PL(p) => p.text "|" p.tip "|" p.name "|" p.log
+Check("HudCopyPlan: 칸 아님 -> 아무것도 안 함", PL(HudCopyPlan(m, { r: 1, c: 0 }, false)), "|||")
+Check("  전화번호 -> 숫자만 + '📋 전화번호 복사'", PL(HudCopyPlan(m, { r: 1, c: 2 }, false)), "01012345678|📋 전화번호 복사|전화번호|")
+Check("  계약자 전화번호·주소", PL(HudCopyPlan(m, { r: 2, c: 2 }, false)) " / " PL(HudCopyPlan(m, { r: 3, c: 1 }, false)), "01098765432|📋 계약자 전화번호 복사|계약자 전화번호| / 서울 강남구 테헤란로 1 A동 101호|📋 주소 복사|주소|")
+Check("  작업 중 -> 안 넣음 + 툴팁·로그 (줄 이름만)", PL(HudCopyPlan(m, { r: 1, c: 2 }, true)), "|⏳ 작업 중 - 복사 안 함||HUD  작업 중이라 칸 복사 안 함 (인입 줄)")
+Check("  알 수 없음 -> 안 넣음 + 툴팁·로그", PL(HudCopyPlan(mw, { r: 1, c: -1 }, false)), "|⚠️ 칸을 알 수 없음 - 복사 안 함||HUD  누른 칸을 알 수 없음 (인입 줄)")
+CurrentCsmsName := "", CurrentArsVerified := true
+r := HudRows()
+m2 := [HudCellEntry(0, r[1], 8, 25, 25, 80, 520), HudCellEntry(0, r[2], 36, 25, 25, 80, 520)]
+Check("  빈 칸('-') -> 안 넣음 + '비어 있음' / 본인확인 이름 -> 이름만", PL(HudCopyPlan(m2, { r: 2, c: 1 }, false)) " / " PL(HudCopyPlan(m2, { r: 1, c: 1 }, false)), "|⚠️ CSMS 이름 비어 있음 - 복사 안 함|CSMS 이름| / 홍길동|📋 인입 이름 복사|인입 이름|")
+Check("  로그에 고객 값 없음 (작업 중·알 수 없음 로그 = 줄 이름만)", (InStr(HudCopyPlan(m, { r: 1, c: 1 }, true).log, "홍길동") || InStr(HudCopyPlan(mw, { r: 1, c: -1 }, false).log, "010")) ? 1 : 0, 0)
+; HudDragMoved: 끌기 거리(양옆으로 cx·cy)를 넘어야 끌기
+Check("HudDragMoved: 4·4 안 / x 5 / y -5 / -4·3 안", HudDragMoved(4, 4, 4, 4) HudDragMoved(5, 0, 4, 4) HudDragMoved(0, -5, 4, 4) HudDragMoved(-4, 3, 4, 4), "0110")
+; 0.1.0 점검 gap-1: 누름 메시지를 처리하는 순간 - 누르는 중+HUD 위 = 잡음 / 누르는 중+HUD 밖 = 무시(이미 끄는 중·다른 창 누름) / 이미 뗌 = 뗌 메시지만 기다림(끌지 않음)
+Check("HudPressAccept: 누름·위 / 누름·밖 / 뗌·위 / 뗌·밖", HudPressAccept(1, 1) "|" HudPressAccept(1, 0) "|" HudPressAccept(0, 1) "|" HudPressAccept(0, 0), "cap||wait|wait")
+XY(a) => a[1] "," a[2]
+Check("HudLParamXY: 보통 / 잡은 동안 HUD 왼쪽 위 밖(음수 16비트) / 64비트 음수로 온 값", XY(HudLParamXY(0x00140010)) " " XY(HudLParamXY(0xFFF0FFFB)) " " XY(HudLParamXY(-983045)), "16,20 -5,-16 -5,-16")
+; 0.1.0 점검 press-4: 끌기 시작 때 움직인 만큼 먼저 옮김 (커서와 HUD 사이가 처음 누른 자리 그대로)
+Check("HudDragStartPos: (100,50) + (6,-3) / 보조 모니터 음수", XY(HudDragStartPos(100, 50, 6, -3)) " " XY(HudDragStartPos(-1800, 10, -5, 0)), "106,47 -1805,10")
+; 저장 값 (hud_config.ini [HUD] Alpha·ClickThrough)
+sv := ""
+for s in ["", "180", " 60 ", "59", "256", "255", "abc", "1e2", "0180", "-100"]
+    sv .= HudSavedAlphaValue(s) " "
+Check("HudSavedAlphaValue: 60~255 정수만", Trim(sv), "0 180 60 0 0 255 0 0 0 0")
+try FileDelete(HudIniFile)
+HudAlpha := 225, HudAlphaUser := 0, HudClickThrough := true
+HudLoadLook()
+Check("HudLoadLook: 파일 없음 -> 저장 값 없음·클릭 통과 꺼짐·투명도 그대로", HudAlphaUser "|" HudClickThrough "|" HudAlpha, "0|0|225")
+IniWrite("150", HudIniFile, "HUD", "Alpha"), IniWrite("1", HudIniFile, "HUD", "ClickThrough")
+HudLoadLook()
+Check("  Alpha 150·ClickThrough 1 -> 150 (HudAlpha도)·켬", HudAlphaUser "|" HudClickThrough "|" HudAlpha, "150|1|150")
+IniWrite("30", HudIniFile, "HUD", "Alpha"), IniWrite("0", HudIniFile, "HUD", "ClickThrough")
+HudAlpha := 225
+HudLoadLook()
+Check("  범위 밖 Alpha 30 -> 저장 값 없음 ([옵션] 값 그대로)·끔", HudAlphaUser "|" HudClickThrough "|" HudAlpha, "0|0|225")
+try FileDelete(HudIniFile)
+HudAlphaUser := 0, HudClickThrough := false
+Check("HudAlphaPick / HudClickThroughLabel", HudAlphaPick(225, 100) HudAlphaPick(225, 0) "|" HudClickThroughLabel(true) "|" HudClickThroughLabel(false), "100225|클릭 통과: 켜짐  (누르면 끔)|클릭 통과: 꺼짐  (누르면 켬)")
+; HudSetPos: HUD 바로 아래 / 아래 모자라면 위 / 작업 영역 안으로
+P2(a) => a[1] "," a[2]
+Check("HudSetPos: 아래·위·오른쪽 끝·둘 다 모자람·왼쪽 보조 모니터", P2(HudSetPos(1000, 0, 120, 300, 200, 0, 0, 1920, 1040)) " " P2(HudSetPos(1000, 900, 120, 300, 200, 0, 0, 1920, 1040)) " " P2(HudSetPos(1800, 0, 120, 300, 200, 0, 0, 1920, 1040)) " " P2(HudSetPos(100, 100, 900, 300, 200, 0, 0, 1920, 1040)) " " P2(HudSetPos(-1900, 0, 120, 300, 200, -1920, 0, 0, 1040)), "1000,128 1000,692 1620,128 100,0 -1900,128")
+wa := HudMonitorWorkArea(-99999, -99999)
+MonitorGetWorkArea(MonitorGetPrimary(), &wl, &wtp, &wr, &wb)
+Check("HudMonitorWorkArea: 어느 모니터에도 없는 점 -> 주 모니터 작업 영역", wa[1] "," wa[2] "," wa[3] "," wa[4], wl "," wtp "," wr "," wb)
+; 0.1.0 점검 docs-4: 설정 창 함수 (가짜 단추·창 - HudGui가 없어 HUD에는 안 바뀜, hud_config.ini는 시험 파일)
+;  · gap-2 투명도 저장 판정: 저장 값과 같으면 안 씀 / 저장 값이 있으면 다를 때마다 / 없으면 연 때 값과 다를 때만
+Check("HudAlphaShouldSave: 같음·누르기만·바꿈·저장 값 있음에서 연 때 값으로 되돌림", HudAlphaShouldSave(150, 150, 225) HudAlphaShouldSave(225, 0, 225) HudAlphaShouldSave(150, 0, 225) HudAlphaShouldSave(225, 150, 225), "0011")
+try FileDelete(HudIniFile)
+HudAlpha := 225, HudAlphaUser := 0, HudSetOpenAlpha := 225, HudSetNum := { Value: "" }, LogLines := []
+HudSetSlide({ Value: 200 }, 5)
+st1 := HudAlpha "|" HudSetNum.Value "|" IniRead(HudIniFile, "HUD", "Alpha", "없음")
+HudSetSlide({ Value: 225 }, 8)
+st2 := HudAlpha "|" IniRead(HudIniFile, "HUD", "Alpha", "없음")
+HudSetSlide({ Value: 150 }, 8)
+st3 := HudAlphaUser "|" IniRead(HudIniFile, "HUD", "Alpha", "없음") "|" (LogLines.Length ? LogLines[LogLines.Length] : "")
+HudSetSlide({ Value: 225 }, 4)
+st4 := HudAlphaUser "|" IniRead(HudIniFile, "HUD", "Alpha", "없음")
+Check("HudSetSlide: 끄는 중(5) 바로 바뀜·저장 안 함 / 연 때 값으로 놓음 -> 저장 안 함 (gap-2)", st1 " / " st2, "200|200|없음 / 225|없음")
+Check("  150으로 놓음 -> 저장·로그 / 다시 225로 놓음 -> 저장 값 맞춤", st3 " / " st4, "150|150|HUD  투명도 저장 150 (HUD 설정 창 - [옵션] HUD투명도보다 우선) / 225|225")
+HudClickThrough := false, HudSetBtn := { Text: "" }, HudSetCloseBtn := { Focus: FakeFocus }, FocusN := 0, HudTips := [], LogLines := []
+HudSetToggleClickThrough()
+Check("HudSetToggleClickThrough: 켬 -> 단추 글·포커스 [닫기](settings-6)·저장·로그·2번 툴팁", HudClickThrough "|" HudSetBtn.Text "|" FocusN "|" IniRead(HudIniFile, "HUD", "ClickThrough", "없음") "|" (LogLines.Length ? LogLines[1] : "") "|" (HudTips.Length ? HudTips[1] : ""), "1|클릭 통과: 켜짐  (누르면 끔)|1|1|HUD  클릭 통과 켬|2:HUD 클릭 통과 켬 - 끄려면 물결(~) 메뉴 [F9]")
+HudSetToggleClickThrough()
+Check("  다시 누름 -> 끔", HudClickThrough "|" IniRead(HudIniFile, "HUD", "ClickThrough", "없음") "|" HudTips[HudTips.Length], "0|0|2:HUD 클릭 통과 끔")
+; 닫기: 앞이 아닌 설정 창 (없는 창 번호) -> 저장 판정·창 없앰·비움·되돌릴 창 없음 / 앞인 설정 창 + 되돌릴 창 0 -> 닫고 0
+HudSetGui := { Hwnd: 0x7FFFFFF0, Destroy: FakeDestroy }, HudSetPrevHwnd := 0, DestroyN := 0
+r1 := HudSettingsClose()
+Check("HudSettingsClose: 창 없앰·전역 비움·되돌린 창 0", DestroyN "|" (HudSetGui == "") "|" (HudSetBtn == "") "|" (HudSetCloseBtn == "") "|" r1, "1|1|1|1|0")
+HudSetGui := { Hwnd: 0x7FFFFFF0, Destroy: FakeDestroy }
+Check("  HudSettingsCloseIfFront: 설정 창이 앞이 아니면 닫지 않음", HudSettingsCloseIfFront() "|" (HudSetGui != "") "|" DestroyN, "0|1|1")
+HudSetGui := { Hwnd: WinActive("A"), Destroy: FakeDestroy }
+Check("  설정 창이 앞이면 닫음 (되돌릴 창 0 - 시험은 다른 창을 앞으로 가져오지 않음)", HudSettingsFront() "|" HudSettingsCloseIfFront() "|" (HudSetGui == "") "|" DestroyN, "1|0|1|2")
+Check("HudSetRestoreTarget: 되돌림 / 앞 아니었음 / 기억 없음 / 창 없어짐 / 작업 중", HudSetRestoreTarget(1, 100, 1, 0) "|" HudSetRestoreTarget(0, 100, 1, 0) "|" HudSetRestoreTarget(1, 0, 1, 0) "|" HudSetRestoreTarget(1, 100, 0, 0) "|" HudSetRestoreTarget(1, 100, 1, 1), "100|0|0|0|0")
+Check("HudSetDeactivated (설정 창 저절로 닫힘 판정): 비활성 0·활성 1·클릭 활성 2·최소화+비활성·최소화+활성", HudSetDeactivated(0) HudSetDeactivated(1) HudSetDeactivated(2) HudSetDeactivated(0x10000) HudSetDeactivated(0x10001), "10010")
+try FileDelete(HudIniFile)
+HudAlpha := 225, HudAlphaUser := 0, HudClickThrough := false
+; 0.1.0 점검 docs-4·press-1·press-2: HudClickCell (실제 블록 - t4p, 가짜 클립보드) - 2번 툴팁 / F2 증상 선택 대기 중이면 F2 백업도 새 값
+HudCellMap := m, IsMacroRunning := false, IsConfirming := false, PopupManager.Busy := false, KeyQ.starting := 0
+Step3Context := {}, Step3ClipBak := "원래", Step3ClipBakAll := "ALL", FakeClipboard := "처음", FakeClipOk := true, HudTips := [], LogLines := []
+HudClickCell(90, 10)
+Check("HudClickCell: 이름 칸 -> 클립보드·2번 툴팁·로그(칸 이름·글자 수) / F2 대기 아님 -> F2 백업 그대로", FakeClipboard "|" HudTips[HudTips.Length] "|" LogLines[LogLines.Length] "|" Step3ClipBak "|" Step3ClipBakAll, "홍길동|2:📋 인입 이름 복사|HUD  칸 복사 (인입 이름 · 3자)|원래|ALL")
+Step3Context := { chromeHwnd: 123 }, LogLines := []
+HudClickCell(130, 10)
+Check("  F2 증상 선택 대기 중 -> 전화번호 숫자만 + F2 백업도 새 값(바이너리 백업 지움) + 로그", FakeClipboard "|" Step3ClipBak "|" Step3ClipBakAll "|" LogLines.Length "|" LogLines[2], "01012345678|01012345678||2|HUD  증상 선택 대기 중 - F2 클립보드 백업도 복사한 값으로")
+Step3Context := {}, IsMacroRunning := true, HudTips := [], LogLines := []
+HudClickCell(130, 10)
+Check("  작업 중 -> 클립보드 그대로·2번 툴팁·로그 (줄 이름만)", FakeClipboard "|" HudTips[1] "|" LogLines[1], "01012345678|2:⏳ 작업 중 - 복사 안 함|HUD  작업 중이라 칸 복사 안 함 (인입 줄)")
+IsMacroRunning := false, FakeClipOk := false, HudTips := [], LogLines := []
+HudClickCell(90, 10)
+Check("  클립보드에 못 넣음 -> '⚠️ 복사 못 함'·로그", HudTips[1] "|" LogLines[1], "2:⚠️ 복사 못 함|HUD  칸 복사 못 함 (인입 이름 - 클립보드에 넣지 못함)")
+FakeClipOk := true, HudTips := [], LogLines := []
+HudClickCell(50, 10)
+Check("  라벨 칸 -> 아무것도 안 함 (툴팁·로그 없음)", HudTips.Length "|" LogLines.Length, "0|0")
+Check("  HUD 툴팁은 1번(Tip)을 쓰지 않음 (HudClickCell·설정 창 글)", (InStr(srcH, "HudTip(plan.tip, 1200)") && !InStr(srcH, " Tip(plan.tip") && !InStr(srcH, " Tip(`"⏳ 작업 중") && !InStr(srcH, " Tip(HudClickThrough") && InStr(srcH, "ToolTip(msg, , , 2)") && InStr(srcH, "HudTip(`"⏳ 작업 중 - 끝난 뒤 다시`", 1500)")) ? 1 : 0, 1)
+HudCellMap := [], Step3ClipBak := "", Step3ClipBakAll := ""
+; 실행 파일 글 (창이 있어야 하는 부분 - 흉내 실행 못 함)
+Check("0.1.0 HudLayout 칸 자리 기억·CreateHudGui 누름·뗌·두 번 누르기·잡기 잃음·우클릭·클릭 통과 적용 (실행 파일 글)", (InStr(srcH, "cellMap.Push(HudCellEntry(val, row, y, h, lineH, valX, valW))") && InStr(srcH, "HudCellMap := cellMap")
+    && InStr(srcH, "OnMessage(0x0203, OnHudLButtonDown)") && InStr(srcH, "OnMessage(0x0202, OnHudLButtonUp)") && InStr(srcH, "OnMessage(0x0215, OnHudCaptureChanged)") && InStr(srcH, "OnMessage(0x0205, OnHudRButtonUp)")
+    && InStr(srcH, "HudApplyClickThrough()                `; 0.1.0") && InStr(srcH, "DllCall(`"SetCapture`", `"Ptr`", hwnd)") && InStr(srcH, "OnMessage(0x0200, OnHudMouseMove)") && InStr(srcH, "OnMessage(0x0200, OnHudMouseMove, 0)")
+    && InStr(srcH, "WinMove(np[1], np[2], , , h)") && InStr(srcH, "PostMessage(0xA1, 2, 0, , h)   `; WM_NCLBUTTONDOWN + HTCAPTION (예전처럼 끌어 옮김)")
+    && InStr(srcH, "SetTimer(HudClickCell.Bind(p[1] / scale, p[2] / scale), -1)") && InStr(srcH, "if !DllCall(`"IsWindowVisible`", `"Ptr`", hwnd)")
+    && InStr(srcH, "DllCall(`"GetSystemMetrics`", `"Int`", 68, `"Int`")") && InStr(srcH, "WinSetExStyle(HudClickThrough ? `"+0x20`" : `"-0x20`", HudGui.Hwnd)")
+    && InStr(srcH, "Range60-255 AltSubmit") && InStr(srcH, "HudLoadLook()   `; 0.1.0") && InStr(srcH, "OnMessage(0x0006, OnHudSetActivate)")) ? 1 : 0, 1)
+Check("  설정 창은 제목줄 있는 창 (-Caption 없음 - uia_test 팝업 판정에 안 걸림)", InStr(srcH, "Gui(`"+AlwaysOnTop +ToolWindow -MinimizeBox -MaximizeBox`", `"HUD 설정`")") ? 1 : 0, 1)
+oh := SubStr(srcH, InStr(srcH, "`nHudSettingsOpen(from"), 900)
+Check("  settings-1·3: 작업 중(남은 선입력 포함)·팝업 열림 확인이 '이미 열림'보다 먼저", (InStr(oh, "KeyQ.list.Length") && InStr(oh, "KeyQ.list.Length") < InStr(oh, "if (PopupManager.IsOpen) {") && InStr(oh, "if (PopupManager.IsOpen) {") < InStr(oh, "if (HudSetGui != `"`") {")) ? 1 : 0, 1)
+SetAll()
+HudSetGui := "", HudSetPrevHwnd := 0, HudSetNum := "", HudSetBtn := "", HudSetCloseBtn := ""
+
+; ---------- 10-3) 0.1.0 고침 검증 press-2·set-2: HUD 누름·끌기·뗌 메시지 함수 / 설정 창 저절로 닫힘 (실제 블록 t4m - 창·마우스·타이머 가짜) ----------
+Out("10-3) HUD 누름 메시지·설정 창 저절로 닫힘 (0.1.0 고침 검증)")
+HudGui := { Hwnd: 123 }
+MStart(down := 1, vis := 1, cx := 1100, cy := 20) {
+    global
+    MSeq := [], MDown := down, MVisible := vis, MCurX := cx, MCurY := cy, MCapture := 0, MWin := [1000, 0, 600, 150]
+    HudPress := { on: false, cap: false, cx: 0, cy: 0, up: 0 }
+}
+; 누름 -> 끌기 거리 안 움직임 -> 4px 넘게 움직임 -> 뗌
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+s1 := MSeqText(), MSeq := []
+OnHudMouseMove(1, LP(103, 20), 0x200, 123)
+s2 := MSeqText()
+OnHudMouseMove(1, LP(106, 21), 0x200, 123)
+s3 := MSeqText(), MSeq := []
+OnHudLButtonUp(0, LP(106, 21), 0x202, 123)
+Check("누름 -> 마우스 잡기·움직임 받기 켬·보조 타이머 50ms", s1, "SetCapture|OnMsg:0x200:1|Timer:HudPressTick:50")
+Check("  3px 움직임 -> 아무것도 안 함 (끌기 거리 4px)", s2, "")
+Check("  6px 움직임 -> 누름 끝(움직임 받기·타이머 끔) -> 잡기 놓음 -> 움직인 만큼 먼저 옮김 -> 끌기 시작 (순서)", s3, "OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture|Move:1006,1|Post:0xA1")
+Check("  끈 뒤 뗌 -> 아무것도 안 함 (복사 타이머 없음)", MSeqText() "|" HudPress.on, "|0")
+; 누름 -> 그 자리에서 뗌 -> 복사 1번
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+MSeq := []
+OnHudLButtonUp(0, LP(101, 21), 0x202, 123)
+Check("누름 -> 뗌 -> 누름 끝·잡기 놓음·복사 타이머 1번 (메시지 함수 밖에서 복사)", MSeqText() "|" HudPress.on, "OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture|Timer:BoundFunc:-1|0")
+; 이미 뗀 누름 (처리가 늦음) -> 잡지 않음 / 그 뒤 움직임 메시지가 와도 끌지 않음
+MStart(0)
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+s1 := MSeqText(), MSeq := []
+OnHudMouseMove(1, LP(120, 20), 0x200, 123)
+Check("이미 뗀 누름 -> 잡지 않고 뗌 메시지만 기다림 / 움직임이 와도 끌지 않음 (누름 끝만)", s1 " / " MSeqText(), "OnMsg:0x200:1|Timer:HudPressTick:50 / OnMsg:0x200:0|Timer:HudPressTick:0")
+; 누르는 중인데 커서가 HUD 밖 (이미 끄는 중·다른 창 누름) -> 무시
+MStart(1, 1, 2000, 500)
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+Check("누르는 중 + 커서가 HUD 밖 -> 아무것도 안 함", MSeqText() "|" HudPress.on, "|0")
+; 잡기를 잃음 (다른 창이 마우스를 가져감) -> 누름 끝 (놓을 잡기 없음) / 그 뒤 뗌 -> 복사 없음
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+MSeq := [], MCapture := 999
+OnHudCaptureChanged(0, 999, 0x215, 123)
+OnHudLButtonUp(0, LP(100, 20), 0x202, 123)
+Check("잡기를 잃음 -> 누름 끝 (잡기 놓지 않음)·뒤 뗌은 복사 안 함", MSeqText() "|" HudPress.on, "OnMsg:0x200:0|Timer:HudPressTick:0|0")
+; 숨은 HUD (F8) - 누름 / 누른 뒤 숨고 뗌·움직임 (고침 검증 press-1)
+MStart(1, 0)
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+Check("숨은 HUD 누름 -> 아무것도 안 함", MSeqText() "|" HudPress.on, "|0")
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+MSeq := [], MVisible := 0
+OnHudLButtonUp(0, LP(100, 20), 0x202, 123)
+Check("  누른 뒤 숨고 뗌 -> 누름 끝·잡기 놓음·복사 없음", MSeqText() "|" HudPress.on, "OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture|0")
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+MSeq := [], MVisible := 0
+OnHudMouseMove(1, LP(120, 20), 0x200, 123)
+Check("  누른 뒤 숨고 움직임 -> 누름 끝·끌지 않음", MSeqText() "|" HudPress.on, "OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture|0")
+; 보조 타이머: 뗐는데 뗌 메시지가 안 옴 -> 세 번째에 누름 끝 / 누르는 중이면 셈을 지움 / 숨으면 바로 끝
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+MSeq := [], MDown := 0
+HudPressTick(), HudPressTick()
+t2 := HudPress.on
+MDown := 1, HudPressTick(), MDown := 0, HudPressTick(), HudPressTick()
+t4 := HudPress.on
+HudPressTick()
+Check("HudPressTick: 뗌 두 번 -> 그대로 / 누름으로 셈 지움 -> 다시 두 번 그대로 / 세 번째 -> 누름 끝·잡기 놓음", t2 "|" t4 "|" HudPress.on "|" MSeqText(), "1|1|0|OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture")
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+MSeq := [], MVisible := 0
+HudPressTick()
+Check("  누르는 중 HUD가 숨음 -> 바로 누름 끝", HudPress.on "|" MSeqText(), "0|OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture")
+MStart()
+OnHudLButtonDown(1, LP(100, 20), 0x201, 999)
+Check("다른 창(팝업·설정 창 단추)의 누름 -> 그대로 넘김", MSeqText() "|" HudPress.on, "|0")
+; set-2: 설정 창 저절로 닫힘 (WM_ACTIVATE) - 다른 창 / 활성 / 비활성 -> 타이머 / 타이머 때 다시 앞이면 닫지 않음
+HudAlpha := 225, HudAlphaUser := 0, HudSetOpenAlpha := 225, HudSetPrevHwnd := 0, DestroyN := 0
+HudSetGui := { Hwnd: 555, Destroy: FakeDestroy }
+MSeq := []
+OnHudSetActivate(0, 0, 6, 777)
+a1 := MSeqText()
+OnHudSetActivate(1, 0, 6, 555)
+a2 := MSeqText()
+OnHudSetActivate(0, 0, 6, 555)
+Check("OnHudSetActivate: 다른 창 비활성 -> 없음 / 설정 창 활성 -> 없음 / 설정 창 비활성 -> 10ms 뒤 닫기 타이머", a1 "|" a2 "|" MSeqText(), "||Timer:HudSettingsAutoClose:-10")
+HudSetGui := { Hwnd: WinActive("A"), Destroy: FakeDestroy }
+HudSettingsAutoClose()
+Check("  타이머 때 설정 창이 다시 앞 -> 닫지 않음", (HudSetGui != "") "|" DestroyN, "1|0")
+HudSetGui := { Hwnd: 0x7FFFFFF0, Destroy: FakeDestroy }
+HudSettingsAutoClose()
+Check("  타이머 때도 앞이 아님 -> 닫음 (창 없앰·비움 - 되돌릴 창 없음)", (HudSetGui == "") "|" DestroyN, "1|1")
+HudSetGui := "", HudGui := "", HudPress := { on: false, cap: false, cx: 0, cy: 0, up: 0 }, MSeq := []
 
 ; ---------- 11) 7.6.0 점검 menu1: 실제 PasteToWorkWindow - 'VAR' 로그는 작업 시작 바로 뒤 (작업 로그 모음 -> 멈춤 오류 파일 '이번 작업 로그'에 남음) ----------
 Out("11) PasteToWorkWindow 'VAR' 로그 자리 (7.6.0 점검 menu1)")

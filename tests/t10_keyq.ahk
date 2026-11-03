@@ -62,6 +62,31 @@ ProcessFirstChromeData() => Act("F1 작업")
 ProcessStep3_Salesforce() => Act("F2 작업")
 ProcessStep4_SendMessage() => Act("F3 작업")
 ShowHistoryMenu() => Act("F4 이력셋")
+; 0.1.0 점검 settings-2: F키 입구(KeyDispatch·KeyGlobalAction)가 HUD 설정 창을 먼저 닫음 - 가짜는 부른 수만 셈 (창 없음)
+;  - 고침 검증 set-1: SetFront(설정 창이 앞인 척)일 때만 Act("설정 창 닫기")를 남기고 앞이 아니게 됨 -> 작업과의 순서를 Calls로 확인
+global SetCloseCalls := 0, SetFront := false
+HudSettingsCloseIfFront() {
+    global SetCloseCalls, SetFront
+    SetCloseCalls += 1
+    if (SetFront) {
+        SetFront := false
+        Act("설정 창 닫기")
+    }
+    return 0
+}
+; 고침 검증 set-1: Esc 두 곳의 실제 몸통(make_t10이 '~*Esc:: {'·'Esc:: {'를 EscGlobalHK·EscPopupHK 함수로 뗌)이 부르는 것 - 창·새로고침 없음
+global IsWaitingCall := false, StaleRecheck := { active: false }, RegGuide := { active: false }
+HudSettingsFront() => SetFront
+HudSettingsClose() {
+    global SetFront
+    SetFront := false
+    Act("설정 창 닫기(Esc)")
+    return 0
+}
+EmergencyStopMacro(cause := "") => Act("비상 중지:" cause)
+CallWaitEsc(now) => Act("콜대기 Esc")
+StopStalePhoneRecheck() => Act("재확인 취소")
+StopRegGuide(msg := "") => Act("창 등록 안내 끔")
 
 ; 팝업 열기 흉내 (실제 Show 대신 - 창 없음): keys = Map(키, 동작 함수)
 OpenPopup(id, keys := 0) {
@@ -702,6 +727,55 @@ Check("계약번호 확인창 -> 띄우기 전에 취소", (InStr(f2, "KeyQueueC
 Check("UpdateHud는 Critical로 감싸고 되돌림", (InStr(Body("UpdateHud() {"), "Critical`n") && InStr(Body("UpdateHud() {"), "Critical(prevCrit)")) ? 1 : 0, 1)
 Check("HudLayout 줄 라벨 글색 (labelColor)", InStr(Body("HudLayout() {"), "row.HasOwnProp(`"labelColor`")") > 0, 1)
 
+; 0.1.0 점검 settings-2·3: HUD 설정 창이 앞이면 F키 입구가 먼저 닫음 / Esc는 설정 창 닫기만
+Reset(), SetCloseCalls := 0, SetFront := true
+KeysDown["F2"] := true
+FKeyDown("F2")
+Check("0.1.0 F2 직접 (설정 창이 앞) -> 입구(KeyDispatch·KeyGlobalAction 2번 봄)에서 설정 창을 먼저 닫고 F2 작업", SetCloseCalls "|" CallsText(), "2|설정 창 닫기 | F2 작업")
+SetCloseCalls := 0
+KeyGlobalAction("F7")
+Check("  F5~ (팝업 밖 작업 없음) -> 닫지 않음", SetCloseCalls, 0)
+Reset(), SetFront := true
+OpenPopup("symptom", Map("F5", Pick("증상", "F5")))
+KeysDown["F5"] := true
+FKeyDown("F5")
+Check("  팝업이 열린 채 누른 키 (KeyDispatch -> PopupManager.HandleKey) -> 설정 창 닫기 뒤 팝업 [F5]", CallsText(), "설정 창 닫기 | 증상:F5")
+Reset(), SetFront := true
+KeyQ.list := ["F3"]
+KeyQueueTick()
+Check("  선입력에서 꺼낸 키 (KeyQueueTick -> KeyGlobalAction) -> 설정 창 닫기 뒤 F3 작업", CallsText() "|" KeyQ.list.Length, "설정 창 닫기 | F3 작업|0")
+; Esc 두 곳 실제 몸통 (EscGlobalHK = 전역 ~*Esc / EscPopupHK = 팝업 Esc)
+Reset(), SetFront := true, IsWaitingCall := true
+EscGlobalHK()
+e1 := CallsText()
+SetFront := false
+EscGlobalHK()
+Check("  전역 ~*Esc: 설정 창이 앞 + 콜대기 -> 콜대기 Esc 안 부름 (설정 창은 창의 Escape로 닫힘) / 앞이 아니면 지금처럼", e1 "|" CallsText(), "|콜대기 Esc")
+Reset(), SetFront := true, IsWaitingCall := false, StaleRecheck.active := true, RegGuide.active := true
+EscGlobalHK()
+e1 := CallsText()
+SetFront := false
+EscGlobalHK()
+Check("  전역 ~*Esc: 설정 창이 앞 -> 재확인 취소·창 등록 안내 끄기도 안 함 / 앞이 아니면 재확인 취소", e1 "|" CallsText(), "|재확인 취소")
+StaleRecheck.active := false, RegGuide.active := false
+Reset(), SetFront := true, IsMacroRunning := true
+EscGlobalHK()
+Check("  전역 ~*Esc: 작업 중이면 설정 창이 앞이어도 비상 중지", CallsText(), "비상 중지:Esc")
+Reset(), SetFront := true
+OpenPopup("history", Map("F1", Pick("이력셋", "F1")))
+EscPopupHK()
+e1 := CallsText() "|" (PopupManager.IsOpen ? 1 : 0)
+EscPopupHK()
+Check("  팝업 Esc: 설정 창이 앞 -> 설정 창만 닫고 팝업은 그대로 / 다시 Esc -> 팝업 취소", e1 "|" (PopupManager.IsOpen ? 1 : 0), "설정 창 닫기(Esc)|1|0")
+Reset(), SetFront := true, IsMacroRunning := true
+OpenPopup("history", Map())
+EscPopupHK()
+Check("  팝업 Esc: 작업 중이면 설정 창보다 비상 중지 먼저", CallsText() "|" (SetFront ? 1 : 0), "비상 중지:Esc(팝업 열림)|1")
+Reset(), SetFront := false, IsWaitingCall := false
+escG := Body("~*Esc:: {"), escP := Body("Esc:: {")
+Check("  전역 ~*Esc: 설정 창이 앞이면 콜대기·재확인·창 등록 갈래 건너뜀 (비상 중지 다음 갈래)", (InStr(escG, "} else if HudSettingsFront() {") && InStr(escG, "} else if HudSettingsFront() {") < InStr(escG, "} else if (IsWaitingCall) {")) ? 1 : 0, 1)
+Check("  팝업 Esc: 비상 중지 다음 설정 창 닫기 (팝업 취소 전)", (InStr(escP, "if HudSettingsFront() {") && InStr(escP, "HudSettingsClose()") < InStr(escP, "PopupManager.Cancel()") && InStr(escP, "EmergencyStopMacro") < InStr(escP, "HudSettingsFront()")) ? 1 : 0, 1)
+Reset()
 Out("== 합계: 통과 " Passes " / 실패 " Fails " ==")
 Out(Fails ? "실패 " Fails "건" : "모두 통과")
 ExitApp(Fails ? 1 : 0)

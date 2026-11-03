@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.0.2"
+global ScriptVersion        := "0.1.0"
 global HKLibWant            := "0.0.1"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
@@ -91,6 +91,16 @@ global HudWidth             := 440
 global HudFontSize          := 14
 global HudFontNow           := 14
 global HudAlpha             := 225
+global HudAlphaUser         := 0
+global HudClickThrough      := false
+global HudCellMap           := []
+global HudPress             := { on: false, cap: false, cx: 0, cy: 0, up: 0 }
+global HudSetGui            := ""
+global HudSetPrevHwnd       := 0
+global HudSetNum            := ""
+global HudSetBtn            := ""
+global HudSetCloseBtn       := ""
+global HudSetOpenAlpha      := 0
 global IsWaitingCall        := false
 global CallDeferNoticed     := false
 global CallDeferPending     := false
@@ -179,6 +189,7 @@ History: ConfigFile(SettingsFile, "이력셋",   ParseHistoryTemplates, ApplyHis
 Symptom: ConfigFile(SettingsFile, "증상목록", ParseSymptomList,      ApplySymptomList,      () => []),
 Send:    ConfigFile(SettingsFile, "발송문구", ParseSendMessage,      ApplySendMessage,      () => ({ title: "", body: "", problem: "" }))
 }
+HudLoadLook()
 LoadOptions()
 CleanupOldLogs(LogKeepDays)
 Log("==== 스크립트 시작 (v" ScriptVersion ", 라이브러리 v" HKLibVersion ", AHK " A_AhkVersion ", DPI " A_ScreenDPI ", 화면 " A_ScreenWidth "x" A_ScreenHeight ") ====")
@@ -413,6 +424,7 @@ if (IsConfirming)
 return
 if (IsMacroRunning) {
 EmergencyStopMacro("Esc")
+} else if HudSettingsFront() {
 } else if (IsWaitingCall) {
 CallWaitEsc(A_TickCount)
 } else if (StaleRecheck.active) {
@@ -482,6 +494,10 @@ Esc:: {
 global IsMacroRunning, IsConfirming
 if (IsMacroRunning && !IsConfirming) {
 EmergencyStopMacro("Esc(팝업 열림)")
+return
+}
+if HudSettingsFront() {
+HudSettingsClose()
 return
 }
 KeyQueueCancel("Esc")
@@ -930,6 +946,7 @@ KeyDispatch(k)
 KeyDispatch(k) {
 KeyQ.starting += 1
 try {
+HudSettingsCloseIfFront()
 if PopupManager.IsOpen
 PopupManager.HandleKey(k)
 else
@@ -972,6 +989,8 @@ if KeyQ.held.Has(k)
 KeyQ.held.Delete(k)
 }
 KeyGlobalAction(k) {
+if RegExMatch(k, "^F[1-4]$")
+HudSettingsCloseIfFront()
 switch k {
 case "F1": ProcessFirstChromeData()
 case "F2": ProcessStep3_Salesforce()
@@ -2908,7 +2927,7 @@ return "'===== [옵션] =====' 줄이 없어 옵션 줄(" firstKey " 등 " total
 }
 ApplyOptions(data) {
 global HudAlpha, HudGui, DefaultSearchTerm, RecommendWaitSec, LogEnabled, LogEnabledIni, LogKeepDays
-global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, HudFontSize
+global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, HudFontSize, HudAlphaUser
 static lastSummary := ""
 popupA := OptionValue(data, "팝업투명도")
 hudA   := OptionValue(data, "HUD투명도")
@@ -2917,8 +2936,9 @@ term   := OptionValue(data, "기본검색어")
 keep   := OptionValue(data, "로그보관일")
 logOn  := data.Has("로그") ? data["로그"] : LogEnabledIni
 PopupManager.Alpha := popupA
-if (hudA != HudAlpha) {
-HudAlpha := hudA
+useA := HudAlphaPick(hudA, HudAlphaUser)
+if (useA != HudAlpha) {
+HudAlpha := useA
 if (HudGui != "")
 try WinSetTransparent(HudAlpha, HudGui)
 }
@@ -2933,7 +2953,7 @@ StepLogOn         := OptionValue(data, "단계기록")
 KeyQ.dupMs        := OptionValue(data, "같은키간격")
 HudFontSize       := OptionValue(data, "HUD글자크기")
 RefreshScreenLabels()
-summary := "팝업투명도 " popupA " · HUD투명도 " hudA " · 추천대기초 " recSec " · 기본검색어 " term
+summary := "팝업투명도 " popupA " · HUD투명도 " hudA (HudAlphaUser ? "(안 씀 - HUD 설정 창 값 " HudAlphaUser ")" : "") " · 추천대기초 " recSec " · 기본검색어 " term
 . " · 로그 " (logOn ? "켜기" : "끄기") (data.Has("로그") ? "" : "(hud_config)") " · 로그보관일 " keep
 . " · 대기배율 " WaitScale " · 재확인초 " StaleRecheckSec " · CSMS조회 " (CsmsLookupOn ? "켜기" : "끄기")
 . " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
@@ -3131,7 +3151,7 @@ if (IsMacroRunning || IsConfirming)
 return
 StopRecommendWatcher()
 Configs.History.Load()
-PrevHwnd := WinActive("A")
+PrevHwnd := ActiveWorkWin()
 contract := CurrentContractNo   != "" ? CurrentContractNo   : "(계약번호)"
 product  := CurrentProductGroup != "" ? CurrentProductGroup : "(제품군)"
 FormatTitle(t) {
@@ -3168,13 +3188,13 @@ ShowTildeMenu() {
 global PrevHwnd, IsMacroRunning, IsConfirming
 if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
 return
-PrevHwnd := WinActive("A")
+PrevHwnd := ActiveWorkWin()
 PopupManager.Show({
 id: "tilde",
 title: "상담 값 붙여넣기",
 header: "=== 📌 상담 값 붙여넣기 ===",
 width: 400,
-footer: "[F1 ~ F8] 선택   |   [Esc] 닫기",
+footer: "[F1 ~ F9] 선택   |   [Esc] 닫기",
 rows: TildeMenuRows()
 })
 }
@@ -3194,6 +3214,7 @@ rows.Push({ text: "[" it[1] "]  " it[3] " : -", color: "666666", stepY: 26 })
 }
 rows.Push({ gap: 6 })
 rows.Push({ key: "F8", text: "[F8]  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 28, action: BindAction(VarPick, "reset") })
+rows.Push({ key: "F9", text: "[F9]  ⚙ HUD 설정 (투명도·클릭 통과)", color: "90CAF9", stepY: 28, action: (*) => SetTimer(HudSettingsFromMenu, -30) })
 return rows
 }
 SessionVarText(which) {
@@ -3402,7 +3423,7 @@ try return RegExMatch(WinGetClass("ahk_id " ControlGetFocus("ahk_id " hwnd)), "^
 return 0
 }
 CreateHudGui() {
-global HudGui, HudIniFile, HudAlpha, HudWidth, HudFontSize, HudFontNow
+global HudGui, HudIniFile, HudAlpha, HudWidth, HudFontSize, HudFontNow, HudAlphaUser, HudClickThrough
 if (HudGui != "")
 return
 HudFontNow := HudFontSize
@@ -3410,6 +3431,10 @@ HudWidth   := Round(440 * HudFontNow / 10)
 HudGui := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Owner +E0x08000000", "CounselingHUD")
 HudGui.BackColor := "141414"
 OnMessage(0x0201, OnHudLButtonDown)
+OnMessage(0x0203, OnHudLButtonDown)
+OnMessage(0x0202, OnHudLButtonUp)
+OnMessage(0x0215, OnHudCaptureChanged)
+OnMessage(0x0205, OnHudRButtonUp)
 OnMessage(0x0232, OnHudExitSizeMove)
 hudW := HudWidth
 hudH := Round(72 * HudFontNow / 10)
@@ -3442,11 +3467,193 @@ posY := 0
 }
 HudGui.Show("x" posX " y" posY " w" hudW " h" hudH " NoActivate")
 WinSetTransparent(HudAlpha, HudGui)
+HudApplyClickThrough()
+if (HudAlphaUser || HudClickThrough)
+try Log("HUD  설정 창 값: 투명도 " (HudAlphaUser ? HudAlphaUser : "[옵션] " HudAlpha) " · 클릭 통과 " (HudClickThrough ? "켬" : "끔"))
 }
 OnHudLButtonDown(wParam, lParam, msg, hwnd) {
+global HudGui, HudPress
+if (HudGui == "" || hwnd != HudGui.Hwnd)
+return
+HudPressEnd()
+if !DllCall("IsWindowVisible", "Ptr", hwnd)
+return
+over := false
+try {
+WinGetPos(&wx, &wy, &ww, &wh, hwnd)
+pt := Buffer(8, 0)
+DllCall("GetCursorPos", "Ptr", pt)
+mx := NumGet(pt, 0, "Int"), my := NumGet(pt, 4, "Int")
+over := (mx >= wx && mx < wx + ww && my >= wy && my < wy + wh)
+}
+act := HudPressAccept(GetKeyState("LButton", "P"), over)
+if (act == "")
+return
+p := HudLParamXY(lParam)
+HudPress := { on: true, cap: (act == "cap"), cx: p[1], cy: p[2], up: 0 }
+if (HudPress.cap)
+DllCall("SetCapture", "Ptr", hwnd)
+OnMessage(0x0200, OnHudMouseMove)
+SetTimer(HudPressTick, 50)
+}
+HudPressAccept(down, over) => down ? (over ? "cap" : "") : "wait"
+HudLParamXY(lParam) {
+x := lParam & 0xFFFF, y := (lParam >> 16) & 0xFFFF
+return [(x >= 0x8000) ? x - 0x10000 : x, (y >= 0x8000) ? y - 0x10000 : y]
+}
+HudDragDist() {
+static d := 0
+if !IsObject(d) {
+cx := DllCall("GetSystemMetrics", "Int", 68, "Int"), cy := DllCall("GetSystemMetrics", "Int", 69, "Int")
+d := [(cx > 0) ? cx : 4, (cy > 0) ? cy : 4]
+}
+return d
+}
+OnHudMouseMove(wParam, lParam, msg, hwnd) {
+global HudGui, HudPress
+if (!HudPress.on || HudGui == "" || hwnd != HudGui.Hwnd || !(wParam & 1))
+return
+if !DllCall("IsWindowVisible", "Ptr", hwnd) {
+HudPressEnd()
+return
+}
+p := HudLParamXY(lParam), d := HudDragDist()
+dx := p[1] - HudPress.cx, dy := p[2] - HudPress.cy
+if !HudDragMoved(dx, dy, d[1], d[2])
+return
+cap := HudPress.cap
+HudPressEnd()
+if (!cap || !GetKeyState("LButton", "P"))
+return
+h := HudGui.Hwnd
+try {
+WinGetPos(&wx, &wy, , , h)
+np := HudDragStartPos(wx, wy, dx, dy)
+WinMove(np[1], np[2], , , h)
+PostMessage(0xA1, 2, 0, , h)
+}
+}
+HudDragStartPos(wx, wy, dx, dy) => [wx + dx, wy + dy]
+HudDragMoved(dx, dy, cx, cy) => (Abs(dx) > cx || Abs(dy) > cy)
+OnHudLButtonUp(wParam, lParam, msg, hwnd) {
+global HudGui, HudPress
+if (!HudPress.on || HudGui == "" || hwnd != HudGui.Hwnd)
+return
+if !DllCall("IsWindowVisible", "Ptr", hwnd) {
+HudPressEnd()
+return
+}
+p := HudLParamXY(lParam), d := HudDragMoved(p[1] - HudPress.cx, p[2] - HudPress.cy, HudDragDist()[1], HudDragDist()[2])
+HudPressEnd()
+if (d)
+return
+scale := A_ScreenDPI / 96
+SetTimer(HudClickCell.Bind(p[1] / scale, p[2] / scale), -1)
+}
+OnHudCaptureChanged(wParam, lParam, msg, hwnd) {
+global HudGui, HudPress
+if (HudPress.on && HudPress.cap && HudGui != "" && hwnd == HudGui.Hwnd)
+HudPressEnd()
+}
+HudPressTick() {
+global HudPress, HudGui
+if (!HudPress.on) {
+SetTimer(HudPressTick, 0)
+return
+}
+if (HudGui == "" || !DllCall("IsWindowVisible", "Ptr", HudGui.Hwnd)) {
+HudPressEnd()
+return
+}
+if GetKeyState("LButton", "P") {
+HudPress.up := 0
+return
+}
+HudPress.up += 1
+if (HudPress.up >= 3)
+HudPressEnd()
+}
+HudPressEnd() {
+global HudPress, HudGui
+if (!HudPress.on)
+return
+wasCap := HudPress.cap
+HudPress.on := false
+OnMessage(0x0200, OnHudMouseMove, 0)
+SetTimer(HudPressTick, 0)
+if (wasCap && HudGui != "" && DllCall("GetCapture", "Ptr") == HudGui.Hwnd)
+DllCall("ReleaseCapture")
+}
+HudTip(msg, ms := 1500) {
+ToolTip(msg, , , 2)
+SetTimer(HudTipHide, -ms)
+}
+HudTipHide() => ToolTip(, , , 2)
+HudClickCell(x, y) {
+global HudCellMap, IsMacroRunning, IsConfirming, Step3Context, Step3ClipBak, Step3ClipBakAll
+if (A_IsSuspended)
+return
+busy := (IsMacroRunning || IsConfirming || PopupManager.Busy || KeyQ.starting > 0)
+plan := HudCopyPlan(HudCellMap, HudCellHit(HudCellMap, x, y), busy)
+if (plan.log != "")
+try Log(plan.log)
+if (plan.text == "") {
+if (plan.tip != "")
+HudTip(plan.tip, 1500)
+return
+}
+ok := false
+try {
+A_Clipboard := ""
+A_Clipboard := plan.text
+ok := ClipWait(1)
+}
+if (ok) {
+HudTip(plan.tip, 1200)
+try Log("HUD  칸 복사 (" plan.name " · " StrLen(plan.text) "자)")
+if (IsObject(Step3Context) && Step3Context.HasOwnProp("chromeHwnd") && Step3Context.chromeHwnd) {
+Step3ClipBak := plan.text, Step3ClipBakAll := ""
+try Log("HUD  증상 선택 대기 중 - F2 클립보드 백업도 복사한 값으로")
+}
+} else {
+HudTip("⚠️ 복사 못 함", 2000)
+try Log("HUD  칸 복사 못 함 (" plan.name " - 클립보드에 넣지 못함)")
+}
+}
+HudCellHit(map, x, y) {
+for ri, m in map {
+if (y < m.top || y >= m.bottom)
+continue
+if (x < m.valX || x >= m.valX + m.valW || !m.cells.Length)
+return { r: ri, c: 0 }
+if (m.cells.Length > 1 && y >= m.top + m.lineH)
+return { r: ri, c: -1 }
+rx := x - m.valX
+for ci, b in m.bounds
+if (rx < b)
+return { r: ri, c: m.fits[ci] ? ci : -1 }
+return { r: ri, c: -1 }
+}
+return { r: 0, c: 0 }
+}
+HudCopyPlan(map, hit, busy) {
+if (hit.c == 0)
+return { text: "", tip: "", name: "", log: "" }
+label := map[hit.r].label
+if (busy)
+return { text: "", tip: "⏳ 작업 중 - 복사 안 함", name: "", log: "HUD  작업 중이라 칸 복사 안 함 (" label " 줄)" }
+if (hit.c < 0)
+return { text: "", tip: "⚠️ 칸을 알 수 없음 - 복사 안 함", name: "", log: "HUD  누른 칸을 알 수 없음 (" label " 줄)" }
+cell := map[hit.r].cells[hit.c]
+if (cell.copy == "")
+return { text: "", tip: "⚠️ " cell.name " 비어 있음 - 복사 안 함", name: cell.name, log: "" }
+return { text: cell.copy, tip: "📋 " cell.name " 복사", name: cell.name, log: "" }
+}
+OnHudRButtonUp(wParam, lParam, msg, hwnd) {
 global HudGui
-if (HudGui != "" && hwnd == HudGui.Hwnd)
-PostMessage(0xA1, 2, 0, , "ahk_id " HudGui.Hwnd)
+if (HudGui == "" || hwnd != HudGui.Hwnd)
+return
+HudSettingsOpen("우클릭")
 }
 OnHudExitSizeMove(wParam, lParam, msg, hwnd) {
 global HudGui
@@ -3501,14 +3708,25 @@ static red := "FF5252", orange := "FFA726"
 name := OneLineText(CurrentCustomerName)
 nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : (CurrentArsVerified ? "(확인)" : "-")
 kind := OneLineText(CurrentCsmsKind)
+phoneT := HudVal(HudPhone(CurrentPhoneNumber)), typeT := HudVal(CurrentArsType)
+csmsT := HudVal(CurrentCsmsName), cPhoneT := HudVal(HudPhone(CurrentCsmsPhone)), kindT := HudVal(kind), addrT := HudVal(CurrentCsmsAddr)
 rows := []
-rows.Push(HudPartsRow("인입", [{ t: nameShown, color: CurrentArsVerified ? red : "" }
-, { t: " | " HudVal(HudPhone(CurrentPhoneNumber)) " | " HudVal(CurrentArsType) }]
-, HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType)))
-rows.Push(HudPartsRow("CSMS", [{ t: HudVal(CurrentCsmsName), color: HudNamesDiffer(CurrentCustomerName, CurrentCsmsName) ? orange : "" }
-, { t: ((kind == "실사용자") ? " | " HudVal(HudPhone(CurrentCsmsPhone)) : "") " | " HudVal(kind) }]
-, HudAnyVal(CurrentCsmsName, CurrentCsmsKind)))
-rows.Push({ label: "주소", text: HudVal(CurrentCsmsAddr), filled: HudAnyVal(CurrentCsmsAddr) })
+r := HudPartsRow("인입", [{ t: nameShown, color: CurrentArsVerified ? red : "" }
+, { t: " | " phoneT " | " typeT }]
+, HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType))
+r.cells := [{ t: nameShown, copy: name, name: "인입 이름" }
+, { t: phoneT, copy: OneLineText(CurrentPhoneNumber), name: "전화번호" }
+, { t: typeT, copy: OneLineText(CurrentArsType), name: "인입유형" }]
+rows.Push(r)
+r := HudPartsRow("CSMS", [{ t: csmsT, color: HudNamesDiffer(CurrentCustomerName, CurrentCsmsName) ? orange : "" }
+, { t: ((kind == "실사용자") ? " | " cPhoneT : "") " | " kindT }]
+, HudAnyVal(CurrentCsmsName, CurrentCsmsKind))
+r.cells := [{ t: csmsT, copy: OneLineText(CurrentCsmsName), name: "CSMS 이름" }]
+if (kind == "실사용자")
+r.cells.Push({ t: cPhoneT, copy: OneLineText(CurrentCsmsPhone), name: "계약자 전화번호" })
+r.cells.Push({ t: kindT, copy: kind, name: "CSMS 구분" })
+rows.Push(r)
+rows.Push({ label: "주소", text: addrT, filled: HudAnyVal(CurrentCsmsAddr), cells: [{ t: addrT, copy: OneLineText(CurrentCsmsAddr), name: "주소" }] })
 if (KeyQ.list.Length)
 rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F" })
 return rows
@@ -3567,8 +3785,9 @@ return d
 }
 OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
 HudLayout() {
-global HudGui, HudRowCtrls, HudWidth, HudFontNow
+global HudGui, HudRowCtrls, HudWidth, HudFontNow, HudCellMap
 static noFitLogged := Map()
+cellMap := []
 f := HudFontNow / 10
 padX := Round(10 * f), padY := Round(6 * f), labW := Round(44 * f), gap := Round(3 * f)
 valX := padX + labW + Round(4 * f)
@@ -3638,8 +3857,10 @@ Loop pcs.Length - (usePieces ? parts.Length : 0)
 pcs[pcs.Length - A_Index + 1].Visible := false
 lab.Move(padX, y, labW, lineH)
 lab.Visible := true
+cellMap.Push(HudCellEntry(val, row, y, h, lineH, valX, valW))
 y += h + gap
 }
+HudCellMap := cellMap
 Loop HudRowCtrls.Length - rows.Length {
 c := HudRowCtrls[rows.Length + A_Index]
 c[1].Visible := false, c[2].Visible := false
@@ -3686,6 +3907,34 @@ sum += w
 }
 return (ws.Length > 0 && sum <= valW)
 }
+HudCellEntry(ctrl, row, y, h, lineH, valX, valW) {
+cells := row.HasOwnProp("cells") ? row.cells : []
+ent := { label: row.label, top: y, bottom: y + h, lineH: lineH, valX: valX, valW: valW, cells: cells, bounds: [], fits: [] }
+if (cells.Length == 1) {
+ent.bounds := [valW], ent.fits := [true]
+} else if (cells.Length > 1) {
+ends := [], seps := [], pre := ""
+for i, c in cells {
+pre .= ((i > 1) ? " | " : "") c.t
+ends.Push(HudTextW(ctrl, pre))
+if (i < cells.Length)
+seps.Push(HudTextW(ctrl, pre " | "))
+}
+b := HudCellBounds(ends, seps, valW)
+ent.bounds := b.bounds, ent.fits := b.fits
+}
+return ent
+}
+HudCellBounds(ends, seps, valW) {
+bounds := [], fits := []
+for i, e in ends {
+if (e <= 0 || (i < ends.Length && (seps.Length < i || seps[i] <= 0)))
+return { bounds: [], fits: [] }
+fits.Push(e <= valW)
+bounds.Push((i < ends.Length) ? Min(valW, (e + seps[i]) / 2) : valW)
+}
+return { bounds: bounds, fits: fits }
+}
 HudTextH(ctrl, text, w) {
 global HudFontNow
 scale := A_ScreenDPI / 96
@@ -3728,11 +3977,179 @@ CreateHudGui()
 } else if (show) {
 HudGui.Show("NoActivate")
 WinSetTransparent(HudAlpha, HudGui)
+HudApplyClickThrough()
 UpdateHud()
 } else {
 SaveHudPosition()
 HudGui.Hide()
 }
+}
+HudSettingsOpen(from := "") {
+global HudGui, HudSetGui, HudSetPrevHwnd, HudSetNum, HudSetBtn, HudSetCloseBtn, HudSetOpenAlpha, HudAlpha, HudClickThrough, IsMacroRunning, IsConfirming
+if (IsMacroRunning || IsConfirming || PopupManager.Busy || KeyQ.starting > 0 || KeyQ.list.Length) {
+HudTip("⏳ 작업 중 - 끝난 뒤 다시", 1500)
+return
+}
+if (PopupManager.IsOpen) {
+HudTip("⚠️ 팝업이 떠 있음 - 닫은 뒤 다시", 1500)
+return
+}
+if (HudSetGui != "") {
+try WinActivate("ahk_id " HudSetGui.Hwnd)
+return
+}
+HudSetPrevHwnd := WinActive("A")
+HudSetOpenAlpha := HudAlpha
+g := Gui("+AlwaysOnTop +ToolWindow -MinimizeBox -MaximizeBox", "HUD 설정")
+g.OnEvent("Close", HudSettingsCloseEvt)
+g.OnEvent("Escape", HudSettingsCloseEvt)
+g.SetFont("s10", "Malgun Gothic")
+g.Add("Text", "x12 y10 w270", "HUD 투명도 (낮을수록 많이 비침)")
+sl := g.Add("Slider", "x6 y32 w230 h30 Range60-255 AltSubmit NoTicks Line5 Page20", HudAlpha)
+sl.OnEvent("Change", HudSetSlide)
+HudSetNum := g.Add("Text", "x240 y38 w42 Right", HudAlpha)
+HudSetBtn := g.Add("Button", "x12 y72 w270 h30", HudClickThroughLabel(HudClickThrough))
+HudSetBtn.OnEvent("Click", HudSetToggleClickThrough)
+g.SetFont("s9 c777777", "Malgun Gothic")
+g.Add("Text", "x12 y108 w270", "클릭 통과를 켜면 HUD를 눌러도 뒤 창이 눌립니다.`n끄기·이 창 다시 열기: 물결(~) 메뉴 [F9]")
+g.SetFont("s10 cDefault", "Malgun Gothic")
+HudSetCloseBtn := g.Add("Button", "x202 y148 w80 h28 Default", "닫기")
+HudSetCloseBtn.OnEvent("Click", HudSettingsCloseEvt)
+HudSetGui := g
+OnMessage(0x0006, OnHudSetActivate)
+g.Show("Hide")
+pos := ""
+try {
+WinGetPos(&gx, &gy, &gw, &gh, g.Hwnd)
+WinGetPos(&hx, &hy, &hw, &hh, HudGui.Hwnd)
+mon := HudMonitorWorkArea(hx + 20, hy + 10)
+pos := HudSetPos(hx, hy, hh, gw, gh, mon[1], mon[2], mon[3], mon[4])
+}
+g.Show(IsObject(pos) ? "x" pos[1] " y" pos[2] : "")
+try Log("HUD  설정 창 엶 (" from ")")
+}
+HudSettingsFromMenu() => HudSettingsOpen("물결 메뉴")
+HudSettingsFront() {
+global HudSetGui
+return (HudSetGui != "" && WinActive("ahk_id " HudSetGui.Hwnd)) ? true : false
+}
+HudSettingsCloseIfFront() => HudSettingsFront() ? HudSettingsClose() : 0
+HudSettingsClose(*) {
+global HudSetGui, HudSetPrevHwnd, HudSetNum, HudSetBtn, HudSetCloseBtn, IsMacroRunning, IsConfirming
+if (HudSetGui == "")
+return 0
+g := HudSetGui
+wasFront := WinActive("ahk_id " g.Hwnd) ? true : false
+HudSaveAlpha()
+HudSetGui := "", HudSetNum := "", HudSetBtn := "", HudSetCloseBtn := ""
+try g.Destroy()
+prev := HudSetPrevHwnd, HudSetPrevHwnd := 0
+back := HudSetRestoreTarget(wasFront, prev, prev && WinExist("ahk_id " prev), IsMacroRunning || IsConfirming)
+if (back)
+try WinActivate("ahk_id " back)
+return back
+}
+HudSettingsCloseEvt(*) {
+HudSettingsClose()
+return 1
+}
+HudSetRestoreTarget(wasFront, prev, prevExists, busy) => (wasFront && prev && prevExists && !busy) ? prev : 0
+OnHudSetActivate(wParam, lParam, msg, hwnd) {
+global HudSetGui
+if (HudSetGui == "" || hwnd != HudSetGui.Hwnd || !HudSetDeactivated(wParam))
+return
+SetTimer(HudSettingsAutoClose, -10)
+}
+HudSettingsAutoClose() {
+global HudSetGui
+if (HudSetGui != "" && !WinActive("ahk_id " HudSetGui.Hwnd))
+HudSettingsClose()
+}
+HudSetDeactivated(wParam) => ((wParam & 0xFFFF) == 0)
+HudSetSlide(ctrl, info) {
+global HudAlpha, HudGui, HudSetNum
+v := ctrl.Value
+if (v != HudAlpha) {
+HudAlpha := v
+if (HudGui != "")
+try WinSetTransparent(HudAlpha, HudGui.Hwnd)
+}
+try HudSetNum.Value := v
+if (info != 5)
+HudSaveAlpha()
+}
+HudSaveAlpha() {
+global HudAlpha, HudAlphaUser, HudIniFile, HudSetOpenAlpha
+if !HudAlphaShouldSave(HudAlpha, HudAlphaUser, HudSetOpenAlpha)
+return
+try {
+IniWrite(HudAlpha, HudIniFile, "HUD", "Alpha")
+HudAlphaUser := HudAlpha
+try Log("HUD  투명도 저장 " HudAlpha " (HUD 설정 창 - [옵션] HUD투명도보다 우선)")
+} catch {
+NoteWriteFail("HUD 투명도")
+}
+}
+HudAlphaShouldSave(cur, user, openA) => ((cur != user) && (user != 0 || cur != openA)) ? true : false
+HudSetToggleClickThrough(*) {
+global HudClickThrough, HudSetBtn, HudSetCloseBtn, HudIniFile
+HudClickThrough := !HudClickThrough
+HudApplyClickThrough()
+try HudSetBtn.Text := HudClickThroughLabel(HudClickThrough)
+try HudSetCloseBtn.Focus()
+try IniWrite(HudClickThrough ? "1" : "0", HudIniFile, "HUD", "ClickThrough")
+catch
+NoteWriteFail("HUD 클릭 통과")
+try Log("HUD  클릭 통과 " (HudClickThrough ? "켬" : "끔"))
+HudTip(HudClickThrough ? "HUD 클릭 통과 켬 - 끄려면 물결(~) 메뉴 [F9]" : "HUD 클릭 통과 끔", HudClickThrough ? 3000 : 1500)
+}
+HudApplyClickThrough() {
+global HudGui, HudClickThrough
+if (HudGui == "")
+return
+try WinSetExStyle(HudClickThrough ? "+0x20" : "-0x20", HudGui.Hwnd)
+}
+HudClickThroughLabel(on) => on ? "클릭 통과: 켜짐  (누르면 끔)" : "클릭 통과: 꺼짐  (누르면 켬)"
+HudSetPos(hx, hy, hh, w, h, l, t, r, b) {
+x := hx, y := hy + hh + 8
+if (y + h > b)
+y := hy - h - 8
+x := Max(l, Min(x, r - w))
+y := Max(t, Min(y, b - h))
+return [x, y]
+}
+HudMonitorWorkArea(x, y) {
+Loop MonitorGetCount() {
+MonitorGet(A_Index, &ml, &mt, &mr, &mb)
+if (x >= ml && x < mr && y >= mt && y < mb) {
+MonitorGetWorkArea(A_Index, &l, &t, &r, &b)
+return [l, t, r, b]
+}
+}
+MonitorGetWorkArea(MonitorGetPrimary(), &l, &t, &r, &b)
+return [l, t, r, b]
+}
+HudLoadLook() {
+global HudIniFile, HudAlphaUser, HudClickThrough, HudAlpha
+a := "", ct := "0"
+try a := IniRead(HudIniFile, "HUD", "Alpha", "")
+try ct := IniRead(HudIniFile, "HUD", "ClickThrough", "0")
+HudAlphaUser := HudSavedAlphaValue(a)
+HudClickThrough := (Trim(ct) == "1")
+if (HudAlphaUser)
+HudAlpha := HudAlphaUser
+}
+HudSavedAlphaValue(s) {
+s := Trim(String(s))
+if !RegExMatch(s, "^\d{1,3}$")
+return 0
+n := Integer(s)
+return (n >= 60 && n <= 255) ? n : 0
+}
+HudAlphaPick(optA, userA) => userA ? userA : optA
+ActiveWorkWin() {
+back := HudSettingsCloseIfFront()
+return back ? back : WinActive("A")
 }
 ProcessFirstChromeData() {
 global IsWaitingCall, StaleRecheck, CallWaitBasePhone

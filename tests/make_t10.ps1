@@ -19,6 +19,14 @@ $names = 'class:KeyQ', 'KeyQueueCapturing', 'FKeyDown', 'KeyDispatch', 'KeyQueue
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
 $t = [IO.File]::ReadAllText($out, $enc)
+# 0.1.0 고침 검증 set-1: Esc 단축키 두 곳의 몸통을 함수로 떼어 붙임 (전역 '~*Esc:: {' -> EscGlobalHK / 팝업 'Esc:: {' -> EscPopupHK - 실제로 돌려 봄)
+#  - 줄 맨 앞 단축키 줄부터 다음 줄 맨 앞 '}'까지 / 원본에 없으면 실패 (단축키 줄을 바꾸면 여기서 걸림)
+$srcText = [IO.File]::ReadAllText($src, $enc).Replace("`r`n", "`n")
+foreach ($hk in @(@('~*Esc:: {', 'EscGlobalHK() {'), @('Esc:: {', 'EscPopupHK() {'))) {
+    $m = [regex]::Match($srcText, '(?ms)^' + [regex]::Escape($hk[0]) + '\n(.*?)\n\}')
+    if (-not $m.Success) { "원본에 '$($hk[0])' 단축키 없음"; exit 1 }
+    $t += "`n" + $hk[1] + "`n" + $m.Groups[1].Value + "`n}`n"
+}
 foreach ($f in 'GetKeyState', 'KeyWait', 'SetTimer') {
     $t = [regex]::Replace($t, '(?<![\w.])' + $f + '\(', 'Fake' + $f + '(')
 }

@@ -6,6 +6,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Include %A_ScriptDir%\t1o_blocks.ahk
 global HudAlpha := 170, HudGui := "", DefaultSearchTerm := "정수기", RecommendWaitSec := 20, LogEnabled := true, LogEnabledIni := true, LogKeepDays := 14
 global HudFontSize := 14   ; 7.7.2 [옵션] HUD글자크기
+global HudAlphaUser := 0   ; 0.1.0 HUD 설정 창 투명도 (0 = 없음)
 global WaitScale := 1.0, StaleRecheckSec := 10, CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true
 global Logged := [], LabelsRefreshed := 0
 class PopupManager {
@@ -110,4 +111,16 @@ ApplyOptions(Map("HUD글자크기", 12))
 Check("HudFontSize 12 + 요약 줄", HudFontSize "/" (InStr(Logged[Logged.Length], "· HUD글자크기 12") > 0), "12/1")
 ApplyOptions(Map())
 Check("HudFontSize 기본 14", HudFontSize, 14)
+; 9) 0.1.0 HUD 설정 창 투명도 (사용자 2026-11-02): hud_config.ini에 저장 값이 있으면 [옵션] HUD투명도보다 우선 (요약 줄에 '안 씀')
+ApplyOptions(Map("HUD투명도", 200))
+Check("저장 값 없음 -> [옵션] HUD투명도 200", HudAlpha "/" (InStr(Logged[Logged.Length], "· HUD투명도 200 ·") > 0), "200/1")
+HudAlphaUser := 120
+ApplyOptions(Map("HUD투명도", 210))
+Check("저장 값 120 -> HudAlpha 120 (옵션 210은 안 씀) + 요약 줄 '안 씀'", HudAlpha "/" (InStr(Logged[Logged.Length], "· HUD투명도 210(안 씀 - HUD 설정 창 값 120) ·") > 0), "120/1")
+ApplyOptions(Map())
+Check("저장 값 120 + 옵션 줄 없음 -> 그대로 120", HudAlpha, 120)
+HudAlphaUser := 0
+ApplyOptions(Map())
+Check("저장 값 없음 + 옵션 줄 없음 -> 기본 225", HudAlpha, 225)
+Check("HudAlphaPick: 저장 값 있음·없음", HudAlphaPick(225, 90) "/" HudAlphaPick(225, 0), "90/225")
 ExitApp(0)

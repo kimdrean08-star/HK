@@ -15,6 +15,9 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SafeGetFileStamp', 'ReadTextAuto', 'E
          'ShowTildeMenu', 'TildeMenuItems', 'TildeMenuRows', 'SessionVarText', 'SessionVarLabel',   # 7.6.0 물결 키 메뉴
          'class:KeyQ', 'KeyQueueText', 'KeyQueueHeld', 'KeyQueueHeldTick',   # 7.7.0 선입력: HudRows '선입력' 줄·WaitSelectKeysUp이 봄 (선입력 자체 시험은 t10_keyq) / 0.0.1 WaitSelectKeysUp 한도 넘김 'q'
          'HudPosOnScreen',               # 7.7.2 HUD 자리가 화면 안인지 (MonitorFromPoint - 이 PC 모니터로 읽기만)
+         'HudCellEntry', 'HudCellBounds', 'HudCellHit', 'HudCopyPlan', 'HudDragMoved', 'HudPressAccept', 'HudLParamXY', 'HudDragStartPos', 'HudTip', 'HudTipHide',   # 0.1.0 HUD 칸 복사 (HudCellEntry는 시험 본문의 가짜 HudTextW로 / 누름·뗌 메시지 함수는 아래 t4m(가짜 창·마우스) - HudClickCell은 아래 t4p)
+         'HudSavedAlphaValue', 'HudAlphaPick', 'HudLoadLook', 'HudClickThroughLabel', 'HudSetPos', 'HudMonitorWorkArea', 'ActiveWorkWin',   # 0.1.0 HUD 설정 창 - 창 만들기(HudSettingsOpen)만 빼고 (저절로 닫힘 OnHudSetActivate·HudSettingsAutoClose는 아래 t4m)
+         'HudSetSlide', 'HudSaveAlpha', 'HudAlphaShouldSave', 'HudSetToggleClickThrough', 'HudApplyClickThrough', 'HudSettingsFront', 'HudSettingsCloseIfFront', 'HudSettingsClose', 'HudSetRestoreTarget', 'HudSetDeactivated',   #  (가짜 단추·창 객체로 - t4 10-2절)
          'HKLibFixFile'                  # 0.0.1 판 확인 - 다시 붙일 파일 (옛 번호 라이브러리는 낮은 판)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -22,10 +25,23 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 #  - 따로 떼는 까닭: -Fake가 클립보드를 쓰는 블록이 있으면 모든 함수 머리에 'global FakeClipboard'를 넣음 -> 이 블록 파일에만
 #  - t4_cfg의 가짜 PasteToWorkWindow(VarPick 시험)와 이름이 겹치지 않게 정의 줄만 바꿈
 $outP = Join-Path $PSScriptRoot 't4p_blocks.ahk'
-& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names 'PasteToWorkWindow' -Out $outP -Fake
+#  - 0.1.0 점검 docs-4: HudClickCell도 여기 (클립보드를 쓰는 블록 - 가짜 클립보드 FakeClipboard·FakeClipWait로 t4 10-2절)
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names 'PasteToWorkWindow', 'HudClickCell' -Out $outP -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
 $tp = [IO.File]::ReadAllText($outP, $enc)
 $tp = [regex]::Replace($tp, '(?m)^PasteToWorkWindow\(', 'RealPasteToWorkWindow(')
 [IO.File]::WriteAllText($outP, $tp, $enc)
+# 0.1.0 고침 검증 press-2·set-2: HUD 누름·끌기·뗌 메시지 함수와 설정 창 저절로 닫힘을 창 없이 흉내 -> t4m_blocks.ahk (t4 10-3절)
+#  - 이 블록 파일에서만 창·마우스·타이머 함수를 가짜로 바꿈 (DllCall·GetKeyState·WinGetPos·WinMove·PostMessage·SetTimer·OnMessage -> Fake…)
+#    · 따로 떼는 까닭: t4_blocks의 다른 함수(HudPosOnScreen의 MonitorFromPoint DllCall·물결 [F9] SetTimer 등)는 진짜로 돌아야 해서
+#  - 시험 본문이 가짜에서 부른 순서를 적음 (SetCapture·ReleaseCapture·Move·Post·Timer·OnMsg)
+$outM = Join-Path $PSScriptRoot 't4m_blocks.ahk'
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names 'OnHudLButtonDown', 'OnHudMouseMove', 'OnHudLButtonUp', 'OnHudCaptureChanged', 'HudPressTick', 'HudPressEnd', 'HudDragDist', 'OnHudSetActivate', 'HudSettingsAutoClose' -Out $outM
+if ($LASTEXITCODE -ne 0) { exit 1 }
+$tm = [IO.File]::ReadAllText($outM, $enc)
+foreach ($f in 'DllCall', 'GetKeyState', 'WinGetPos', 'WinMove', 'PostMessage', 'SetTimer', 'OnMessage') {
+    $tm = [regex]::Replace($tm, '(?<![\w.])' + $f + '\(', 'Fake' + $f + '(')
+}
+[IO.File]::WriteAllText($outM, $tm, $enc)
 "블록 -> $out"
