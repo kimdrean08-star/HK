@@ -10,6 +10,7 @@ $names = 'class:KeyQ', 'KeyQueueCapturing', 'FKeyDown', 'KeyDispatch', 'KeyQueue
          'KeyQueueCancel', 'KeyQueueOnEnd', 'KeyQueueExpect', 'KeyQueueFlowPopup', 'KeyQueuePopupName', 'KeyQueueTick', 'KeyQueueNext',
          'EndMacro', 'LogRunEnd', 'FmtMs', 'WaitSelectKeysUp', 'PopupFKey',
          'HudRows', 'HudVal', 'HudAnyVal', 'HudPhone', 'OneLineText', 'HudPartsRow', 'HudNamesDiffer',   # 0.0.1 HudRows 색 조각
+         'ShiftFKeyDown', 'ShiftFKeyBlockWhy',   # 0.2.0 Shift+F1·Shift+F2 받는 때·버리는 때
          'KeyHeldQ', 'KeyHeldQIdle',   # 0.0.1 점검 key-1 고른 키 'q' 판정 (#HotIf KeyHeldQIdle())
          'VarPick', 'WaitSelectKeysUpAbsorb', 'CanStartMacro',   # 0.0.1 다시 점검 key-3: 물결 [F8] 변수삭제를 실제 길로 (변수 지우기·붙여넣기·작업 시작은 시험 본문 가짜)
          'PopupManager.ActiveId', 'PopupManager.ActiveGui', 'PopupManager.KeyMap', 'PopupManager.OnCancel', 'PopupManager.HeldKeys',

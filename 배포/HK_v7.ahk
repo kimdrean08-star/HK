@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.1.0"
+global ScriptVersion        := "0.2.0"
 global HKLibWant            := "0.0.1"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
@@ -365,6 +365,12 @@ $F2::  FKeyDown("F2")
 $F3::  FKeyDown("F3")
 $F4::  FKeyDown("F4")
 #MaxThreadsPerHotkey 1
+#MaxThreadsPerHotkey 2
+$+F1:: ShiftFKeyDown("F1")
+$+F2:: ShiftFKeyDown("F2")
+#MaxThreadsPerHotkey 1
+$+F1 up::
+$+F2 up:: KeyQueueUp(A_ThisHotkey)
 $F1 up::
 $F2 up::
 $F3 up::
@@ -544,6 +550,8 @@ return true
 MacroShortName(name) {
 static table := [["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["상담결과 추천", "추천"]
 , ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"], ["점검", "점검"]]
+if InStr(name, "(Shift+F2)")
+return "Shift+F2"
 for pair in table
 if (SubStr(name, 1, StrLen(pair[1])) = pair[1])
 return pair[2]
@@ -954,6 +962,47 @@ KeyGlobalAction(k)
 } finally
 KeyQ.starting -= 1
 }
+ShiftFKeyDown(k) {
+if KeyQ.held.Has(k)
+return
+if KeyQueueDup(k) {
+Log("KEY  같은 키 짧게 두 번 - 둘째 Shift+" k " 버림")
+KeyQueueHeld(k, "q")
+return
+}
+if ((why := ShiftFKeyBlockWhy()) != "") {
+Log("KEY  Shift+" k " 버림 - " why)
+KeyQueueHeld(k, "q")
+return
+}
+KeyQ.dupBlock := false
+KeyQueueHeld(k, "q")
+KeyQ.starting += 1
+try {
+HudSettingsCloseIfFront()
+if (k == "F1")
+ShiftF1Read()
+else
+ProcessStep3_Salesforce("multi")
+} finally
+KeyQ.starting -= 1
+}
+ShiftFKeyBlockWhy() {
+global IsMacroRunning, IsConfirming
+if (KeyQ.errHold)
+return "오류 창"
+if (IsConfirming)
+return "확인창"
+if (PopupManager.IsOpen)
+return "팝업 열림"
+if (IsMacroRunning)
+return "작업 중"
+if (KeyQ.list.Length > 0)
+return "선입력 키 남음"
+if (PopupManager.Busy || KeyQ.starting > 0)
+return "작업 시작 중"
+return ""
+}
 KeyQueueStar(hk) {
 k := SubStr(hk, 2)
 if (GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P") || GetKeyState("LWin", "P") || GetKeyState("RWin", "P")) {
@@ -984,7 +1033,7 @@ KeyQueueErrHoldEnd() {
 KeyQ.errHold := false
 }
 KeyQueueUp(hk) {
-k := RegExReplace(hk, "i)^[$*~]+|\s+up$")
+k := RegExReplace(hk, "i)^[$*~+]+|\s+up$")
 if KeyQ.held.Has(k)
 KeyQ.held.Delete(k)
 }
@@ -1215,13 +1264,161 @@ if (state == 0)
 return "press"
 return (state == -1) ? "'업무예약' 체크 상태를 읽지 못함" : "'업무예약' 체크 상태가 애매함 (" state ")"
 }
+CsmsContractPick(items) {
+res := { list: false, total: -1, cons: [], shownN: 0, badN: 0, hiN: 0, hiText: "", hiIn: 0, hiIdx: 0, hiCol: "", hiColText: "" }
+label := 0, labels := [], texts := [], hdrs := [], cells := [], rowEls := [], his := []
+for it in items {
+if (it.w <= 0 || it.h <= 0)
+continue
+t := Trim(StrReplace(it.t, Chr(0xA0), " "), " `t`r`n")
+cls := it.HasOwnProp("cls") ? it.cls : ""
+b := { t: t, cls: cls, x: it.x, y: it.y, w: it.w, h: it.h, cx: it.x + it.w // 2, cy: it.y + it.h // 2 }
+if (it.ct == 50020) {
+texts.Push(b)
+if RegExMatch(t, "^고객\s*계약\s*목록$")
+labels.Push(b)
+continue
+}
+if InStr(cls, "rg-header-group-cell")
+continue
+if InStr(cls, "rg-header-cell") {
+if (t != "")
+hdrs.Push(b)
+} else if InStr(cls, "rg-data-cell") {
+cells.Push(b)
+if InStr(cls, "rg-focused-cell")
+his.Push(b)
+} else if InStr(cls, "rg-data-row")
+rowEls.Push(b)
+else
+texts.Push(b)
+}
+res.hiN := his.Length
+if (his.Length == 1)
+res.hiText := his[1].t
+HdrBelow(lbx) {
+belowH := 0
+for hdrH in hdrs
+if (hdrH.t == "계약번호" && hdrH.y > lbx.y && hdrH.y - lbx.y <= 120 && Abs(hdrH.x - lbx.x) <= 40 && (!belowH || hdrH.y < belowH.y))
+belowH := hdrH
+return belowH
+}
+conHdr := 0
+for lb in labels {
+if (lbHdr := HdrBelow(lb)) {
+if (!conHdr || lb.y > label.y)
+label := lb, conHdr := lbHdr
+} else if (!conHdr && (!label || lb.y < label.y))
+label := lb
+}
+if (!label)
+return res
+SortBy(arr, key) {
+Loop arr.Length - 1 {
+si := A_Index + 1, sCur := arr[si], sj := si - 1
+while (sj >= 1 && arr[sj].%key% > sCur.%key%)
+arr[sj + 1] := arr[sj], sj--
+arr[sj + 1] := sCur
+}
+return arr
+}
+line := []
+for b in texts
+if (ObjPtr(b) != ObjPtr(label) && Abs(b.cy - label.cy) <= 8 && b.x >= label.x + label.w - 2 && b.x < label.x + label.w + 400 && b.h <= 40)
+line.Push(b)
+SortBy(line, "x")
+s := ""
+for b in line
+s .= b.t
+if RegExMatch(s, "\(\s*총\s*(\d{1,4})\s*건\s*\)", &mN)
+res.total := Integer(mN[1])
+if (!conHdr)
+return res
+res.list := true
+band := Map()
+for h in hdrs
+if (h.y < conHdr.y + conHdr.h - 2 && h.y + h.h > conHdr.y + 2)
+band[h] := true
+hdrBot := conHdr.y + conHdr.h
+ColOf(cc) {
+colSame := 0, colBest := 0, colTie := false
+for colH in hdrs {
+if (colH.y >= cc.y + cc.h)
+continue
+if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2) {
+if (!colSame || colH.y > colSame.y)
+colSame := colH, colTie := false
+else if (colH.y == colSame.y && colH.t != colSame.t)
+colTie := true
+}
+if (cc.cx >= colH.x - 1 && cc.cx <= colH.x + colH.w + 1 && (!colBest || colH.y > colBest.y))
+colBest := colH
+}
+if (colTie)
+return 0
+return colSame ? colSame : colBest
+}
+VisCy(cc) => (Max(cc.y, hdrBot) + cc.y + cc.h) // 2
+noCells := [], prodCells := [], hiIns := []
+for c in cells {
+if (c.y + c.h <= hdrBot + 1)
+continue
+if !(h := ColOf(c))
+continue
+if !band.Has(h)
+continue
+if (ObjPtr(h) == ObjPtr(conHdr)) {
+if (c.t != "")
+noCells.Push(c)
+} else if (h.t == "제품군")
+prodCells.Push(c)
+if InStr(c.cls, "rg-focused-cell")
+hiIns.Push({ c: c, h: h })
+}
+SortBy(noCells, "y")
+seen := Map()
+for c in noCells {
+rec := { no: c.t, valid: IsValidContractNo(c.t) ? true : false, del: InStr(c.cls, "deleted-row") ? true : false
+, top: Max(c.y, hdrBot), bot: c.y + c.h, prod: "", cls: c.cls, rowCls: "" }
+best := 0
+for p in prodCells {
+pcy := VisCy(p)
+if (p.t != "" && pcy >= rec.top && pcy < rec.bot && (!best || p.y < best.y))
+best := p
+}
+rec.prod := best ? best.t : ""
+for r in rowEls {
+rc := Trim(r.cls)
+if (r.cy >= rec.top && r.cy < rec.bot && c.cx >= r.x && c.cx <= r.x + r.w && !InStr("|" rec.rowCls "|", "|" rc "|"))
+rec.rowCls .= ((rec.rowCls != "") ? "|" : "") rc
+}
+res.cons.Push(rec)
+if (!rec.valid)
+res.badN++
+else if !seen.Has(rec.no)
+seen[rec.no] := true, res.shownN++
+}
+res.hiIn := hiIns.Length
+if (hiIns.Length == 1) {
+hh := hiIns[1]
+res.hiCol := (ObjPtr(hh.h) == ObjPtr(conHdr)) ? "계약번호" : (hh.h.t == "제품군") ? "제품군" : "기타"
+res.hiColText := hh.c.t
+vcy := VisCy(hh.c)
+for i, rec in res.cons
+if (vcy >= rec.top && vcy < rec.bot) {
+res.hiIdx := i
+break
+}
+}
+return res
+}
 class FlowScan {
 static lastScanOk   := false
 static treeMixed    := false
 static treeScrolled := false
 static recModalSeen := false
 static kept := 0
-static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"])
+static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"], "ScanCsmsContracts", ["hiCol"])
 static Keep(name, res, extra := 0) {
 snap := this.Snap(name, res)
 if (IsObject(extra) && IsObject(snap) && !(snap is Array))
@@ -1230,6 +1427,15 @@ if (v is Number)
 snap.%k% := v
 this.kept := { name: name, res: snap, tick: A_TickCount, hwnd: UIAHelper.decHwnd }
 return res
+}
+static KeptToRun(name, tag) {
+global MacroStartTick
+if (IsObject(this.kept) && this.kept.name == name && this.kept.tick < MacroStartTick)
+this.kept.tick := MacroStartTick
+try {
+if (UIAHelper.decTag == tag && UIAHelper.decTick && UIAHelper.decTick < MacroStartTick)
+UIAHelper.decTick := MacroStartTick
+}
 }
 static Snap(name, res) {
 if !IsObject(res)
@@ -1566,7 +1772,7 @@ static ScanCsmsResult(chromeHwnd, phone, mode := "", &sig := 0) {
 sig := 0
 res := { ok: false, found: false, none: false, contractReady: false, groupHit: false, contractHit: false
 , hdrN: 0, custHdr: false, userGrp: false, nameCellN: 0, custRowN: 0, contractCellN: 0, addrCellN: 0, noResN: 0, noResCust: 0
-, custPhoneGrpN: 0, custPhoneNumN: 0
+, custPhoneGrpN: 0, custPhoneNumN: 0, addrDelSkip: 0, addrAllDel: false
 , name: "", birth: "", addr: "", custPhone: "" }
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50029, 50026), "CSMS결과")
 if (sc.n < 0)
@@ -1591,12 +1797,13 @@ continue
 r := el.Rect
 if (r.w <= 0 || r.h <= 0)
 continue
-box := { x: r.x, y: r.y, w: r.w, h: r.h, cx: r.cx, cy: r.cy, t: name }
+box := { x: r.x, y: r.y, w: r.w, h: r.h, cx: r.cx, cy: r.cy, t: name, cls: "" }
 if (name == "조회결과가 없습니다") {
 noRes.Push(box)
 continue
 }
 cls := el.Cls
+box.cls := cls
 if InStr(cls, "rg-header-group-cell") {
 if (name != "")
 grps.Push(box)
@@ -1625,15 +1832,21 @@ IsCust(hd) => (custHdr && Abs(hd.cy - custHdr.cy) <= 40)
 IsCon(hd) => (custHdr && hd.cy > custHdr.cy + 40)
 InUser(hd) => (!userGrp || (hd.cx >= userGrp.x - 2 && hd.cx <= userGrp.x + userGrp.w + 2))
 ColOf(cc) {
-colSame := 0, colBest := 0
+colSame := 0, colBest := 0, colTie := false
 for colH in hdrs {
 if (colH.cy >= cc.cy)
 continue
-if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2 && (!colSame || colH.cy > colSame.cy))
-colSame := colH
+if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2) {
+if (!colSame || colH.cy > colSame.cy)
+colSame := colH, colTie := false
+else if (colH.cy == colSame.cy && colH.t != colSame.t)
+colTie := true
+}
 if (cc.cx >= colH.x - 1 && cc.cx <= colH.x + colH.w + 1 && (!colBest || colH.cy > colBest.cy))
 colBest := colH
 }
+if (colTie)
+return 0
 return colSame ? colSame : colBest
 }
 rows := [], phoneCells := [], addrCells := [], noCells := [], conCells := []
@@ -1711,17 +1924,51 @@ if (ac.t != "" && Overlap(ac, bk) && (!topA || ac.y < topA.y))
 topA := ac
 return topA
 }
+ConOf(cc) {
+for conC in noCells
+if (cc.cy >= conC.y && cc.cy < conC.y + conC.h)
+return conC
+return 0
+}
+IsDel(delC) => (IsObject(delC) && InStr(delC.cls, "deleted-row"))
 blk := 0, pickA := 0
 if (useHit) {
-pickA := TopAddrIn(hitCell)
-blk := hitCell
-for c in noCells
-if (hitCell.cy >= c.y && hitCell.cy <= c.y + c.h) {
+hits := []
+for c in phoneCells
+if (RegExReplace(c.t, "\D") == phone)
+hits.Push(c)
+UIAHelper.SortByY(hits)
+useCell := 0, skipCons := Map()
+for c in hits {
+if IsDel(nc := ConOf(c)) {
+skipCons[nc] := true
+continue
+}
+useCell := c
+break
+}
+if (!useCell)
+useCell := hitCell, res.addrAllDel := true, skipCons := Map()
+res.addrDelSkip := skipCons.Count
+pickA := TopAddrIn(useCell)
+blk := (nc := ConOf(useCell)) ? nc : useCell
+} else if (noCells.Length) {
+for c in UIAHelper.SortByY(noCells.Clone()) {
+if IsDel(c) {
+res.addrDelSkip++
+continue
+}
 blk := c
 break
 }
+if (!blk) {
+for c in noCells
+if (!blk || c.y < blk.y)
+blk := c
+res.addrAllDel := true, res.addrDelSkip := 0
+}
 } else {
-for c in (noCells.Length ? noCells : addrCells)
+for c in addrCells
 if (!blk || c.y < blk.y)
 blk := c
 }
@@ -1733,6 +1980,25 @@ return this.Keep("ScanCsmsResult", res)
 static CsmsBirth(v) {
 v := Trim(v)
 return RegExMatch(v, "^(\d{8})\s*-\s*\d$", &m) ? m[1] : v
+}
+static ScanCsmsContracts(chromeHwnd) {
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50029, 50020), "CSMS계약")
+if (sc.n < 0) {
+res := CsmsContractPick([])
+res.ok := false
+return this.Keep("ScanCsmsContracts", res)
+}
+items := []
+for el in sc {
+ct := el.CT, nm := el.Name
+if (ct == 50020 && StrLen(nm) > 40)
+continue
+r := el.Rect
+items.Push({ ct: ct, t: nm, cls: (ct == 50029) ? el.Cls : "", x: r.x, y: r.y, w: r.w, h: r.h })
+}
+res := CsmsContractPick(items)
+res.ok := true
+return this.Keep("ScanCsmsContracts", res)
 }
 static ScanF2Entry(chromeHwnd, minY, maxY) {
 res := { pencil: 0, drawer: 0, pencilHidden: false, sc: 0 }
@@ -2015,6 +2281,49 @@ res.searchInput := OnlyOneIn(searches)
 this.recModalSeen := recSeen
 res.isSearchOpen := (res.prodTab || res.sympTab) ? true : false
 return res
+}
+static DrawerEditCounts(sc) {
+out := { ok: false, dlg: false, search: 0, blank: 0, other: 0 }
+if (!IsObject(sc) || !sc.ok)
+return out
+out.ok := true
+dlgs := [], tabs := [], edits := []
+for el in sc {
+ct := el.CT
+if (ct != 50004 && ct != 50032 && ct != 50019)
+continue
+nm := Trim(el.Name), r := el.Rect
+box := { x: r.x, y: r.y, w: r.w, h: r.h, cx: r.cx, cy: r.cy }
+if (ct == 50004)
+edits.Push({ cx: box.cx, cy: box.cy, t: nm })
+else if (ct == 50032 && nm == "검색 도구" && box.w > 0 && box.h > 0)
+dlgs.Push(box)
+else if (ct == 50019 && (nm == "제품검색" || nm == "증상검색"))
+tabs.Push(box)
+}
+InBox(b, r) => (b.cx >= r.x - 2 && b.cx <= r.x + r.w + 2 && b.cy >= r.y - 2 && b.cy <= r.y + r.h + 2)
+dlg := 0
+for tb in tabs {
+for r in dlgs
+if InBox(tb, r) {
+dlg := r
+break
+}
+if (dlg)
+break
+}
+for e in edits {
+if (dlg && !InBox(e, dlg))
+continue
+if (e.t == "Search")
+out.search++
+else if (e.t == "")
+out.blank++
+else
+out.other++
+}
+out.dlg := dlg ? true : false
+return out
 }
 static ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selIdx := 0) {
 wasMixed := this.treeMixed
@@ -4212,6 +4521,22 @@ return
 }
 StartSoftphoneCallWatcher(sr.r == -1 ? CallWaitTipText(true) : "")
 }
+ShiftF1Read() {
+global IsWaitingCall, StaleRecheck
+if !CanStartMacro()
+return
+StopRecommendWatcher()
+how := "업무예약·콜대기 안 건드림"
+if (StaleRecheck.active) {
+StopStalePhoneRecheck()
+how := "직전 고객 재확인 멈춤"
+}
+if (IsWaitingCall) {
+StopSoftphoneCallWatcher()
+how := "콜대기 감시 멈춤"
+}
+ExtractCustomerInfo(false, false, 0, 0, false, "Shift+F1", "F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (" how ")")
+}
 IsSoftphoneInCall(softHwnd, &status := "") {
 status := ""
 if (!softHwnd || !WinExist("ahk_id " softHwnd))
@@ -4424,7 +4749,7 @@ CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsms
 SaveSessionState()
 UpdateHud()
 }
-ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false) {
+ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false, keyName := "F1", startNote := "") {
 global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
 global IsMacroRunning, BgStopNote, CsmsLookupOn, CurrentBirthDate
 global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentArsVerified
@@ -4434,6 +4759,8 @@ return
 if (fromWatcher || callEnded || IsObject(preInfo))
 KeyQueueCancel("통화 자동 기록")
 BeginMacro("F1 고객정보 추출")
+if (startNote != "")
+Log(startNote)
 runResult := ""
 try {
 ForgetCsmsInfo()
@@ -4444,7 +4771,7 @@ endedTodo := "HUD에 안 들어감 - 화면 직접 확인 (F1은 콜대기)"
 targetHwnd := GetTargetChromeHwnd()
 if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
 StopMacro("상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"
-, todo: callEnded ? endedTodo : "상담 창을 누르고 Alt+Q로 등록한 뒤 F1" })
+, todo: callEnded ? endedTodo : "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })
 return
 }
 SetStep("인입번호 읽기")
@@ -4472,7 +4799,7 @@ if (phoneNum == "") {
 wasActive := WinActive("ahk_id " targetHwnd)
 if !ActivateWin(targetHwnd) {
 StopMacro("상담 크롬 창을 앞으로 가져오지 못함", { step: "상담 창 앞으로", box: true, boxTitle: "알림"
-, todo: callEnded ? endedTodo : "상담 창을 확인한 뒤 F1을 다시 누르세요" })
+, todo: callEnded ? endedTodo : "상담 창을 확인한 뒤 " keyName "을 다시 누르세요" })
 return
 }
 Sleep(wasActive ? 20 : 50)
@@ -4502,7 +4829,7 @@ opt.todo := endedTodo
 else if (same)
 opt.todo := "같은 고객 재인입이면 F1 한 번 더"
 else
-opt.box := true, opt.boxTitle := "알림", opt.todo := "1번 탭 화면을 확인한 뒤 F1을 다시 누르세요"
+opt.box := true, opt.boxTitle := "알림", opt.todo := "1번 탭 화면을 확인한 뒤 " keyName "을 다시 누르세요"
 StopMacro(why, opt)
 return
 }
@@ -4688,7 +5015,10 @@ Log("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (�
 Log("F1   CSMS 결과 있음 (" out.kind " 조회 · 고객 줄 " w.res.custRowN "개 · 이름 " StrLen(out.name) "자 · 생년월일 " StrLen(out.birth) "자 · 주소 " StrLen(out.addr) "자"
 . " · 휴대폰 " StrLen(out.phone) "자(묶음 " w.res.custPhoneGrpN "개 · 번호 " w.res.custPhoneNumN "가지"
 . (!phoneSure ? " - 앞 고객 것일 수 있어 안 넣음" : (w.res.custPhoneNumN >= 2) ? " - 빈 값" : "") ")"
+. ((w.addrOk && w.res.addrDelSkip) ? " · 주소 해지·만기 " w.res.addrDelSkip "줄 건너뜀" : "")
 . (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "") ")")
+if (w.addrOk && w.res.addrAllDel)
+Log("F1   CSMS 주소 고를 계약이 모두 해지·만기 -> 맨 위 계약 주소 (그대로)")
 } else
 Log("F1   CSMS 결과 없음" (out.again ? " (계약자연락처·실사용자연락처 모두)" : " (" ((mode != "") ? mode : "연락처 종류 모름") " 조회)"))
 return ""
@@ -4907,6 +5237,8 @@ if (!IsMacroRunning)
 return
 if (todo == "" && InStr(MacroName, "2부") && BgStopNote == "")
 todo := "증상 선택과 [저장]은 직접"
+if (todo != "" && InStr(MacroName, "(Shift+F2)"))
+todo := RegExReplace(todo, "(?<![\w+])F2(?!\w)", InStr(todo, "CSMS") ? "Shift+F2" : "CSMS 탭에서 Shift+F2")
 StopMacro(reason, { todo: todo, cleanup: F2StopCleanup, els: { hwnd: GetTargetChromeHwnd(), cts: (cts ? cts : 0), focus: focus } })
 }
 F2StopCleanup() {
@@ -4934,33 +5266,151 @@ return (info.HasOwnProp("unmapped") && info.unmapped) ? true : false
 AiReclickSkipOk(contractNo, aiContract, aiTick, recTick) {
 return (contractNo != "" && aiContract != "" && contractNo == aiContract && aiTick > 0 && recTick > aiTick) ? true : false
 }
-ProcessStep3_Salesforce() {
+F2CsmsFrontHwnd() {
+h := GetTargetChromeHwnd()
+if (!h || WinActive("A") != h)
+return 0
+t := ""
+try t := WinGetTitle("ahk_id " h)
+return InStr(t, "CSMS") ? h : 0
+}
+F2CsmsPlan(pk, multi) {
+out := { way: "", why: "", todo: "", no: "", prod: "", n: 0, delOut: 0, badOut: 0, hidden: false
+, shown: pk.shownN, total: pk.total, delHi: false, col: pk.hiCol, src: "" }
+keyName := multi ? "Shift+F2" : "F2"
+if (!pk.ok) {
+out.way := multi ? "refuse" : "copy", out.why := "CSMS 화면 읽기 실패", out.src := "CSMS 화면 읽기 실패"
+return out
+}
+if (pk.hiIn == 0) {
+if (multi) {
+out.way := "refuse", out.why := pk.list ? "CSMS 계약 목록에 하이라이트 없음" : "CSMS 계약 목록 못 찾음"
+return out
+}
+if (pk.hiN == 1 && pk.hiText != "" && !RegExMatch(pk.hiText, "[\r\n]") && !F2ProductUnmapped(pk.hiText)) {
+out.way := "prodOnly", out.prod := pk.hiText, out.src := "CSMS 계약 목록 밖 하이라이트 칸 1개가 제품군"
+return out
+}
+out.way := "copy"
+out.src := (pk.list ? "CSMS 계약 목록 하이라이트 없음" : "CSMS 계약 목록 없음") " (하이라이트 칸 " pk.hiN "개"
+. ((pk.hiN == 1) ? " - 제품매핑 제품군 아님" : "") ")"
+return out
+}
+out.way := "stop", out.todo := "CSMS 계약 목록에서 계약을 클릭한 뒤 " keyName
+if (pk.hiIn > 1) {
+out.why := "CSMS 계약 목록 하이라이트 칸이 여러 개 (" pk.hiIn "개)"
+return out
+}
+if (!pk.hiIdx) {
+out.why := "CSMS 계약 목록 하이라이트 줄의 계약번호 칸 못 찾음"
+return out
+}
+con := pk.cons[pk.hiIdx]
+out.delHi := con.del
+if (!multi && pk.hiCol == "제품군") {
+if (pk.hiColText == "" || RegExMatch(pk.hiColText, "[\r\n]")) {
+out.why := "CSMS 계약 목록 하이라이트 제품군 칸 빈 값"
+return out
+}
+out.way := "prodOnly", out.prod := pk.hiColText, out.todo := "", out.src := "CSMS 계약 목록 하이라이트가 제품군 열"
+return out
+}
+if (!con.valid) {
+out.why := "CSMS 계약 목록 하이라이트 계약의 계약번호 꼴 아님"
+return out
+}
+if (con.prod == "") {
+out.why := "CSMS 계약 목록 하이라이트 계약의 제품군 칸 빈 값"
+return out
+}
+out.prod := con.prod
+if (!multi) {
+out.way := "screen", out.no := con.no, out.n := 1, out.todo := ""
+return out
+}
+if (pk.total >= 0 && pk.shownN > pk.total) {
+out.why := "계약 목록 읽기 이상 - 화면 계약 " pk.shownN " > 총 " pk.total "건"
+out.todo := "CSMS 계약 목록을 확인한 뒤 Shift+F2"
+return out
+}
+seen := Map(), nos := ""
+Loop pk.cons.Length - pk.hiIdx + 1 {
+rec := pk.cons[pk.hiIdx + A_Index - 1]
+if (!rec.valid) {
+out.badOut++
+continue
+}
+if seen.Has(rec.no)
+continue
+seen[rec.no] := true
+if (rec.del) {
+out.delOut++
+continue
+}
+nos .= ((nos != "") ? " " : "") rec.no, out.n++
+}
+if (!out.n) {
+out.why := "넣을 계약 없음 - 모두 해지·만기", out.todo := "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2"
+return out
+}
+out.way := "screen", out.no := nos, out.todo := ""
+out.hidden := (pk.total >= 0 && pk.total > pk.shownN)
+return out
+}
+F2ContractTypedOk(val, want) {
+if InStr(want, " ")
+return (Trim(RegExReplace(val, "\s+", " ")) == want) ? true : false
+return (RegExReplace(val, "\D") == want) ? true : false
+}
+ProcessStep3_Salesforce(mode := "") {
 global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
 global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
 global LastProdSearch, PendingRelease, IsWaitingCall, SettingsFile, ProductMap, F2RecMenuPending
+multi := (mode == "multi")
+keyName := multi ? "Shift+F2" : "F2"
 if !CanStartMacro()
 return
-Tip("🚀 [F2] 상담 입력 중...", 0)
+csmsHwnd := F2CsmsFrontHwnd()
+if (multi && !csmsHwnd) {
+Log("F2   Shift+F2 - CSMS 탭이 앞이 아님 -> 시작 전 거절")
+KeyQueueCancel("Shift+F2 시작 전 거절", false)
+Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000)
+return
+}
+Tip("🚀 [" keyName "] 상담 입력 중...", 0)
 Sleep(-1)
+if (!csmsHwnd) {
 chkHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_group SfBrowser")
 if (chkHwnd && FlowScan.IsRecommendModalOpen(chkHwnd) == 1) {
 HideTip()
 ShowRecommendMenu()
 return
 }
+}
+csmsPlan := 0
+if (csmsHwnd) {
+csmsPlan := F2CsmsPlan(FlowScan.ScanCsmsContracts(csmsHwnd), multi)
+if (csmsPlan.way == "refuse") {
+Log("F2   Shift+F2 - " csmsPlan.why " -> 시작 전 거절")
+KeyQueueCancel("Shift+F2 시작 전 거절", false)
+Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000)
+return
+}
+}
 StopRecommendWatcher()
 Configs.Product.Load()
 if (FileExist(SettingsFile) && ProductMap.Count == 0) {
 Log("F2   제품매핑 0개 (설정 파일은 있음) -> 시작 전 거절")
-Tip("⚠️ [F2] 제품매핑 없음 - HK_설정.txt 확인", 4000)
+Tip("⚠️ [" keyName "] 제품매핑 없음 - HK_설정.txt 확인", 4000)
 return
 }
-Tip("🚀 [F2] 상담 입력 중...", 0)
+Tip("🚀 [" keyName "] 상담 입력 중...", 0)
 PopupManager.Close()
 if (Step3Context.HasOwnProp("chromeHwnd"))
 RestoreStep3Clipboard()
 Step3Context := {}
-BeginMacro("F2 상담입력 1부")
+BeginMacro(multi ? "F2 상담입력 1부 (Shift+F2)" : "F2 상담입력 1부")
+IsObject(csmsPlan) && FlowScan.KeptToRun("ScanCsmsContracts", "CSMS계약")
 F2RecMenuPending := false
 F2Step("계약번호·제품군 읽기")
 try {
@@ -4969,16 +5419,56 @@ Step3ClipBakAll := (Step3ClipBak == "" || DllCall("IsClipboardFormatAvailable", 
 ReleaseModifiers(50)
 extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := "", productOnly := false
 noRx := "(?<!\d)(\d{8})(?!\d)"
+viaScreen := false, cellProd := ""
+if (IsObject(csmsPlan) && csmsPlan.way != "copy") {
+cp := csmsPlan
+viaScreen := true
+if (cp.way == "stop") {
+F2Stop(cp.why, cp.todo)
+return
+}
+if (cp.way == "prodOnly") {
+productOnly := true, cellProd := cp.prod
+Log("F2   " cp.src " -> 계약번호 없이 제품군만 (구독여부·계약번호 건너뜀)")
+} else {
+extractedNo := cp.no
+totTxt := (cp.total >= 0) ? "총 " cp.total "건" : "총 건수 못 읽음"
+if (multi)
+Log("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 " cp.col " · 넣을 계약 " cp.n "개"
+. (cp.delOut ? " · 해지·만기 " cp.delOut "개 뺌" : "") (cp.badOut ? " · 계약번호 꼴 아님 " cp.badOut "개 뺌" : "")
+. " · 보이는 계약 " cp.shown "개 · " totTxt)
+else
+Log("F2   CSMS 계약 목록 화면 읽기 - 하이라이트 열 " cp.col " · 보이는 계약 " cp.shown "개 · " totTxt)
+if (!multi && cp.delHi)
+Log("F2   하이라이트 계약 해지·만기 표시 - 그대로 넣음")
+if (cp.hidden)
+Log("F2   가려진 계약 있음 (목록 " cp.total "건 중 화면 " cp.shown "건)")
+if (multi)
+Tip("🚀 [Shift+F2] 계약 " cp.n "개 입력 중" (cp.hidden ? " · 가려진 계약 있음(목록 " cp.total "건 중 화면 " cp.shown "건)" : "")
+. (cp.delOut ? " · 해지·만기 " cp.delOut "개 뺌" : ""), 0)
+}
+} else {
+if IsObject(csmsPlan)
+Log("F2   " csmsPlan.src " -> 복사로")
 v := CopySelection(0.4)
 if (v != "" && RegExMatch(v, noRx, &mCell) && IsValidContractNo(mCell[1]))
 extractedNo := mCell[1]
 cellProd := Trim(v, " `t`r`n")
 if (extractedNo == "" && cellProd != "" && !RegExMatch(cellProd, "[\r\n]") && !F2ProductUnmapped(cellProd))
 productOnly := true
+}
 if (productOnly) {
 CurrentContractNo := "", CurrentProductGroup := cellProd
+if (!viaScreen)
 Log("F2   선택 셀이 제품군 -> 계약번호 없이 제품군만 (구독여부·계약번호 건너뜀)")
 Tip("🚀 [F2] 제품군만 진행 (계약번호 없음)", 0)
+} else if (viaScreen) {
+Configs.Product.Load()
+if ProductCellLooksWrong(cp.prod) {
+F2Stop("제품군 칸 숫자·날짜 모양", "CSMS 계약 목록의 제품군 칸 확인 뒤 " keyName)
+return
+}
+CurrentContractNo := cp.no, CurrentProductGroup := cp.prod
 } else if (extractedNo != "") {
 newProduct := (extractedNo == CurrentContractNo) ? CurrentProductGroup : ""
 PendingRelease := () => SendEvent("{Right up}")
@@ -5034,7 +5524,7 @@ CurrentProductGroup := extractedProduct
 } else if (extractedNo != "") {
 needConfirm := true
 } else {
-F2Stop("계약번호 못 찾음 (셀·클립보드)", "엑셀 계약번호 셀 선택(또는 계약번호 복사) 뒤 F2")
+F2Stop("계약번호 못 찾음 (셀·클립보드)", "CSMS 계약 목록에서 계약번호 칸 선택(또는 계약번호 복사) 뒤 F2")
 return
 }
 }
@@ -5064,9 +5554,9 @@ UpdateHud()
 Configs.Product.Load()
 if F2ProductUnmapped(CurrentProductGroup) {
 if !FileExist(SettingsFile)
-F2Stop("제품매핑에 없는 제품군 (설정 파일 없음)", "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 엑셀 셀에서 확인")
+F2Stop("제품매핑에 없는 제품군 (설정 파일 없음)", "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인")
 else
-F2Stop("제품매핑에 없는 제품군", "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 엑셀 셀에서 확인")
+F2Stop("제품매핑에 없는 제품군", "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인")
 return
 }
 F2Step("상담 창 열기")
@@ -5225,8 +5715,11 @@ Send("^a")
 Sleep(80)
 SendText(CurrentContractNo)
 focName := "", focVal := ""
-if !WaitUntil(() => (UIAHelper.GetFocused(&focName, &focVal, true) && focName == "구독계약번호" && RegExReplace(focVal, "\D") == CurrentContractNo), WaitMs(1000), 50, 2) {
-F2Stop("계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)", "구독계약번호 칸 값 확인", [50004], true)
+if !WaitUntil(() => (UIAHelper.GetFocused(&focName, &focVal, true) && focName == "구독계약번호" && F2ContractTypedOk(focVal, CurrentContractNo)), WaitMs(1000), 50, 2) {
+manyNo := InStr(CurrentContractNo, " ")
+F2Stop(manyNo ? "계약번호 " StrSplit(CurrentContractNo, " ").Length "개 입력 확인 안 됨 (칸 값 다름·못 읽음)"
+: "계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)"
+, manyNo ? "구독계약번호 칸 값 확인 - 번호가 잘렸거나 붙었으면 직접 고치기" : "구독계약번호 칸 값 확인", [50004], true)
 return
 }
 }
@@ -5387,7 +5880,7 @@ midSt:      midSt,
 subSt:      subSt,
 productOnly: productOnly
 }
-Tip("📋 [F2] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)
+Tip("📋 [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)
 ShowSymptomMenu()
 }
 finally {
@@ -6007,7 +6500,27 @@ return r
 }
 }
 Log("UIA  검색 도구 탭 전환 실패: " tabKey " (선택상태 " ((last && last.%tabKey%) ? last.%tabKey%.selected : "탭 없음") ")")
+DrawerTabFailDiag(chromeHwnd, tabKey, last)
 return 0
+}
+DrawerTabFailDiag(chromeHwnd, tabKey, last) {
+global IsMacroRunning
+if (!IsMacroRunning)
+return
+Txt(c) => !c.ok ? "읽기 없음" : "Search " c.search " · 빈 이름 " c.blank " · 그 밖 " c.other (c.dlg ? "" : " (서랍 창 못 찾음 - 창 전체)")
+a := FlowScan.DrawerEditCounts((IsObject(last) && last.HasOwnProp("sc")) ? last.sc : 0)
+keptBefore := FlowScan.kept
+decBefore := { tag: UIAHelper.decTag, tick: UIAHelper.decTick, len: UIAHelper.decLen, hwnd: UIAHelper.decHwnd }
+Sleep(500)
+if (!IsMacroRunning)
+return
+again := FlowScan.ScanSearchToolDrawer(chromeHwnd, tabKey)
+b := FlowScan.DrawerEditCounts(again.HasOwnProp("sc") ? again.sc : 0)
+FlowScan.kept := keptBefore
+UIAHelper.decTag := decBefore.tag, UIAHelper.decTick := decBefore.tick, UIAHelper.decLen := decBefore.len, UIAHelper.decHwnd := decBefore.hwnd
+tab := again.%tabKey%
+Log("UIA  서랍 입력칸 진단 (" tabKey "): 실패 때 " Txt(a) " / 0.5초 뒤 " Txt(b) " · 탭 선택 " (tab ? tab.selected : "탭 없음")
+. " (" (again.searchInput ? "잡힘" : "안 잡힘") ")")
 }
 ProcessStep4_SendMessage() {
 if !CanStartMacro()

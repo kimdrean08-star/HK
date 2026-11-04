@@ -51,6 +51,9 @@ FakeRead(&v) {
         case "K":   ; 칸을 비운 뒤 ^v 즉시 반영 (K = knownEmpty)
             v := sent ? "안녕하세요 고객님" : ""
             return true
+        case "N":   ; 0.2.0 Shift+F2 계약번호 여러 개 (띄어쓰기) - 칸이 빈칸을 두 개로 보여도
+            v := sent ? pre "25000001  25000002" : pre
+            return true
         case "F":   ; 끝까지 안 바뀜
             v := pre
             return true
@@ -60,7 +63,7 @@ FakeRead(&v) {
 RunPaste(mode, minWait, knownEmpty := false) {
     global FakeMode, FakeSendTick, LastPasteTick, IsMacroRunning
     FakeMode := mode, FakeSendTick := 0, IsMacroRunning := true
-    r := PasteAndConfirm("안녕하세요 고객님`n둘째 줄", minWait, knownEmpty)
+    r := PasteAndConfirm((mode == "N") ? "25000001 25000002" : "안녕하세요 고객님`n둘째 줄", minWait, knownEmpty)   ; (0.2.0 N: 띄어쓴 계약번호 여러 개)
     ms := A_TickCount - FakeSendTick
     P("PASTE " mode " (min " minWait " known " knownEmpty ") -> " r " (^v 뒤 " ms "ms) LastPasteTick=" (LastPasteTick ? "그대로" : "0"))
     return { r: r, ms: ms }
@@ -149,6 +152,8 @@ k := RunPaste("K", 100, true)
 Check("K knownEmpty -> 최소 대기 없이 바로 1", k.r == 1 && k.ms < 50)
 n := RunPaste("none", 350)
 Check("none 읽을 방법 없음 -> 350 뒤 -1", n.r == -1 && n.ms >= 340)
+nm := RunPaste("N", 350)
+Check("0.2.0 띄어쓴 계약번호 여러 개(물결 메뉴 계약번호 - Shift+F2 값) -> 숫자만 비교로 확인 1", nm.r == 1)
 LastPasteTick := 0
 f := RunPaste("F", 350)
 Check("F 끝까지 안 바뀜 -> 0 (2초 + 0.7초)·LastPasteTick 그대로", f.r == 0 && f.ms >= 2600 && LastPasteTick != 0)

@@ -59,7 +59,8 @@ Act(s) {
         GlobalHooks[s].Call()
 }
 ProcessFirstChromeData() => Act("F1 작업")
-ProcessStep3_Salesforce() => Act("F2 작업")
+ProcessStep3_Salesforce(mode := "") => Act((mode == "multi") ? "Shift+F2 작업" : "F2 작업")   ; (0.2.0: Shift+F2는 mode "multi")
+ShiftF1Read() => Act("Shift+F1 읽기")   ; 0.2.0 Shift+F1 (실제는 t5)
 ProcessStep4_SendMessage() => Act("F3 작업")
 ShowHistoryMenu() => Act("F4 이력셋")
 ; 0.1.0 점검 settings-2: F키 입구(KeyDispatch·KeyGlobalAction)가 HUD 설정 창을 먼저 닫음 - 가짜는 부른 수만 셈 (창 없음)
@@ -696,8 +697,8 @@ Body(head) {   ; 원본에서 head 줄부터 다음 줄 맨 앞 '}'까지
 }
 Check("작업 중 F키 #HotIf = KeyQueueCapturing()", InStr(src, "`n#HotIf KeyQueueCapturing()`n*F1::`n") > 0, 1)
 Check("*F1~*F11(F8 포함 - 점검 hk4)이 KeyQueueStar (수식키 확인) / *F12만 흡수", InStr(src, "`n*F10::`n*F11:: KeyQueueStar(A_ThisHotkey)") > 0 && InStr(src, "`n*F7::`n*F8::`n*F9::`n") > 0 && InStr(src, "`n*F12:: return`n*F1 up::") > 0, 1)
-f2s := Body("ProcessStep3_Salesforce() {")
-Check("F2 진행 툴팁을 추천 창 확인 전에 (점검 hk2 - 사용자 2026-10-28)", (InStr(f2s, "Tip(`"🚀 [F2] 상담 입력 중...`", 0)") && InStr(f2s, "Tip(`"🚀 [F2] 상담 입력 중...`", 0)") < InStr(f2s, "FlowScan.IsRecommendModalOpen(") && InStr(f2s, "HideTip()") < InStr(f2s, "ShowRecommendMenu()")) ? 1 : 0, 1)
+f2s := Body("ProcessStep3_Salesforce(mode := `"`") {")   ; (0.2.0: Shift+F2 mode 인자)
+Check("F2 진행 툴팁을 추천 창 확인 전에 (점검 hk2 - 사용자 2026-10-28 / 0.2.0 키 이름 F2·Shift+F2)", (InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") && InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") < InStr(f2s, "FlowScan.IsRecommendModalOpen(") && InStr(f2s, "HideTip()") < InStr(f2s, "ShowRecommendMenu()")) ? 1 : 0, 1)
 Check("클립보드 못 되돌림 -> 남은 키 취소 (점검 q2)", InStr(Body("RestoreClipOrWarn(clipAll, clipText) {"), "KeyQueueCancel(`"클립보드 못 되돌림`", false)") > 0, 1)
 hge := Body("HandleGlobalError(thrown, mode) {")
 Check("전역 오류 -> errHold 켜고 우선순위 -1 타이머로 풂 (점검 q1)", (InStr(hge, "KeyQ.errHold := true") && InStr(hge, "SetTimer(KeyQueueErrHoldEnd, -50, -1)")) ? 1 : 0, 1)
@@ -722,7 +723,7 @@ Check("팝업 Esc·F12 -> 취소", InStr(Body("Esc:: {"), "KeyQueueCancel(`"Esc`
 Check("비상 중지 -> 취소", InStr(Body("EmergencyStopMacro(cause := `"`") {"), "KeyQueueCancel(`"비상 중지`", false)") > 0, 1)
 cfg := Body("ShowConfigNotice() {")
 Check("설정 확인창 -> 띄우기 전에 취소", (InStr(cfg, "KeyQueueCancel(`"설정 확인창`")") && InStr(cfg, "KeyQueueCancel(`"설정 확인창`")") < InStr(cfg, "IsConfirming := true")) ? 1 : 0, 1)
-f2 := Body("ProcessStep3_Salesforce() {")
+f2 := Body("ProcessStep3_Salesforce(mode := `"`") {")   ; (0.2.0: mode 인자)
 Check("계약번호 확인창 -> 띄우기 전에 취소", (InStr(f2, "KeyQueueCancel(`"계약번호 확인창`")") && InStr(f2, "KeyQueueCancel(`"계약번호 확인창`")") < InStr(f2, "answer := MsgBox(")) ? 1 : 0, 1)
 Check("UpdateHud는 Critical로 감싸고 되돌림", (InStr(Body("UpdateHud() {"), "Critical`n") && InStr(Body("UpdateHud() {"), "Critical(prevCrit)")) ? 1 : 0, 1)
 Check("HudLayout 줄 라벨 글색 (labelColor)", InStr(Body("HudLayout() {"), "row.HasOwnProp(`"labelColor`")") > 0, 1)
@@ -775,6 +776,112 @@ Reset(), SetFront := false, IsWaitingCall := false
 escG := Body("~*Esc:: {"), escP := Body("Esc:: {")
 Check("  전역 ~*Esc: 설정 창이 앞이면 콜대기·재확인·창 등록 갈래 건너뜀 (비상 중지 다음 갈래)", (InStr(escG, "} else if HudSettingsFront() {") && InStr(escG, "} else if HudSettingsFront() {") < InStr(escG, "} else if (IsWaitingCall) {")) ? 1 : 0, 1)
 Check("  팝업 Esc: 비상 중지 다음 설정 창 닫기 (팝업 취소 전)", (InStr(escP, "if HudSettingsFront() {") && InStr(escP, "HudSettingsClose()") < InStr(escP, "PopupManager.Cancel()") && InStr(escP, "EmergencyStopMacro") < InStr(escP, "HudSettingsFront()")) ? 1 : 0, 1)
+Reset()
+
+; ---------- 19) 0.2.0 Shift+F1·Shift+F2 ----------
+Out("19) 0.2.0 Shift+F1·Shift+F2 - 받는 때·버리는 때 (줄에 담지 않음) / 단축키 자리 (원본 글)")
+Reset(), SetFront := false
+ShiftFKeyDown("F1")
+Check("작업 밖·줄 빔 Shift+F1 -> 읽기 1번 + 'q' 기억(0.2.0 점검 key-1 - 받은 누름도) + 설정 창 확인 + 넣는 중 수 되돌림", CallsText() "|" KeyQ.held["F1"] "|" KeyQ.starting "|" (SetCloseCalls > 0 ? 1 : 0), "Shift+F1 읽기|q|0|1")
+ShiftFKeyDown("F1")
+Check("  누른 채 자동 반복 -> 버림 (다시 안 함·로그 없음)", CallsText() "|" KeyLogs(), "Shift+F1 읽기|")
+KeyQueueUp("$+F1 up")
+Check("  Shift 누른 채 뗌('$+F1 up') -> 기억 지움 / 다시 누르면 받음", (KeyQ.held.Has("F1") ? 1 : 0), 0)
+ShiftFKeyDown("F1")
+Check("  뗀 뒤 새 누름 -> 다시 읽기", CallsText(), "Shift+F1 읽기 | Shift+F1 읽기")
+Reset(), SetFront := true
+ShiftFKeyDown("F2")
+Check("Shift+F2 -> HUD 설정 창이 앞이면 먼저 닫고 Shift+F2 작업 (mode multi)", CallsText(), "설정 창 닫기 | Shift+F2 작업")
+Reset(), SetFront := false, IsMacroRunning := true
+ShiftFKeyDown("F2")
+Check("작업 중 Shift+F2 -> 버림 (줄에 안 담음·로그 한 줄·뗄 때까지 'q')", CallsText() "|" KeyQ.list.Length "|" KeyLogs() "|" KeyQ.held["F2"], "|0|KEY  Shift+F2 버림 - 작업 중|q")
+ShiftFKeyDown("F2")
+Check("  누른 채 자동 반복은 로그도 없음", KeyLogs(), "KEY  Shift+F2 버림 - 작업 중")
+IsMacroRunning := false
+ShiftFKeyDown("F2")
+Check("  작업이 끝나도 뗄 때까지는 버림 (작업 시작 안 함)", CallsText(), "")
+ShiftBlock(setup, k := "F1") {   ; setup 뒤 Shift+키 -> [부른 작업 | 줄 길이 | KEY 로그]
+    Reset()
+    setup.Call()
+    ShiftFKeyDown(k)
+    return CallsText() "|" KeyQ.list.Length "|" KeyLogs()
+}
+Check("팝업 열림 -> 버림", ShiftBlock(() => OpenPopup("symptom", Map())), "|0|KEY  Shift+F1 버림 - 팝업 열림")
+SetIsConfirming(v) {
+    global IsConfirming
+    IsConfirming := v
+}
+Check("확인창 -> 버림", ShiftBlock(() => SetIsConfirming(true)), "|0|KEY  Shift+F1 버림 - 확인창")
+SetIsConfirming(false)
+Check("선입력 키가 남음 -> 버림 (남은 키는 그대로)", ShiftBlock(() => KeyQ.list := ["F3"], "F2"), "|1|KEY  Shift+F2 버림 - 선입력 키 남음")
+Check("오류 창 -> 버림", ShiftBlock(() => KeyQ.errHold := true), "|0|KEY  Shift+F1 버림 - 오류 창")
+Check("작업 시작 중(넣는 중) -> 버림", ShiftBlock(() => KeyQ.starting := 1), "|0|KEY  Shift+F1 버림 - 작업 시작 중")
+Reset()
+Check("ShiftFKeyBlockWhy 평소 = 빈 값", ShiftFKeyBlockWhy(), "")
+; 0.2.0 점검 key-1: Shift를 먼저 떼고 F키를 계속 누름 -> 자동 반복이 수식키 없는 F1·F2로 들어와도 뗄 때까지 버림 (보통 F1 업무예약·콜대기 / F2 복사 길로 가지 않음)
+Reset(), KeysDown["F2"] := true
+ShiftFKeyDown("F2")
+FKeyDown("F2")                                   ; 작업 밖 자동 반복 ($F2)
+Check("key-1 Shift+F2 뒤 Shift 먼저 뗀 F2 자동 반복 (작업 밖) -> 버림", CallsText() "|" KeyQ.list.Length, "Shift+F2 작업|0")
+Reset(), KeysDown["F1"] := true
+ShiftFKeyDown("F1")
+FKeyDown("F1")
+Check("key-1 Shift+F1 뒤 Shift 먼저 뗀 F1 자동 반복 (작업 밖) -> 업무예약·콜대기(F1 작업)로 안 감", CallsText(), "Shift+F1 읽기")
+IsMacroRunning := true
+KeyQueueStar("*F1")                              ; 작업 중 자동 반복 (*F1 - Shift는 이미 뗌)
+Check("key-1 작업 중 자동 반복(*F1) -> 줄에 안 담음", KeyQ.list.Length "|" KeyQueueText(), "0|")
+IsMacroRunning := false, KeysDown["F1"] := false
+KeyQueueHeldTick()                               ; 뗌 (30ms 틱 대비)
+FKeyDown("F1")
+Check("key-1 뗀 뒤 새 F1 -> 지금처럼 F1 작업", CallsText(), "Shift+F1 읽기 | F1 작업")
+; 0.2.0 점검 key-3: Shift+F키 누름도 '같은 키 짧게 두 번' 기록에 남김 (같은키간격 안 둘째는 버림)
+Reset(), KeyQ.dupMs := 150, PressAt := 900000
+KeyQueueDup("Z")                                 ; (앞 시험의 마지막 누름 기록을 다른 키로 비움)
+ShiftFKeyDown("F2")
+KeyQueueUp("$+F2 up")
+PressAt := 900080
+FKeyDown("F2")
+Check("key-3 Shift+F2 바로 뒤(80ms) 보통 F2 -> 둘째로 버림 (증상 2번으로 담지 않음)", CallsText() "|" KeyQ.list.Length "|" KeyLogs(), "Shift+F2 작업|0|KEY  같은 키 짧게 두 번 - 둘째 F2 버림")
+Reset(), KeyQ.dupMs := 150, PressAt := 910000
+KeyQueueDup("Z")
+ShiftFKeyDown("F1")
+KeyQueueUp("$+F1 up")
+PressAt := 910060
+ShiftFKeyDown("F1")
+Check("key-3 Shift+F1 두 번(60ms) -> 둘째 버림 + 로그 + 'q'", CallsText() "|" KeyLogs() "|" KeyQ.held["F1"], "Shift+F1 읽기|KEY  같은 키 짧게 두 번 - 둘째 Shift+F1 버림|q")
+KeyQueueUp("$+F1 up")
+PressAt := 910500
+ShiftFKeyDown("F1")
+Check("key-3 간격 넘게(440ms) -> 다시 받음", CallsText(), "Shift+F1 읽기 | Shift+F1 읽기")
+; 0.2.0 재점검 keyfix-1: Shift+F2 읽는 동안 튄 F2가 켠 dupBlock이 (작업 끝을 거치지 않는) 시작 전 거절 뒤에도 남아 다음 Shift+F키 작업 중 미리 누른 키를 버리던 것
+;  -> 받는 Shift 누름이 dupBlock을 풂
+Reset(), KeyQ.dupMs := 150, PressAt := 920000
+KeyQueueDup("Z")
+GlobalHooks["Shift+F2 작업"] := () => (KeyQueueUp("$+F2 up"), PressAt := 920080, FKeyDown("F2"))   ; Shift+F2 읽는 중(KeyQ.starting 1) 뗀 뒤 튄 F2 -> 같은 키 두 번 -> dupBlock (거절이라 작업 시작·끝 없음)
+ShiftFKeyDown("F2")
+blockAfterRefuse := KeyQ.dupBlock
+GlobalHooks := Map()
+KeyQueueUp("$+F2 up"), KeyQueueUp("F2 up")
+PressAt := 925000
+GlobalHooks["Shift+F2 작업"] := () => (BeginTask("F2 상담입력 1부 (Shift+F2)"), PressAt := 925500, FKeyDown("F1"))   ; 다음 Shift+F2 작업 중 미리 누른 F1
+ShiftFKeyDown("F2")
+Check("keyfix-1 거절 뒤 남은 dupBlock -> 다음 Shift+F2를 받을 때 풂 -> 그 작업 중 미리 누른 F1은 담김", (blockAfterRefuse ? 1 : 0) "|" KeyQ.dupBlock "|" KeyQueueText(), "1|0|F1")
+GlobalHooks := Map(), IsMacroRunning := false
+Reset(), PressAt := 0
+; 원본 글: +F1·+F2는 #HotIf 없는 전역 (와일드카드 *F1보다 구체적인 단축키가 이김 - hook.cpp 확인, 실행 파일 주석) / 뗌 단축키 / 담는 코드 없음
+blk := "`n#MaxThreadsPerHotkey 2`n$+F1:: ShiftFKeyDown(`"F1`")`n$+F2:: ShiftFKeyDown(`"F2`")`n#MaxThreadsPerHotkey 1`n$+F1 up::`n$+F2 up:: KeyQueueUp(A_ThisHotkey)`n"   ; (0.2.0 점검 key-2: 누름은 같은 키 스레드 2개)
+pos := InStr(src, blk)
+lastHotIf := ""
+if (pos) {
+    before := SubStr(src, 1, pos)
+    hp := InStr(before, "`n#HotIf", , -1)
+    if (hp && RegExMatch(SubStr(before, hp + 1), "^#HotIf[^\n]*", &mH))
+        lastHotIf := mH[0]
+}
+Check("$+F1·$+F2(누름·뗌)가 원본에 있고 앞의 가장 가까운 #HotIf가 빈 줄(전역)", (pos > 0 ? 1 : 0) "|" lastHotIf, "1|#HotIf")
+sfk := Body("ShiftFKeyDown(k) {")
+Check("ShiftFKeyDown은 줄에 담지 않음 (KeyQ.list.Push·KeyQueueTake 없음) / 버리면 'q'", (sfk != "" && !InStr(sfk, "KeyQ.list.Push") && !InStr(sfk, "KeyQueueTake(") && InStr(sfk, "KeyQueueHeld(k, `"q`")")) ? 1 : 0, 1)
+Check("KeyQueueUp('$+F2 up') -> 'F2' 기억 지움 (+ 접두를 뗌)", (KeyQ.held["F2"] := "d", KeyQueueUp("$+F2 up"), KeyQ.held.Has("F2") ? 1 : 0), 0)
 Reset()
 Out("== 합계: 통과 " Passes " / 실패 " Fails " ==")
 Out(Fails ? "실패 " Fails "건" : "모두 통과")

@@ -831,5 +831,236 @@ s := JoinL(FlowScan.StopFacts())
 Check("CS-21i 결정 읽기: 번호는 글자 수만 (해석 줄에 번호 없음)", FlowScan.kept.res.custPhone._len == 13 && FlowScan.kept.res.custPhoneNumN == 1 && !InStr(s, "5555") && InStr(s, "custPhone (13자)"), s)
 FlowScan.kept := 0
 
+; ==========================================================
+; 0.2.0 (사용자 2026-11-04) F1 CSMS 주소: 해지·만기(취소선 - 계약번호 칸 클래스 'deleted-row') 계약은 건너뜀
+;  가짜 화면: CsmsScreen 계약 목록 머리글 그대로 / 계약번호 칸 한 줄(20px - 해지·만기)·두 줄(40px) 섞음, 주소 칸은 칸 세로 가운데로 계약에 짝
+; ==========================================================
+DelNo(no, y, h := 20) => FE(no, 50029, 50, y, 150, h, false, "rg-data-cell deleted-row-transparent rg-data-readonly-cell")
+DelScreen(cons, grp := "휴대폰번호 010-1111-2222") {   ; cons: [{ no, del, rows: [[번호, 주소], …] }] 위에서부터 (줄마다 20px, y 700부터)
+    a := CsmsScreen({ group: grp, noContract: true }), y := 700
+    for c in cons {
+        h := 20 * c.rows.Length
+        a.Push(c.del ? DelNo(c.no, y, h) : DC(c.no, 50, y, 150, h))
+        for r in c.rows {
+            a.Push(DC(r[1], 400, y, 120), DC(r[2], 640, y, 260))
+            y += 20
+        }
+    }
+    return a
+}
+NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["010-9999-0000", "서울 X동"]] }
+    , { no: "25000002", del: false, rows: [["010-8888-0000", "부산 B동"], ["", "부산 B동"]] }]))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CD-1 계약자: 맨 위 계약이 해지·만기(한 줄 20px) -> 다음 계약(두 줄 40px) 주소 + 건너뜀 1", c.found && c.groupHit && c.addr == "부산 B동" && c.addrDelSkip == 1 && !c.addrAllDel, c.addr " / " c.addrDelSkip)
+NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["", "서울 X동"]] }, { no: "25000002", del: true, rows: [["", "부산 B동"], ["", ""]] }]))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CD-2 계약자: 보이는 계약이 모두 해지·만기 -> 지금처럼 맨 위 계약 주소 + addrAllDel (건너뜀 0)", c.found && c.addr == "서울 X동" && c.addrAllDel && c.addrDelSkip == 0, c.addr " / " c.addrAllDel)
+NextScan := FS(DelScreen([{ no: "25000001", del: false, rows: [["", "서울 A동"], ["", ""]] }, { no: "25000002", del: true, rows: [["", "부산 B동"]] }]))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CD-3 계약자: 맨 위가 해지·만기 아님 -> 지금과 같음 (건너뜀 0)", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel, c.addr)
+grpU := "휴대폰번호 010-5555-6666"
+NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["010-1111-2222", "서울 X동"]] }
+    , { no: "25000002", del: false, rows: [["010-7777-0000", "부산 B동"], ["", "부산 B동"]] }
+    , { no: "25000003", del: false, rows: [["010-1111-2222", "대구 C동"], ["", "대구 C동"]] }], grpU))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CD-4 실사용자: 번호가 맞는 맨 위 계약이 해지·만기 -> 번호가 맞는 다음 계약 주소 + 건너뜀 1", c.found && c.contractHit && c.addr == "대구 C동" && c.addrDelSkip == 1 && !c.addrAllDel, c.addr " / " c.addrDelSkip)
+NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["010-1111-2222", "서울 X동"]] }
+    , { no: "25000002", del: false, rows: [["010-7777-0000", "부산 B동"], ["", "부산 B동"]] }], grpU))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CD-5 실사용자: 번호가 맞는 계약이 모두 해지·만기 -> 지금처럼 맨 위 맞는 계약 주소 + addrAllDel (다른 계약 주소 아님)", c.found && c.addr == "서울 X동" && c.addrAllDel && c.addrDelSkip == 0, c.addr)
+NextScan := FS(DelScreen([{ no: "25000001", del: false, rows: [["010-1111-2222", "서울 A동"], ["", ""]] }
+    , { no: "25000002", del: true, rows: [["010-1111-2222", "부산 X동"]] }], grpU))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("CD-6 실사용자: 맨 위 맞는 계약이 해지·만기 아님 -> 지금과 같음", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel, c.addr)
+NextScan := FS(CsmsScreen())
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &sg)
+Check("CD-7 해지·만기 없는 화면 -> 두 값 0 + 서명은 그대로 (계약번호 칸 글)", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel && sg.con == "25000001`n25000002`n", c.addrDelSkip)
+Check("CD-8 결정 읽기에 두 값은 숫자로", FlowScan.kept.res.addrDelSkip == 0 && FlowScan.kept.res.addrAllDel == 0)
+
+; ==========================================================
+; 0.2.0 (사용자 2026-11-04) CSMS 고객 계약 목록 읽기 CsmsContractPick + FlowScan.ScanCsmsContracts
+;  - 업무 PC 실측 좌표(창 기준)를 그대로: '고객 계약 목록' 글 @68 / '(총 N건)' 낱글자 @217~253 (그 사이 @139 10자리 숫자 글)
+;    머리글 '계약번호' @67,652 100x42 · '제품군' @167 · '모델명' @267 / 계약번호 칸 100x76(두 줄) · 해지·만기 100x38(한 줄) / 줄 38px
+; ==========================================================
+global CurrentPhoneNumber := ""
+TX(t, x, y, w := 8, h := 16) => FE(t, 50020, x, y, w, h)
+CC(t, x, y, w, h, cls := "rg-data-cell rg-data-readonly-cell") => FE(t, 50029, x, y, w, h, false, cls)
+global MCls := "rg-data-cell rg-merged-cell rg-data-readonly-cell", DelCls := "rg-data-cell deleted-row-transparent rg-data-readonly-cell", PlainCls := "rg-data-cell rg-data-readonly-cell"
+Foc(cls) => cls " rg-focused-cell"
+; cons: [{ no, prod, h(76·38 - 없으면 76), cls(없으면 높이로), skipRow(그 줄 칸 없음 - 위로 가린 줄) }]
+; opt: hi("c1" 1번 계약번호 칸 / "p1b" 1번 계약 둘째 줄 제품군 / "m2b" 모델명 / "a1a" 주소) · total("2") · count(건수 줄) · label · startY · addrX · custHi · below(아래 다른 표)
+ConScreen(cons, opt := 0) {
+    O(k, d) => (IsObject(opt) && opt.HasOwnProp(k)) ? opt.%k% : d
+    hiAt := O("hi", ""), addrX := O("addrX", 400)
+    Cell(t, x, y, w, h, key, cls := "") => CC(t, x, y, w, h, (hiAt == key) ? Foc(cls != "" ? cls : PlainCls) : (cls != "" ? cls : PlainCls))
+    a := [HC("구독고객명", 67, 310, 150, 40), CC("김가", 67, 350, 150, 38, O("custHi", false) ? Foc(PlainCls) : PlainCls)]
+    if O("label", true)
+        a.Push(TX("고객 계약 목록", 68, 610, 70, 18))
+    if O("count", true)
+        a.Push(TX("1234567890", 139, 611, 70, 16), TX("(", 217, 611, 4), TX("총", 222, 611, 9), TX(" ", 232, 611, 3)
+            , TX(O("total", "2"), 235, 611, 7), TX("건", 243, 611, 9), TX(")", 253, 611, 4))
+    a.Push(HC("계약번호", 67, 652, 100, 42), HC("제품군", 167, 652, 100, 42), HC("모델명", 267, 652, 100, 42), HC("주소", addrX, 652, 200, 42))
+    y := O("startY", 694)
+    for i, c in cons {
+        h := c.HasOwnProp("h") ? c.h : 76
+        a.Push(Cell(c.no, 67, y, 100, h, "c" i, c.HasOwnProp("cls") ? c.cls : (h == 76) ? MCls : DelCls))
+        Loop h // 38 {
+            ry := y + (A_Index - 1) * 38, sfx := (A_Index == 1) ? "a" : "b"
+            if (c.HasOwnProp("skipRow") && c.skipRow == A_Index)
+                continue
+            a.Push(Cell(c.prod, 167, ry, 100, 38, "p" i sfx), Cell("M-" i, 267, ry, 100, 38, "m" i sfx), Cell("주소" i, addrX, ry, 200, 38, "a" i sfx))
+            a.Push(FE("", 50029, 67, ry, 300, 38, false, (h == 38) ? " rg-data-row" : "rg-data-row"))
+        }
+        y += h
+    }
+    if O("below", false)                                       ; 계약 목록 아래 다른 표 (같은 x·너비 '계약번호' 열) - 계약으로 세지 않음
+        a.Push(HC("계약번호", 67, 1000, 100, 42), CC("25009999", 67, 1042, 100, 38, Foc(PlainCls)))
+    return a
+}
+Two := [{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "공기청정기" }]
+PickOf(cons, opt := 0) {
+    global NextScan
+    NextScan := FS(ConScreen(cons, opt))
+    return FlowScan.ScanCsmsContracts(1)
+}
+k := PickOf(Two, { hi: "c1" })
+Check("CK-1 계약번호 칸 하이라이트 -> 계약 목록·1번 계약·열 '계약번호' / 총 2건(10자리 숫자 글 섞임)·보이는 2개", k.ok && k.list && k.hiN == 1 && k.hiIn == 1 && k.hiIdx == 1 && k.hiCol == "계약번호"
+    && k.total == 2 && k.shownN == 2 && k.cons.Length == 2 && k.cons[1].no == "25000001" && k.cons[2].prod == "공기청정기" && k.cons[1].valid && !k.cons[1].del, k.hiIdx " " k.hiCol " " k.total)
+Check("CK-1b 계약 범위 = 칸 자기 y 범위 (두 줄 76px) / 줄 클래스 남김", k.cons[1].top == 694 && k.cons[1].bot == 770 && k.cons[2].top == 770 && k.cons[1].rowCls == "rg-data-row" && InStr(k.cons[1].cls, "rg-merged-cell"))
+k := PickOf(Two, { hi: "p1b" })
+Check("CK-2 제품군 칸(1번 계약 둘째 줄) 하이라이트 -> 열 '제품군'·그 칸 글", k.hiIdx == 1 && k.hiCol == "제품군" && k.hiColText == "정수기", k.hiCol)
+k := PickOf(Two, { hi: "m2b" })
+Check("CK-3 둘째 계약 아래 줄 모델명 칸 -> 2번 계약·열 '기타'", k.hiIdx == 2 && k.hiCol == "기타" && k.hiIn == 1, k.hiIdx " " k.hiCol)
+k := PickOf(Two, { hi: "a1a", addrX: -300 })
+Check("CK-4 가로 스크롤 쪽 주소 칸(화면 밖 x 음수) -> 1번 계약·'기타'", k.hiIdx == 1 && k.hiCol == "기타", k.hiIdx " " k.hiCol)
+k := PickOf(Two, { custHi: true })
+Check("CK-5 고객 목록 표에만 하이라이트 -> 계약 목록 안 0 (화면 전체 1개·그 글)", k.list && k.hiIn == 0 && k.hiIdx == 0 && k.hiN == 1 && k.hiText == "김가", k.hiIn " " k.hiN)
+k := PickOf(Two)
+Check("CK-6 하이라이트 없음 -> 0", k.list && k.hiN == 0 && k.hiIn == 0 && k.hiIdx == 0 && k.hiCol == "")
+k := PickOf([{ no: "25000001", prod: "정수기" }], { hi: "c1", total: "1" })
+Check("CK-7 계약 1개 -> 보이는 1·총 1", k.shownN == 1 && k.total == 1 && k.hiIdx == 1)
+k := PickOf([{ no: "25000001", prod: "정수기", skipRow: 1 }, { no: "25000002", prod: "공기청정기" }], { hi: "p1b", startY: 664 })
+Check("CK-8 위 계약이 반쯤 가려짐(첫 줄 칸 없음·계약번호 칸이 머리글 밑으로) -> 범위는 머리글 아래부터·둘째 줄 하이라이트는 1번 계약", k.hiIdx == 1 && k.cons[1].top == 694 && k.cons[1].bot == 740
+    && k.cons[1].prod == "정수기" && k.cons[2].top == 740, k.hiIdx " " k.cons[1].top)
+k := PickOf([{ no: "25000001", prod: "정수기" }, { no: "25000001", prod: "정수기" }], { hi: "c2" })
+Check("CK-9 같은 번호 두 번 -> 보이는 계약은 1개 (칸은 둘)", k.shownN == 1 && k.cons.Length == 2 && k.hiIdx == 2)
+k := PickOf([{ no: "2500001", prod: "정수기" }, { no: "25000002", prod: "공기청정기" }], { hi: "m1a" })
+Check("CK-10 계약번호 꼴 아님(7자리) -> 범위는 남고 valid 0·badN 1·보이는 1", k.hiIdx == 1 && !k.cons[1].valid && k.badN == 1 && k.shownN == 1, k.badN)
+k := PickOf(Two, { hi: "c1", count: false })
+Check("CK-11 '(총 N건)' 없음 -> -1", k.total == -1 && k.list)
+k := PickOf([{ no: "25000001", prod: "정수기" }], { hi: "c1", total: "12" })
+Check("CK-11b 두 자리 건수", k.total == 12)
+k := PickOf([{ no: "25000001", prod: "정수기" }, { no: "25000003", prod: "정수기", h: 38 }, { no: "25000002", prod: "공기청정기" }], { hi: "c2", total: "3" })
+Check("CK-12 해지·만기 한 줄(38px) 계약 섞임 -> del 1·범위 38px·뒤 계약 범위 이어짐 / 줄 클래스(앞 빈칸 뺌)", k.cons.Length == 3 && k.cons[2].del && !k.cons[1].del && !k.cons[3].del
+    && k.cons[2].bot - k.cons[2].top == 38 && k.cons[3].top == 808 && k.hiIdx == 2 && k.shownN == 3 && k.cons[2].rowCls == "rg-data-row", k.cons[2].rowCls)
+k := PickOf(Two, { hi: "c1", below: true })
+Check("CK-13 계약 목록 아래 다른 표의 '계약번호' 열(같은 x·너비) -> 계약으로 세지 않음·하이라이트 2개(목록 안 1)", k.shownN == 2 && k.cons.Length == 2 && k.hiN == 2 && k.hiIn == 1, k.shownN " " k.hiN)
+k := PickOf(Two, { hi: "c1", label: false })
+Check("CK-14 '고객 계약 목록' 글이 없음 -> 계약 목록 없음 (하이라이트는 화면 전체 수만)", !k.list && k.hiIn == 0 && k.hiN == 1 && k.total == -1 && k.cons.Length == 0)
+; CSMS 다른 화면 (2026-11-04 업무 PC 실측 - 고정 열 없는 표: 머리 y 568, 줄 @606 높이 109·@715 38, 제품군 열 x 1125)
+NextScan := FS([HC("계약일", 175, 568, 100, 38), HC("제품군", 1125, 568, 100, 38)
+    , CC("12345678", 175, 606, 100, 109), CC("워시타워(세탁기)", 1125, 606, 100, 109, Foc(PlainCls)), CC("복합로봇청소기", 1125, 715, 100, 38)
+    , FE("", 50029, 75, 606, 11670, 109, false, "rg-data-row rg-focused-row")])
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-15 다른 화면 제품군 칸 하나만 하이라이트 -> 계약 목록 없음·화면 전체 1개·그 글", k.ok && !k.list && k.hiN == 1 && k.hiText == "워시타워(세탁기)" && k.hiIn == 0)
+s := JoinL(FlowScan.StopFacts())
+Check("CK-16 결정 읽기: 칸 글·계약번호는 글자 수·개수만 / hiCol은 고정 낱말 그대로", FlowScan.kept.name == "ScanCsmsContracts" && FlowScan.kept.res.hiText._len == 9 && !InStr(s, "워시타워")
+    && FlowScan.FactsAllow.Has("ScanCsmsContracts") && InStr(s, "hiN 1"), s)
+k := PickOf(Two, { hi: "c1" })
+s := JoinL(FlowScan.StopFacts())
+Check("CK-16b 계약 목록 결정 읽기에 계약번호·제품군 없음 (cons 2개·hiCol '계약번호')", !InStr(s, "25000001") && !InStr(s, "정수기") && InStr(s, "cons 2개") && InStr(s, "hiCol '계약번호'"), s)
+NextScan := FS([], -1)
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-17 읽기 실패 -> ok 0·모두 없음", !k.ok && !k.list && k.hiN == 0 && k.total == -1 && FlowScan.kept.res.ok == 0)
+; 직접 부르기: 계약 목록 안 하이라이트 2개 (다른 계약) -> hiIn 2·hiIdx 0
+it2 := []
+for el in ConScreen(Two, { hi: "c1" })
+    it2.Push({ ct: el.CT, t: el.Name, cls: el.Cls, x: el.rx, y: el.ry, w: el.rw, h: el.rh })
+it2.Push({ ct: 50029, t: "M-2", cls: Foc(PlainCls), x: 267, y: 770, w: 100, h: 38 })
+k := CsmsContractPick(it2)
+Check("CK-18 계약 목록 안 하이라이트 2개 -> hiIn 2·hiIdx 0 (F2가 멈춤)", k.hiIn == 2 && k.hiIdx == 0 && k.hiN == 2, k.hiIn)
+; 0.2.0 점검 csms-4: ColOf ①에서 같은 높이·다른 이름 머리글이 비기면 정하지 않음 (가로 스크롤로 고정 열 뒤에 숨은 '계약일' 열이 계약번호 열과 x·너비가 같은 장면 - 짐작)
+tieScr := ConScreen(Two, { hi: "c1" })
+tieScr.Push(HC("계약일", 67, 652, 100, 42), CC("20251103", 67, 694, 100, 38))
+NextScan := FS(tieScr)
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-19 계약번호 열에 다른 이름 머리글이 같은 높이로 겹침 -> 그 열 칸을 버림 (계약 0개·하이라이트 목록 밖 -> F2 복사·Shift+F2 거절 쪽)", k.list && k.cons.Length == 0 && k.shownN == 0 && k.hiIn == 0 && k.hiN == 1
+    , k.cons.Length " " k.hiIn)
+dupScr := ConScreen(Two, { hi: "c1" })
+dupScr.Push(HC("계약번호", 67, 652, 100, 42))                  ; 같은 이름 머리글이 두 번 읽힘 -> 비김 아님
+NextScan := FS(dupScr)
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-19b 같은 이름 머리글 겹침은 그대로 (계약 2개·1번 하이라이트)", k.cons.Length == 2 && k.hiIdx == 1 && k.hiCol == "계약번호", k.cons.Length)
+ov3 := CsmsScreen()
+ov3.Push(HC("밀린열", 50, 320, 150))                           ; F1 ScanCsmsResult: '구독고객명'과 같은 x·너비·높이, 다른 이름
+NextScan := FS(ov3)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CK-19c F1 ScanCsmsResult도 같은 규칙 -> 고객 이름 칸을 어느 열에도 안 셈 (결과 있음 못 가림 - 빈 값 쪽)", c.nameCellN == 0 && !c.found && c.name == "", c.nameCellN)
+; 0.2.0 점검 gap-3: '고객 계약 목록' 글이 여럿 (위에 화면 제목 등) -> 아래 120px 안에 '계약번호' 머리글이 짝지어지는 글
+lblScr := ConScreen(Two, { hi: "c1" })
+lblScr.Push(TX("고객 계약 목록", 68, 150, 70, 18))                ; 위쪽 같은 글 (머리글 짝 없음)
+NextScan := FS(lblScr)
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-20 같은 글이 위에 하나 더 -> 머리글 짝 맞는 글로 계약 목록·총 건수 읽음", k.list && k.total == 2 && k.cons.Length == 2 && k.hiIdx == 1, k.list " " k.total)
+lblScr2 := ConScreen(Two, { hi: "c1", label: false })
+lblScr2.Push(TX("고객 계약 목록", 68, 150, 70, 18))
+NextScan := FS(lblScr2)
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-20b 짝 없는 글만 있음 -> 계약 목록 없음 (예전과 같음)", !k.list && k.cons.Length == 0, k.list)
+; 0.2.0 재점검 csmsfix-2: 짝지어지는 글이 여럿(위 글도 120px 안 - y560) -> 머리글에 가장 가까운 글(그 줄에 '(총 N건)') / 머리글 x가 글 x ±40px 밖이면 짝 아님
+lblScr3 := ConScreen(Two, { hi: "c1" })
+lblScr3.Push(TX("고객 계약 목록", 68, 560, 70, 18))
+NextScan := FS(lblScr3)
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-20c 위 글도 머리글 120px 안 -> 머리글 바로 위 글로 총 건수 2 (예전: 맨 위 글이라 -1)", k.list && k.total == 2 && k.cons.Length == 2, k.total)
+lblScr4 := ConScreen(Two, { hi: "c1", label: false })
+lblScr4.Push(TX("고객 계약 목록", 300, 610, 70, 18))                ; 머리글(x67)과 x가 233px 떨어짐
+NextScan := FS(lblScr4)
+k := FlowScan.ScanCsmsContracts(1)
+Check("CK-20d 글과 머리글 x가 40px 넘게 떨어짐 -> 짝 아님 (계약 목록 없음)", !k.list && k.cons.Length == 0, k.list)
+; 0.2.0 점검 csms-3: KeptToRun - 작업 시작 직전 읽기를 이번 작업 읽기로 (기억·엔진 마지막 화면 읽기 시각을 작업 시작 시각으로)
+k := PickOf(Two, { hi: "c1" })
+UIAHelper.decTag := "CSMS계약", UIAHelper.decTick := FlowScan.kept.tick
+MacroName := "F2 상담입력 1부", MacroStartTick := FlowScan.kept.tick + 50
+before := JoinL(FlowScan.StopFacts())
+FlowScan.KeptToRun("ScanCsmsContracts", "CSMS계약")
+after := JoinL(FlowScan.StopFacts())
+Check("CK-21 KeptToRun -> 기억·엔진 시각 = 작업 시작 / 해석 줄 '(이번 작업 전 읽기)'가 사라짐", FlowScan.kept.tick == MacroStartTick && UIAHelper.decTick == MacroStartTick
+    && InStr(before, "이번 작업 전 읽기") && !InStr(after, "이번 작업 전 읽기"), after)
+t0 := FlowScan.kept.tick, MacroStartTick := t0 + 100
+FlowScan.KeptToRun("ScanCsmsResult", "CSMS결과")
+Check("CK-21b 다른 이름·이름표면 바꾸지 않음", FlowScan.kept.tick == t0 && UIAHelper.decTick == t0)
+MacroName := "", MacroStartTick := 0, UIAHelper.decTag := "", UIAHelper.decTick := 0
+FlowScan.kept := 0
+; ==========================================================
+; 0.2.0 진단 (조정자 2026-11-04 - F2 2부 '증상검색 탭 전환 확인 안 됨' 원인 자료): DrawerEditCounts · DrawerTabFailDiag (동작은 그대로)
+;  가짜 서랍: '검색 도구' 창 [50032] 0,400 840x480 / 증상검색 탭 / Search 칸은 업무 PC 실측 자리 @38,626 406x32
+; ==========================================================
+dlgE := FE("검색 도구", 50032, 0, 400, 840, 480), tabE := FE("증상검색", 50019, 100, 450, 80, 30)
+srchE := FE("Search", 50004, 38, 626, 406, 32), blankE := FE("", 50004, 38, 626, 406, 32), otherE := FE("검색어", 50004, 38, 680, 406, 32)
+outE := FE("Search", 50004, 1000, 200, 300, 30)                  ; 서랍 창 밖 (상담 화면 검색칸 등)
+c := FlowScan.DrawerEditCounts(FS([dlgE, tabE, blankE, otherE, outE]))
+Check("DG-1 서랍 창 안 편집칸만 이름 모양별로 셈 (창 밖 Search는 안 셈)", c.ok && c.dlg && c.search == 0 && c.blank == 1 && c.other == 1, c.search "/" c.blank "/" c.other)
+c := FlowScan.DrawerEditCounts(FS([srchE, outE]))
+c2 := FlowScan.DrawerEditCounts(0)
+Check("DG-2 서랍 창 못 찾음 -> 창 전체 (Search 2) / 읽기 없음 -> ok 0", c.ok && !c.dlg && c.search == 2 && !c2.ok)
+origDrawer := FlowScan.GetOwnPropDesc("ScanSearchToolDrawer")
+FlowScan.DefineProp("ScanSearchToolDrawer", { Call: (cls, h, st := "", ai := 0) => (FlowScan.kept := "진단 읽기", UIAHelper.decTag := "서랍탭",
+    { sympTab: { selected: 1 }, prodTab: 0, searchInput: { x: 38 }, sc: FS([dlgE, tabE, srchE]) }) })
+FlowScan.kept := "멈춤 판단 읽기", UIAHelper.decTag := "서랍탭0", LogLines := []
+lastFail := { sympTab: { selected: 1 }, prodTab: 0, searchInput: 0, sc: FS([dlgE, tabE, blankE, otherE]) }
+t0 := A_TickCount
+DrawerTabFailDiag(1, "sympTab", lastFail)
+Check("DG-3 실패 진단 로그 한 줄 (실패 때 빈 이름·그 밖 / 0.5초 뒤 잡힘 - 개수만)", LogLines.Length == 1
+    && LogLines[1] == "UIA  서랍 입력칸 진단 (sympTab): 실패 때 Search 0 · 빈 이름 1 · 그 밖 1 / 0.5초 뒤 Search 1 · 빈 이름 0 · 그 밖 0 · 탭 선택 1 (잡힘)"
+    && (A_TickCount - t0) >= 480, LogLines.Length ? LogLines[1] : "로그 없음")
+Check("DG-4 진단 읽기가 결정 읽기 기억·엔진 마지막 화면 읽기를 바꾸지 않음 (되돌림)", FlowScan.kept == "멈춤 판단 읽기" && UIAHelper.decTag == "서랍탭0")
+IsMacroRunning := false, LogLines := []
+DrawerTabFailDiag(1, "sympTab", lastFail)
+IsMacroRunning := true
+Check("DG-5 이미 멈춘 뒤면 아무것도 안 함 (쉬지도 읽지도 않음)", LogLines.Length == 0)
+FlowScan.DefineProp("ScanSearchToolDrawer", origDrawer)
+FlowScan.kept := 0, UIAHelper.decTag := ""
+
 Out("t3_uia: 통과 " PassN " / 실패 " FailN)
 ExitApp(FailN ? 1 : 0)

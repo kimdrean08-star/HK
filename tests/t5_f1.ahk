@@ -172,7 +172,8 @@ CsRes(kind, ready := true, con := "", cust := "") {
     r := { ok: kind != "fail", found: kind == "found", none: kind == "none", contractReady: ready, groupHit: kind == "found", contractHit: false
         , hdrN: 9, custHdr: true, nameCellN: (kind == "found") ? 1 : 0, custRowN: 1, contractCellN: 1, addrCellN: 1, noResN: (kind == "none") ? 2 : 0, noResCust: (kind == "none") ? 1 : 0
         , name: (kind == "found") ? "홍길동" : "", birth: (kind == "found") ? "19900101" : "", addr: (kind == "found" && con != "none") ? "서울 A동" : ""
-        , custPhone: (kind == "found") ? "010-9876-5432" : "", custPhoneGrpN: (kind == "found") ? 1 : 0, custPhoneNumN: (kind == "found") ? 1 : 0 }   ; 0.0.1 '휴대폰번호' 묶음
+        , custPhone: (kind == "found") ? "010-9876-5432" : "", custPhoneGrpN: (kind == "found") ? 1 : 0, custPhoneNumN: (kind == "found") ? 1 : 0   ; 0.0.1 '휴대폰번호' 묶음
+        , addrDelSkip: 0, addrAllDel: false }   ; 0.2.0 주소 고를 때 건너뛴 해지·만기 계약 수 · 모두 해지·만기
     if (kind == "fail") {
         r._sig := 0
         return r
@@ -867,6 +868,26 @@ NoneThenUserFound(n) {
 k := KindRun("계약자연락처", 0, false, true, NoneThenUserFound)
 Check("  계약자 결과 없음 뒤 실사용자 다시 조회 결과(groupHit 거짓) -> 번호 넣음 (again 길)", k.out.again "|" k.out.kind "|" k.out.phone "|"
     . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지))"), "1|실사용자|010-9876-5432|1")
+; 0.2.0 (사용자 2026-11-04): 주소 고를 때 해지·만기 계약을 건너뜀 -> 로그 꼬리 개수만 / 모두 해지·만기면 로그 한 줄 (주소 고르기 자체는 t3 CD-1~8)
+DelSkipFound(n) {
+    r := CsRes((BtnClicks >= 1) ? "found" : "other")
+    if (r.found)
+        r.addrDelSkip := 2
+    return r
+}
+k := KindRun("계약자연락처", 0, false, true, DelSkipFound)
+Check("0.2.0 주소 해지·만기 2줄 건너뜀 -> 결과 있음 줄 꼬리 (개수만·주소 원문 없음)", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 주소 해지·만기 2줄 건너뜀)")
+    "|" LogHas("서울") "|" LogHas("모두 해지·만기"), "1|0|0")
+AllDelFound(n) {
+    r := CsRes((BtnClicks >= 1) ? "found" : "other")
+    if (r.found)
+        r.addrAllDel := true
+    return r
+}
+k := KindRun("계약자연락처", 0, false, true, AllDelFound)
+Check("0.2.0 주소 고를 계약이 모두 해지·만기 -> 로그 한 줄 (꼬리 없음 - 맨 위 계약 주소 그대로)", LogHas("F1   CSMS 주소 고를 계약이 모두 해지·만기 -> 맨 위 계약 주소 (그대로)") "|" LogHas("줄 건너뜀") "|" k.out.addr, "1|0|서울 A동")
+k := KindRun("계약자연락처", 0)
+Check("  (대조) 해지·만기 없음 -> 꼬리·줄 없음", LogHas("해지·만기"), 0)
 InputClearOnKind := true
 k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
 InputClearOnKind := false
@@ -1045,6 +1066,48 @@ IsMacroRunning := true
 ExtractCustomerInfo(true, true)
 IsMacroRunning := false
 Check("다른 작업 중이라 자동 기록을 시작하지 않으면 취소도 없음", KQCancels.Length, 0)
+
+Out("18) 0.2.0 Shift+F1 - 업무예약·콜대기 없이 고객정보 읽기·CSMS 조회만 (실제 ShiftF1Read 블록)")
+Reset([Info("01011112222", "가", "렌탈")])
+IsWaitingCall := false, StaleRecheck.active := false, WatcherNotice := ""
+ShiftF1Read()
+Check("평소: 고객정보 추출 1번 (작업 이름·결과) + 로그 '업무예약·콜대기 안 건드림'", (Runs.Length ? Runs[Runs.Length] : "") "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (업무예약·콜대기 안 건드림)"), "완료|01011112222|1")
+Check("  소프트폰(업무예약·콜대기)은 건드리지 않음 - 콜대기 감시를 켜지 않음·CSMS 조회는 함", (IsWaitingCall ? 1 : 0) "|" WatcherNotice "|" CsmsCalls, "0||1")
+Reset([Info("01099990000", "옛", "x")])
+LastRecordedPhone := "01099990000"
+IsWaitingCall := true
+ShiftF1Read()
+Check("콜대기 감시 중: 감시를 멈추고 바로 읽음 (수동 모드 - 직전 번호도 기록) + 로그", (IsWaitingCall ? 1 : 0) "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (콜대기 감시 멈춤)"), "0|01099990000|1")
+Reset([Info("01011112222", "가", "렌탈")])
+StaleRecheck.active := true
+ShiftF1Read()
+Check("직전 고객 재확인 중: 재확인을 멈추고 읽음 + 로그", (StaleRecheck.active ? 1 : 0) "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (직전 고객 재확인 멈춤)"), "0|01011112222|1")
+Reset([Info("01011112222", "가", "렌탈")])
+IsMacroRunning := true
+ShiftF1Read()
+IsMacroRunning := false
+Check("작업 중이면 아무것도 안 함 (CanStartMacro - 단축키 쪽 버림은 t10)", Runs.Length "|" FakeScan.i "|" LogHas("Shift+F1"), "0|0|0")
+; 0.2.0 점검 key-4: Shift+F1로 시작한 추출의 수동 멈춤 할 일은 'Shift+F1을 다시' (F1은 업무예약·콜대기를 누름) / F1은 그대로
+Reset([Info()])
+ShiftF1Read()
+Check("key-4 Shift+F1 인입번호 못 찾음 -> 안내창 할 일 'Shift+F1을 다시 누르세요'", (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") "|" OptGet(Stops[1].opt, "box", false) : "멈춤 없음")
+    , "1번 탭 인입번호 못 찾음(기록 안 함)|1번 탭 화면을 확인한 뒤 Shift+F1을 다시 누르세요|1")
+Reset([Info()])
+TargetRet := 0
+ShiftF1Read()
+Check("key-4 Shift+F1 상담 창 없음 -> 할 일 '… Alt+Q로 등록한 뒤 Shift+F1'", Stops.Length ? OptGet(Stops[1].opt, "todo", "") : "멈춤 없음", "상담 창을 누르고 Alt+Q로 등록한 뒤 Shift+F1")
+Reset([Info()])
+ExtractCustomerInfo(false)
+Check("key-4 (대조) F1 수동 -> 예전 할 일 'F1을 다시'", Stops.Length ? OptGet(Stops[1].opt, "todo", "") : "멈춤 없음", "1번 탭 화면을 확인한 뒤 F1을 다시 누르세요")
+; 0.2.0 점검 gap-2: Shift+F1 알림 줄은 작업 시작(BeginMacro) 뒤 - 이번 작업 로그·오류 파일에 들어감 (뗀 블록 글로 순서 확인)
+ecBody := ""
+if RegExMatch(FileRead(A_ScriptDir "\t5_blocks.ahk", "UTF-8"), "s)\nExtractCustomerInfo\(fast.*?\n\}", &mEc)
+    ecBody := mEc[0]
+pB := InStr(ecBody, "BeginMacro(`"F1 고객정보 추출`")"), pN := InStr(ecBody, "Log(startNote)")
+srcSF := ""
+if RegExMatch(FileRead(A_ScriptDir "\t5_blocks.ahk", "UTF-8"), "s)\nShiftF1Read\(\).*?\n\}", &mSf)
+    srcSF := mSf[0]
+Check("gap-2 알림 줄은 BeginMacro 뒤 (ExtractCustomerInfo startNote) / ShiftF1Read는 작업 전 로그 없이 넘김", ((pB && pN > pB) ? 1 : 0) "|" (InStr(srcSF, "Log(") ? 1 : 0) "|" (InStr(srcSF, "`"Shift+F1`", `"F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (`"") ? 1 : 0), "1|0|1")
 
 Out(fails ? "실패 " fails "건" : "모두 통과")
 ExitApp(fails ? 1 : 0)
