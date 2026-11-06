@@ -8,7 +8,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Include %A_ScriptDir%\t11_blocks.ahk
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0, MacroStep := "", BgStopNote := "", TipSeq := 0
 global HudAlpha := 225, HudGui := "", DefaultSearchTerm := "정수기", RecommendWaitSec := 20, WaitScale := 1.0, StaleRecheckSec := 10
-global CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true, HudFontSize := 14, HudAlphaUser := 0
+global CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true, HudFontSize := 14, HudAlphaUser := 0, HudFontUser := 0
 global Tips := [], Boxes := [], BoxTitles := [], KQEnds := [], Emerg := [], cleanN := 0, passN := 0, failN := 0
 class PopupManager {
     static Alpha := 225

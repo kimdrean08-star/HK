@@ -7,6 +7,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 global HudAlpha := 170, HudGui := "", DefaultSearchTerm := "정수기", RecommendWaitSec := 20, LogEnabled := true, LogEnabledIni := true, LogKeepDays := 14
 global HudFontSize := 14   ; 7.7.2 [옵션] HUD글자크기
 global HudAlphaUser := 0   ; 0.1.0 HUD 설정 창 투명도 (0 = 없음)
+global HudFontUser := 0    ; 0.3.0 HUD 설정 창 글자 크기 (0 = 없음)
 global WaitScale := 1.0, StaleRecheckSec := 10, CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true
 global Logged := [], LabelsRefreshed := 0
 class PopupManager {
@@ -123,4 +124,11 @@ HudAlphaUser := 0
 ApplyOptions(Map())
 Check("저장 값 없음 + 옵션 줄 없음 -> 기본 225", HudAlpha, 225)
 Check("HudAlphaPick: 저장 값 있음·없음", HudAlphaPick(225, 90) "/" HudAlphaPick(225, 0), "90/225")
+; 10) 0.3.0 HUD 설정 창 글자 크기 (사용자 2026-11-06): 저장 값이 있으면 요약 줄에 '안 씀' (투명도와 같은 표기 - 다음 HUD 만들 때 저장 값을 씀)
+HudFontUser := 18
+ApplyOptions(Map("HUD글자크기", 16))
+Check("저장 글자 18 + 옵션 16 -> 요약 줄 'HUD글자크기 16(안 씀 - HUD 설정 창 값 18)' (HudFontSize는 옵션 값 - [기본값]이 씀)", HudFontSize "/" (InStr(Logged[Logged.Length], "· HUD글자크기 16(안 씀 - HUD 설정 창 값 18)") > 0), "16/1")
+HudFontUser := 0
+ApplyOptions(Map())
+Check("저장 값 없음 -> 요약 줄에 '안 씀' 없음", (InStr(Logged[Logged.Length], "HUD글자크기 14") > 0 && !InStr(Logged[Logged.Length], "안 씀 - HUD 설정 창 값 18")) ? 1 : 0, 1)
 ExitApp(0)

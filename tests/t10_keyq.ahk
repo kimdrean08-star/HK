@@ -16,7 +16,7 @@ ErrOut(e, mode) {
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := "", MacroStartTick := 0
 global RecommendWatchActive := false, F2RecMenuPending := false, RecommendWaitSec := 20
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := false
-global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := "", CurrentCsmsPhone := ""   ; (0.0.1 계약자 전화번호)
+global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentBirthDate := ""   ; (0.0.1 계약자 전화번호 / 0.4.0 HUD CSMS 줄 생년월일)
 global LogLines := [], TipLines := [], HudN := 0, HudSeen := [], Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
 global LogHook := 0, GlobalHooks := Map()
 global PressAt := 0   ; 7.7.1 같은 키 짧게 두 번 시험: 다음 누름의 '누른 때' (0이면 A_TickCount)
@@ -479,6 +479,7 @@ Check("  작업 도중에 뗌 -> 'q' 아님 (다음 F1은 지금처럼)", CallsT
 ; ---------- 14) 다음 단계 표 ----------
 Out("14) KeyQueueExpect 표 (순수 함수)")
 Check("1부 증상 팝업", KeyQueueExpect("F2 상담입력 1부", "완료(증상 선택 팝업으로)", false), "popup")
+Check("0.4.0 Shift+F1 CSMS 탭 읽기: 완료 -> 그대로 / 결과 없음 -> 미리 누른 키 취소", KeyQueueExpect("F1 CSMS 결과 읽기 (Shift+F1)", "완료", false) "|" KeyQueueExpect("F1 CSMS 결과 읽기 (Shift+F1)", "완료(CSMS 결과 없음)", false), "|취소:앞 작업이 경고 붙은 완료로 끝남")
 Check("2부 완료 + 추천 기다림", KeyQueueExpect("F2 상담입력 2부", "완료", true), "recommend")
 Check("2부 완료 + 기다림 없음 (같은 계약)", KeyQueueExpect("F2 상담입력 2부", "완료", false), "취소:F2 끝 - 추천 메뉴를 기다리지 않음 (같은 계약)")
 Check("추천 선택 완료 -> 이력셋 팝업", KeyQueueExpect("상담결과 추천 선택", "완료", false), "popup")
@@ -879,6 +880,17 @@ if (pos) {
         lastHotIf := mH[0]
 }
 Check("$+F1·$+F2(누름·뗌)가 원본에 있고 앞의 가장 가까운 #HotIf가 빈 줄(전역)", (pos > 0 ? 1 : 0) "|" lastHotIf, "1|#HotIf")
+; 0.2.1 점검 gap-4: Shift+F2 시작 전 거절 두 곳 모두 바로 다음 줄에서 dupBlock을 풂 (거절은 작업 끝을 거치지 않음 - 동작 시험은 t6 FS15·FS16)
+f2gap := Body("ProcessStep3_Salesforce(mode := `"`") {"), gapN := 0, gapPos := 1, gapAll := 0
+while (gapPos := InStr(f2gap, "KeyQueueCancel(`"Shift+F2 시작 전 거절`", false)", , gapPos)) {
+    gapAll++
+    gapNl := InStr(f2gap, "`n", , gapPos)
+    gapNext := SubStr(f2gap, gapNl + 1, InStr(f2gap, "`n", , gapNl + 1) - gapNl - 1)
+    if RegExMatch(gapNext, "^\s*KeyQ\.dupBlock := false")
+        gapN++
+    gapPos := gapNl
+}
+Check("gap-4 Shift+F2 시작 전 거절 두 곳 -> 바로 다음 줄 KeyQ.dupBlock := false", gapAll "|" gapN, "2|2")
 sfk := Body("ShiftFKeyDown(k) {")
 Check("ShiftFKeyDown은 줄에 담지 않음 (KeyQ.list.Push·KeyQueueTake 없음) / 버리면 'q'", (sfk != "" && !InStr(sfk, "KeyQ.list.Push") && !InStr(sfk, "KeyQueueTake(") && InStr(sfk, "KeyQueueHeld(k, `"q`")")) ? 1 : 0, 1)
 Check("KeyQueueUp('$+F2 up') -> 'F2' 기억 지움 (+ 접두를 뗌)", (KeyQ.held["F2"] := "d", KeyQueueUp("$+F2 up"), KeyQ.held.Has("F2") ? 1 : 0), 0)

@@ -642,6 +642,46 @@ NextScan := FS(mk(2))
 LogLines := []
 it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 600, FlowScan.TreeSignature(mk(2)), "", "", 1)
 Check("T5-9 선택 풀림 신호 (selBefore) - 가짜 선택 1이라 인정 안 됨 -> 0", !it)
+; 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): sameOk = 누르기 전 그 행 요소가 사라졌는지 보는 함수 (점검 f2flow-2)
+;  -> 사라졌으면(다시 그려짐) 그 뒤 읽은 목록으로 바로 / 아니면 '곱하기 전 한도의 절반'이 지난 뒤 - 로그에 근거
+NextScan := FS(mk(2, 600))
+LogLines := [], t0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 3, 2, 0, 500, 2000, FlowScan.TreeSignature(mk(2, 600)), "", "", 0, () => true)
+el := A_TickCount - t0
+sameLog := ""
+for logLn in LogLines
+    if InStr(logLn, "UIA  제품(중)이 검색 전과 같은 행 -> 제품(소) 목록 그대로 인정 (")
+        sameLog := logLn
+Check("T5-10 sameOk + 누르기 전 행 사라짐(다시 그려짐) -> 첫 확인에서 그 행 + 로그 근거 '다시 그려짐'", it && it.name == "항목2" && InStr(sameLog, "(다시 그려짐 · ") && el < 500, el "ms / " sameLog)
+NextScan := FS(mk(2, 600))
+LogLines := [], t0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 3, 2, 0, 500, 2000, FlowScan.TreeSignature(mk(2, 600)), "", "", 0, () => false)
+el := A_TickCount - t0
+sameLog := ""
+for logLn in LogLines
+    if InStr(logLn, "UIA  제품(중)이 검색 전과 같은 행 -> 제품(소) 목록 그대로 인정 (")
+        sameLog := logLn
+Check("T5-10b sameOk + 사라지지 않음 -> 한도 절반(2000ms의 1000ms) 뒤에만 인정 + 로그 근거 'n ms 그대로'", it && it.name == "항목2" && InStr(sameLog, "(1000ms 그대로 · ") && el >= 950 && el < 1800, el "ms / " sameLog)
+; 0.2.1 점검 drawer-2: sameOk 인정 시점은 대기배율을 곱한 한도의 절반 (부르는 쪽이 WaitMs로 곱한 한도를 넘김 - 대기배율 2면 1200 -> 600ms / 키워드 길 unchangedMs는 곱하기 전 300ms)
+savedScale := WaitScale
+WaitScale := 2
+NextScan := FS(mk(2, 600))
+LogLines := [], t0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 3, 2, 0, 500, 1200, FlowScan.TreeSignature(mk(2, 600)), "", "", 0, () => false)
+el := A_TickCount - t0
+sameLog := ""
+for logLn in LogLines
+    if InStr(logLn, "UIA  제품(중)이 검색 전과 같은 행 -> 제품(소) 목록 그대로 인정 (")
+        sameLog := logLn
+WaitScale := savedScale
+Check("T5-10c 대기배율 2 -> sameOk 인정은 곱한 한도의 절반(600ms) 뒤 (곱하기 전 절반 300ms가 아님 - drawer-2)", it && InStr(sameLog, "(600ms 그대로 · ") && el >= 570, el "ms / " sameLog)
+NextScan := FS(mk(2, 600))
+LogLines := []
+it := FlowScan.WaitDrawerTreeItem(1, 3, 1, 0, 500, 600, "다른서명", "", "", 0, () => false)
+Check("T5-11 sameOk + 목록이 바뀜 -> 지금처럼 바로 그 행 (같은 목록 로그 없음)", it && it.name == "항목1" && LogLines.Length == 0)
+NextScan := FS(mk(1, 600))
+it := FlowScan.WaitDrawerTreeItem(1, 3, 2, 0, 500, 600, FlowScan.TreeSignature(mk(1, 600)), "", "", 0, () => true)
+Check("T5-12 sameOk + 행 모자람 -> 한도 뒤 0 (멈춤 그대로)", !it)
 
 ; ==========================================================
 ; ClickAction '이미 선택된 항목' (결정 c19 ③ - 확인은 실시간, 누르지 않고 "" + 이유)
@@ -712,6 +752,148 @@ NextScan := FS(CsmsScreen({ birth1: "123-45-67890" }))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
 Check("CS-9 사업자번호는 그대로", c.name == "김가" && c.birth == "123-45-67890", c.birth)
 Check("CS-9b CsmsBirth 모양", FlowScan.CsmsBirth(" 19900101-1 ") == "19900101" && FlowScan.CsmsBirth("19900101") == "19900101" && FlowScan.CsmsBirth("19900101-12") == "19900101-12")
+; 0.5.0 점검 A4: ScanCsmsResult anyRow (Shift+F1 CSMS 읽기 - 조회 없이 화면만) / A1: 고객 줄이 여럿이면 고른 줄(하이라이트 - 짐작)만
+SgN := 0
+NextScan := FS(CsmsScreen())
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &SgN, true)
+Check("AR-1 anyRow + 번호 일치 -> 결과 있음·rowOnly 아님 / 고객 3명 -> 고른 줄(rg-focused-row - 첫 줄 김가)의 이름", c.found && !c.rowOnly && c.groupHit && c.name == "김가" && c.birth == "" && !c.multiNoPick, c.found " " c.rowOnly " " c.name)
+NextScan := FS(CsmsScreen())
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("AR-2 anyRow + 번호 빈 값 -> 고객 줄로만 결과 있음(rowOnly) · 맨 위 계약 주소", c.found && c.rowOnly && c.addr == "서울 A동", c.found " " c.rowOnly " " c.addr)
+NextScan := FS(CsmsScreen({ group: "휴대폰번호 010-5555-6666" }))
+c := FlowScan.ScanCsmsResult(1, "01077778888", "실사용자", &SgN, true)
+Check("AR-3 anyRow + 실사용자 + 번호 불일치 -> rowOnly · 번호 칸이 아니라 맨 위 계약 주소", c.found && c.rowOnly && !c.contractHit && c.addr == "서울 A동", c.addr)
+NextScan := FS(CsmsScreen({ noRows: true }))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("AR-4 anyRow + 고객 줄 0개 -> 결과 없음", !c.found && !c.rowOnly && c.custRowN == 0)
+NextScan := FS(CsmsScreen({ noRows: true }))
+c := FlowScan.ScanCsmsResult(1, "", "")
+Check("AR-4b (대조) anyRow 없이 번호 빈 값 -> 결과 없음 (F1 길 그대로)", !c.found)
+Focus2(a, mode) {   ; mode 'row2' = 고른 줄 표시를 둘째 줄로 / 'none' = 고른 줄 없음 / 'cell3' = 셋째 줄 이름 칸 rg-focused-cell
+    for el in a {
+        if InStr(el.Cls, "rg-focused-row")
+            (mode == "row2") ? (el.ry := 380) : (el.Cls := "rg-data-row")
+        if (mode == "cell3" && el.Name == "박다")
+            el.Cls := "rg-data-cell rg-focused-cell"
+    }
+    return a
+}
+NextScan := FS(Focus2(CsmsScreen(), "row2"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("AR-5 고객 여러 명 + 고른 줄(둘째 줄 rg-focused-row) -> 그 줄 이름·생년월일", c.name == "이나" && c.birth == "19900101" && !c.multiNoPick, c.name "/" c.birth)
+NextScan := FS(Focus2(CsmsScreen(), "cell3"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("AR-5b 고른 줄이 칸 하이라이트(rg-focused-cell - 셋째 줄)여도 그 줄", c.name == "박다" && c.birth == "19851212", c.name "/" c.birth)
+NextScan := FS(Focus2(CsmsScreen(), "none"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("AR-6 고객 여러 명 + 고른 줄 없음 -> 이름·생년월일 빈 값 + multiNoPick (첫 줄 것 넣지 않음)", c.found && c.name == "" && c.birth == "" && c.multiNoPick, c.name "/" c.multiNoPick)
+NextScan := FS(Focus2(CsmsScreen(), "none"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("AR-6b (대조) F1 길(anyRow 아님)은 고른 줄과 상관없이 지금처럼 생년월일 있는 첫 줄", c.name == "이나" && !c.multiNoPick, c.name)
+; 0.5.0 C (사용자 2026-11-06 '선택을 생년월일이 있는 걸로'): F1 길(anyRow 아님) 쓸 줄 고르기 정보 - pickNeed·pickIdx·pickFocused·pickFKnown + &pickCell(쓸 줄 이름 칸 - 결과·결정 읽기에는 없음)
+;  (가짜 화면 기본: 김가(생년월일 없음·골라짐 rg-focused-row) / 이나(생년월일 있음) / 박다 - 업무 PC 실측 2026-11-06 16:27 골라진 줄 = 칸 rg-focused-cell·줄 rg-focused-row)
+pkC := 0
+NextScan := FS(CsmsScreen())
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &SgN, false, &pkC)
+Check("PK-1 생년월일 있는 첫 줄(둘째 이나)이 안 골라짐(첫 줄 김가가 골라짐) -> pickNeed·2째 줄·이름 칸(이나) 넘김 / 이름·생년월일은 이나", c.pickNeed && c.pickIdx == 2 && !c.pickFocused && c.pickFKnown && IsObject(pkC) && pkC.ref.Name == "이나" && c.name == "이나"
+    , c.pickNeed " " c.pickIdx " " c.pickFocused " " (IsObject(pkC) ? pkC.ref.Name : "-"))
+Check("PK-1b 이름 칸 요소는 결과·결정 읽기에 넣지 않음 (숫자·참거짓만)", !c.HasOwnProp("pickCell") && FlowScan.kept.res.pickIdx == 2 && !IsObject(FlowScan.kept.res.pickNeed))
+pkC := 0
+NextScan := FS(Focus2(CsmsScreen(), "row2"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &SgN, false, &pkC)
+Check("PK-2 쓸 줄(이나)이 이미 골라짐 -> 고를 일 없음 (pickFocused)", !c.pickNeed && c.pickFocused && c.pickIdx == 2, c.pickNeed " " c.pickFocused)
+NextScan := FS(Focus2(CsmsScreen(), "cell3"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("PK-3 다른 줄(셋째 박다 rg-focused-cell)이 골라짐 -> pickNeed", c.pickNeed && c.pickFKnown && c.pickIdx == 2, c.pickNeed " " c.pickFKnown)
+NextScan := FS(Focus2(CsmsScreen(), "none"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("PK-4 골라진 줄을 못 가림 + 쓸 줄이 맨 위 줄이 아님 -> pickNeed (pickFKnown 거짓)", c.pickNeed && !c.pickFKnown && c.pickIdx == 2, c.pickNeed " " c.pickFKnown)
+NextScan := FS(Focus2(CsmsScreen({ birth1: "19700101" }), "none"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("PK-5 골라진 줄 못 가림 + 쓸 줄이 맨 위 줄 -> 고를 일 없음", !c.pickNeed && c.pickIdx == 1, c.pickNeed " " c.pickIdx)
+NextScan := FS(CsmsScreen({ birth2: "", birth3: "" }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("PK-6 생년월일 있는 줄이 없음 -> 고를 일 없음 (맨 위 줄 그대로)", !c.pickNeed && c.pickIdx == 0 && c.name == "김가", c.pickNeed " " c.pickIdx)
+pkC := 0
+NextScan := FS(CsmsScreen())
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &SgN, true, &pkC)
+Check("PK-7 anyRow(CSMS 탭 Shift+F1 읽기)는 고르기 정보 없음 (누르지 않음)", !c.pickNeed && c.pickIdx == 0 && !IsObject(pkC), c.pickNeed " " c.pickIdx)
+NextScan := FS(CsmsScreen({ group: "휴대폰번호 010-5555-6666" }))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("PK-8 결과 아님(번호 안 맞음)이어도 고르기 정보는 셈 (누른 뒤 오른쪽 묶음이 바뀌어도 골라짐을 봄 - CsmsPickRow)", !c.found && c.pickNeed && c.pickIdx == 2, c.found " " c.pickNeed)
+; 0.5.0 점검 v50-d5: ScanContactCardPhone 실제 걸러내기 (ContactCardPick 블록 - make_t3) - '전화하려면 클릭' 링크만·'전화번호1' 글만·화면 밖 뺌 / 결정 읽기에 번호 없음
+NextScan := FS([FE("전화번호1", 50020, 41, 447, 52, 17), FE("전화번호2", 50020, 308, 447, 52, 17)
+    , FE("전화하려면 클릭 010-1111-2222", 50005, 41, 463, 110, 20), FE("전화하려면 클릭 010-9999-8888", 50005, 308, 463, 109, 20)
+    , FE("다른 링크 010-3333-4444", 50005, 41, 464, 110, 20), FE("전화번호1", 50005, 41, 470, 110, 20)
+    , FE("전화하려면 클릭 010-7777-6666", 50005, 41, 465, 110, 20, true), FE("전화하려면 클릭", 50005, 41, 466, 110, 20)
+    , FE("전화하려면 클릭 010-5555-4444", 50005, 41, 463, 0, 0)])
+cd := FlowScan.ScanContactCardPhone(1)
+Check("CD5-1 링크는 '전화하려면 클릭'으로 시작하고 번호가 있는 것만(다른 링크·이름이 '전화번호1'인 링크·화면 밖·크기 0·번호 없음 뺌) / 제목은 '전화번호1' 글만 -> 전화번호1 번호"
+    , cd.ok && cd.phone == "01011112222" && cd.titleN == 1 && cd.linkN == 2 && cd.pairN == 1, cd.phone " " cd.titleN " " cd.linkN " " cd.pairN)
+Check("CD5-2 결정 읽기에 번호 없음 (찾음·이유·개수만)", FlowScan.kept.name == "ScanContactCardPhone" && !FlowScan.kept.res.HasOwnProp("phone") && FlowScan.kept.res.found == 1 && FlowScan.kept.res.linkN == 2)
+NextScan := FS([FE("전화번호2", 50020, 308, 447, 52, 17), FE("전화하려면 클릭 010-9999-8888", 50005, 308, 463, 109, 20)])
+cd := FlowScan.ScanContactCardPhone(1)
+Check("CD5-3 '전화번호1' 제목 없음(전화번호2만) -> 번호 빈 값 + 이유", cd.ok && cd.phone == "" && cd.why == "'전화번호1' 칸 제목 없음", cd.why)
+NextScan := FS([], -1)
+cd := FlowScan.ScanContactCardPhone(1)
+Check("CD5-4 화면 읽기 실패 -> ok 거짓 · 이유 '화면 읽기 실패'", !cd.ok && cd.why == "화면 읽기 실패", cd.why)
+; 0.5.0 '구독 청약 내역조회' 화면 읽기 (업무 PC 실측 2026-11-06 자리 그대로 - FlowScan.ScanCsmsSubscribe 머리)
+SubScreen(opt := 0) {   ; opt: { total: "3" / "" = 건수 글 없음, single: '총 N 건' 한 글, data: 결과 칸 수, noTab, focus }
+    O(k, d) => (IsObject(opt) && opt.HasOwnProp(k)) ? opt.%k% : d
+    a := [FE("고객 통합 관리", 50019, 7, 1008, 127, 32)]
+    if !O("noTab", false)
+        a.Push(FE("구독 청약 내역조회", 50019, 131, 1008, 149, 32))
+    a.Push(FE("등록일자", 50020, 1057, 234, 43, 14), FE("YYYY.MM.DD", 50004, 1240, 225, 94, 32), FE("YYYY.MM.DD", 50004, 1125, 225, 93, 32)
+        , FE("입력하세요", 50004, 911, 380, 128, 18), FE("휴대폰번호(계약자)", 50020, 1103, 375, 54, 28), FE("", 50020, 1171, 387, 4, 15)
+        , FE("입력하세요", 50004, 1470, 380, 128, 18), FE("입력하세요", 50004, 1183, 380, 143, 18)
+        , FE("초기화", 50000, 1761, 251, 65, 32), FE("조회", 50000, 1830, 251, 56, 32), FE("청약 목록", 50020, 34, 537, 90, 19)
+        , FE("계약번호", 50029, 175, 568, 100, 42, false, "rg-header-cell rg-header"), FE("청약번호", 50029, 75, 568, 100, 42, false, "rg-header-cell rg-header"))
+    t := O("total", "3")
+    if O("single", false)
+        a.Push(FE("총 " t " 건", 50020, 135, 539, 40, 16))
+    else if (t != "")
+        a.Push(FE("총", 50020, 135, 539, 17, 16), FE(t, 50020, 151, 539, 10, 16), FE("건", 50020, 160, 539, 13, 16))
+    if (O("cPhone", "") != "" || O("uPhone", "") != "") {   ; 점검 r50-f1: 결과 줄 번호 열 (업무 PC 실측 Ctrl+F9 머리글 '고객휴대폰전화번호' @3895,568 / 실사용자 쪽 @6335)
+        a.Push(FE("고객휴대폰전화번호", 50029, 3895, 568, 100, 42, false, "rg-header-cell rg-header"), FE("실사용자휴대폰전화번호", 50029, 6335, 568, 100, 42, false, "rg-header-cell rg-header"))
+        a.Push(FE(O("cPhone", ""), 50029, 3895, 610, 100, 38, false, "rg-data-cell rg-data-readonly-cell"), FE(O("uPhone", ""), 50029, 6335, 610, 100, 38, false, "rg-data-cell rg-data-readonly-cell"))
+    }
+    Loop O("data", 3)
+        a.Push(FE("2025110" A_Index, 50029, 75, 610 + (A_Index - 1) * 38, 100, 38, false, (O("focus", false) && A_Index == 1) ? "rg-data-cell rg-focused-cell" : "rg-data-cell rg-data-readonly-cell"))
+    return a
+}
+sgS := ""
+NextScan := FS(SubScreen())
+u := FlowScan.ScanCsmsSubscribe(1, &sgS)
+Check("SB-1 청약 화면: 탭(131)·선택·고객 통합 관리 탭(7) / 등록일자 시작 칸(왼쪽 1125) / 휴대폰번호(계약자) 오른쪽 첫 칸(1183) / '조회'만(초기화 아님) / 총 3건·결과 칸 3",
+    u.ok && u.tab.x == 131 && u.tabSel == 1 && u.mainTab.x == 7 && u.date.x == 1125 && u.phoneIn.x == 1183 && u.btn.x == 1830 && u.btnN == 1 && u.total == 3 && u.dataN == 3
+    , u.date.x "/" u.phoneIn.x "/" u.total "/" u.dataN)
+Check("SB-1b 결과 칸 서명은 메모리만 (결정 읽기에 없음 - 고객 글자) / 결정 읽기 이름", sgS != "" && FlowScan.kept.name == "ScanCsmsSubscribe" && !FlowScan.kept.res.HasOwnProp("sig"))
+Check("SB-1c 점검 v50-s1: 번호를 안 넘기면 phoneHit 없음", !u.HasOwnProp("phoneHit") || !u.phoneHit)
+NextScan := FS(SubScreen({ cPhone: "010-1111-2222", uPhone: "010-3333-4444" }))
+u := FlowScan.ScanCsmsSubscribe(1, &sgS, "01011112222")
+Check("SB-1d 점검 v50-s1·r50-f1: 계약자 휴대폰 열('고객휴대폰전화번호' 머리글과 x가 같은 결과 칸)에 조회 번호 -> phoneHit (결정 읽기에는 참거짓만)", u.phoneHit && FlowScan.kept.res.phoneHit == 1)
+NextScan := FS(SubScreen({ cPhone: "010-1111-2222", uPhone: "010-3333-4444" }))
+u := FlowScan.ScanCsmsSubscribe(1, &sgS, "01033334444")
+Check("SB-1e 점검 r50-f1: 실사용자 열에만 조회 번호 (앞 결과의 실사용자 칸) -> phoneHit 거짓", !u.phoneHit)
+NextScan := FS(SubScreen())
+u := FlowScan.ScanCsmsSubscribe(1, &sgS, "20251102")
+Check("SB-1f 점검 r50-f1: 번호 열 머리글이 없으면 다른 결과 칸 글자가 같아도 phoneHit 거짓", !u.phoneHit)
+NextScan := FS(SubScreen({ total: "0", data: 0 }))
+u := FlowScan.ScanCsmsSubscribe(1, &sgS)
+Check("SB-2 결과 없음 화면: 총 0건·결과 칸 0·서명 빈 값", u.total == 0 && u.dataN == 0 && sgS == "")
+NextScan := FS(SubScreen({ total: "12", single: true }))
+u := FlowScan.ScanCsmsSubscribe(1, &sgS)
+Check("SB-3 '총 12 건' 한 글도 읽음 / 건수 글 없음 -> -1 / 청약 탭 없음 -> 0", u.total == 12 && CsmsSubTotal([{ t: "청약 목록", x: 0, y: 0, w: 10, h: 10, cy: 5 }]) == -1
+    && (NextScan := FS(SubScreen({ noTab: true })), FlowScan.ScanCsmsSubscribe(1).tab == 0))
+NextScan := FS(SubScreen({ focus: true }))
+k := FlowScan.ScanCsmsContracts(1)
+Check("SB-4 F2가 청약 화면 하이라이트(결과 칸 rg-focused-cell)에서 눌려도 계약 목록으로 보지 않음 ('고객 계약 목록' 글 없음)", !k.list && k.cons.Length == 0 && k.hiIn == 0, k.list " " k.cons.Length " " k.hiIn)
+; B2: 청약 화면이 앞이어도 F1 CSMS 조회 길(ScanCsmsPhoneSearch)이 '고객 통합 관리' 탭(선택 안 됨)을 찾음 -> CsmsSearchPhone [하단 탭 이동]이 눌러 돌아감
+UIAHelper.DefineProp("GetSelectedState", { Call: (cls, el) => 0 })
+NextScan := FS(SubScreen())
+p := FlowScan.ScanCsmsPhoneSearch(1)
+UIAHelper.DefineProp("GetSelectedState", { Call: (cls, el) => 1 })
+Check("SB-5 (B2) 청약 화면에서 F1 CSMS 조회: '고객 통합 관리' 탭 찾음·선택 안 됨 / CSMS 입력칸('입력하세요.')은 없음 -> 그 탭을 눌러 돌아가는 길 (Settled)", IsObject(p.tab) && p.tab.x == 7 && p.tabSel == 0 && !p.input, p.tabSel " " p.input)
 NextScan := FS(CsmsScreen({ group: "휴대폰번호", noCust: true, noCon: true }))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
 Check("CS-10 결과 없음 = 고객 목록의 '조회결과가 없습니다' (묶음은 라벨만)", c.ok && c.none && !c.found && c.noResN == 2 && c.noResCust == 1 && c.contractReady && c.name == "")
@@ -1033,33 +1215,230 @@ Check("CK-21b 다른 이름·이름표면 바꾸지 않음", FlowScan.kept.tick 
 MacroName := "", MacroStartTick := 0, UIAHelper.decTag := "", UIAHelper.decTick := 0
 FlowScan.kept := 0
 ; ==========================================================
+; 0.2.1 (조정자 2026-11-06 - 업무 PC 10:17 멈춤 대비, 원인은 짐작): 가로 스크롤로 스크롤 열의 둘째 줄 머리글(y673 h21)이 고정 '계약번호' 머리글(x67 w100)과 겹침
+;  -> 고정 열 자리에 x·너비가 같은 다른 머리글이 있을 때만(점검 csms-2) 칸·머리글마다 부모를 걸어 올라가 고정('rg-fixed' 클래스 또는 가장 가까운 rg-table·rg-data-row 너비 < 1000)·
+;     스크롤(그 너비 1000 이상)을 정하고 같은 쪽 머리글로만 열을 정함 (GridOwnerMark - 점검 csms-1) / 거른 뒤 후보가 없으면 지금 규칙
+;  가짜 부모: 고정 칸 -> 줄 300 -> rg-table -> rg-fixed-body / 스크롤 칸 -> 줄 11670 / 스크롤 머리글 -> rg-table 3310 (실측 2026-11-04 Ctrl+F9)
+;   / 고정 머리글 -> 이름 없는 300x21 -> rg-table 300 -> rg-header 303 (업무 PC 실측 2026-11-06 11:31 F10 '계약번호' 머리글)
+GrParN := 0
+GrPar(cls, el) {   ; 부모 읽기 수를 셈
+    global GrParN
+    GrParN++
+    return (IsObject(el) && el.HasOwnProp("par")) ? el.par : 0
+}
+; ==========================================================
+origParent := UIAHelper.GetOwnPropDesc("Parent")
+UIAHelper.DefineProp("Parent", { Call: GrPar })
+gFixBody := FE("", 50026, 60, 640, 303, 279, false, "rg-fixed-body")
+gFixTbl := FE("", 50026, 67, 694, 300, 152, false, "rg-table"), gFixTbl.par := gFixBody
+gFixRow := FE("", 50029, 67, 694, 300, 38, false, "rg-data-row"), gFixRow.par := gFixTbl
+gFixHdrBox := FE("", 50026, 64, 652, 303, 42, false, "rg-header")
+gFixHdrTbl := FE("grid table", 50036, 67, 652, 300, 42, false, "rg-table"), gFixHdrTbl.par := gFixHdrBox
+gFixHdrRow := FE("", 50029, 67, 652, 300, 21, false, ""), gFixHdrRow.par := gFixHdrTbl
+gScrRow := FE("", 50029, -2000, 694, 11670, 38, false, "rg-data-row")
+gScrHdr := FE("grid table", 50036, -1409, 652, 3310, 42, false, "rg-table")
+OverlapScreen() {   ; 계약 2개(하이라이트 1번 계약번호 칸) + 겹친 스크롤 머리글 '계약일'(x67 w100 y673 h21) + 그 열 칸(8자리 날짜꼴)
+    a := ConScreen(Two, { hi: "c1" })
+    for el in a
+        if (el.CT == 50029 && el.rx >= 60 && el.rx < 370) {
+            if InStr(el.Cls, "rg-header-cell")
+                el.par := gFixHdrRow
+            else if InStr(el.Cls, "rg-data-cell")
+                el.par := gFixRow
+        }
+    sh := HC("계약일", 67, 673, 100, 21), sh.par := gScrHdr
+    d1 := CC("20251103", 67, 694, 100, 38), d1.par := gScrRow
+    d2 := CC("20251104", 67, 770, 100, 38), d2.par := gScrRow
+    a.Push(sh, d1, d2)
+    return a
+}
+NextScan := FS(OverlapScreen())
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-1 겹친 스크롤 머리글 -> 고정 계약번호 칸이 계약으로 잡힘 (2개·1번 하이라이트) · 겹친 스크롤 칸(8자리 날짜꼴)은 계약에 안 들어감", k.list && k.cons.Length == 2 && k.shownN == 2
+    && k.hiIdx == 1 && k.hiCol == "계약번호" && k.cons[1].no == "25000001" && k.cons[2].no == "25000002", k.cons.Length " " k.hiCol)
+Check("GR-2 결정 읽기 개수: 겹친 스크롤 머리글 1 · 스크롤 3(머리글 1·칸 2) · 고정 15(계약 칸 10·고객 목록 칸 1·고정 머리글 4 - rg-table 300) · 판정 못 함 0", k.gridOvHdr == 1 && k.gridScr == 3 && k.gridFix == 15 && k.gridUnk == 0
+    && FlowScan.kept.res.gridOvHdr == 1, k.gridOvHdr "/" k.gridScr "/" k.gridFix "/" k.gridUnk)
+UIAHelper.DefineProp("Parent", { Call: (cls, el) => 0 })
+NextScan := FS(OverlapScreen())
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-3 (대조) 부모를 못 읽으면 지금 규칙 -> 더 아래(스크롤) 머리글로 가 계약 0개 (10:17 멈춤과 같은 모양 - 짐작 확인)", k.cons.Length == 0 && k.hiCol == "기타" && k.gridUnk > 0, k.cons.Length " " k.hiCol)
+UIAHelper.DefineProp("Parent", { Call: GrPar })
+NextScan := FS(ConScreen(Two, { hi: "c1" }))
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-4 평소(스크롤 머리글 없음) -> 부모를 읽지 않음(판정 수 0) · 결과 그대로", k.cons.Length == 2 && k.gridOvHdr == 0 && k.gridFix == 0 && k.gridScr == 0 && k.gridUnk == 0)
+; 점검 csms-2: 실측 7.3.0 가로 스크롤 모양 - 스크롤 둘째 줄 머리글 x81·181·281 y673 h21 (고정 67·167·267 y652 h42와 14px 어긋남) + 그 열 칸 -> 겹침 아님
+MeasuredScrScreen() {
+    a := OverlapScreen()
+    b := []
+    for el in a                                                 ; OverlapScreen의 x67 겹침 머리글·칸은 빼고 실측 모양으로
+        if !(el.rx == 67 && (el.ry == 673 || ((el.ry == 694 || el.ry == 770) && RegExMatch(el.Name, "^2025110"))))
+            b.Push(el)
+    for i, nm in ["계약일", "해지일", "상태"] {
+        hx := 81 + (i - 1) * 100
+        sh := HC(nm, hx, 673, 100, 21), sh.par := gScrHdr
+        d1 := CC("2025110" i, hx, 694, 100, 38), d1.par := gScrRow
+        d2 := CC("2025111" i, hx, 770, 100, 38), d2.par := gScrRow
+        b.Push(sh, d1, d2)
+    }
+    return b
+}
+GrParN := 0
+NextScan := FS(MeasuredScrScreen())
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-6 실측 가로 스크롤 모양(14px 어긋남) -> 겹침 아님: 부모 읽기 0 · 판정 수 0 · 계약 2개 맞게 (①이 고정 머리글을 고름)", GrParN == 0 && k.gridOvHdr == 0 && k.gridFix + k.gridScr + k.gridUnk == 0
+    && k.cons.Length == 2 && k.hiIdx == 1 && k.hiCol == "계약번호" && k.cons[1].no == "25000001", GrParN " " k.cons.Length " " k.hiCol)
+; 점검 csms-1: 고정 머리글 표(rg-table 300) 위에 'rg-fixed'가 아닌 표 전체 너비 칸(rg-header 1500 - 짐작 모양)이 있어도 가장 가까운 rg-table로 고정
+gHdrWide := FE("", 50026, -2000, 640, 1500, 60, false, "rg-header")
+gFixHdrTbl.par := gHdrWide
+NextScan := FS(OverlapScreen())
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-7 고정 머리글 표 위에 넓은 칸(1500)이 있어도 고정 머리글은 고정 (가장 가까운 rg-table 300) -> 계약 2개", k.cons.Length == 2 && k.hiCol == "계약번호" && k.gridOvHdr == 1 && k.gridUnk == 0, k.cons.Length " " k.hiCol)
+gFixHdrTbl.par := gFixHdrBox
+; 점검 csms-1: 거른 뒤 후보가 없으면 거르지 않은 지금 규칙 - 고정 머리글 표를 넓게(3000 - 스크롤로 잘못 정해짐) + 겹침은 '제품군' 열(x167)에만
+gFixHdrTbl.rw := 3000
+WideHdrScreen() {
+    a := ConScreen(Two, { hi: "c1" })
+    for el in a
+        if (el.CT == 50029 && el.rx >= 60 && el.rx < 370) {
+            if InStr(el.Cls, "rg-header-cell")
+                el.par := gFixHdrRow
+            else if InStr(el.Cls, "rg-data-cell")
+                el.par := gFixRow
+        }
+    sh := HC("계약일", 167, 673, 100, 21), sh.par := gScrHdr
+    a.Push(sh)
+    return a
+}
+CustHdrOf(a) {   ; 고객 목록 '구독고객명' 머리글
+    for el in a
+        if (el.Name == "구독고객명")
+            return el
+    return 0
+}
+NextScan := FS(WideHdrScreen())
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-8 고정 칸의 고정 머리글이 모두 스크롤로 잘못 정해져 거르면 후보 0 -> 거르지 않고 다시 골라 계약번호 열 (계약 2개)", k.cons.Length == 2 && k.hiCol == "계약번호" && k.gridScr > 0, k.cons.Length " " k.hiCol " " k.gridScr)
+; 점검 fix-2: '구독고객명'(위 고객 목록 - 같은 x)이 넓은 부모를 받지 않으면 첫 바퀴에 ②로 남음 -> ① 후보(계약번호)를 걸렀고 ①이 비었으니 둘째 바퀴로
+wh := WideHdrScreen(), CustHdrOf(wh).DeleteProp("par")            ; 부모 없음 (판정 못 함 - 거르지 않음)
+NextScan := FS(wh)
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-8b 구독고객명 부모 없음 -> 첫 바퀴 ②가 구독고객명이어도 둘째 바퀴로 계약번호 열 (계약 2개)", k.cons.Length == 2 && k.hiCol == "계약번호", k.cons.Length " " k.hiCol)
+gCustTbl := FE("grid table", 50036, 67, 310, 600, 40, false, "rg-table")
+wh := WideHdrScreen(), CustHdrOf(wh).par := gCustTbl               ; 자기 표 600 (고정으로 정해짐 - 거르지 않음)
+NextScan := FS(wh)
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-8c 구독고객명 자기 표 600(고정) -> 둘째 바퀴로 계약번호 열 (계약 2개)", k.cons.Length == 2 && k.hiCol == "계약번호", k.cons.Length " " k.hiCol)
+gFixHdrTbl.rw := 300
+; 점검 fix-1: 짝은 같은 머리글 줄(세로 겹침)만 - 위 고객 목록 '구독고객명'과 아래 계약 목록 머리글이 x·너비가 같아도 평소 화면은 부모를 읽지 않음
+GrParN := 0
+NextScan := FS(CsmsScreen())
+sg := 0
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &sg)
+Check("GR-9 F1 평소 화면(CsmsScreen 그대로 - 구독고객명·계약번호 x50 w150) -> 부모 읽기 0 · 판정 수 0", c.found && GrParN == 0 && c.gridOvHdr + c.gridFix + c.gridScr + c.gridUnk == 0, GrParN " / " c.gridUnk)
+cs := ConScreen(Two, { hi: "c1" }), CustHdrOf(cs).rw := 100
+GrParN := 0
+NextScan := FS(cs)
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-9b 계약 목록 평소 화면 + 구독고객명 x67 w100(계약번호와 같음·스크롤 안 함) -> 부모 읽기 0 · 판정 수 0 · 계약 2개", GrParN == 0 && k.gridOvHdr + k.gridFix + k.gridScr + k.gridUnk == 0 && k.cons.Length == 2, GrParN " / " k.gridUnk)
+ms := MeasuredScrScreen(), CustHdrOf(ms).rw := 100
+GrParN := 0
+NextScan := FS(ms)
+k := FlowScan.ScanCsmsContracts(1)
+Check("GR-9c 실측 가로 스크롤 모양 + 구독고객명 x67 w100 -> 부모 읽기 0 · 판정 수 0 · 계약 2개", GrParN == 0 && k.gridOvHdr + k.gridFix + k.gridScr + k.gridUnk == 0 && k.cons.Length == 2 && k.hiCol == "계약번호", GrParN " / " k.gridUnk)
+; F1 ScanCsmsResult도 같은 규칙 (CsmsScreen: 고정 줄 = 고객 목록 줄 310 - 계약 목록 '계약번호' 머리글 x50 w150 y640 h42에 스크롤 머리글이 겹침)
+f1Scr := CsmsScreen()
+for el in f1Scr
+    if (el.CT == 50029 && InStr(el.Cls, "rg-data-cell") && el.rx == 50 && el.ry >= 700)
+        el.par := gFixRow                                       ; 계약번호 칸 = 고정
+f1Sh := HC("계약일", 50, 662, 150, 20), f1Sh.par := gScrHdr
+f1D := DC("20251103", 50, 700, 150, 20), f1D.par := gScrRow
+f1Scr.Push(f1Sh, f1D)
+NextScan := FS(f1Scr)
+sg := 0
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &sg)
+Check("GR-5 F1 결과 읽기: 겹친 스크롤 머리글이 있어도 계약번호 칸은 고정 머리글로 (서명 계약번호 그대로·주소 그대로)", c.found && IsObject(sg) && sg.con == "25000001`n25000002`n" && c.addr == "서울 A동"
+    && c.gridOvHdr == 1 && c.gridScr == 2 && FlowScan.kept.res.gridOvHdr == 1   ; 점검 csms-3: F1도 결정 읽기에 개수
+    , IsObject(sg) ? sg.con : "서명 없음")
+UIAHelper.DefineProp("Parent", origParent)
+; ==========================================================
 ; 0.2.0 진단 (조정자 2026-11-04 - F2 2부 '증상검색 탭 전환 확인 안 됨' 원인 자료): DrawerEditCounts · DrawerTabFailDiag (동작은 그대로)
 ;  가짜 서랍: '검색 도구' 창 [50032] 0,400 840x480 / 증상검색 탭 / Search 칸은 업무 PC 실측 자리 @38,626 406x32
 ; ==========================================================
+;  0.2.1 점검 (2026-11-06): 서랍 안 = 서랍 창 요소 아래 편집칸(DlgEdits - 시험은 가짜 'kids') / 사각형 안인데 자손 아님 = 서랍 밖 (gap-1)
+;   · 진단이 recModalSeen·lastLen·lastHwnd도 되돌림 (diag-1) / 직전 읽기 실패면 쉬지도 다시 읽지도 않음 (diag-2)
+origDlgEdits := FlowScan.GetOwnPropDesc("DlgEdits")
+FlowScan.DefineProp("DlgEdits", { Call: (cls, d) => (d.HasOwnProp("kids") ? d.kids : 0) })
 dlgE := FE("검색 도구", 50032, 0, 400, 840, 480), tabE := FE("증상검색", 50019, 100, 450, 80, 30)
-srchE := FE("Search", 50004, 38, 626, 406, 32), blankE := FE("", 50004, 38, 626, 406, 32), otherE := FE("검색어", 50004, 38, 680, 406, 32)
-outE := FE("Search", 50004, 1000, 200, 300, 30)                  ; 서랍 창 밖 (상담 화면 검색칸 등)
+srchE := FE("Search", 50004, 38, 626, 406, 32), blankE := FE("", 50004, 38, 626, 406, 32), otherE := FE("구독계약번호", 50004, 38, 680, 406, 32)
+outE := FE("Search", 50004, 1000, 200, 300, 30)                  ; 서랍 창 사각형 밖 (상담 화면 검색칸 등)
+dlgE.kids := [blankE]                                            ; 서랍 안 칸은 빈 이름 칸 하나 / otherE는 서랍에 덮인 상담 화면 칸 (사각형 안, 자손 아님)
 c := FlowScan.DrawerEditCounts(FS([dlgE, tabE, blankE, otherE, outE]))
-Check("DG-1 서랍 창 안 편집칸만 이름 모양별로 셈 (창 밖 Search는 안 셈)", c.ok && c.dlg && c.search == 0 && c.blank == 1 && c.other == 1, c.search "/" c.blank "/" c.other)
+Check("DG-1 서랍 안(자손)만 이름 모양별 · 덮인 상담 칸은 서랍 밖(사각형 안) · 사각형 밖은 안 셈 (gap-1)", c.ok && c.dlg && !c.unknown && c.search == 0 && c.blank == 1 && c.other == 0 && c.outside == 1
+    , c.search "/" c.blank "/" c.other "/" c.outside)
+dlgX := FE("검색 도구", 50032, 0, 400, 840, 480)                 ; 자손 읽기 못 함 (kids 없음 -> 0)
+c := FlowScan.DrawerEditCounts(FS([dlgX, tabE, blankE, otherE, outE]))
+Check("DG-1b 자손 읽기 못 함 -> 사각형 안 칸을 이름별로 + 판정 못 함 표시", c.dlg && c.unknown && c.blank == 1 && c.other == 1 && c.search == 0 && c.outside == 0)
+; 0.2.1 점검 diag-1·diag-4: 실패 때 개수는 실패 판단 때 읽은 이름으로 (자손 열쇠는 위치·크기만) / 자손 찾기에만 있는 칸 = 새로 보임 / 보이지 않는 자손 = 보이지 않음
+kidNamed := FE("Search", 50004, 38, 626, 406, 32)              ; 실패 판단 뒤 이름이 채워진 같은 칸 (자손 찾기 때 이름 'Search')
+dlgN := FE("검색 도구", 50032, 0, 400, 840, 480), dlgN.kids := [kidNamed]
+c := FlowScan.DrawerEditCounts(FS([dlgN, tabE, blankE]))
+Check("DG-1c 그 사이 이름이 바뀐 서랍 칸 -> 실패 때 이름(빈 이름)으로 서랍 안 · 서랍 밖 아님 (diag-1)", c.blank == 1 && c.search == 0 && c.outside == 0 && c.newSeen == 0, c.search "/" c.blank "/" c.outside)
+kidNew := FE("Search", 50004, 38, 700, 406, 32), kidHid := FE("Search", 50004, 38, 740, 406, 32, true), kidZero := FE("", 50004, 38, 760, 0, 0)
+dlgN2 := FE("검색 도구", 50032, 0, 400, 840, 480), dlgN2.kids := [blankE, kidNew, kidHid, kidZero]
+c := FlowScan.DrawerEditCounts(FS([dlgN2, tabE, blankE]))
+Check("DG-1d 자손 찾기에만 있는 보이는 칸 = 새로 보임 1 · 화면 밖·크기 0 자손 = 보이지 않음 2 (셈에 안 들어감 - diag-4)", c.blank == 1 && c.search == 0 && c.newSeen == 1 && c.hidden == 2
+    , c.newSeen "/" c.hidden)
+; 0.2.1 점검 drawer-3: 실패 때 보이지 않던 칸(화면 밖·크기 0)은 '서랍 밖'으로 보내지 않음 / 짝인 자손이 지금 보이면 새로 보임
+offE := FE("Search", 50004, 38, 626, 406, 32, true)               ; 실패 때 화면 밖 (같은 자리 자손은 지금 보임)
+dlgF := FE("검색 도구", 50032, 0, 400, 840, 480), dlgF.kids := [FE("Search", 50004, 38, 626, 406, 32)]
+c := FlowScan.DrawerEditCounts(FS([dlgF, tabE, offE]))
+Check("DG-1e 실패 때 화면 밖이던 자손이 지금 보임 -> 새로 보임 1 · 서랍 안·서랍 밖 0 (drawer-3)", c.search == 0 && c.blank == 0 && c.outside == 0 && c.newSeen == 1 && c.hidden == 0
+    , c.search "/" c.outside "/" c.newSeen)
+zeroE := FE("", 50004, 240, 640, 0, 0)                             ; 실패 때 크기 0 (가운데가 서랍 사각형 안) -> 지금은 크기를 얻어 열쇠가 다름
+dlgZ := FE("검색 도구", 50032, 0, 400, 840, 480), dlgZ.kids := [FE("Search", 50004, 38, 626, 406, 32)]
+c := FlowScan.DrawerEditCounts(FS([dlgZ, tabE, zeroE]))
+Check("DG-1f 실패 때 크기 0이던 칸이 크기를 얻음 -> 서랍 밖 0 · 새로 보임 1 (drawer-3)", c.outside == 0 && c.newSeen == 1 && c.search == 0 && c.blank == 0, c.outside "/" c.newSeen)
+kidGoneOff := FE("Search", 50004, 38, 626, 406, 32, true)        ; 실패 때 보이던 칸이 지금 화면 밖
+dlgG := FE("검색 도구", 50032, 0, 400, 840, 480), dlgG.kids := [kidGoneOff]
+c := FlowScan.DrawerEditCounts(FS([dlgG, tabE, srchE]))
+Check("DG-1g 실패 때 보이던 자손이 지금 화면 밖 -> 실패 때 이름으로 Search 1 · 보이지 않음 1", c.search == 1 && c.hidden == 1 && c.outside == 0 && c.newSeen == 0, c.search "/" c.hidden)
 c := FlowScan.DrawerEditCounts(FS([srchE, outE]))
 c2 := FlowScan.DrawerEditCounts(0)
 Check("DG-2 서랍 창 못 찾음 -> 창 전체 (Search 2) / 읽기 없음 -> ok 0", c.ok && !c.dlg && c.search == 2 && !c2.ok)
+dlgE2 := FE("검색 도구", 50032, 0, 400, 840, 480), dlgE2.kids := [srchE]
+global DrawerScanN := 0
 origDrawer := FlowScan.GetOwnPropDesc("ScanSearchToolDrawer")
-FlowScan.DefineProp("ScanSearchToolDrawer", { Call: (cls, h, st := "", ai := 0) => (FlowScan.kept := "진단 읽기", UIAHelper.decTag := "서랍탭",
-    { sympTab: { selected: 1 }, prodTab: 0, searchInput: { x: 38 }, sc: FS([dlgE, tabE, srchE]) }) })
-FlowScan.kept := "멈춤 판단 읽기", UIAHelper.decTag := "서랍탭0", LogLines := []
+FakeDiagDrawer(cls, h, st := "", ai := 0) {   ; 진단 다시 읽기 흉내: 실제처럼 기억·추천 창 가림·엔진 값을 바꿈
+    global DrawerScanN
+    DrawerScanN++
+    FlowScan.kept := "진단 읽기", FlowScan.recModalSeen := true
+    UIAHelper.decTag := "서랍탭", UIAHelper.lastLen := 99, UIAHelper.lastHwnd := 5
+    return { sympTab: { selected: 1 }, prodTab: 0, searchInput: { x: 38 }, sc: FS([dlgE2, tabE, srchE, otherE]) }
+}
+FlowScan.DefineProp("ScanSearchToolDrawer", { Call: FakeDiagDrawer })
+FlowScan.kept := "멈춤 판단 읽기", FlowScan.recModalSeen := false, UIAHelper.decTag := "서랍탭0", UIAHelper.lastLen := 7, UIAHelper.lastHwnd := 1, LogLines := []
 lastFail := { sympTab: { selected: 1 }, prodTab: 0, searchInput: 0, sc: FS([dlgE, tabE, blankE, otherE]) }
 t0 := A_TickCount
 DrawerTabFailDiag(1, "sympTab", lastFail)
-Check("DG-3 실패 진단 로그 한 줄 (실패 때 빈 이름·그 밖 / 0.5초 뒤 잡힘 - 개수만)", LogLines.Length == 1
-    && LogLines[1] == "UIA  서랍 입력칸 진단 (sympTab): 실패 때 Search 0 · 빈 이름 1 · 그 밖 1 / 0.5초 뒤 Search 1 · 빈 이름 0 · 그 밖 0 · 탭 선택 1 (잡힘)"
-    && (A_TickCount - t0) >= 480, LogLines.Length ? LogLines[1] : "로그 없음")
-Check("DG-4 진단 읽기가 결정 읽기 기억·엔진 마지막 화면 읽기를 바꾸지 않음 (되돌림)", FlowScan.kept == "멈춤 판단 읽기" && UIAHelper.decTag == "서랍탭0")
+Check("DG-3 실패 진단 로그 한 줄 (서랍 안·서랍 밖 나눔 / 0.5초 뒤 잡힘 - 개수만)", LogLines.Length == 1
+    && LogLines[1] == "UIA  서랍 입력칸 진단 (sympTab): 실패 때 서랍 안 Search 0 · 빈 이름 1 · 그 밖 0 · 서랍 밖(사각형 안) 1 / 0.5초 뒤 서랍 안 Search 1 · 빈 이름 0 · 그 밖 0 · 서랍 밖(사각형 안) 1 · 탭 선택 1 (잡힘)"
+    && (A_TickCount - t0) >= 480 && DrawerScanN == 1, LogLines.Length ? LogLines[1] : "로그 없음")
+Check("DG-4 진단 읽기가 바꾼 판정 값만 되돌림 (결정 읽기 기억·추천 창 가림·엔진 dec*) · lastLen·lastHwnd는 다시 읽기 결과 그대로 (0.2.1 점검 diag-2)", FlowScan.kept == "멈춤 판단 읽기" && FlowScan.recModalSeen == false
+    && UIAHelper.decTag == "서랍탭0" && UIAHelper.lastLen == 99 && UIAHelper.lastHwnd == 5, FlowScan.recModalSeen " " UIAHelper.lastLen)
 IsMacroRunning := false, LogLines := []
 DrawerTabFailDiag(1, "sympTab", lastFail)
 IsMacroRunning := true
 Check("DG-5 이미 멈춘 뒤면 아무것도 안 함 (쉬지도 읽지도 않음)", LogLines.Length == 0)
+UIAHelper.lastLen := -1, UIAHelper.lastHwnd := 1, LogLines := [], DrawerScanN := 0, t0 := A_TickCount
+DrawerTabFailDiag(1, "sympTab", lastFail)
+Check("DG-6 같은 창의 마지막 화면 읽기 실패 -> 쉬지도 다시 읽지도 않고 한 줄 (diag-2)", LogLines.Length == 1 && DrawerScanN == 0 && (A_TickCount - t0) < 300
+    && LogLines[1] == "UIA  서랍 입력칸 진단 (sympTab): 실패 때 서랍 안 Search 0 · 빈 이름 1 · 그 밖 0 · 서랍 밖(사각형 안) 1 / 다시 읽기 생략 (직전 읽기 실패)", LogLines.Length ? LogLines[1] : "로그 없음")
+UIAHelper.lastLen := 7, LogLines := [], DrawerScanN := 0
+DrawerTabFailDiag(1, "sympTab", { sympTab: 0, prodTab: 0, searchInput: 0, sc: 0 })
+Check("DG-6b 실패 때 서랍 읽기 없음(읽기 실패) -> 다시 읽기 생략", LogLines.Length == 1 && DrawerScanN == 0
+    && LogLines[1] == "UIA  서랍 입력칸 진단 (sympTab): 실패 때 읽기 없음 / 다시 읽기 생략 (직전 읽기 실패)", LogLines.Length ? LogLines[1] : "로그 없음")
 FlowScan.DefineProp("ScanSearchToolDrawer", origDrawer)
+FlowScan.DefineProp("DlgEdits", origDlgEdits)
 FlowScan.kept := 0, UIAHelper.decTag := ""
 
 Out("t3_uia: 통과 " PassN " / 실패 " FailN)

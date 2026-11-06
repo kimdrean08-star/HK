@@ -38,7 +38,10 @@ global Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := []
 global Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := []   ; (7.8.0: 업무.txt 3차 흉내 WorkTextRet·BlockRet을 뺌)
 global Recs := [], TabSelFixed := ""   ; 점검 고침(2026-10-24): StopRecord(WARN) 기록 / 탭 선택 상태 고정값 ("" = 누르기 전 0·누른 뒤 1)
 global SaveN := 0, HudN := 0, SavedNo := "", SavedProd := ""   ; 2차 점검 G3: 상태 저장·HUD 갱신 흉내 기록
-global Begun := []   ; 0.2.0 점검: 가짜 BeginMacro가 받은 작업 이름
+global Begun := [], Typed := []   ; 0.2.0 점검: 가짜 BeginMacro가 받은 작업 이름 / 0.2.1: SendText로 넣은 글
+class KeyQ {   ; 0.2.1 점검 gap-4: Shift+F2 시작 전 거절이 '같은 키 두 번 뒤 미리 누른 키 안 받음'을 푸는지 (선입력의 다른 값은 t10)
+    static dupBlock := false
+}
 global DiagCalls := []   ; 0.2.0 탭 전환 실패 진단을 부른 탭 (실제 진단 DrawerTabFailDiag는 t3 DG-1~5)
 DrawerTabFailDiag(h, tabKey, last) {
     global DiagCalls
@@ -64,8 +67,8 @@ FakeSend(k) {
     Sent.Push(k)
 }
 FakeSendText(t) {
-    global Sent, FakeFocus, NoTypeEcho
-    Sent.Push("TEXT")
+    global Sent, FakeFocus, NoTypeEcho, Typed
+    Sent.Push("TEXT"), Typed.Push(t)   ; (0.2.1: 넣은 글 - 구독계약번호 칸에 첫 번호만인지)
     if (IsObject(FakeFocus) && !NoTypeEcho)
         FakeFocus.v := t
 }
@@ -288,8 +291,8 @@ class FakeScan {
         this.recModalSeen := false
         return r
     }
-    static WaitDrawerTreeItem(h, col, idx, x, y, ms, prevSig := "", kw := "", stale := "", selBefore := 0) {
-        this.waitArgs.Push({ col: col, idx: idx, ms: ms, prevSig: prevSig, kw: kw, stale: stale, selBefore: selBefore })
+    static WaitDrawerTreeItem(h, col, idx, x, y, ms, prevSig := "", kw := "", stale := "", selBefore := 0, sameOk := false) {   ; (0.2.1 sameOk)
+        this.waitArgs.Push({ col: col, idx: idx, ms: ms, prevSig: prevSig, kw: kw, stale: stale, selBefore: selBefore, sameOk: sameOk })
         it := this.waitItemQ.Length ? this.waitItemQ.RemoveAt(1) : 0
         if IsObject(it)
             it.listSig := "1:|" it.name   ; 실제 함수처럼 그 시점 목록 서명을 붙임
@@ -355,7 +358,7 @@ ResetAll() {
     Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := [], ClickQ := [], InnerQ := []
     Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := []   ; (7.8.0: 업무.txt 3차 흉내 WorkTextRet·BlockRet을 뺌)
     Recs := [], TabSelFixed := ""
-    SaveN := 0, HudN := 0, SavedNo := "", SavedProd := "", Begun := [], KQCancels := [], KQCancelAtRead := []
+    SaveN := 0, HudN := 0, SavedNo := "", SavedProd := "", Begun := [], KQCancels := [], KQCancelAtRead := [], Typed := []
     ScrollArgs := [], CopyN := 0
     MinMaxRet := 0, RecMenuGoneN := 0, PopupManager.Busy := false   ; 7.3.0
     TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := [], TimerLog := []   ; 7.3.0 점검
@@ -451,6 +454,16 @@ Ck("RG6b 다시 누름 쪽 사라짐 + 추천 창 -> -4 (다시 누르지 않음
 StartUnit(), FakeScan.treeFn := (c) => HasLog("1회 다시 누름") ? [Row("B", 0, "new2")] : [GoneRow("A", 0, "stale")]
 r := ClickTreeItemVerified(1, 3, 1, item, 0, 0)
 Ck("RG6c 다시 누름 쪽 사라짐 + 이름 다름 -> 찾아 둔(확인 중 읽은) 요소로 -> 멈춤 -3", r == -3 && ClickList() == "item,gone" && Stops.Length == 1 && HasLog("행 이름이 다름 -> 찾아 둔 요소로 누름"), r " / " ClickList())
+; 0.2.1 점검 drawer-1: redo 표시 (누를 행을 새 행으로 바꿨거나 1회 다시 누름)
+StartUnit(), FakeScan.treeQ := [[Row("A", 1)]], rd := ""
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0, &rd)
+Ck("RD1 찾아 둔 행을 한 번 눌러 확인 -> redo 거짓", r == 1 && rd == false, rd)
+StartUnit(), FakeScan.treeQ := [[Row("A", 0, "new")], [Row("A", 1)]], rd := ""
+r := ClickTreeItemVerified(1, 2, 1, GoneRow("A", 0), 0, 0, &rd)
+Ck("RD2 누르기 직전 사라져 다시 읽은 새 행을 누름 -> redo 참", r == 1 && ClickList() == "new" && rd == true, rd)
+StartUnit(), rd := "", FakeScan.treeFn := (c) => (Clicks.Length >= 2) ? [Row("A", 1)] : [Row("A", 0)]
+r := ClickTreeItemVerified(1, 3, 1, item, 0, 0, &rd)
+Ck("RD3 선택 미반영 -> 1회 다시 누름 -> redo 참", r == 1 && Clicks.Length == 2 && rd == true, rd)
 Ck("T7 D2·D3 문구", F2SympStopWhy(1) == "" && F2SympStopWhy(0) == "증상 행 선택 안 됨 (다시 눌러도)" && F2SympStopWhy(-1) == "증상 행 선택 상태 못 읽음" && F2SympStopWhy(-2) == "증상 행 이름이 바뀜")
 Ck("T8 D4 판정 (매핑된 이름은 속성 오류 없이 거짓 / 매핑 없음 참 / 빈 값 거짓)", !F2ProductUnmapped(" 정수기 ") && F2ProductUnmapped("공기청정기") && !F2ProductUnmapped(""))
 StartUnit()
@@ -1347,9 +1360,11 @@ Ck("M3 제품군 열 하이라이트여도 계약번호를 넣음 (제품군만 
 p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "정수기", h: 38, del: true }, { no: "25000003", prod: "정수기" }], "c1", "3"), true)
 Ck("M4 가운데 해지·만기(38px) -> 빼고 이음 (뺀 1개)", p.no == "25000001 25000003" && p.delOut == 1 && p.n == 2, p.no)
 p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "공기청정기", h: 38, del: true }, { no: "25000002", prod: "정수기" }, { no: "25000003", prod: "정수기" }], "c1", "3"), true)
-Ck("M5 하이라이트 계약 자신이 해지·만기 -> 빼고, 제품군은 그 계약 칸", p.no == "25000002 25000003" && p.delOut == 1 && p.prod == "공기청정기", p.no " / " p.prod)
+Ck("M5 하이라이트 계약 자신이 해지·만기 -> 그 계약부터 해지·만기 포함으로 모두 (0.2.1 사용자 2026-11-06), 제품군은 그 계약 칸", p.no == "25000001 25000002 25000003" && p.delIn == 1 && p.delOut == 0 && p.prod == "공기청정기", p.no " / " p.prod)
 p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "정수기", h: 38, del: true }, { no: "25000003", prod: "정수기", h: 38, del: true }], "c2", "3"), true)
-Ck("M6 하이라이트부터 아래가 모두 해지·만기 -> 멈춤 (할 일)", p.way == "stop" && p.why == "넣을 계약 없음 - 모두 해지·만기" && p.todo == "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2", p.why)
+Ck("M6 하이라이트(해지·만기)부터 아래가 모두 해지·만기 -> 모두 넣음 (0.2.1 - 멈추지 않음)", p.way == "screen" && p.no == "25000002 25000003" && p.delIn == 2 && p.delOut == 0, p.way " " p.no)
+p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "정수기", h: 38, del: true }, { no: "25000003", prod: "정수기" }, { no: "25000004", prod: "정수기", h: 38, del: true }], "c1", "4"), true)
+Ck("M6b 하이라이트가 해지·만기 아님 -> 아래 해지·만기 모두 뺌 (지금 규칙)", p.no == "25000001 25000003" && p.delOut == 2 && p.delIn == 0, p.no)
 p := F2CsmsPlan(MkPk(Three, "c1", "2"), true)
 Ck("M7 보이는 계약 3 > 총 2건 -> 읽기 이상 멈춤 (개수만)", p.way == "stop" && p.why == "계약 목록 읽기 이상 - 화면 계약 3 > 총 2건" && p.todo == "CSMS 계약 목록을 확인한 뒤 Shift+F2", p.why)
 p := F2CsmsPlan(MkPk(Three, "c1", "5"), true)
@@ -1371,10 +1386,7 @@ Ck("M12 계약 하나 -> F2와 같은 값 (띄어쓰기 없음)", p.no == "25000
 p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기", h: 38 }, { no: "25000002", prod: "정수기" }, { no: "25000003", prod: "정수기", h: 38 }], "m2", "3"), true)
 Ck("M13 38·76 높이 섞임 -> 하이라이트(둘째 계약 첫 줄) 계약부터", p.no == "25000002 25000003", p.no)
 ; ---- 입력 확인 비교·같은 계약 생략 ----
-Ck("T1 하나: 숫자만 비교 (서식 하이픈 통과·다른 번호 실패)", F2ContractTypedOk("2500-0001", "25000001") && !F2ContractTypedOk("25000002", "25000001"))
-Ck("T2 여러 개: 같음·빈칸 여러 개·앞뒤 빈칸·줄바꿈은 통과", F2ContractTypedOk("25000001 25000002", "25000001 25000002") && F2ContractTypedOk(" 25000001   25000002 ", "25000001 25000002")
-    && F2ContractTypedOk("25000001`n25000002", "25000001 25000002"))
-Ck("T3 여러 개: 띄어쓰기 빠짐·잘림·빈 값 -> 실패", !F2ContractTypedOk("2500000125000002", "25000001 25000002") && !F2ContractTypedOk("25000001 2500", "25000001 25000002") && !F2ContractTypedOk("", "25000001 25000002"))
+; (0.2.1: 여러 번호 입력 확인 F2ContractTypedOk를 뺌 - 구독계약번호 칸에는 첫 번호 하나만, 입력 확인은 숫자 비교 - FS3·FS7)
 Ck("T4 같은 계약 AI 추천 생략: 띄어쓴 번호 묶음이 같을 때만", AiReclickSkipOk("25000001 25000002", "25000001 25000002", 5, 9) && !AiReclickSkipOk("25000001 25000002", "25000001", 5, 9))
 ; ---- 흐름: F2 (CSMS 탭 앞) ----
 SetupCsms(res, title := "CSMS - 고객 통합 관리") {   ; Setup1 + 앞 탭 제목 CSMS + 계약 목록 읽기 결과
@@ -1456,28 +1468,32 @@ ProcessStep3_Salesforce("multi")
 order := ""
 for c in Clicks
     order .= c " "
-Ck("FS3 Shift+F2 세 계약 -> '번호 번호 번호' 입력·확인 통과·1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000001 25000002 25000003" && SavedNo == CurrentContractNo
+Ck("FS3 Shift+F2 세 계약 -> 기억은 '번호 번호 번호'·구독계약번호 칸에는 첫 번호만(0.2.1) 입력·확인 통과·1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000001 25000002 25000003" && SavedNo == CurrentContractNo
+    && Typed.Length >= 1 && Typed[1] == "25000001"
     && Trim(order) == "pencil combo Y contract util prod search mid sub" && CopyN == 0, LastRun() " / " CurrentContractNo)
-Ck("FS3b 로그(개수만)·진행 툴팁 / 번호 원문 없음", HasLog("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 넣을 계약 3개 · 보이는 계약 3개 · 총 3건") && HasTip("🚀 [Shift+F2] 계약 3개 입력 중")
+Ck("FS3b 로그(개수만)·진행 툴팁 / 번호 원문 없음", HasLog("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 넣을 계약 3개 · 보이는 계약 3개 · 총 3건") && HasTip("🚀 [Shift+F2] 계약 3개 입력 중 · 구독계약번호 칸에는 첫 번호만")
+    && HasLog("F2   Shift+F2 - 구독계약번호 칸에는 첫 번호만 (번호 모두는 이력셋 {계약번호}·물결 메뉴 계약번호)")
     && NoNumberInLogs() && !HasLog("가려진 계약"))
 PopupManager.Close()
 SetupCsms(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "정수기", h: 38, del: true }, { no: "25000003", prod: "정수기" }], "c1", "5"))
 ProcessStep3_Salesforce("multi")
 Ck("FS4 해지·만기 뺌 + 가려진 계약 있음(총 5 > 화면 3) -> 알리고 진행", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000001 25000003"
     && HasLog("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 넣을 계약 2개 · 해지·만기 1개 뺌 · 보이는 계약 3개 · 총 5건")
-    && HasLog("F2   가려진 계약 있음 (목록 5건 중 화면 3건)") && HasTip("🚀 [Shift+F2] 계약 2개 입력 중 · 가려진 계약 있음(목록 5건 중 화면 3건) · 해지·만기 1개 뺌"), CurrentContractNo)
+    && HasLog("F2   가려진 계약 있음 (목록 5건 중 화면 3건)") && HasTip("🚀 [Shift+F2] 계약 2개 입력 중 · 구독계약번호 칸에는 첫 번호만 · 가려진 계약 있음(목록 5건 중 화면 3건) · 해지·만기 1개 뺌") && Typed[1] == "25000001", CurrentContractNo)
 PopupManager.Close()
 SetupCsms(MkPk(Three, "c1", "2"))
 ProcessStep3_Salesforce("multi")
 Ck("FS5 화면 3 > 총 2 -> 넣기 전 멈춤 (상담 창 안 건드림)", LastStop().reason == "계약 목록 읽기 이상 - 화면 계약 3 > 총 2건" && LastStop().todo == "CSMS 계약 목록을 확인한 뒤 Shift+F2" && ActivateN == 0 && Clicks.Length == 0, LastStop().reason)
 SetupCsms(MkPk([{ no: "25000001", prod: "정수기", h: 38, del: true }], "c1", "1"))
 ProcessStep3_Salesforce("multi")
-Ck("FS6 모두 해지·만기 -> 멈춤 (할 일)", LastStop().reason == "넣을 계약 없음 - 모두 해지·만기" && LastStop().todo == "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2" && ActivateN == 0, LastStop().reason)
+Ck("FS6 해지·만기 계약 하나를 하이라이트 -> 그 계약을 넣음 (0.2.1 해지 포함 - 멈추지 않음) + 로그 포함 글", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000001" && Typed[1] == "25000001"
+    && HasLog("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 넣을 계약 1개 · 해지·만기 1개 포함(하이라이트가 해지·만기) · 보이는 계약 1개 · 총 1건"), LastRun())
+PopupManager.Close()
 SetupCsms(MkPk(Three, "c1", "3"))
 NoTypeEcho := true   ; 칸 값이 안 바뀜 (빈 값) -> 입력 확인 실패
 ProcessStep3_Salesforce("multi")
-Ck("FS7 여러 번호 입력 확인 실패 -> 멈춤 (번호 개수·할 일)", LastStop().reason == "계약번호 3개 입력 확인 안 됨 (칸 값 다름·못 읽음)"
-    && LastStop().todo == "구독계약번호 칸 값 확인 - 번호가 잘렸거나 붙었으면 직접 고치기" && CountTag("util") == 0, LastStop().reason)
+Ck("FS7 Shift+F2 입력 확인 실패 -> F2와 같은 이유·할 일 (0.2.1 - 첫 번호 숫자 비교)", LastStop().reason == "계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)" && Typed[1] == "25000001"
+    && LastStop().todo == "구독계약번호 칸 값 확인" && CountTag("util") == 0, LastStop().reason)
 SetupCsms(MkPk(Three, "p2", "3"))
 ProcessStep3_Salesforce("multi")
 Ck("FS8 Shift+F2 제품군 칸 하이라이트 -> 계약번호를 넣음 (제품군만 아님)", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000002 25000003" && CountTag("contract") == 1, CurrentContractNo)
@@ -1491,7 +1507,7 @@ Ck("FS9 (대조) F2 하나 입력 확인 실패 -> 예전 이유·할 일 그대
 SetupCsms(MkPk([{ no: "25000001", prod: "공기청정기" }], "c1", "1"))
 ProcessStep3_Salesforce("multi")
 Ck("FS10 Shift+F2 D4(매핑 없는 제품군) -> 할 일 '… 넣은 뒤 Shift+F2 - …' + 작업 이름 '(Shift+F2)'", LastStop().reason == "제품매핑에 없는 제품군"
-    && LastStop().todo == "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 Shift+F2 - 제품군은 CSMS 계약 목록에서 확인"
+    && LastStop().todo == "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 CSMS 탭에서 Shift+F2 - 제품군은 CSMS 계약 목록에서 확인"   ; (0.2.1 점검 gap-3: CSMS가 F2 뒤에만 있으면 붙임)
     && Begun.Length == 1 && Begun[1] == "F2 상담입력 1부 (Shift+F2)", LastStop().todo)
 SetupCsms(MkPk(Three, "c1", "3"))
 ActivateRet := false
@@ -1529,9 +1545,113 @@ twelve := []
 Loop 12
     twelve.Push({ no: String(25000000 + A_Index), valid: true, del: false, top: A_Index * 76, bot: A_Index * 76 + 76, prod: "정수기", cls: "", rowCls: "" })
 p := F2CsmsPlan({ ok: true, list: true, total: 10, cons: twelve, shownN: 12, badN: 0, hiN: 1, hiText: "", hiIn: 1, hiIdx: 1, hiCol: "계약번호", hiColText: "" }, true)
-r2 := "계약번호 " 12 "개 입력 확인 안 됨 (칸 값 다름·못 읽음)"   ; (8536줄 글과 같은 꼴 - FS7이 3개로 확인)
-Ck("FS14 '읽기 이상 - 화면 계약 12 > 총 10건'·'계약번호 12개 입력 확인 안 됨 …' 모두 40자 안", p.why == "계약 목록 읽기 이상 - 화면 계약 12 > 총 10건" && StrLen(p.why) <= 40 && StrLen(r2) <= 40
-    , StrLen(p.why) " / " StrLen(r2))
+Ck("FS14 '읽기 이상 - 화면 계약 12 > 총 10건' 40자 안 (실사용판 멈춤 툴팁)", p.why == "계약 목록 읽기 이상 - 화면 계약 12 > 총 10건" && StrLen(p.why) <= 40
+    , StrLen(p.why))
+; 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): 제품(중)이 검색 전에 이미 같은 행으로 선택돼 있었으면 제품(소) 목록 그대로 인정 (F2SubSameOk -> WaitDrawerTreeItem sameOk)
+;  - 실제 인정 시점(두 번째 확인부터)·로그는 t3 T5-10~12 (실제 WaitDrawerTreeItem)
+;  - 0.2.1 점검 f2flow-1: 검색 전 선택 행의 번호 == 누른 번호([제품매핑] 위치) + 검색 전 목록이 이번 검색어의 결과(행 이름 절반 이상이 검색어를 품음)
+Fridge := [Row("김치냉장고", 0), Row("냉장고", 1)]   ; 09:50 실측 모양 - '냉장고' 검색 목록, 2번 행 '냉장고' 선택
+Ck("SS1 09:50 실측 모양 (같은 '냉장고' 검색·2번 행 선택 1개·누른 2번 행 같은 이름) + midSt 1 + 제품(소) 선택 0 + 행 충분 -> 참", F2SubSameOk(Fridge, "냉장고", 2, "냉장고", 1, 0, 3, 1, true))
+Ck("SS1b 검색 전 목록이 이번 검색어 결과가 아님 (옛 '냉장고' 목록 + '에어컨' 검색 - 재시작 직후 길) -> 거짓", !F2SubSameOk(Fridge, "냉장고", 2, "에어컨", 1, 0, 3, 1, true))
+Ck("SS1c 같은 이름 다른 번호 (앞 고객 1번 '에어컨' 선택 · 이번 2번 '에어컨') -> 거짓", !F2SubSameOk([Row("에어컨", 1), Row("에어컨", 0)], "에어컨", 2, "에어컨", 1, 0, 3, 1, true))
+Ck("SS2 검색 전 선택 2개 -> 거짓", !F2SubSameOk([Row("냉장고", 1), Row("김치냉장고", 1)], "냉장고", 1, "냉장고", 1, 0, 3, 1, true))
+Ck("SS3 선택된 행 이름이 누른 행과 다름 / 선택 없음 -> 거짓", !F2SubSameOk(Fridge, "김치냉장고", 2, "냉장고", 1, 0, 3, 1, true) && !F2SubSameOk([Row("냉장고", 0)], "냉장고", 1, "냉장고", 1, 0, 3, 1, true))
+Ck("SS4 midSt 1 아님(-1 판정 불가·-2 이름 바뀜) -> 거짓", !F2SubSameOk(Fridge, "냉장고", 2, "냉장고", -1, 0, 3, 1, true) && !F2SubSameOk(Fridge, "냉장고", 2, "냉장고", -2, 0, 3, 1, true))
+Ck("SS5 누르기 전 제품(소) 선택 1개 -> 거짓 (선택 풀림 신호 길 그대로)", !F2SubSameOk(Fridge, "냉장고", 2, "냉장고", 1, 1, 3, 1, true))
+Ck("SS6 제품(소) 행 모자람·누르기 전 목록 열 섞임/스크롤 -> 거짓", !F2SubSameOk(Fridge, "냉장고", 2, "냉장고", 1, 0, 1, 2, true) && !F2SubSameOk(Fridge, "냉장고", 2, "냉장고", 1, 0, 3, 1, false))
+Setup1()
+FakeScan.treeFn := (c) => (c == 2) ? [Row("정수기", 1)] : (CountTag("sub") ? [Row("S", 1)] : [Row("S", 0)])   ; 제품(중) 정수기(검색어 결과)가 검색 전부터 선택 · 제품(소) 선택 없이 떠 있음
+FakeScan.waitItemQ := [Row("정수기", 1, "mid"), Row("S", 0, "sub")]
+ProcessStep3_Salesforce()
+Ck("SS7 흐름: 같은 제품(중) 다시 누름 -> 제품(소) 대기에 sameOk 참 + 1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && FakeScan.waitArgs.Length == 2 && IsObject(FakeScan.waitArgs[2].sameOk)   ; (0.2.1 점검 f2flow-2: 누르기 전 행 사라짐을 보는 함수)
+    && !IsObject(FakeScan.waitArgs[1].sameOk), LastRun() " / 대기 수 " FakeScan.waitArgs.Length)
+PopupManager.Close()
+Setup1()
+ProcessStep3_Salesforce()
+Ck("SS8 (대조) 누르기 전 제품(소)에 선택이 있음(Setup1 기본) -> sameOk 거짓 (지금 길)", FakeScan.waitArgs.Length == 2 && !IsObject(FakeScan.waitArgs[2].sameOk))
+PopupManager.Close()
+global Col2N := 0
+SS9Tree(c) {   ; 검색 전(첫 2열 읽기)에는 다른 이름(X)이 선택 / 그 뒤는 M (최상위 fat arrow 안 대입은 지역 변수 - 함수로)
+    global Col2N
+    if (c == 2) {
+        Col2N += 1
+        return (Col2N == 1) ? [Row("정수기A", 1)] : [Row("정수기", 1)]   ; (검색어는 둘 다 품음 - 이름만 다름)
+    }
+    return CountTag("sub") ? [Row("S", 1)] : [Row("S", 0)]
+}
+Setup1()
+Col2N := 0
+FakeScan.treeFn := SS9Tree
+FakeScan.waitItemQ := [Row("정수기", 1, "mid"), Row("S", 0, "sub")]
+ProcessStep3_Salesforce()
+Ck("SS9 검색 전 선택 행 이름이 누른 행과 다름 -> sameOk 거짓", FakeScan.waitArgs.Length == 2 && !IsObject(FakeScan.waitArgs[2].sameOk))
+PopupManager.Close()
+; 0.2.1 점검 drawer-1: 제품(중) 누르기 직전에 제품(소) 그 행 요소가 이미 사라졌으면 제품(소) 기준을 다시 읽음 -> '사라짐' 신호는 다시 읽은 행으로
+global Col3N := 0
+SS10Tree(c) {   ; 첫 제품(소) 기준 읽기만 사라진 행 (누르기 전 다시 그리기) / 그 뒤는 새 행
+    global Col3N
+    if (c == 2)
+        return [Row("정수기", 1)]
+    Col3N += 1
+    return (Col3N == 1) ? [GoneRow("S", 0, "subold")] : CountTag("sub") ? [Row("S", 1)] : [Row("S", 0, "subnew")]
+}
+Setup1()
+Col3N := 0
+FakeScan.treeFn := SS10Tree
+FakeScan.waitItemQ := [Row("정수기", 1, "mid"), Row("S", 0, "sub")]
+ProcessStep3_Salesforce()
+ss10Same := (FakeScan.waitArgs.Length == 2) ? FakeScan.waitArgs[2].sameOk : 0
+Ck("SS10 누르기 전 제품(소) 행 사라짐 -> 기준 다시 읽음(로그) · sameOk는 다시 읽은 행을 봄(안 사라짐 -> 거짓) · 1부 완료", LastRun() == "완료(증상 선택 팝업으로)"
+    && HasLog("UIA  제품(소) 행이 제품(중) 누르기 전에 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (1행 · 선택 0개)") && IsObject(ss10Same) && ss10Same.Call() == false
+    , LastRun() " / 읽기 " Col3N)
+PopupManager.Close()
+; 0.2.1 점검 drawer-1: 제품(중)을 다시 누름(선택 미반영) -> '사라짐'을 믿지 않는 함수(늘 거짓) + 로그
+global Col2M := 0
+SS11Tree(c) {   ; 검색 전 제품(중) 정수기 선택 1 / 누른 뒤 첫 확인은 선택 0 (다시 누름) -> 두 번째 누름 뒤 1
+    global Col2M
+    if (c == 2) {
+        Col2M += 1
+        return (Col2M == 1 || CountTag("mid2") >= 1) ? [Row("정수기", 1)] : [Row("정수기", 0, "mid2")]   ; 다시 누를 때는 확인 중 읽은 행(mid2)을 누름
+    }
+    return CountTag("sub") ? [Row("S", 1)] : [GoneRow("S", 0, "subgone")]
+}
+Setup1()
+Col2M := 0
+FakeScan.treeFn := SS11Tree
+FakeScan.waitItemQ := [Row("정수기", 1, "mid"), Row("S", 0, "sub")]
+ProcessStep3_Salesforce()
+ss11Same := (FakeScan.waitArgs.Length == 2) ? FakeScan.waitArgs[2].sameOk : 0
+Ck("SS11 제품(중) 다시 누름 -> sameOk는 늘 거짓(한도 절반 뒤에만) + 로그 · 1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && CountTag("mid") == 1 && CountTag("mid2") == 1
+    && HasLog("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만") && IsObject(ss11Same) && ss11Same.Call() == false
+    , LastRun() " / 제품(중) 누름 " CountTag("mid") "+" CountTag("mid2"))
+PopupManager.Close()
+; 0.2.1 (사용자 2026-11-06 '빗금 친 곳에서 누르면 빗금 친 것 포함'): 하이라이트 계약이 해지·만기면 해지·만기 포함으로 모두 -> 칸에는 하이라이트 계약 / 계약 하나면 로그·툴팁에 '첫 번호만' 없음
+SetupCsms(MkPk([{ no: "25000001", prod: "정수기", h: 38, del: true }, { no: "25000002", prod: "정수기" }, { no: "25000003", prod: "정수기" }], "c1", "3"))
+ProcessStep3_Salesforce("multi")
+Ck("FS17 하이라이트 계약 해지·만기 -> 칸에는 하이라이트 계약(25000001) · 기억은 셋 다 (해지 포함)", LastRun() == "완료(증상 선택 팝업으로)" && Typed[1] == "25000001" && CurrentContractNo == "25000001 25000002 25000003"
+    && HasTip("해지·만기 1개 포함")
+    , Typed.Length ? Typed[1] : "넣은 글 없음")
+PopupManager.Close()
+SetupCsms(MkPk([{ no: "25000001", prod: "정수기" }], "c1", "1"))
+ProcessStep3_Salesforce("multi")
+Ck("FS17b 계약 하나 -> 칸에 그 번호 · '첫 번호만' 로그·툴팁 없음", LastRun() == "완료(증상 선택 팝업으로)" && Typed[1] == "25000001" && CurrentContractNo == "25000001"
+    && !HasLog("첫 번호만") && !HasTip("첫 번호만") && HasTip("🚀 [Shift+F2] 계약 1개 입력 중"), LastRun())
+PopupManager.Close()
+; 0.2.1 점검 gap-4: Shift+F2 시작 전 거절 두 갈래 모두 '같은 키 두 번 뒤 미리 누른 키 안 받음'(dupBlock)을 풂 / 받아 시작한 1부는 건드리지 않음
+Setup1()
+KeyQ.dupBlock := true
+ProcessStep3_Salesforce("multi")
+Ck("FS15 Shift+F2 CSMS 탭 아님 거절 -> dupBlock 풂", !KeyQ.dupBlock && Runs.Length == 0 && HasLog("CSMS 탭이 앞이 아님 -> 시작 전 거절"))
+SetupCsms(MkPk(Three, "", "3"))
+KeyQ.dupBlock := true
+ProcessStep3_Salesforce("multi")
+Ck("FS16 계약 목록 하이라이트 없음 거절 -> dupBlock 풂", !KeyQ.dupBlock && Runs.Length == 0 && HasLog("CSMS 계약 목록에 하이라이트 없음 -> 시작 전 거절"))
+SetupCsms(MkPk(Three, "c1", "3"))
+KeyQ.dupBlock := true
+ProcessStep3_Salesforce("multi")
+Ck("FS16b (대조) 받아 시작한 Shift+F2는 여기서 풀지 않음 (작업 끝 KeyQueueOnEnd·받는 Shift 누름이 풂 - t10)", KeyQ.dupBlock && LastRun() == "완료(증상 선택 팝업으로)")
+KeyQ.dupBlock := false
+PopupManager.Close()
 ; 0.2.0 진단 (조정자 2026-11-04): 탭 전환 끝내 실패 -> 멈추기 전 진단 한 번 (동작 그대로 - 0 돌려줌) / 확인되면 진단 없음
 ResetAll()
 IsMacroRunning := true, DiagCalls := []

@@ -9,7 +9,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SoftReservePlan', 'RecheckDone', 'For
          'CsmsSearchPhone', 'CsmsKeyPick', 'FocusCheck', 'WaitFocus', 'WinTitleChanged',   # WinTitleChanged: 최적화 F1-3 (CSMS 탭에서 ^1 뒤 제목 바뀜) / CsmsKeyPick: 7.0.3 연락처 종류 키보드 한 길 시험
          'CsmsKindAndSearch', 'CsmsWaitResult', 'CsmsKindMode', 'CsmsResultCounts', 'CsmsPreRead',   # 7.3.0 F1 CSMS 결과 기다림·실사용자 다시 조회·조회 전 읽기
          # (7.8.0: 업무.txt 둘째 줄 블록 CsmsNoteLines·WriteNotepadSecondLine·NoteNormLines·NoteSecondPasted는 실행 파일에서 빠져 뗄 것도 없음)
-         'ShiftF1Read',   # 0.2.0 Shift+F1 (업무예약·콜대기 없이 고객정보 읽기·CSMS 조회)
+         'ShiftF1Read', 'F2CsmsFrontHwnd', 'ShiftF1CsmsRead', 'ShiftF1CsmsWait', 'ShiftF1CsmsSame', 'ShiftF1CsmsKind', 'CsmsSubscribeLookup', 'CsmsSubJudge', 'CsmsSubToFirstTab', 'ContactCardPick', 'CsmsPickRow',   # 0.2.0 Shift+F1 (업무예약·콜대기 없이 고객정보 읽기·CSMS 조회) / 0.4.0 CSMS 탭이면 화면만 읽음
          'ForgetCsmsInfo', 'OneLineText',   # 7.6.0 HUD: F1 시작 때 CSMS 값 비우기 / CSMS 이름·주소 한 줄로
          'StartSoftphoneCallWatcher'   # 7.4.0 점검 fix-5: 실제 콜대기 시작 툴팁 (아래에서 RealStartSoftphoneCallWatcher로 이름을 바꾸고 타이머는 셈만 - 시험 파일의 가짜와 겹치지 않게)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
@@ -21,6 +21,8 @@ foreach ($f in 'WinExist', 'WinActive', 'WinGetTitle', 'WinGetMinMax') {
 }
 $t = [regex]::Replace($t, '(?<![\w.])FlowScan\.', 'FakeScan.')
 $t = [regex]::Replace($t, '(?<![\w.])A_TimeIdle\b', 'FakeIdle')
+# 점검 r50-f3: 클립보드 넣기 실패 흉내 (FakeClipSet - ClipSetFail이면 throw)
+$t = $t.Replace('try FakeClipboard := phoneNum', 'try FakeClipboard := FakeClipSet(phoneNum)')
 # ExtractCustomerInfo 안의 CSMS 조회만 가짜로 (실제 CsmsSearchPhone 블록은 D1 시험에 따로 씀)
 $t = $t.Replace('csmsErr := CsmsSearchPhone(', 'csmsErr := CsmsSearchPhoneStub(')
 # (7.8.0: ExtractCustomerInfo 안의 업무.txt 둘째 줄 넣기와 메모장 칸 함수(SendMessage·ControlGetText 등) 가짜 바꿈을 뺌 - 뗀 블록에 메모장 부르기가 없음

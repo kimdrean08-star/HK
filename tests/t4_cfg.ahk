@@ -36,7 +36,16 @@ Tip(msg, ms := 2000) {
     TipLines.Push(msg)
 }
 IsBrowserExe(name) => (name = "chrome.exe")
+global UpdateHudN := 0, KeepOnScreenN := 0, LastAnchor := ""   ; 0.3.0 HudApplySize 시험: 다시 그리기·화면 안으로 부른 수 / 그때 왼쪽 끌기 기준(점검 edge-2)
+global HudHiddenByUser := false, HudEdgeStep := false, HudEdgeAnchor := 0   ; 0.3.0 점검 edge-1·2
 UpdateHud() {
+    global UpdateHudN, LastAnchor, HudEdgeAnchor
+    UpdateHudN += 1
+    LastAnchor := IsObject(HudEdgeAnchor) ? HudEdgeAnchor.right "/" HudEdgeAnchor.minX : ""
+}
+HudKeepOnScreen(oldW := 0, oldH := 0) {
+    global KeepOnScreenN
+    KeepOnScreenN += 1
 }
 RefreshScreenLabels() {
     global LabelsRefreshed
@@ -76,6 +85,9 @@ global CurrentCsmsPhone := ""   ; 0.0.1 계약자 전화번호 (CSMS '휴대폰�
 ; 0.1.0 HUD 칸 복사·HUD 설정 창 (HudLoadLook·ActiveWorkWin·ApplyOptions가 봄 / 물결 메뉴 [F9]는 가짜 HudSettingsFromMenu)
 global HudAlphaUser := 0, HudClickThrough := false, HudSetGui := "", HudSetPrevHwnd := 0, HudCellMap := [], MenuSetOpened := 0, MenuSetState := ""
 global HudSetNum := "", HudSetBtn := "", HudSetCloseBtn := "", HudSetOpenAlpha := 0, HudPress := { on: false, cap: false, cx: 0, cy: 0, up: 0 }
+; 0.3.0 HUD 설정 창 글자 크기·너비
+global HudFontSize := 14, HudFontNow := 14, HudFontUser := 0, HudWidthPct := 100, HudWidthUser := 0, HudWidth := 616, HudRowCtrls := []
+global HudSetOpenFont := 0, HudSetOpenPct := 0, HudSetFontSl := "", HudSetPctSl := "", HudSetFontNum := "", HudSetPctNum := ""
 global Step3ClipBak := "", Step3ClipBakAll := "", HudTips := [], FocusN := 0, DestroyN := 0
 ; 0.1.0 점검 docs-5: 불릴 때 '고른 작업 표시'(PopupManager.Busy)·'F키 넣는 중'(KeyQ.starting)을 기록 -> 풀린 뒤 불렸는지 검사
 HudSettingsFromMenu() {
@@ -119,8 +131,19 @@ FakeDllCall(fn, args*) {
             return 1
         case "GetSystemMetrics":
             return 4
+        case "SetCursor":
+            MSeq.Push("SetCursor")
+            return 0
     }
     return 0
+}
+FakeWinGetClientPos(&x := 0, &y := 0, &w := 0, &h := 0, win*) {   ; 0.3.0 너비 끌기: HUD 안쪽 = 바깥에서 테두리 1px씩 뺌
+    x := MWin[1] + 1, y := MWin[2] + 1, w := MWin[3] - 2, h := MWin[4] - 2
+}
+global SaveHudPosN := 0
+SaveHudPosition() {   ; 0.3.0 HudEdgeDone 시험: 자리 저장 수
+    global SaveHudPosN
+    SaveHudPosN += 1
 }
 FakeGetKeyState(k, mode := "") => MDown
 FakeWinGetPos(&x := 0, &y := 0, &w := 0, &h := 0, win*) {
@@ -128,7 +151,7 @@ FakeWinGetPos(&x := 0, &y := 0, &w := 0, &h := 0, win*) {
 }
 FakeWinMove(x := "", y := "", w := "", h := "", win*) {
     global MSeq
-    MSeq.Push("Move:" x "," y)
+    MSeq.Push("Move:" x "," y ((w != "") ? "," w "," h : ""))   ; (0.3.0 edge-2: 크기도 함께 옮기면 너비·높이까지)
 }
 FakePostMessage(msg, wp := 0, lp := 0, ctl := "", win*) {
     global MSeq
@@ -149,7 +172,7 @@ MSeqText() {
     return s
 }
 LP(x, y) => ((y & 0xFFFF) << 16) | (x & 0xFFFF)
-; 가짜 글 너비 (HudCellEntry 시험 - 글자마다 10px, 창 없이): 실제는 값 칸 글꼴로 DrawText
+; 가짜 글 너비 (글자마다 10px, 창 없이 - 0.3.0부터 HudFlow 시험은 FakeW10을 넘김): 실제는 값 칸 글꼴로 DrawText
 HudTextW(ctrl, text) => StrLen(text) * 10
 ; 7.6.0 점검 menu1: RealPasteToWorkWindow 시험용 가짜 (클립보드·작업 시작/끝·붙여넣기 확인 - 창·키를 건드리지 않음, PrevHwnd 0이면 창 전환 없음)
 global FakeClipboard := "원래", FakePasteRes := 1
@@ -505,9 +528,9 @@ ShowTildeMenu()
 birthRow := 0
 if IsObject(PopupManager.shown)
     for rw in PopupManager.shown.rows
-        if (rw.HasOwnProp("text") && InStr(rw.text, "생년월일 :"))
+        if (rw.HasOwnProp("text") && (InStr(rw.text, "생년월일 :") || InStr(rw.text, "사업자번호 :")))
             birthRow := rw
-Check("물결 메뉴 '생년월일' 줄 (값) 키 F5 (0.0.1 - 예전 F4)", IsObject(birthRow) ? birthRow.text "|" birthRow.key : "", "[F5]  생년월일 : 123-45-67890|F5")
+Check("물결 메뉴 '생년월일' 줄 (값) 키 F5 (0.0.1 - 예전 F4) / 0.4.0 10자리면 이름표 '사업자번호' (붙이는 값은 그대로)", IsObject(birthRow) ? birthRow.text "|" birthRow.key : "", "[F5]  사업자번호 : 123-45-67890|F5")
 Pasted := [], PastedItems := [], LogLines := []
 if IsObject(birthRow)
     birthRow.action.Call()
@@ -534,6 +557,11 @@ SetAll() {
     CurrentCsmsAddr := "서울 강남구 테헤란로 1 A동 101호", CurrentBirthDate := "19900101", CurrentArsVerified := false
     CurrentCsmsPhone := "01098765432"
 }
+SetAllHud() {   ; 0.4.0 HUD 줄 시험: SetAll + 생년월일 비움 (CSMS 줄 맨 끝 생년월일 조각 시험은 따로 - HudBirthView)
+    global CurrentBirthDate
+    SetAll()
+    CurrentBirthDate := ""
+}
 HudText() {
     s := ""
     for r in HudRows()
@@ -555,7 +583,7 @@ PartsJoin(r) {
         s .= p.t
     return s
 }
-SetAll()
+SetAllHud()
 Check("HUD 3줄 (값 있음 - H6 전화번호 하이픈 / 0.0.1 CSMS 줄 '이름 | 휴대폰번호 | 실사용자', 계약번호·제품군 없음)", HudText(), "인입  홍길동 | 010-1234-5678 | 렌탈해지`nCSMS  홍길동 | 010-9876-5432 | 실사용자`n주소  서울 강남구 테헤란로 1 A동 101호`n")
 Check("  줄은 3개 (라벨 인입·CSMS·주소)", (r := HudRows()).Length "|" r[1].label "|" r[2].label "|" r[3].label, "3|인입|CSMS|주소")
 Check("  0.0.1 계약번호·제품군이 있어도 HUD 글에 안 나옴 (값은 그대로)", (InStr(HudText(), "23456789") || InStr(HudText(), "정수기")) "|" CurrentContractNo "|" CurrentProductGroup, "0|23456789|정수기")
@@ -577,7 +605,7 @@ ph := ""
 for p in ["01012345678", "0111234567", "021234567", "0212345678", "0311234567", "15887777", "010-1234-5678", "0101234567890", "02123", " 01012345678 ", "", "abc"]
     ph .= "[" HudPhone(p) "]"
 Check("H6 HudPhone 모양", ph, "[010-1234-5678][011-123-4567][02-123-4567][02-1234-5678][0311234567][15887777][010-1234-5678][0101234567890][02123][010-1234-5678][][abc]")
-SetAll()
+SetAllHud()
 Check("  인입 줄에만 하이픈 / 전역·물결 메뉴 [F2] 미리보기·붙일 값은 숫자 그대로", HudRows()[1].text "|" CurrentPhoneNumber "|" TildeMenuRows()[2].text "|" SessionVarText("phone"), "홍길동 | 010-1234-5678 | 렌탈해지|01012345678|[F2]  전화번호 : 01012345678|01012345678")
 ; H7 본인확인 '(확인)' - HUD 이름 뒤만 (붙이는 이름은 이름만)
 CurrentArsVerified := true
@@ -587,46 +615,112 @@ Check("  이름 빈 값 + 본인확인 -> '(확인)'만 (7.8.0 점검 gap3)", Hu
 CurrentArsVerified := false, CurrentCustomerName := "홍길동"
 Check("  확인 아님 -> 이름만", HudRows()[1].text, "홍길동 | 010-1234-5678 | 렌탈해지")
 
-; 0.0.1 색 글자 조각 (사용자 2026-11-02 최종 '다를 때만 주황'): 인입 이름 부분 = 본인확인이면 빨강 FF5252 / CSMS 이름 = 두 이름이 비지 않았고 다르면 주황 FFA726
-;  / 전화번호는 색 없음 (같아도 칠하지 않음)
-SetAll()
+; 0.4.0 CSMS 줄 맨 끝 생년월일·사업자번호 (사용자 2026-11-06 '구분해서 보기' / 'HUD에 사업자는 빼자')
+Check("HudBirthView: 8자리 -> 생년월일 꼴 / 10자리 -> 사업자번호 3-2-5 (사업자 글자 없음) / 하이픈 섞인 원문 / 빈 값·다른 자릿수·숫자 없음 -> 없음"
+    , (b := HudBirthView("19850101")).t "=" b.copy "=" b.name " / " (b := HudBirthView("1234567890")).t "=" b.copy "=" b.name " / " HudBirthView("123-45-67890").t " / " (HudBirthView("") ? 1 : 0) (HudBirthView("8501011") ? 1 : 0) (HudBirthView("abc") ? 1 : 0)
+    , "1985-01-01=19850101=생년월일 / 123-45-67890=1234567890=사업자번호 / 123-45-67890 / 000")
+SetAllHud()
+CurrentBirthDate := "19850101"
 r := HudRows()
-Check("확인 안 됨 + 이름 같음 -> 색 없음 (세 줄 모두 parts 없음)", PartsText(r[1]) "|" PartsText(r[2]) "|" PartsText(r[3]), "(없음)|(없음)|(없음)")
+Check("CSMS 줄 맨 끝 생년월일 조각 (기본색 - 색 조각 뒤 글) · 칸 '생년월일' 숫자만", r[2].text "|" PartsText(r[2]) "|" CellsText(r[2])
+    , "홍길동 | 010-9876-5432 | 실사용자 | 1985-01-01|[홍길동]{69F0AE}[ | 010-9876-5432 | 실사용자 | 1985-01-01]|CSMS 이름=홍길동 / 계약자 전화번호=01098765432 / CSMS 구분=실사용자 / 생년월일=19850101")
+CurrentBirthDate := "123-45-67890", CurrentCsmsKind := "계약자", CurrentCsmsName := "(주)가나다"
+r := HudRows()
+Check("  10자리 사업자번호 -> '123-45-67890' (사업자 글자 없음) · 칸 '사업자번호' 숫자만 · 복사 툴팁", r[2].text "|" CellsText(r[2]) "|" HudCopyPlan([{ label: "CSMS", cells: r[2].cells }], { r: 1, c: 3 }, false).tip
+    , "(주)가나다 | 계약자 | 123-45-67890|CSMS 이름=(주)가나다 / CSMS 구분=계약자 / 사업자번호=1234567890|📋 사업자번호 복사")
+CurrentBirthDate := "8501011"
+Check("  이상한 값(7자리) -> 조각 없음", HudRows()[2].text, "(주)가나다 | 계약자")
+CurrentBirthDate := "19850101", CurrentCsmsName := "홍길동", CurrentCsmsKind := "실사용자"
+fb := HudFlow(HudRowUnits(HudRows()[2]), 300, FakeW10)
+Check("  좁은 칸(300)에서 생년월일 칸이 다음 줄 맨 앞으로 (칸 단위 줄바꿈 - 0.3.0)", fb.lines "|" fb.segs[fb.segs.Length].line ":" fb.segs[fb.segs.Length].x "[" fb.segs[fb.segs.Length].t "]", "2|2:0[1985-01-01]")
+SetAllHud()
+; 색 글자 조각 - 0.2.2 표 (사용자 2026-11-06 'CSMS 이름이 인입 이름과 같고 인입이 빨간색인 경우 CSMS도 빨간색으로' + '주황은 시인성 좋게' + '확인 안 됨 + 같음을 둘 다 초록으로')
+;  확인+같음 빨강/빨강 · 확인+다름 빨강/노랑 FFD740 · 미확인+같음 초록 69F0AE/초록 · 미확인+다름 기본/노랑 · 한쪽 빔 인입(확인 빨강·아니면 기본)/CSMS 기본
+;  / 전화번호는 색 없음 (같아도 칠하지 않음)
+SetAllHud()
+r := HudRows()
+Check("0.2.2 확인 안 됨 + 이름 같음 -> 인입·CSMS 이름 초록 / 주소 줄 색 없음", PartsText(r[1]) " / " PartsText(r[2]) "|" PartsText(r[3]), "[홍길동]{69F0AE}[ | 010-1234-5678 | 렌탈해지] / [홍길동]{69F0AE}[ | 010-9876-5432 | 실사용자]|(없음)")
 CurrentArsVerified := true
 r := HudRows()
-Check("확인 -> 인입 이름 부분 빨강 / 이름 같음 -> CSMS 이름 색 없음", PartsText(r[1]) " / " PartsText(r[2]), "[홍길동(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지] / (없음)")
-Check("  조각을 이어 붙이면 text와 같음 / 주소 줄은 parts 없음", ((PartsJoin(r[1]) == r[1].text) ? 1 : 0) "|" PartsText(r[3]), "1|(없음)")
+Check("0.2.2 확인 + 이름 같음 -> 인입 이름 빨강 · CSMS 이름도 같은 빨강", PartsText(r[1]) " / " PartsText(r[2]), "[홍길동(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지] / [홍길동]{FF5252}[ | 010-9876-5432 | 실사용자]")
+Check("  조각을 이어 붙이면 text와 같음 (두 줄)", (PartsJoin(r[1]) == r[1].text && PartsJoin(r[2]) == r[2].text) ? 1 : 0, 1)
+CurrentCsmsName := " 홍 길동`r`n"
+Check("  확인 + 빈칸·줄바꿈만 다름 -> 같은 이름 -> CSMS 빨강 (빈칸 모두 지워 비교 - 개발 결정)", PartsText(HudRows()[2]), "[홍 길동]{FF5252}[ | 010-9876-5432 | 실사용자]")
+CurrentCsmsName := ""
+Check("  확인 + CSMS 이름 빈 값 -> 인입 빨강 · CSMS 색 없음 (한쪽 이름 빔)", PartsText(HudRows()[1]) " / " PartsText(HudRows()[2]), "[홍길동(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지] / (없음)")
 CurrentCsmsName := "김철수"
 r := HudRows()
-Check("확인 + 이름 다름 -> 인입 이름 빨강 · CSMS 이름 주황 (실사용자)", PartsText(r[1]) " / " PartsText(r[2]), "[홍길동(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지] / [김철수]{FFA726}[ | 010-9876-5432 | 실사용자]")
-Check("  조각을 이어 붙이면 text와 같음 (두 줄)", (PartsJoin(r[1]) == r[1].text && PartsJoin(r[2]) == r[2].text) ? 1 : 0, 1)
+Check("0.2.2 확인 + 이름 다름 -> 인입 이름 빨강 · CSMS 이름 노랑 (실사용자)", PartsText(r[1]) " / " PartsText(r[2]), "[홍길동(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지] / [김철수]{FFD740}[ | 010-9876-5432 | 실사용자]")
 CurrentArsVerified := false, CurrentCsmsKind := "계약자"
-Check("확인 안 됨 + 이름 다름 -> CSMS 이름만 주황 (계약자도)", PartsText(HudRows()[1]) " / " PartsText(HudRows()[2]), "(없음) / [김철수]{FFA726}[ | 계약자]")
+Check("0.2.2 확인 안 됨 + 이름 다름 -> 인입 기본색 · CSMS 이름 노랑 (계약자도)", PartsText(HudRows()[1]) " / " PartsText(HudRows()[2]), "(없음) / [김철수]{FFD740}[ | 계약자]")
 CurrentCsmsKind := "실사용자", CurrentCsmsName := " 홍 길동`r`n"
-Check("  CSMS 이름 빈칸·줄바꿈만 다름 -> 같은 이름 -> 색 없음 (빈칸 모두 지워 비교 - 개발 결정)", PartsText(HudRows()[2]), "(없음)")
+Check("  확인 안 됨 + 빈칸·줄바꿈만 다름 -> 같은 이름 -> 둘 다 초록", PartsText(HudRows()[1]) " / " PartsText(HudRows()[2]), "[홍길동]{69F0AE}[ | 010-1234-5678 | 렌탈해지] / [홍 길동]{69F0AE}[ | 010-9876-5432 | 실사용자]")
 CurrentCsmsName := ""
-Check("  CSMS 이름 빈 값 -> 색 없음 (한쪽 이름 빔)", PartsText(HudRows()[2]) "|" HudRows()[2].text, "(없음)|- | 010-9876-5432 | 실사용자")
+Check("  확인 안 됨 + CSMS 이름 빈 값 -> 둘 다 색 없음 (한쪽 이름 빔 - CSMS 조회 전)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]) "|" HudRows()[2].text, "(없음)|(없음)|- | 010-9876-5432 | 실사용자")
 CurrentCsmsName := "김철수", CurrentCustomerName := ""
 Check("  인입 이름 빈 값 -> 색 없음 (한쪽 이름 빔)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "(없음)|(없음)")
 CurrentArsVerified := true
 Check("  인입 이름 빈 값 + 확인 -> '(확인)'만 빨강 / CSMS 색 없음", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[(확인)]{FF5252}[ | 010-1234-5678 | 렌탈해지]|(없음)")
-SetAll()
+SetAllHud()
 CurrentCsmsPhone := "01012345678"
-Check("번호 위아래가 같아도 색 없음 (번호는 칠하지 않음)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "(없음)|(없음)")
+Check("번호 위아래가 같아도 번호는 칠하지 않음 (이름만 초록)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[홍길동]{69F0AE}[ | 010-1234-5678 | 렌탈해지]|[홍길동]{69F0AE}[ | 010-1234-5678 | 실사용자]")
 ; HudPartsRow: 같은 색 이웃 조각은 합침 / 색 없는 조각만이면 parts 없음 / 빈 색('')은 색 없음
 pr := HudPartsRow("x", [{ t: "a", color: "FF5252" }, { t: "b", color: "FF5252" }, { t: " | " }, { t: "c", color: "" }, { t: "d", color: "123456" }], true)
 Check("HudPartsRow: 같은 색 이웃 합침·빈 색은 기본색 / text·filled", PartsText(pr) "|" pr.text "|" pr.filled, "[ab]{FF5252}[ | c][d]{123456}|ab | cd|1")
 Check("  색 조각 없음 -> parts 없음", PartsText(HudPartsRow("x", [{ t: "a" }, { t: " | b", color: "" }], false)), "(없음)")
 ; HudNamesDiffer
 Check("HudNamesDiffer: 다름·같음·빈칸만 다름·하나 빔·둘 다 빔", HudNamesDiffer("홍길동", "홍길순") HudNamesDiffer("홍길동", "홍길동") HudNamesDiffer("홍 길동", " 홍길동`t") HudNamesDiffer("홍길동", "") HudNamesDiffer("", " "), "10000")
-; HudPartsForDraw: 조각 맨 앞 빈칸을 앞 조각 끝으로 (글 칸이 맨 앞 빈칸을 그리는지에 기대지 않음) / 빈칸만인 조각은 없어짐 / 넘긴 배열은 그대로
-src := [{ t: "김철수", color: "FFA726" }, { t: " | 010-1234-5678 | 실사용자" }]
-dr := HudPartsForDraw(src)
-Check("HudPartsForDraw: 앞 빈칸 -> 앞 조각 끝", PartsText({ parts: dr }), "[김철수 ]{FFA726}[| 010-1234-5678 | 실사용자]")
-Check("  이어 붙이면 원래 글과 같음 / 넘긴 배열 그대로", PartsJoin({ parts: dr }) "|" src[2].t "|" src[1].t, "김철수 | 010-1234-5678 | 실사용자| | 010-1234-5678 | 실사용자|김철수")
-Check("  빈칸만인 조각은 없어짐 · 첫 조각 앞 빈칸은 그대로", PartsText({ parts: HudPartsForDraw([{ t: " a" }, { t: "  ", color: "FF5252" }, { t: "b", color: "FF5252" }]) }), "[ a  ][b]{FF5252}")
-; HudPiecesFit: 모두 잰 값이고 합이 값 칸 안이면 true (개발 결정: 넘치거나 못 재면 그 줄만 값 칸 하나에 기본색 - 줄마다 따로, 두 줄은 짝이 아님)
-Check("HudPiecesFit: 안·딱 맞음·넘침·못 잼(0)·빈 배열", HudPiecesFit([116, 30, 100], 340) HudPiecesFit([170, 170], 340) HudPiecesFit([200, 141], 340) HudPiecesFit([100, 0], 340) HudPiecesFit([], 340), "11000")
+Check("HudNamesSame (0.2.2): 다름·같음·빈칸만 다름·하나 빔·둘 다 빔", HudNamesSame("홍길동", "홍길순") HudNamesSame("홍길동", "홍길동") HudNamesSame("홍 길동", " 홍길동`t") HudNamesSame("홍길동", "") HudNamesSame("", " "), "01100")
+; 0.3.0 흘려 놓기 (사용자 2026-11-06 '줄였을 때 줄바꿈도 자동으로' · '이름이 아주 긴 외국인 - 필요하면 자동 줄바꿈' · '높이는 글자 크기에 맞춰')
+;  가짜 글 너비 FakeW10 = 글자마다 10px (실제는 값 칸 글꼴로 DrawText - 짐작, 업무 PC 사진 요청) / ' | ' 30 · ' |' 20
+FakeW10(t) => StrLen(t) * 10
+SegsText(flo) {   ; 조각마다 '줄:x[글]{색}#칸'
+    s := ""
+    for sg in flo.segs
+        s .= sg.line ":" sg.x "[" sg.t "]" ((sg.color != "") ? "{" sg.color "}" : "") (sg.cell ? "#" sg.cell : "") " "
+    return Trim(s)
+}
+U3 := [{ t: "홍길동", color: "FF5252", cell: 1 }, { t: "010-1234-5678", color: "", cell: 2 }, { t: "렌탈해지", color: "", cell: 3 }]
+flw := HudFlow(U3, 520, FakeW10)
+Check("HudFlow 넓을 때 한 줄 (칸 520): 칸 사이 ' | ' 기본색 / 이름 색 그대로", flw.ok "|" flw.lines "|" SegsText(flw), "1|1|1:0[홍길동]{FF5252}#1 1:30[ | ] 1:60[010-1234-5678]#2 1:190[ | ] 1:220[렌탈해지]#3")
+flw := HudFlow(U3, 200, FakeW10)
+Check("  좁을 때 (칸 200): 번호 칸이 다음 줄 맨 앞부터 (칸 단위 - '|'는 첫 줄 끝)", flw.lines "|" SegsText(flw), "2|1:0[홍길동]{FF5252}#1 1:30[ | ] 2:0[010-1234-5678]#2 2:130[ | ] 2:160[렌탈해지]#3")
+UL := [{ t: "Alexander Christopher Montgomery(확인)", color: "FF5252", cell: 1 }, { t: "010-1234-5678", color: "", cell: 2 }, { t: "렌탈해지", color: "", cell: 3 }]
+flw := HudFlow(UL, 200, FakeW10)
+Check("  긴 영문 이름(띄어쓰기 있음, 칸 200) -> 띄어쓰기에서 세 줄 · 색·칸 번호 그대로 · '(확인)'은 끝 낱말에 붙은 채", flw.lines "|" SegsText(flw)
+    , "4|1:0[Alexander]{FF5252}#1 2:0[Christopher]{FF5252}#1 3:0[Montgomery(확인)]{FF5252}#1 3:140[ | ] 4:0[010-1234-5678]#2 4:130[ | ] 4:160[렌탈해지]#3")
+flw := HudFlow([{ t: "서울특별시 강남구 테헤란로 123 삼성빌딩 5층", color: "", cell: 1 }], 120, FakeW10)
+Check("  긴 주소 (칸 하나·칸 120) -> 칸 안에서 띄어쓰기로 세 줄", flw.lines "|" SegsText(flw), "3|1:0[서울특별시 강남구]#1 2:0[테헤란로 123]#1 3:0[삼성빌딩 5층]#1")
+flw := HudFlow([{ t: "ABCDEFGHIJ", color: "", cell: 1 }, { t: "x", color: "", cell: 2 }], 105, FakeW10)
+Check("  점검 layout-2: 칸 글이 값 칸 안(100 <= 105)이면 뒤 ' |'가 넘쳐도 쪼개지 않음 -> 다음 칸만 다음 줄", flw.lines "|" SegsText(flw), "2|1:0[ABCDEFGHIJ]#1 1:100[ | ] 2:0[x]#2")
+flw := HudFlow([{ t: "F1 → F4", color: "", cell: 0 }], 520, FakeW10)
+Check("  칸 없는 줄('선입력') -> 조각 하나 (칸 번호 0)", flw.lines "|" SegsText(flw), "1|1:0[F1 → F4]")
+Check("  글 너비를 못 잼 -> ok 거짓 (예전 한 칸으로)", HudFlow(U3, 520, (t) => 0).ok, 0)
+; HudSplitText: 띄어쓰기에서 / 한 낱말이 길면 글자 단위 / '(확인)'은 한 덩어리
+JoinSplit(a) {
+    s := ""
+    for v in a
+        s .= ((A_Index > 1) ? "|" : "") v
+    return s
+}
+Check("HudSplitText: 긴 영문 이름(띄어쓰기) / 띄어쓰기 없는 긴 이름(글자 단위·'(확인)'만 다음 줄) / 들어가면 그대로"
+    , JoinSplit(HudSplitText("Alexander Christopher Montgomery(확인)", 180, FakeW10)) " / " JoinSplit(HudSplitText("가나다라마바사아자차(확인)", 60, FakeW10)) " / " JoinSplit(HudSplitText("홍길동", 60, FakeW10))
+    , "Alexander|Christopher|Montgomery(확인) / 가나다라마바|사아자차|(확인) / 홍길동")
+Check("  띄어쓰기 없는 긴 영문 이름 -> 글자 단위 / 글자 하나도 안 들어가는 너비 -> 글자마다", JoinSplit(HudSplitText("ABCDEFGHIJKLMNOPQRST", 80, FakeW10)) " / " JoinSplit(HudSplitText("가나", 5, FakeW10))
+    , "ABCDEFGH|IJKLMNOP|QRST / 가|나")
+; HudDims·HudTotalH: 글자 8·14·24에서 여백·줄 높이·전체 높이가 글자에 맞음 / 너비 배율은 가로(값 칸)만
+DimsText(d) => d.padX " " d.padY " " d.labW " " d.gap " " d.valX " " d.valW " " d.width " " d.lineH
+Check("HudDims: 글자 14·8·24 (padX padY labW gap valX valW width lineH)", DimsText(HudDims(14, 100)) " / " DimsText(HudDims(8, 100)) " / " DimsText(HudDims(24, 100))
+    , "14 8 62 4 82 520 616 25 / 8 5 35 2 46 298 352 14 / 24 14 106 7 140 892 1056 43")
+Check("  너비 70%·200% -> 값 칸·전체 너비만 (높이 쪽 여백·줄 높이 그대로)", DimsText(HudDims(14, 70)) " / " DimsText(HudDims(14, 200)), "14 8 62 4 82 364 460 25 / 14 8 62 4 82 1040 1136 25")
+Check("HudTotalH: 세 줄 한 줄씩 - 글자 14·8·24 / 글자 14 둘째 줄이 두 줄", HudTotalH(14, [25, 25, 25]) " " HudTotalH(8, [14, 14, 14]) " " HudTotalH(24, [43, 43, 43]) " " HudTotalH(14, [25, 50, 25]), "99 56 171 124")
+; HudRowUnits: 칸마다 (색은 칸의 color) / 칸 없는 줄은 줄 글 하나
+SetAllHud()
+CurrentArsVerified := true
+ru := HudRowUnits(HudRows()[1]), rs := HudRowUnits({ label: "선입력", text: "F1 → F4" })
+Check("HudRowUnits: 인입 줄 3칸 (이름 칸 빨강 - 0.2.2 표) / 선입력 줄 하나(칸 0)", ru.Length "|" ru[1].t "{" ru[1].color "}#" ru[1].cell "|" ru[2].t "#" ru[2].cell "{" ru[2].color "}|" rs.Length "|" rs[1].t "#" rs[1].cell
+    , "3|홍길동(확인){FF5252}#1|010-1234-5678#2{}|1|F1 → F4#0")
+SetAllHud()
 ; H3 값 있음 표시 (모든 칸 '-'인 줄만 false -> HudLayout이 회색 777777)
 Fl() {
     s := ""
@@ -634,7 +728,7 @@ Fl() {
         s .= r.filled ? "1" : "0"
     return s
 }
-SetAll()
+SetAllHud()
 Check("H3 값 다 있음 -> 세 줄 모두 값 있음", Fl(), "111")
 CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := " ", CurrentCsmsAddr := "`r`n", CurrentCsmsPhone := ""
 Check("  CSMS 줄 모두 빈 값(빈칸만 포함)·주소 줄바꿈만 -> 그 줄만 값 없음", Fl() "|" HudRows()[2].text "|" HudRows()[3].text, "100|- | -|-")
@@ -645,17 +739,22 @@ Check("  인입 줄 모두 빈 값 (본인확인 표시만 남아도) -> 값 없
 srcH := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
 Check("H3 HudLayout: 값 없음이면 777777·있으면 White (실행 파일 글)", InStr(srcH, "want := (!row.HasOwnProp(`"filled`") || row.filled) ? `"White`" : `"777777`"") ? 1 : 0, 1)
 Check("H1 HUD 기본 불투명도 225 (HudAlpha·[옵션] 기본값) / +Border / 크기는 안쪽 크기로", (InStr(srcH, "global HudAlpha             := 225") && OptionValue(Map(), "HUD투명도") == 225 && InStr(srcH, "Gui(`"+AlwaysOnTop -Caption +Border +ToolWindow") && InStr(srcH, "HudSetClientSize(HudWidth, h)") && !InStr(srcH, "HudGui.Move(, , HudWidth, h)")) ? 1 : 0, 1)
-; 0.0.1 HudLayout (창을 띄워야 해 흉내 실행은 못 함 - 실행 파일 글로 확인): 조각 칸은 줄 바꿈 없음(0x8C)·숨김으로 만듦 / 색 없는 조각은 줄 기본색 / 조각이 안 들면 값 칸 하나
-Check("0.0.1 HudLayout 조각 칸 (실행 파일 글)", (InStr(srcH, "pcs.Push(HudGui.Add(`"Text`", `"x`" valX `" y`" y `" w`" valW `" +0x8C Hidden`"))") && InStr(srcH, "c := (p.HasOwnProp(`"color`") && p.color != `"`") ? p.color : want")
-    && InStr(srcH, "usePieces := (parts.Length && HudPiecesFit(ws, valW))") && InStr(srcH, "for pc in c[5]") && !InStr(srcH, "HudPartsAgree") && !InStr(srcH, "fitIn")) ? 1 : 0, 1)   ; (한 줄만 넘침 -> 그 줄만 기본색: 줄마다 usePieces, 두 줄 맞춤 없음)
-Check("  마지막 점검 hud-3: 색 조각이 안 들면 로그 한 줄 (HudLayout이 판정 글을 만들어 HudNoFitLogText로)", (InStr(srcH, "if ((logText := HudNoFitLogText(row.label, fitText, noFitLogged)) != `"`")") && InStr(srcH, "fitText := wBad ? `"너비 못 잼`" : `"너비 합 `" wSum `" > 칸 `" valW")) ? 1 : 0, 1)
-; HudNoFitLogText: 판정 글이 바뀐 때만 로그 (같은 상태로 다시 그릴 때 되풀이 안 함 / 다시 들어가면 기억 지움)
+; 0.3.0 HudLayout (창을 띄워야 해 흉내 실행은 못 함 - 실행 파일 글로 확인): 모든 줄을 칸 조각으로 흘려 놓음(HudFlow)·조각 칸은 줄 바꿈 없음(0x8C)·숨김으로 만듦
+;  / 칸 색 없으면 줄 기본색 / 높이 = 줄 수 x 한 줄 높이 (HudTotalH) / 0.0.1 '색 글자 줄이 안 들면 한 칸 기본색'(HudNoFitLogText·HudPiecesFit)은 뺌
+Check("0.3.0 HudLayout 흘려 놓기·조각 칸·높이 (실행 파일 글)", (InStr(srcH, "flow := HudFlow(HudRowUnits(row), valW, HudTextW.Bind(val))") && InStr(srcH, "pcs.Push(HudGui.Add(`"Text`", `"x`" valX `" y`" y `" w`" valW `" +0x8C Hidden`"))")
+    && InStr(srcH, "c := (sg.color != `"`") ? sg.color : want") && InStr(srcH, "h := flow.lines * lineH") && InStr(srcH, "return HudTotalH(HudFontNow, heights)") && InStr(srcH, "for pc in c[5]")
+    && InStr(srcH, "lab.Move(padX, y, labW, lineH)") && InStr(srcH, "try SendMessage(0x000B, 0, 0, , HudGui.Hwnd)") && InStr(srcH, "HudKeepOnScreen(oldW, oldH)") && InStr(srcH, "try WinGetPos(&currX, &currY, , , HudGui.Hwnd)") && !InStr(srcH, "HudNoFitLogText(") && !InStr(srcH, "HudPiecesFit(") && !InStr(srcH, "HudCellEntry(")) ? 1 : 0, 1)
+Check("  줄바꿈·못 잼 로그 한 줄 (HudWrapLogText - 줄 이름·줄 수만)", InStr(srcH, "if ((logText := HudWrapLogText(row.label, flow.lines, wrapLogged, flow.ok)) != `"`")") ? 1 : 0, 1)
+; HudWrapLogText: 줄 수가 2 이상으로 바뀐 때만 로그 (같은 줄 수로 다시 그릴 때 되풀이 안 함 / 1줄로 돌아가면 기억 지움)
 nm := Map(), seq := ""
-for st in [["인입", "너비 합 600 > 칸 520"], ["인입", "너비 합 600 > 칸 520"], ["인입", ""], ["인입", "너비 합 600 > 칸 520"], ["인입", "너비 합 640 > 칸 520"], ["CSMS", "너비 못 잼"], ["인입", "너비 합 640 > 칸 520"]]
-    seq .= "[" HudNoFitLogText(st[1], st[2], nm) "]"
-Check("HudNoFitLogText: 안 들어감 -> 같은 상태 -> 들어감 -> 다시 안 들어감 -> 너비만 다름 -> 다른 줄 -> 같은 상태"
-    , seq, "[HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 600 > 칸 520)][][][HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 600 > 칸 520)][HUD  색 글자 줄 안 들어감 (인입 줄 · 너비 합 640 > 칸 520)][HUD  색 글자 줄 안 들어감 (CSMS 줄 · 너비 못 잼)][]")
-Check("  기억: 줄 이름 -> 마지막 판정 글 (들어가면 지움)", (HudNoFitLogText("CSMS", "", nm), nm.Count "|" nm["인입"]), "1|너비 합 640 > 칸 520")
+for st in [["인입", 1], ["인입", 2], ["인입", 2], ["인입", 1], ["인입", 2], ["인입", 3], ["주소", 2], ["인입", 3]]
+    seq .= "[" HudWrapLogText(st[1], st[2], nm) "]"
+Check("HudWrapLogText: 1줄 -> 2줄 -> 같음 -> 1줄 -> 2줄 -> 3줄 -> 다른 줄 -> 같음", seq, "[][HUD  줄바꿈 (인입 줄 2줄)][][][HUD  줄바꿈 (인입 줄 2줄)][HUD  줄바꿈 (인입 줄 3줄)][HUD  줄바꿈 (주소 줄 2줄)][]")
+Check("  기억: 줄 이름 -> 줄 수 (1줄이면 지움)", (HudWrapLogText("주소", 1, nm), nm.Count "|" nm["인입"]), "1|3")
+seq := ""
+for st in [["CSMS", 1, false], ["CSMS", 1, false], ["CSMS", 1, true], ["CSMS", 2, false]]
+    seq .= "[" HudWrapLogText(st[1], st[2], nm, st[3]) "]"
+Check("  점검 layout-1: 너비 못 잼 -> 한 줄 (같은 상태 되풀이 안 함 / 잼·1줄이면 지움 / 다시 못 잼)", seq, "[HUD  글 너비 못 잼 (CSMS 줄 - 한 칸에 기본색으로)][][][HUD  글 너비 못 잼 (CSMS 줄 - 한 칸에 기본색으로)]")
 
 ; 물결 메뉴 줄: 순서·키·회색·고를 수 없음 (사용자 최종 순서: 인입 이름·전화번호·CSMS 이름·생년월일·계약번호·주소·변수삭제 / 0.0.1 [F4] 계약자 전화번호 - 뒤는 한 칸씩, 변수삭제 F8)
 SetAll()
@@ -760,7 +859,7 @@ Check("  전역 모두 빈 값 (새 값·계약자 전화번호 포함)", Curren
 Check("  저장 파일의 계약자 전화번호도 빈 값", IniRead(HudIniFile, "Session", "CsmsPhone", "(없음)"), "")
 Check("  LastRecordedPhone은 남김", LastRecordedPhone, "01012345678")
 Check("  안내·키 떼기 기다림 (예전 변수삭제와 같음)", (TipLines.Length ? TipLines[1] : "") "|" (Absorbed.Length ? Absorbed[1] : ""), "🧹 [변수] 모두 삭제|변수삭제")
-SetAll()
+SetAllHud()
 CurrentArsVerified := true
 ResetSessionVariables()   ; F3 팝업 [F3]·[F4] 보내기 뒤와 같은 함수
 Check("ResetSessionVariables(F3 보내기 뒤) -> 새 값도 지움 (H7 본인확인·계약자 전화번호 포함) / 세 줄 모두 값 없음(H3 회색)", CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentCsmsAddr CurrentCsmsPhone "|" CurrentArsVerified "|" Fl(), "|0|000")
@@ -781,7 +880,7 @@ CellsJoin(r) {
         s .= ((A_Index > 1) ? " | " : "") c.t
     return s
 }
-SetAll()
+SetAllHud()
 KeyQ.list := ["F1", "F4"]
 r := HudRows()
 Check("cells: 인입 줄 (이름·숫자만 번호·인입유형)", CellsText(r[1]), "인입 이름=홍길동 / 전화번호=01012345678 / 인입유형=렌탈해지")
@@ -794,29 +893,37 @@ Check("  본인확인 -> 보이는 글 '홍길동(확인)'·넣을 글 이름만
 CurrentCustomerName := "", CurrentPhoneNumber := " ", CurrentCsmsAddr := "서울`n강남구"
 r := HudRows()
 Check("  빈 값 -> 보이는 글 '(확인)'·'-' / 넣을 글 '' / 주소는 한 줄로", r[1].cells[1].t "|" r[1].cells[1].copy "|" r[1].cells[2].t "|" r[1].cells[2].copy "|" r[3].cells[1].copy, "(확인)||-||서울 강남구")
-; HudCellBounds: ' | ' 가운데가 경계 / 마지막 칸은 값 칸 끝까지 / 첫 줄에 다 들어가는지 / 못 잼 -> 빈 표
-BT(b) {
-    s := ""
-    for i, v in b.bounds
-        s .= ((v == Floor(v)) ? Integer(v) : v) (b.fits[i] ? "" : "x") " "   ; (경계는 소수일 수 있음 - 정수면 정수로 보임)
-    return Trim(s)
+; 0.3.0 HudCellRects·HudCellHit (가짜 글 너비 FakeW10): 칸 자리 = 흘려 놓은 조각 자리 (줄이 바뀐 칸·긴 이름 둘째 줄도 그 칸)
+;  - MapEntry: HudLayout이 HudCellMap에 넣는 것과 같은 모양 (값 칸 x 80)
+MapEntry(row, top, valW, lineH := 25) {
+    flo := HudFlow(HudRowUnits(row), valW, FakeW10)
+    cells := row.HasOwnProp("cells") ? row.cells : []
+    h := flo.lines * lineH
+    return { label: row.label, top: top, bottom: top + h, valX: 80, valW: valW, cells: cells, rects: HudCellRects(flo, valW, lineH, cells.Length, h) }
 }
-Check("HudCellBounds: 한 줄 (30·190·260 / 칸 520)", BT(HudCellBounds([30, 190, 260], [60, 220], 520)), "45 205 520")
-Check("  줄 바꿈 (칸 200 - 셋째 칸은 첫 줄에 안 들어감, 경계는 칸 끝까지)", BT(HudCellBounds([30, 190, 260], [60, 220], 200)), "45 200 200x")
-Check("  칸 하나 / 못 잼(0) -> 빈 표 (끝 칸·구분 너비)", BT(HudCellBounds([30], [], 520)) "|" BT(HudCellBounds([30, 0], [60], 520)) "|" BT(HudCellBounds([30, 190], [0], 520)), "520||")
-; HudCellEntry (가짜 HudTextW = 글자마다 10px): 칸 경계 = 앞에서부터 이은 글 너비
 SetAll()
 r := HudRows()
-m := [HudCellEntry(0, r[1], 8, 25, 25, 80, 520), HudCellEntry(0, r[2], 36, 25, 25, 80, 520), HudCellEntry(0, r[3], 64, 50, 25, 80, 520), HudCellEntry(0, { label: "선입력", text: "F1" }, 117, 25, 25, 80, 520)]
-Check("HudCellEntry: 인입 줄 경계 ('홍길동' 30·' | ' 60 -> 45 / +'010-1234-5678' 190·220 -> 205 / 끝 520) · 주소 줄 520 · 선입력 줄 없음", BT(m[1]) "|" BT(m[3]) "|" BT(m[4]) "|" m[1].label m[1].top m[1].bottom, "45 205 520|520||인입833")
+m := [MapEntry(r[1], 8, 520), MapEntry(r[2], 36, 520), MapEntry(r[3], 64, 520), MapEntry({ label: "선입력", text: "F1" }, 117, 520)]
+Check("HudCellRects: 인입 줄 ('홍길동' 0~30 · ' | ' 가운데 45 · 번호 ~190 · ' | ' 가운데 205 · 끝 칸은 값 칸 끝 520) · 주소 줄 한 칸 전체 · 선입력 줄 없음"
+    , m[1].rects.Length "|" m[1].rects[2].x2 "|" m[1].rects[3].x1 "|" m[1].rects[7].x2 "|" m[3].rects.Length "|" m[3].rects[1].x2 "|" m[4].rects.Length "|" m[1].label m[1].top m[1].bottom, "7|45|45|520|1|520|0|인입833")
 CellAt(x, y) => (t := HudCellHit(m, x, y), t.r ":" t.c)
 Check("HudCellHit: 이름·경계 바로 앞·경계·번호·인입유형·값 칸 끝 넘음", CellAt(90, 10) " " CellAt(124, 10) " " CellAt(125, 10) " " CellAt(284, 10) " " CellAt(285, 10) " " CellAt(599, 10) " " CellAt(600, 10), "1:1 1:1 1:2 1:2 1:3 1:3 1:0")
-Check("  라벨 칸·줄 사이·주소 둘째 줄·선입력 줄·HUD 아래", CellAt(50, 10) " " CellAt(90, 34) " " CellAt(300, 100) " " CellAt(100, 120) " " CellAt(100, 300), "1:0 0:0 3:1 4:0 0:0")
-mw := [HudCellEntry(0, r[1], 8, 50, 25, 80, 200)]   ; 인입 줄이 칸 200에서 두 줄로
+Check("  라벨 칸·줄 사이·주소 줄·선입력 줄·HUD 아래", CellAt(50, 10) " " CellAt(90, 34) " " CellAt(300, 70) " " CellAt(100, 120) " " CellAt(100, 300), "1:0 0:0 3:1 4:0 0:0")
+mw := [MapEntry(r[1], 8, 200)]   ; 인입 줄이 칸 200에서 두 줄로 (번호부터 둘째 줄)
 CellAtW(x, y) => (t := HudCellHit(mw, x, y), t.r ":" t.c)
-Check("  줄 바꿈 된 인입 줄: 첫 줄 이름·번호 / 첫 줄 끝 / 둘째 줄 -> 알 수 없음(-1)", CellAtW(90, 10) " " CellAtW(200, 10) " " CellAtW(279, 10) " " CellAtW(90, 40), "1:1 1:2 1:2 1:-1")
-mf := [{ label: "인입", top: 0, bottom: 25, lineH: 25, valX: 80, valW: 520, cells: r[1].cells, bounds: [], fits: [] }]   ; 너비 못 잼
+Check("  줄 바꿈 된 인입 줄: 첫 줄 이름·첫 줄 끝 빈자리(앞 칸)·둘째 줄 번호·' | ' 가운데 앞뒤·인입유형 (예전: 둘째 줄은 알 수 없음)"
+    , CellAtW(90, 10) " " CellAtW(200, 10) " " CellAtW(279, 10) " " CellAtW(90, 40) " " CellAtW(224, 40) " " CellAtW(226, 40) " " CellAtW(270, 40), "1:1 1:1 1:1 1:2 1:2 1:3 1:3")
+mf := [{ label: "인입", top: 0, bottom: 25, valX: 80, valW: 520, cells: r[1].cells, rects: [] }]   ; 너비 못 잼
 Check("  너비 못 잼 -> 알 수 없음", HudCellHit(mf, 100, 10).c, -1)
+ma := [MapEntry({ label: "주소", text: "x", cells: [{ t: "서울특별시 강남구 테헤란로 123 삼성빌딩 5층", copy: "서울특별시 강남구 테헤란로 123 삼성빌딩 5층", name: "주소" }] }, 0, 120)]
+Check("  긴 주소 세 줄 (칸 하나) -> 셋째 줄도 그 칸", HudCellHit(ma, 90, 60).c " " ma[1].bottom, "1 75")
+CurrentCustomerName := "Alexander Christopher Montgomery", CurrentArsVerified := true
+ml := [MapEntry(HudRows()[1], 0, 200)]
+hl := HudCellHit(ml, 100, 30)
+Check("  긴 영문 이름 둘째 줄을 누름 -> 이름 칸 · 복사는 '(확인)'을 뺀 이름 전체", hl.r ":" hl.c "|" HudCopyPlan(ml, hl, false).text "|" ml[1].bottom, "1:1|Alexander Christopher Montgomery|100")
+Check("  점검 gap-2: 나뉜 이름 첫 줄 끝 빈자리(Alexander 뒤) -> 이름 칸", HudCellHit(ml, 230, 10).c, 1)
+SetAll()
+r := HudRows()
 ; HudCopyPlan: 칸 아님 / 작업 중 / 알 수 없음 / 빈 칸 / 복사
 PL(p) => p.text "|" p.tip "|" p.name "|" p.log
 Check("HudCopyPlan: 칸 아님 -> 아무것도 안 함", PL(HudCopyPlan(m, { r: 1, c: 0 }, false)), "|||")
@@ -826,7 +933,7 @@ Check("  작업 중 -> 안 넣음 + 툴팁·로그 (줄 이름만)", PL(HudCopyP
 Check("  알 수 없음 -> 안 넣음 + 툴팁·로그", PL(HudCopyPlan(mw, { r: 1, c: -1 }, false)), "|⚠️ 칸을 알 수 없음 - 복사 안 함||HUD  누른 칸을 알 수 없음 (인입 줄)")
 CurrentCsmsName := "", CurrentArsVerified := true
 r := HudRows()
-m2 := [HudCellEntry(0, r[1], 8, 25, 25, 80, 520), HudCellEntry(0, r[2], 36, 25, 25, 80, 520)]
+m2 := [MapEntry(r[1], 8, 520), MapEntry(r[2], 36, 520)]
 Check("  빈 칸('-') -> 안 넣음 + '비어 있음' / 본인확인 이름 -> 이름만", PL(HudCopyPlan(m2, { r: 2, c: 1 }, false)) " / " PL(HudCopyPlan(m2, { r: 1, c: 1 }, false)), "|⚠️ CSMS 이름 비어 있음 - 복사 안 함|CSMS 이름| / 홍길동|📋 인입 이름 복사|인입 이름|")
 Check("  로그에 고객 값 없음 (작업 중·알 수 없음 로그 = 줄 이름만)", (InStr(HudCopyPlan(m, { r: 1, c: 1 }, true).log, "홍길동") || InStr(HudCopyPlan(mw, { r: 1, c: -1 }, false).log, "010")) ? 1 : 0, 0)
 ; HudDragMoved: 끌기 거리(양옆으로 cx·cy)를 넘어야 끌기
@@ -877,6 +984,72 @@ HudSetSlide({ Value: 225 }, 4)
 st4 := HudAlphaUser "|" IniRead(HudIniFile, "HUD", "Alpha", "없음")
 Check("HudSetSlide: 끄는 중(5) 바로 바뀜·저장 안 함 / 연 때 값으로 놓음 -> 저장 안 함 (gap-2)", st1 " / " st2, "200|200|없음 / 225|없음")
 Check("  150으로 놓음 -> 저장·로그 / 다시 225로 놓음 -> 저장 값 맞춤", st3 " / " st4, "150|150|HUD  투명도 저장 150 (HUD 설정 창 - [옵션] HUD투명도보다 우선) / 225|225")
+; 0.3.0 HUD 설정 창 글자 크기·너비 (사용자 2026-11-06 - 창 없이: 가짜 슬라이더·숫자 칸 / HUD가 없으면(HudGui "") 값만, 있으면 글꼴 바꿈·다시 그리기·화면 안으로)
+Check("HudSnapPct: 5 단위·70~200", HudSnapPct(73) " " HudSnapPct(72) " " HudSnapPct(100) " " HudSnapPct(60) " " HudSnapPct(203), "75 70 100 70 200")
+sv := ""
+for s in ["18", " 24 ", "7", "25", "abc", "", "1.5"]
+    sv .= HudSavedNum(s, 8, 24) " "
+Check("HudSavedNum: 글자 8~24 정수만 / 너비 70~200", Trim(sv) "|" HudSavedNum("200", 70, 200) HudSavedNum("201", 70, 200), "18 24 0 0 0 0 0|2000")
+Check("HudGrowInside (점검 settings-4): 커졌고 끝이 모니터 밖 -> 안으로 / 줄어듦·끝이 다른 모니터 위 -> 그대로 / 영역보다 크면 왼쪽·위"
+    , JoinSplit(HudGrowInside(1500, 900, 600, 300, 500, 200, false, false, 0, 0, 1920, 1080)) " " JoinSplit(HudGrowInside(1500, 900, 400, 150, 600, 300, false, false, 0, 0, 1920, 1080))
+    . " " JoinSplit(HudGrowInside(1500, 900, 600, 300, 500, 200, true, true, 0, 0, 1920, 1080)) " " JoinSplit(HudGrowInside(-50, 900, 3000, 300, 500, 200, false, true, 0, 0, 1920, 1080))
+    , "1320|780 1500|900 1500|900 0|900")
+Check("HudMaxPct (점검 settings-2): 글자 24 화면 1916 -> 195 / 글자 14 -> 200 / 너무 좁음 -> 70", HudMaxPct(24, 1916) " " HudMaxPct(14, 1916) " " HudMaxPct(24, 500), "195 200 70")
+Check("HudRectsOverlap (점검 settings-1): 겹침 / 아래에 붙음 / 옆", HudRectsOverlap(0, 0, 100, 100, 50, 50, 100, 100) HudRectsOverlap(0, 0, 100, 100, 0, 100, 100, 50) HudRectsOverlap(0, 0, 100, 100, 200, 0, 50, 50), "100")
+try IniDelete(HudIniFile, "HUD", "FontSize")
+try IniDelete(HudIniFile, "HUD", "WidthPct")
+HudGui := "", HudFontSize := 14, HudFontNow := 14, HudFontUser := 0, HudWidthPct := 100, HudWidthUser := 0, HudWidth := 616
+HudSetGui := { Hwnd: 9 }, HudSetOpenFont := 14, HudSetOpenPct := 100, HudSetFontNum := { Value: "" }, HudSetPctNum := { Value: "" }, LogLines := []
+HudSetFontSl := { Value: 18 }, HudSetPctSl := { Value: 100 }
+HudSetFontSlide(HudSetFontSl, 5)
+st1 := HudSetFontNum.Value "|" HudFontNow
+HudSetLookApply()
+st2 := HudFontNow "|" HudWidthPct "|" HudWidth "|" IniRead(HudIniFile, "HUD", "FontSize", "없음") "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음") "|" HudFontUser
+Check("글자 슬라이더: 끄는 중(5) 숫자만 / 적용 -> 글자 18·너비 그대로·저장(FontSize만 - 너비는 연 때 값과 같아 안 씀)", st1 " / " st2, "18|14 / 18|100|792|18|없음|18")
+Check("  로그: 크기 바꿈·글자 크기 저장 (숫자만)", JoinSplit(LogLines), "HUD  크기 바꿈: 글자 18 · 너비 100%|HUD  글자 크기 저장 18 (HUD 설정 창 - [옵션] HUD글자크기보다 우선)")
+HudSetPctSl := { Value: 72 }
+HudSetPctSlide(HudSetPctSl, 8)
+SetTimer(HudSetLookApply, 0)   ; (끝낸 뒤 0.15초 예약 - 시험이 바로 부름, 나중에 끼어들지 않게 지움)
+st3 := HudSetPctSl.Value "|" HudSetPctNum.Value
+HudSetLookApply()
+Check("너비 슬라이더: 놓음 -> 5 단위로 맞춤(72 -> 70)·숫자 '70%' / 적용 -> 너비 70%·전체 너비·저장", st3 "|" HudWidthPct "|" HudWidth "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음") "|" HudWidthUser
+    , "70|70%|70|" HudDims(18, 70).width "|70|70")
+LogLines := []
+HudSetLookApply()
+Check("  같은 값으로 다시 적용 -> 아무것도 안 함 (로그 없음)", LogLines.Length, 0)
+HudLoadLook()
+Check("HudLoadLook: 저장된 FontSize 18·WidthPct 70 -> 글자 저장 값·너비 70", HudFontUser "|" HudWidthUser "|" HudWidthPct, "18|70|70")
+IniWrite("99", HudIniFile, "HUD", "FontSize"), IniWrite("abc", HudIniFile, "HUD", "WidthPct")
+HudLoadLook()
+Check("  잘못된 값 (글자 99·너비 abc) -> 무시하고 기본 (글자 [옵션]·너비 100)", HudFontUser "|" HudWidthUser "|" HudWidthPct, "0|0|100")
+IniWrite("73", HudIniFile, "HUD", "WidthPct")
+HudLoadLook()
+Check("  점검 gap-4: 손으로 고친 너비 73 -> 읽을 때 75 (5 단위)", HudWidthUser "|" HudWidthPct, "75|75")
+IniWrite("18", HudIniFile, "HUD", "FontSize"), IniWrite("70", HudIniFile, "HUD", "WidthPct")
+HudFontUser := 18, HudWidthUser := 70, HudFontNow := 18, HudWidthPct := 70, LogLines := [], HudSetCloseBtn := { Focus: FakeFocus }, FocusN := 0
+HudSetFontSl := { Value: 18 }, HudSetPctSl := { Value: 70 }
+HudSetResetSize()
+Check("[기본값]: 글자 [옵션] 값 14·너비 100 / 저장 값 지움 / 슬라이더·숫자 / 포커스 [닫기]", HudFontNow "|" HudWidthPct "|" HudFontUser "|" HudWidthUser "|" IniRead(HudIniFile, "HUD", "FontSize", "없음") "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음")
+    . "|" HudSetFontSl.Value "|" HudSetPctSl.Value "|" HudSetFontNum.Value "|" HudSetPctNum.Value "|" FocusN, "14|100|0|0|없음|없음|14|100|14|100%|1")
+HudSaveSize()
+Check("  [기본값] 뒤 닫기(저장) -> 다시 저장하지 않음", IniRead(HudIniFile, "HUD", "FontSize", "없음") "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음"), "없음|없음")
+; HudApplySize (HUD 있음 - 가짜 글 칸): 모든 칸 글꼴을 새 크기·기억한 색으로 / 다시 그리기·화면 안으로 한 번씩
+class FakeFontCtrl {
+    __New() => this.fonts := []
+    SetFont(opt, name := "") => this.fonts.Push(opt)
+}
+fa := FakeFontCtrl(), fb := FakeFontCtrl(), fp := FakeFontCtrl()
+HudRowCtrls := [[fa, fb, "777777", "FFD54F", [fp], ["FF5252"]]]
+HudGui := { Hwnd: 77 }, UpdateHudN := 0, KeepOnScreenN := 0, HudFontNow := 14, HudWidthPct := 100
+HudApplySize(20, 120)
+Check("HudApplySize: 라벨·값·조각 칸 글꼴 (크기·굵게·기억한 색) / 다시 그리기 1·화면 안으로 1 / 너비", fa.fonts[1] "|" fb.fonts[1] "|" fp.fonts[1] "|" UpdateHudN "|" KeepOnScreenN "|" HudWidth
+    , "s20 bold cFFD54F|s20 bold c777777|s20 bold cFF5252|1|1|" HudDims(20, 120).width)
+HudApplySize(20, 120)
+Check("  같은 크기 -> 아무것도 안 함", UpdateHudN "|" fa.fonts.Length, "1|1")
+HudGui := "", HudRowCtrls := [], HudSetGui := "", HudFontNow := 14, HudWidthPct := 100, HudWidth := 616, HudFontUser := 0, HudWidthUser := 0
+HudSetFontSl := "", HudSetPctSl := "", HudSetFontNum := "", HudSetPctNum := ""
+try IniDelete(HudIniFile, "HUD", "FontSize")
+try IniDelete(HudIniFile, "HUD", "WidthPct")
 HudClickThrough := false, HudSetBtn := { Text: "" }, HudSetCloseBtn := { Focus: FakeFocus }, FocusN := 0, HudTips := [], LogLines := []
 HudSetToggleClickThrough()
 Check("HudSetToggleClickThrough: 켬 -> 단추 글·포커스 [닫기](settings-6)·저장·로그·2번 툴팁", HudClickThrough "|" HudSetBtn.Text "|" FocusN "|" IniRead(HudIniFile, "HUD", "ClickThrough", "없음") "|" (LogLines.Length ? LogLines[1] : "") "|" (HudTips.Length ? HudTips[1] : ""), "1|클릭 통과: 켜짐  (누르면 끔)|1|1|HUD  클릭 통과 켬|2:HUD 클릭 통과 켬 - 끄려면 물결(~) 메뉴 [F9]")
@@ -914,11 +1087,11 @@ Check("  라벨 칸 -> 아무것도 안 함 (툴팁·로그 없음)", HudTips.Le
 Check("  HUD 툴팁은 1번(Tip)을 쓰지 않음 (HudClickCell·설정 창 글)", (InStr(srcH, "HudTip(plan.tip, 1200)") && !InStr(srcH, " Tip(plan.tip") && !InStr(srcH, " Tip(`"⏳ 작업 중") && !InStr(srcH, " Tip(HudClickThrough") && InStr(srcH, "ToolTip(msg, , , 2)") && InStr(srcH, "HudTip(`"⏳ 작업 중 - 끝난 뒤 다시`", 1500)")) ? 1 : 0, 1)
 HudCellMap := [], Step3ClipBak := "", Step3ClipBakAll := ""
 ; 실행 파일 글 (창이 있어야 하는 부분 - 흉내 실행 못 함)
-Check("0.1.0 HudLayout 칸 자리 기억·CreateHudGui 누름·뗌·두 번 누르기·잡기 잃음·우클릭·클릭 통과 적용 (실행 파일 글)", (InStr(srcH, "cellMap.Push(HudCellEntry(val, row, y, h, lineH, valX, valW))") && InStr(srcH, "HudCellMap := cellMap")
+Check("0.1.0 HudLayout 칸 자리 기억·CreateHudGui 누름·뗌·두 번 누르기·잡기 잃음·우클릭·클릭 통과 적용 (실행 파일 글)", (InStr(srcH, ", rects: HudCellRects(flow, valW, lineH, cells.Length, h) })") && InStr(srcH, "HudCellMap := cellMap")
     && InStr(srcH, "OnMessage(0x0203, OnHudLButtonDown)") && InStr(srcH, "OnMessage(0x0202, OnHudLButtonUp)") && InStr(srcH, "OnMessage(0x0215, OnHudCaptureChanged)") && InStr(srcH, "OnMessage(0x0205, OnHudRButtonUp)")
     && InStr(srcH, "HudApplyClickThrough()                `; 0.1.0") && InStr(srcH, "DllCall(`"SetCapture`", `"Ptr`", hwnd)") && InStr(srcH, "OnMessage(0x0200, OnHudMouseMove)") && InStr(srcH, "OnMessage(0x0200, OnHudMouseMove, 0)")
     && InStr(srcH, "WinMove(np[1], np[2], , , h)") && InStr(srcH, "PostMessage(0xA1, 2, 0, , h)   `; WM_NCLBUTTONDOWN + HTCAPTION (예전처럼 끌어 옮김)")
-    && InStr(srcH, "SetTimer(HudClickCell.Bind(p[1] / scale, p[2] / scale), -1)") && InStr(srcH, "if !DllCall(`"IsWindowVisible`", `"Ptr`", hwnd)")
+    && InStr(srcH, "SetTimer(HudClickCell.Bind(p[1] / scale, p[2] / scale), -1)") && InStr(srcH, "if HudHiddenByUser   `; 0.1.0 점검 press-3")
     && InStr(srcH, "DllCall(`"GetSystemMetrics`", `"Int`", 68, `"Int`")") && InStr(srcH, "WinSetExStyle(HudClickThrough ? `"+0x20`" : `"-0x20`", HudGui.Hwnd)")
     && InStr(srcH, "Range60-255 AltSubmit") && InStr(srcH, "HudLoadLook()   `; 0.1.0") && InStr(srcH, "OnMessage(0x0006, OnHudSetActivate)")) ? 1 : 0, 1)
 Check("  설정 창은 제목줄 있는 창 (-Caption 없음 - uia_test 팝업 판정에 안 걸림)", InStr(srcH, "Gui(`"+AlwaysOnTop +ToolWindow -MinimizeBox -MaximizeBox`", `"HUD 설정`")") ? 1 : 0, 1)
@@ -933,6 +1106,7 @@ HudGui := { Hwnd: 123 }
 MStart(down := 1, vis := 1, cx := 1100, cy := 20) {
     global
     MSeq := [], MDown := down, MVisible := vis, MCurX := cx, MCurY := cy, MCapture := 0, MWin := [1000, 0, 600, 150]
+    HudHiddenByUser := !vis, HudEdgeStep := false, HudEdgeAnchor := 0   ; 0.3.0 점검 edge-1: '숨음'은 F8 숨김 표시로 판정
     HudPress := { on: false, cap: false, cx: 0, cy: 0, up: 0 }
 }
 ; 누름 -> 끌기 거리 안 움직임 -> 4px 넘게 움직임 -> 뗌
@@ -971,18 +1145,166 @@ MSeq := [], MCapture := 999
 OnHudCaptureChanged(0, 999, 0x215, 123)
 OnHudLButtonUp(0, LP(100, 20), 0x202, 123)
 Check("잡기를 잃음 -> 누름 끝 (잡기 놓지 않음)·뒤 뗌은 복사 안 함", MSeqText() "|" HudPress.on, "OnMsg:0x200:0|Timer:HudPressTick:0|0")
+; ---------- 0.3.0 HUD 가장자리 끌어 너비 (사용자 2026-11-06 '양쪽'·'바로바로 다시 배치' - 실제 블록 t4m, 창·마우스 가짜 / 커서 모양·실제 끌기는 짐작) ----------
+Check("HudEdgeZone: 글자 14·배율 1 -> 6 / 글자 24·배율 1.25 -> 13 / 글자 8 -> 6", HudEdgeZone(14, 1) " " HudEdgeZone(24, 1.25) " " HudEdgeZone(8, 1), "6 13 6")
+Check("HudEdgeAt: 왼쪽 끝·왼쪽 경계 밖·가운데·오른쪽 경계·오른쪽 끝·너무 좁음", HudEdgeAt(0, 600, 6) HudEdgeAt(5, 600, 6) "|" HudEdgeAt(6, 600, 6) "|" HudEdgeAt(300, 600, 6) "|" HudEdgeAt(593, 600, 6) "|" HudEdgeAt(594, 600, 6) HudEdgeAt(599, 600, 6) "|" HudEdgeAt(3, 10, 6), "LL||||RR|")
+Check("HudEdgePct: 오른쪽 +52 -> 110 / 왼쪽 -52 -> 110 / 왼쪽 +52 -> 90 / +27 -> 105 / 많이 줄임 -> 70 / 화면 한도 150", HudEdgePct("R", 52, 14, 100, 0) " " HudEdgePct("L", -52, 14, 100, 0) " " HudEdgePct("L", 52, 14, 100, 0) " " HudEdgePct("R", 27, 14, 100, 0) " " HudEdgePct("R", -400, 14, 100, 0) " " HudEdgePct("R", 2000, 14, 100, 150)
+    , "110 110 90 105 70 150")
+Check("HudEdgeLeftX: 오른쪽 끝 그대로 / 작업 영역 왼쪽까지", HudEdgeLeftX(1900, 700, 0) " " HudEdgeLeftX(500, 700, 0), "1200 0")
+sc := A_ScreenDPI / 96, zn := HudEdgeZone(14, sc)
+HudFontNow := 14, HudWidthPct := 100, HudWidthUser := 0, HudRowCtrls := [], HudSetGui := "", HudSetPctSl := "", HudSetPctNum := "", UpdateHudN := 0, SaveHudPosN := 0, LogLines := []
+try IniDelete(HudIniFile, "HUD", "WidthPct")
+MStart(1, 1, 1590, 20)
+OnHudLButtonDown(1, LP(598 - 2, 20), 0x201, 123)
+e1 := HudPress.edge "|" HudPress.mx0 "|" HudPress.wr0 "|" HudPress.pct0 "|" MSeqText()
+MSeq := [], MCurX := 1590 + Round(52 * sc)
+OnHudMouseMove(1, LP(600, 20), 0x200, 123)
+e2 := HudWidthPct "|" UpdateHudN "|" MSeqText() "|" LogLines.Length
+MSeq := [], MCurX := 1590 + Round(53 * sc)
+OnHudMouseMove(1, LP(601, 20), 0x200, 123)
+e3 := UpdateHudN
+MSeq := []
+OnHudLButtonUp(0, LP(601, 20), 0x202, 123)
+Check("오른쪽 가장자리 누름 -> edge R·누른 커서 x·오른쪽 끝·배율 / 잡기·움직임 받기 (옮기기 아님)", e1, "R|1590|1600|100|SetCapture|OnMsg:0x200:1|Timer:HudPressTick:50")
+Check("  52 논리 px 끔 -> 110%로 다시 배치 1번 (로그 없이)·커서 ↔ / 같은 5% 안 움직임 -> 다시 배치 안 함", e2 "|" e3, "110|1|SetCursor|0|1")
+Check("  놓음 -> 잡기 놓음·복사 타이머 없음 / WidthPct 저장·자리 저장·로그 한 줄", MSeqText() "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음") "|" HudWidthUser "|" SaveHudPosN "|" JoinSplit(LogLines)
+    , "SetCursor|OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture|110|110|1|HUD  너비 끌어 바꿈 110%")   ; (SetCursor: 점검 edge-4 놓을 때 따라잡기 - 배율 같아 다시 배치 없음)
+; 왼쪽 가장자리: 왼쪽으로 끌면 넓어지고 x를 옮겨 오른쪽 끝 그대로 / 설정 창이 열려 있으면 슬라이더·숫자도
+HudSetPctSl := { Value: 110 }, HudSetPctNum := { Value: "110%" }, LogLines := []
+MStart(1, 1, 1003, 20)
+OnHudLButtonDown(1, LP(2, 20), 0x201, 123)
+e1 := HudPress.edge
+MSeq := [], MCurX := 1003 - Round(52 * sc)
+OnHudMouseMove(1, LP(-50, 20), 0x200, 123)
+e2 := HudWidthPct "|" MSeqText() "|" LastAnchor
+OnHudLButtonUp(0, LP(-50, 20), 0x202, 123)
+Check("왼쪽 가장자리 -> edge L / 왼쪽으로 52 끔 -> 120%·다시 그릴 때 왼쪽 기준(오른쪽 끝 1600·모니터 왼쪽 - edge-2 한 번에 옮김) / 놓음 -> 설정 창 슬라이더·숫자·저장", e1 "|" e2 "|" HudSetPctSl.Value "|" HudSetPctNum.Value "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음")
+    , "L|120|SetCursor|1600/" HudMonitorWorkArea(1020, 10)[1] "|120|120%|120")
+; 같은 배율로 놓음 -> 아무것도 안 함 / 가운데 누름은 지금처럼 (edge 없음) / 작업 중 가장자리 누름 -> 받지 않음 + 툴팁
+SaveHudPosN := 0, LogLines := []
+MStart(1, 1, 1590, 20)
+OnHudLButtonDown(1, LP(596, 20), 0x201, 123)
+OnHudLButtonUp(0, LP(596, 20), 0x202, 123)
+e1 := SaveHudPosN "|" LogLines.Length
+MStart()
+OnHudLButtonDown(1, LP(300, 20), 0x201, 123)
+e2 := HudPress.edge
+HudPressEnd()
+IsMacroRunning := true, HudTips := []
+MStart(1, 1, 1590, 20)
+OnHudLButtonDown(1, LP(596, 20), 0x201, 123)
+e3 := HudPress.on "|" MSeqText() "|" JoinSplit(HudTips)
+IsMacroRunning := false
+Check("같은 배율로 놓음 -> 저장·로그 없음 / 가운데 누름 -> 옮기기·복사 그대로(edge 없음) / 작업 중 가장자리 -> 받지 않음 + 툴팁", e1 "|" e2 "|" e3, "0|0||0||2:⏳ 작업 중 - HUD 너비는 끝난 뒤 다시")
+HudWidthPct := 100, HudWidthUser := 0, HudSetPctSl := "", HudSetPctNum := ""
+try IniDelete(HudIniFile, "HUD", "WidthPct")
+; ---------- 0.3.0 가장자리 끌기 점검 (wj7oyvy18) ----------
+; edge-1 (a): '숨음'은 F8 숨김 표시로 - WM_SETREDRAW 0 등으로 IsWindowVisible이 거짓이어도 누름·끌기는 그대로
+MStart()
+MVisible := 0
+OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
+g1 := HudPress.on
+MSeq := []
+OnHudMouseMove(1, LP(103, 20), 0x200, 123)
+Check("점검 edge-1: 보임 표시가 꺼져도(IsWindowVisible 거짓) F8 숨김이 아니면 누름·움직임 그대로", g1 "|" HudPress.on "|" MSeqText(), "1|1|")
+HudPressEnd()
+; edge-1 (d): 걸음(다시 배치) 중 온 뗌 -> 걸음이 끝난 뒤 끝냄 (저장은 x를 옮긴 뒤) / 걸음 중 보조 틱은 건너뜀
+HudFontNow := 14, HudWidthPct := 100, HudWidthUser := 0, HudRowCtrls := [], HudSetGui := "", HudSetPctSl := "", HudSetPctNum := "", SaveHudPosN := 0, LogLines := []
+try IniDelete(HudIniFile, "HUD", "WidthPct")
+MStart(1, 1, 1590, 20)
+OnHudLButtonDown(1, LP(596, 20), 0x201, 123)
+MCurX := 1590 + Round(52 * sc)
+HudEdgeStep := true                                   ; (걸음 한가운데에 뗌 메시지가 끼어든 것처럼)
+MSeq := []
+OnHudLButtonUp(0, LP(600, 20), 0x202, 123)
+HudPressTick()
+d1 := HudPress.on "|" HudPress.upPending "|" MSeqText() "|" SaveHudPosN
+HudEdgeStep := false
+HudEdgeDrag()                                         ; 걸음이 끝남 -> 따라잡고(110%) 미룬 끝내기
+Check("점검 edge-1: 걸음 중 뗌·틱 -> 미룸 (누름 그대로·저장 없음) / 걸음 끝 -> 110%로 맞춘 뒤 끝냄·저장·자리 저장", d1 " / " HudPress.on "|" HudWidthPct "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음") "|" SaveHudPosN
+    , "1|1||0 / 0|110|110|1")
+; edge-1 (b)(c): 가장자리 끌기(quiet)는 WM_SETREDRAW를 쓰지 않음 / 설정 창 길에서 F8로 숨긴 HUD면 그리기를 되살린 뒤 다시 숨김
+Check("점검 edge-1: quiet면 WM_SETREDRAW 안 씀 (실행 파일 글)", (InStr(srcH, "noRedraw := !quiet") && InStr(srcH, "if (noRedraw)`n        try SendMessage(0x000B, 0, 0, , HudGui.Hwnd)")) ? 1 : 0, 1)
+global HideN := 0
+FakeHide(*) {
+    global HideN
+    HideN += 1
+}
+HudGui := { Hwnd: 123, Hide: FakeHide }, HudRowCtrls := [], HudFontNow := 14, HudWidthPct := 100, HudHiddenByUser := true
+HudApplySize(16, 100)
+h1 := HideN
+HudHiddenByUser := false
+HudApplySize(18, 100)
+Check("점검 edge-1: 설정 창 길 - F8로 숨긴 HUD면 다시 숨김 / 보이는 HUD면 숨기지 않음", h1 "|" HideN, "1|1")
+HudGui := { Hwnd: 123 }, HudFontNow := 14, HudWidthPct := 100
+; edge-2: 왼쪽 끌기는 x와 크기를 한 번에 (HudSetClientSize - 오른쪽 끝 그대로) / 두 모니터 걸침이면 당기지 않음
+MStart()
+HudEdgeAnchor := { right: 1600, minX: 0 }
+HudSetClientSize(700, 148)
+nw := Round(700 * sc) + 2, nh := Round(148 * sc) + 2
+a1 := MSeqText(), MSeq := []
+HudEdgeAnchor := { right: 600, minX: "" }
+HudSetClientSize(700, 148)
+a2 := MSeqText(), MSeq := []
+HudEdgeAnchor := 0
+HudSetClientSize(700, 148)
+Check("점검 edge-2: 왼쪽 끌기 -> 한 번에 옮김(x = 오른쪽 끝 - 새 바깥 너비) / 걸침(minX 없음) -> 모니터 밖으로도 / 기준 없음 -> 크기만", a1 " / " a2 " / " MSeqText()
+    , "Move:" (1600 - nw) ",," nw "," nh " / Move:" (600 - nw) ",," nw "," nh " / Move:,," nw "," nh)
+Check("  끄는 중(quiet)에는 화면 안으로 옮기지 않음 (실행 파일 글)", InStr(srcH, "if (!quiet)                                             `; 점검 edge-2") ? 1 : 0, 1)
+; edge-3: 왼쪽 한도 = (누를 때 오른쪽 끝 - 그 모니터 작업 영역 왼쪽) 안 / 이미 왼쪽 밖이면 한도 없음
+Check("HudEdgeLeftAvail: 모니터 안 / 이미 왼쪽 밖(두 모니터 걸침) -> 0 · HudEdgeLeftX 걸침 -> 당기지 않음", Round(HudEdgeLeftAvail(1600, 1000, 0, 1)) " " HudEdgeLeftAvail(1600, -50, 0, 1) " " HudEdgeLeftX(600, 700, "") " " HudEdgeLeftX(600, 700, 0)
+    , "1596 0 -100 0")
+HudWidthPct := 100, HudWidthUser := 0, LogLines := []
+MStart(1, 1, 1003, 20)
+OnHudLButtonDown(1, LP(2, 20), 0x201, 123)
+HudPress.leftAvail := 700                               ; (오른쪽 끝에서 모니터 왼쪽까지 700 논리 px라고 둠 -> 115%까지)
+MCurX := 1003 - Round(300 * sc)
+OnHudMouseMove(1, LP(-300, 20), 0x200, 123)
+l1 := HudWidthPct
+OnHudLButtonUp(0, LP(-300, 20), 0x202, 123)
+Check("점검 edge-3: 왼쪽으로 300 끌어도 모니터 왼쪽까지 드는 115%에서 멈춤", l1 "|" HudPress.on, "115|0")
+; edge-4: 움직임 메시지 없이 놓음 -> 놓은 자리로 따라잡아 저장 / 누르는 중 보조 틱도 따라잡음 / 너비만 바뀌면 글꼴 바꾸기 건너뜀
+HudWidthPct := 100, HudWidthUser := 0
+try IniDelete(HudIniFile, "HUD", "WidthPct")
+MStart(1, 1, 1590, 20)
+OnHudLButtonDown(1, LP(596, 20), 0x201, 123)
+MCurX := 1590 + Round(104 * sc)
+HudPressTick()
+k1 := HudWidthPct
+MCurX := 1590 + Round(156 * sc)
+OnHudLButtonUp(0, LP(700, 20), 0x202, 123)
+Check("점검 edge-4: 보조 틱 따라잡기(120%) / 움직임 없이 놓아도 놓은 자리(130%)로 저장", k1 "|" HudWidthPct "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음"), "120|130|130")
+fa := FakeFontCtrl(), fb := FakeFontCtrl()
+HudRowCtrls := [[fa, fb, "White", "4FC3F7", [], []]], HudFontNow := 14, HudWidthPct := 100
+HudApplySize(14, 120, true)
+Check("  너비만 바뀜 -> 글꼴 바꾸기 건너뜀", fa.fonts.Length "|" fb.fonts.Length, "0|0")
+HudRowCtrls := []
+; edge-5: 끄는 사이 작업이 시작됨 -> 끌기를 끝냄 (그때까지 바뀐 너비 저장)
+HudWidthPct := 100, HudWidthUser := 0
+try IniDelete(HudIniFile, "HUD", "WidthPct")
+MStart(1, 1, 1590, 20)
+OnHudLButtonDown(1, LP(596, 20), 0x201, 123)
+MCurX := 1590 + Round(52 * sc)
+OnHudMouseMove(1, LP(600, 20), 0x200, 123)
+IsMacroRunning := true
+MCurX := 1590 + Round(104 * sc)
+OnHudMouseMove(1, LP(650, 20), 0x200, 123)
+IsMacroRunning := false
+Check("점검 edge-5: 작업 시작 -> 끌기 끝(누름 끝·더 넓히지 않음) · 110% 저장", HudPress.on "|" HudWidthPct "|" IniRead(HudIniFile, "HUD", "WidthPct", "없음"), "0|110|110")
+HudWidthPct := 100, HudWidthUser := 0
+try IniDelete(HudIniFile, "HUD", "WidthPct")
 ; 숨은 HUD (F8) - 누름 / 누른 뒤 숨고 뗌·움직임 (고침 검증 press-1)
 MStart(1, 0)
 OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
 Check("숨은 HUD 누름 -> 아무것도 안 함", MSeqText() "|" HudPress.on, "|0")
 MStart()
 OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
-MSeq := [], MVisible := 0
+MSeq := [], HudHiddenByUser := true
 OnHudLButtonUp(0, LP(100, 20), 0x202, 123)
 Check("  누른 뒤 숨고 뗌 -> 누름 끝·잡기 놓음·복사 없음", MSeqText() "|" HudPress.on, "OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture|0")
 MStart()
 OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
-MSeq := [], MVisible := 0
+MSeq := [], HudHiddenByUser := true
 OnHudMouseMove(1, LP(120, 20), 0x200, 123)
 Check("  누른 뒤 숨고 움직임 -> 누름 끝·끌지 않음", MSeqText() "|" HudPress.on, "OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture|0")
 ; 보조 타이머: 뗐는데 뗌 메시지가 안 옴 -> 세 번째에 누름 끝 / 누르는 중이면 셈을 지움 / 숨으면 바로 끝
@@ -997,7 +1319,7 @@ HudPressTick()
 Check("HudPressTick: 뗌 두 번 -> 그대로 / 누름으로 셈 지움 -> 다시 두 번 그대로 / 세 번째 -> 누름 끝·잡기 놓음", t2 "|" t4 "|" HudPress.on "|" MSeqText(), "1|1|0|OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture")
 MStart()
 OnHudLButtonDown(1, LP(100, 20), 0x201, 123)
-MSeq := [], MVisible := 0
+MSeq := [], HudHiddenByUser := true
 HudPressTick()
 Check("  누르는 중 HUD가 숨음 -> 바로 누름 끝", HudPress.on "|" MSeqText(), "0|OnMsg:0x200:0|Timer:HudPressTick:0|ReleaseCapture")
 MStart()
