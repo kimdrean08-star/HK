@@ -29,10 +29,10 @@ global Step3Context := {}, Step3ClipBak := "", Step3ClipBakAll := "", PendingRel
 global LastProdSearch := { term: "", sig: "" }, F2RecMenuPending := false
 global AiClickTick := 0, AiClickContract := "", RecShownTick := 0
 global RecommendWatchStartTick := 0, RecommendWatchActive := false, RecommendWatchMaxMs := 20000, RecommendWaitSec := 20
-global ContractNoPattern := "^[1-9]\d{7}$", DummyContractNo := "12345678", DefaultSearchTerm := "정수기"   ; 7.0.3: 실행 파일과 같은 8자리
-global SettingsFile := A_ScriptFullPath
+global ContractNoPattern := "^[1-9]\d{7}$", DummyContractNo := "12345678"   ; 7.0.3: 실행 파일과 같은 8자리
+; (0.6.0: SettingsFile 전역을 뺌 - 설정 파일 없음 갈래가 없어짐)
 global ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex: 1 })
-global Configs := { Product: { Load: (*) => 0 } }
+; (0.6.0 전반 점검 A1: F2가 Configs.Product.Load()를 더 부르지 않아 그 흉내 줄을 뺌)
 global FakeClipboard := "", FakeFocus := 0, FocusOverride := "", NoTypeEcho := false, MsgRet := "OK"
 global Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], Clicks := [], ClickQ := [], InnerQ := []
 global Restores := 0, MenuShown := 0, HistShown := 0, ActivateRet := true, ActivateN := 0, CopyQ := []   ; (7.8.0: 업무.txt 3차 흉내 WorkTextRet·BlockRet을 뺌)
@@ -42,11 +42,7 @@ global Begun := [], Typed := []   ; 0.2.0 점검: 가짜 BeginMacro가 받은 �
 class KeyQ {   ; 0.2.1 점검 gap-4: Shift+F2 시작 전 거절이 '같은 키 두 번 뒤 미리 누른 키 안 받음'을 푸는지 (선입력의 다른 값은 t10)
     static dupBlock := false
 }
-global DiagCalls := []   ; 0.2.0 탭 전환 실패 진단을 부른 탭 (실제 진단 DrawerTabFailDiag는 t3 DG-1~5)
-DrawerTabFailDiag(h, tabKey, last) {
-    global DiagCalls
-    DiagCalls.Push(tabKey)
-}
+; (0.6.0 사용자 선택 H2-3: 탭 전환 실패 진단 DrawerTabFailDiag를 빼며 그 흉내·DiagCalls도 뺌 - 아래 DG6·DG7은 멈춤 동작만 봄)
 global ScrollArgs := []   ; 최적화 ENG-5: ScrollToTopFor가 넘겨받은 스캔
 global CopyN := 0         ; 최적화 GAP-5: 복사 횟수
 global RecMenuGoneN := 0, MinMaxRet := 0, MacroStartTick := 0   ; 7.3.0: 추천 메뉴 저절로 닫기 센 수 / 상담 창 최소화(-1) 흉내 / 작업 시작 시각(읽는 사이 끼어든 작업)
@@ -75,14 +71,22 @@ FakeSendText(t) {
 FakeSendEvent(k) => FakeSend(k)
 FakeSendInput(k) => FakeSend(k)
 FakeClipWait(*) => true
-FakeClipboardAll(*) => ""
+global ClipAllThrow := false   ; 0.6.0 사용자 선택 D5: 참이면 다음 ClipboardAll()이 오류를 던짐 (클립보드를 잡은 다른 프로그램 흉내 - 한 번만)
+FakeClipboardAll(*) {
+    global ClipAllThrow
+    if (ClipAllThrow) {
+        ClipAllThrow := false
+        throw Error("클립보드 열기 실패 (시험)")
+    }
+    return ""
+}
 FakeToolTip(*) => 0
 FakeMsgBox(*) => MsgRet
 FakeWinExist(*) => 1
 FakeWinActive(*) => 1
 FakeWinGetTitle(*) => TitleRet   ; (7.3.0 점검 recmenu-1: 앞 탭 제목 - 기본은 세일즈포스 상담 화면)
 FakeWinGetMinMax(*) => MinMaxRet
-Tip(msg, ms := 2000) {
+Tip(msg, ms := 2000, bg := "", mem := true) {   ; (0.6.0 T1: 셋째 인자 바탕 종류 - 가짜는 받기만)
     global Tips
     Tips.Push(msg)
 }
@@ -127,8 +131,11 @@ StopRecord(reason, opt := 0) {   ; 점검 C3: '확인 안 됨' 기록 흉내 (�
     Recs.Push({ reason: reason, kind: OptGet(opt, "kind", "STOP"), cts: IsObject(els) ? els.cts : 0 })
     return "오류_시험.log"
 }
+global RestoreSeen := ""   ; 0.6.0 D5 (고친 부분 점검 C2): 가짜 되돌리기가 불릴 때의 두 백업 값 '글|서식' (멈춤 정리가 무엇을 되돌리려 했는지)
 RestoreStep3Clipboard() {
-    global Restores, Step3ClipBak, Step3ClipBakAll
+    global Restores, Step3ClipBak, Step3ClipBakAll, RestoreSeen
+    if (RestoreSeen == "안 불림")   ; 시험이 '안 불림'을 넣어 둔 때의 첫 부름만 (멈춤 정리 뒤 1부 끝 정리가 또 불러 빈 값으로 덮지 않게)
+        RestoreSeen := Step3ClipBak "|" (IsObject(Step3ClipBakAll) ? "(서식)" : Step3ClipBakAll)
     Restores++
     Step3ClipBak := "", Step3ClipBakAll := ""
 }
@@ -176,7 +183,7 @@ ReleaseModifiers(*) => 0
 CopySelection(*) {
     global CopyQ, CopyN
     CopyN++   ; 최적화 GAP-5 시험: 복사 횟수
-    return CopyQ.Length ? CopyQ.RemoveAt(1) : ""
+    return CopyQ.Length ? Trim(CopyQ.RemoveAt(1), " `t`r`n") : ""   ; (0.6.0 점검 R2: 실제 CopySelection처럼 앞뒤 빈칸·줄바꿈을 지움)
 }
 ; (7.8.0: F2 3차(업무.txt 지금 고객 묶음) 흉내 GetWorkText·ExtractCurrentWorkBlock을 뺌 - 실행 파일에서 빠짐)
 SaveSessionState(*) {   ; 2차 점검 G3: 저장한 횟수와 그때의 계약번호·제품군 (D4로 멈춰도 저장되는지)
@@ -195,7 +202,6 @@ KeyQueueCancel(why, showTip := true) {
     return false
 }
 WinTitleChanged(*) => true
-ConfirmCallScanTick() => 0
 ShowSymptomMenu() {
     PopupManager.active := "symptom", PopupManager.IsOpen := true
 }
@@ -238,10 +244,10 @@ class UIAHelper {
         global InnerQ
         return InnerQ.Length ? InnerQ.RemoveAt(1) : 1
     }
-    static expQ := [], expN := 0
-    static GetExpandState(el) {   ; 7.0.2 구독여부 다시 누르기 시험: 콤보 펼침 상태 (큐가 비면 -1 = 판정 불가)
-        this.expN++
-        return this.expQ.Length ? this.expQ.RemoveAt(1) : -1
+    static expQ := [], expN := 0, expDef := -1
+    static GetExpandState(el) {   ; 7.0.2 구독여부 다시 누르기 시험: 콤보 펼침 상태 (큐가 비면 expDef - 기본 -1 = 판정 불가)
+        this.expN++   ; (0.6.0 사용자 선택 C10: 다시 누르기 전 확인이 0.15초 x 대기배율 동안 0.05초마다 읽어 읽은 수가 시각에 따라 달라짐 -> '내내 접힘'은 expDef 0으로)
+        return this.expQ.Length ? this.expQ.RemoveAt(1) : this.expDef
     }
 }
 class FakeScan {
@@ -363,7 +369,7 @@ ResetAll() {
     MinMaxRet := 0, RecMenuGoneN := 0, PopupManager.Busy := false   ; 7.3.0
     TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := [], TimerLog := []   ; 7.3.0 점검
     TargetHwndRet := 1, RecMenuWhyLogged := false, FakeScan.applyH := 0
-    UIAHelper.expQ := [], UIAHelper.expN := 0
+    UIAHelper.expQ := [], UIAHelper.expN := 0, UIAHelper.expDef := -1
     StopRecommendWatcher()
     PopupManager.Close()
     FakeScan.Reset()
@@ -465,7 +471,7 @@ StartUnit(), rd := "", FakeScan.treeFn := (c) => (Clicks.Length >= 2) ? [Row("A"
 r := ClickTreeItemVerified(1, 3, 1, item, 0, 0, &rd)
 Ck("RD3 선택 미반영 -> 1회 다시 누름 -> redo 참", r == 1 && Clicks.Length == 2 && rd == true, rd)
 Ck("T7 D2·D3 문구", F2SympStopWhy(1) == "" && F2SympStopWhy(0) == "증상 행 선택 안 됨 (다시 눌러도)" && F2SympStopWhy(-1) == "증상 행 선택 상태 못 읽음" && F2SympStopWhy(-2) == "증상 행 이름이 바뀜")
-Ck("T8 D4 판정 (매핑된 이름은 속성 오류 없이 거짓 / 매핑 없음 참 / 빈 값 거짓)", !F2ProductUnmapped(" 정수기 ") && F2ProductUnmapped("공기청정기") && !F2ProductUnmapped(""))
+Ck("T8 D4 판정 (매핑된 이름은 속성 오류 없이 거짓 / 매핑 없음 참 / 빈 값 참 - 0.6.0 기본 검색어를 뺌)", !F2ProductUnmapped(" 정수기 ") && F2ProductUnmapped("공기청정기") && F2ProductUnmapped(""))
 StartUnit()
 fi := ""
 FakeFocus := { n: "Search", ct: 50004, v: "" }, a1 := FocusCheck("Search", 50004, &fi)
@@ -647,7 +653,8 @@ Ck("D2 행 이름 바뀜 -> [저장] 전 멈춤", LastStop().reason == "증상 �
 Setup2([[], [], []], 0, false)
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
-Ck("Q11 AI 추천 못 찾음 -> 완료 + 안내 한 줄 (7.4.0 '✅ [F2] 완료 - AI 추천은 직접')", LastRun() == "완료" && Tips.Length && Tips[Tips.Length] == "✅ [F2] 완료 - AI 추천은 직접" && CountTag("ai") == 0, Tips.Length ? Tips[Tips.Length] : "")
+Ck("Q11 AI 추천 못 찾음 -> 완료 + 안내 한 줄 (7.4.0 / 0.6.0 UI/UX T3: 할 일이 남은 완료 '⚠️ [F2] 완료 - AI 추천은 직접')", LastRun() == "완료" && Tips.Length && Tips[Tips.Length] == "⚠️ [F2] 완료 - AI 추천은 직접" && CountTag("ai") == 0, Tips.Length ? Tips[Tips.Length] : "")
+Ck("  0.6.0 UI/UX 툴팁 정리: 'AI 추천 단추 없음 - 건너뜀' 짧은 툴팁은 없음 (할 일은 끝 안내가 알림)", !HasTip("AI 추천 단추 없음"), "")
 ; D1 2부 Search 칸 커서 판정 불가 -> 키 없이 멈춤
 Setup2([[]])
 FocusOverride := "none"
@@ -899,13 +906,23 @@ w1 := WatchCase(true, false), w2 := WatchCase(false, true), w3 := WatchCase(fals
 Ck("(b) 한도 넘김: 안내 없이 끝·로그 한 줄 (작업 중·팝업 중·평소 모두, 감시 꺼짐)", !w1.tip && !w2.tip && !w3.tip && w1.log && w2.log && w3.log && !w1.active && !w2.active && !w3.active)
 ResetAll()
 RecommendWatchActive := true, RecommendWatchStartTick := A_TickCount, RecommendWatchMaxMs := 20000
-FakeScan.modalFn := () => 1
+; 0.6.0 사용자 선택 C1·C5: 감시는 대화상자만 읽음(ScanRecommendApply(h, false)) + 상담 창은 GetTargetChromeHwnd + 결정 읽기 기억(kept)은 되돌림
+FakeScan.applyFn := () => { ok: true, open: true, btn: 0, btnCount: 0 }, FakeScan.kept := "앞 기억", TargetHwndRet := 7
 WatchRecommendModal()
-Ck("(b2) 한도 안 추천 창 열림 -> 메뉴 1번·감시 꺼짐", MenuShown == 1 && !RecommendWatchActive)
+Ck("(b2) 한도 안 추천 창 열림 -> 메뉴 1번·감시 꺼짐 / 대화상자만 읽음·상담 창 7·기억 되돌림 (C1·C5)", MenuShown == 1 && !RecommendWatchActive && FakeScan.applyN == 1 && FakeScan.modalCalls == 0 && FakeScan.applyH == 7 && FakeScan.kept == "앞 기억", FakeScan.applyN " " FakeScan.applyH " " FakeScan.kept)
+ResetAll()
+RecommendWatchActive := true, RecommendWatchStartTick := A_TickCount, RecommendWatchMaxMs := 20000
+FakeScan.applyFn := () => { ok: true, open: false, btn: 0, btnCount: 0 }, TargetHwndRet := 0
+WatchRecommendModal()
+Ck("(b2b) 상담 창 못 찾음(0) -> 이 주기 건너뜀 (읽지 않음·감시 그대로) (C5)", MenuShown == 0 && RecommendWatchActive && FakeScan.applyN == 0, FakeScan.applyN)
+TargetHwndRet := 7
+WatchRecommendModal()
+Ck("(b2c) 대화상자 없음 -> 메뉴 없음·감시 그대로", MenuShown == 0 && RecommendWatchActive && FakeScan.applyN == 1, FakeScan.applyN)
+StopRecommendWatcher()
 ; 7.1.1 (사용자 2026-10-26): 새 F2를 시작하면 기다리기를 끔 (추천 창이 안 떠 있을 때 - 1부를 진행)
 Setup1()
 RecommendWatchActive := true, RecommendWatchStartTick := A_TickCount, RecommendWatchMaxMs := 20000
-FakeScan.modalFn := () => 0
+FakeScan.applyFn := () => { ok: true, open: false, btn: 0, btnCount: 0 }   ; (C1: F2 시작 추천 창 확인 = 대화상자만 - 없음)
 ProcessStep3_Salesforce()
 Ck("(b3) 기다리는 중 새 F2 시작 -> 기다리기 꺼짐·1부 진행", !RecommendWatchActive && MenuShown == 0 && CountTag("pencil") == 1, "감시 " RecommendWatchActive " / 메뉴 " MenuShown)
 
@@ -994,13 +1011,23 @@ Ck("(c) #106 셀·클립보드 모두 없음 -> 멈춤 (이전 값 안 씀 / 7.8
 ResetAll()
 CurrentContractNo := "23456789", CopyQ := [""], FakeClipboard := ""
 ProcessStep3_Salesforce()
-Ck("(c2) 기억된 계약번호가 있어도 못 찾으면 멈춤 (#106)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드)" && ActivateN == 0 && LastStop().todo == "CSMS 계약 목록에서 계약번호 칸 선택(또는 계약번호 복사) 뒤 F2", LastStop().todo)   ; (0.2.0 '엑셀' 말 고침)
+Ck("(c2) 기억된 계약번호가 있어도 못 찾으면 멈춤 (#106)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드)" && ActivateN == 0 && LastStop().todo == "CSMS 계약 목록에서 계약을 클릭한 뒤 F2", LastStop().todo)   ; (0.2.0 '엑셀' 말 고침)
+; 0.6.0 사용자 선택 D5 (2026-11-07): 작업 전 클립보드 백업에서 오류 -> AutoHotkey 오류 창 대신 F2Stop (복사·상담 창 건드리기 전 / 백업 비움)
+ResetAll()
+CopyQ := ["23456789", "정수기"], FakeClipboard := "", ClipAllThrow := true
+Step3Context := {}, Step3ClipBakAll := "옛 서식", RestoreSeen := "안 불림"   ; (점검 C2: 비우기 줄이 빠지면 멈춤 정리가 '옛 서식'을 되돌리려 함 -> 아래 '|' 확인이 실패 / Step3Context: 앞 시험의 1부 결과가 남아 시작 때 되돌리기가 먼저 비우지 않게)
+ProcessStep3_Salesforce()
+Ck("D5 작업 전 클립보드 못 읽음 -> 멈춤 (복사·상담 창 안 건드림 · 할 일 '잠시 뒤 다시 F2' · 단계 '계약번호·제품군 읽기')", LastStop().reason == "작업 전 클립보드를 읽지 못함" && LastStop().todo == "잠시 뒤 다시 F2"
+    && LastStop().step == "계약번호·제품군 읽기" && CopyN == 0 && ActivateN == 0 && !ClipAllThrow, LastStop().reason " / " LastStop().step " / 복사 " CopyN)
+Ck("  멈춤 정리가 볼 때 백업 두 값이 빔 (되돌릴 것 없음 - 점검 C2)", RestoreSeen == "|", RestoreSeen)
 ; D4 매핑에 없는 제품군 -> 창을 건드리기 전에 멈춤
 Setup1()
 CopyQ := ["23456789", "공기청정기"]
+FakeScan.kept := "앞 기억"   ; 0.6.0 C1 (고친 부분 점검 C3): F2 시작 추천 창 확인(ScanRecommendApply - 기억을 바꿈)이 기억을 되돌리는지
 ProcessStep3_Salesforce()
 Ck("D4 매핑 없는 제품군 -> 상담 창 건드리기 전 멈춤 (7.4.0: 안내 문구 tip 없음)", LastStop().reason == "제품매핑에 없는 제품군" && ActivateN == 0 && Clicks.Length == 0 && LastStop().tip == "", LastStop().reason)
-Ck("7.4.0 점검 wrap-3·fix-1: D4 할 일(TODO)은 고치는 법만 - 제품군 원문(셀 글)은 넣지 않음 (0.2.0부터 CSMS 계약 목록에서 확인)", LastStop().todo == "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인" && !InStr(LastStop().todo, "공기청정기"), LastStop().todo)
+Ck("  C1 F2 시작 추천 창 확인 1번 뒤 결정 읽기 기억 되돌림 ('앞 기억' 그대로 - 오류 파일 결정 읽기가 추천 창 읽기로 바뀌지 않음)", FakeScan.applyN == 1 && FakeScan.kept == "앞 기억", FakeScan.applyN " / " FakeScan.kept)
+Ck("7.4.0 점검 wrap-3·fix-1: D4 할 일(TODO)은 고치는 법만 - 제품군 원문(셀 글)은 넣지 않음 (0.6.0 UI/UX T9: 40자 안 - 실사용판 툴팁 둘째 줄)", LastStop().todo == "물결 [F9] 제품매핑에 넣고 저장 뒤 F2" && StrLen(LastStop().todo) <= 40 && !InStr(LastStop().todo, "공기청정기"), LastStop().todo)
 Ck("G3 D4로 멈춰도 이번 계약번호·제품군 저장 + HUD 갱신 (D4 판정 앞)", SaveN == 1 && HudN == 1 && SavedNo == "23456789" && SavedProd == "공기청정기", "저장 " SaveN " / HUD " HudN)
 Setup1()
 CopyQ := ["23456789", "12345"]
@@ -1022,20 +1049,34 @@ ProcessStep3_Salesforce()
 t := A_TickCount - t
 Ck("GAP-5 제품군 셀 계속 빈 값 -> 1.5초·3회 이상 본 뒤 멈춤", LastStop().reason == "제품군 셀 읽기 실패 (빈 값/복사 응답 없음)" && CopyN >= 4 && t >= 1450 && t < 2500
     , LastStop().reason " / 복사 " CopyN " / " t "ms")
-; 빈 제품군(클립보드 번호만) -> 기본 검색어로 진행 (D4 대상 아님)
+; 빈 제품군 -> 확인창 없이 멈춤 (0.6.0 사용자 요청 2026-11-07 '기본 검색어 항목 삭제. 못 읽으면 오류 표시' - 예전: 확인창 뒤 기본 검색어 '정수기'로 진행)
+;  ① 클립보드에 계약번호만 (새 번호 - 예전에는 확인창 '(미확인 - 기본 정수기로 검색)')
 Setup1()
-CopyQ := [""], FakeClipboard := "23456789"
+CopyQ := [""], FakeClipboard := "23456789", KQCancels := [], CurrentContractNo := "11112222", CurrentProductGroup := "냉장고"
 ProcessStep3_Salesforce()
-Ck("D4b 클립보드 번호만(빈 제품군) -> 확인창 뒤 기본 검색어로 진행", LastRun() == "완료(증상 선택 팝업으로)" && FakeScan.waitArgs[1].kw == "정수기", LastRun())
-PopupManager.Close()
-; 확인창 취소 -> 기록 없이 '중단 - 계약번호 확인창에서 취소'
+Ck("D4b 클립보드 번호만(빈 제품군) -> 확인창 없이 멈춤 (단계·할 일·상담 창 안 건드림·기억값 그대로·클립보드 되돌림)", LastStop().reason == "제품군 못 읽음 (클립보드에 계약번호만)"
+    && LastStop().step == "계약번호·제품군 읽기" && LastStop().todo == "CSMS 계약 목록에서 계약을 클릭한 뒤 F2" && KQCancels.Length == 0 && ActivateN == 0 && Clicks.Length == 0
+    && CurrentContractNo == "11112222" && CurrentProductGroup == "냉장고" && Restores >= 1, LastStop().reason " / 확인창 " KQCancels.Length)
+;  ② 같은 계약번호인데 기억한 제품군이 빔 (예전: 확인창 없이 기본 검색어로)
 Setup1()
-CopyQ := [""], FakeClipboard := "23456789", MsgRet := "Cancel"
+CopyQ := [""], FakeClipboard := "23456789", KQCancels := [], CurrentContractNo := "23456789", CurrentProductGroup := ""
+ProcessStep3_Salesforce()
+Ck("D4c 같은 계약번호 + 기억한 제품군 없음 -> 확인창 없이 멈춤", LastStop().reason == "제품군 못 읽음 (같은 계약번호 - 기억한 제품군 없음)" && KQCancels.Length == 0 && ActivateN == 0
+    && CurrentContractNo == "23456789" && CurrentProductGroup == "", LastStop().reason)
+;  (대조) 같은 계약번호 + 기억한 제품군 있음 -> 지금처럼 확인창 없이 진행
+Setup1()
+CopyQ := [""], FakeClipboard := "23456789", KQCancels := [], CurrentContractNo := "23456789", CurrentProductGroup := "정수기"
+ProcessStep3_Salesforce()
+Ck("D4d (대조) 같은 계약번호 + 기억한 제품군 -> 확인창 없이 진행 (그 제품군으로 검색)", LastRun() == "완료(증상 선택 팝업으로)" && KQCancels.Length == 0 && FakeScan.waitArgs[1].kw == "정수기", LastRun())
+PopupManager.Close()
+; 확인창 취소 -> 기록 없이 '중단 - 계약번호 확인창에서 취소' (0.6.0: 제품군이 있는 클립보드로 - 번호만이면 위 D4b로 멈춤)
+Setup1()
+CopyQ := [""], FakeClipboard := "문의내용 : 23456789 / 정수기", MsgRet := "Cancel"
 ProcessStep3_Salesforce()
 Ck("확인창 취소 -> 오류 기록 없음·복원·결과", Stops.Length == 0 && LastRun() == "중단 - 계약번호 확인창에서 취소" && Restores >= 1 && !IsConfirming)
 ; 7.7.0 선입력: 계약번호 확인창이 뜨면 남은 키 취소 (확인창 앞 1번) / 셀에서 바로 찾은 계약번호(확인창 없음)는 취소 없음
 Setup1()
-CopyQ := [""], FakeClipboard := "23456789", MsgRet := "OK", KQCancels := []
+CopyQ := [""], FakeClipboard := "문의내용 : 23456789 / 정수기", MsgRet := "OK", KQCancels := []
 ProcessStep3_Salesforce()
 Ck("7.7.0 계약번호 확인창 -> 선입력 취소 '계약번호 확인창' 1번", KQCancels.Length == 1 && KQCancels[1] == "계약번호 확인창" && LastRun() == "완료(증상 선택 팝업으로)", KQCancels.Length " / " LastRun())
 PopupManager.Close()
@@ -1069,15 +1110,15 @@ Inline702() => { isReady: true, subCombo: Rc({ tag: "combo", value: (CountTag("Y
     , contractEdit: Rc({ tag: "contract", fname: "구독계약번호", fct: 50004 }), hidden: false }
 Setup1()
 FakeScan.inlineFn := Inline702
-UIAHelper.expQ := [0, 0]
+UIAHelper.expQ := [], UIAHelper.expDef := 0   ; (C10: 0.15초 x 대기배율 내내 접힘)
 ProcessStep3_Salesforce()
-Ck("7.0.2 'Y' 안 보임 + 접힘 2번 -> 1번 다시 누름 -> 'Y' -> 1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && CountTag("combo") == 2 && CountTag("Y") == 1 && HasLog("RETRY 구독여부 콤보 다시 누름") && UIAHelper.expN == 2
+Ck("7.0.2 'Y' 안 보임 + 0.15초 내내 접힘 -> 1번 다시 누름 -> 'Y' -> 1부 완료 / RETRY 줄 '펼침 상태 (0.15초 x 대기배율)ms 동안 0 - n번 읽음' (C10)", LastRun() == "완료(증상 선택 팝업으로)" && CountTag("combo") == 2 && CountTag("Y") == 1 && HasLog("RETRY 구독여부 콤보 다시 누름 (누른 뒤 " WaitMs(300) "ms 동안 'Y' 안 보임 · 펼침 상태 " WaitMs(150) "ms 동안 0 - ") && UIAHelper.expN >= 2
     , LastRun() " / 콤보 " CountTag("combo") " / 펼침 읽기 " UIAHelper.expN)
 Setup1()
 FakeScan.inlineFn := Inline702
 UIAHelper.expQ := [0, 1]
 ProcessStep3_Salesforce()
-Ck("7.0.2 접힘 뒤 0.15초에 펼침 -> 다시 누르지 않음 (콤보 1번) -> 'Y' 없음 멈춤", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 1 && !HasLog("RETRY"), LastStop().reason " / 콤보 " CountTag("combo"))
+Ck("7.0.2 접힘 뒤 펼침 -> 거기서 그만 읽고 다시 누르지 않음 (콤보 1번·읽기 2번) -> 'Y' 없음 멈춤 (C10)", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 1 && !HasLog("RETRY") && UIAHelper.expN == 2, LastStop().reason " / 콤보 " CountTag("combo") " / 읽기 " UIAHelper.expN)
 Setup1()
 FakeScan.inlineFn := Inline702
 UIAHelper.expQ := [1]
@@ -1085,7 +1126,7 @@ ProcessStep3_Salesforce()
 Ck("7.0.2 펼침(1) -> 두 번째 읽기 없이 다시 누르지 않음", CountTag("combo") == 1 && UIAHelper.expN == 1 && !HasLog("RETRY"), "콤보 " CountTag("combo") " / 펼침 읽기 " UIAHelper.expN)
 Setup1()
 FakeScan.inlineFn := () => { isReady: true, subCombo: Rc({ tag: "combo", value: "--없음--", cx: 500 }), yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false }
-UIAHelper.expQ := [0, 0]
+UIAHelper.expQ := [], UIAHelper.expDef := 0   ; (C10: 내내 접힘)
 ProcessStep3_Salesforce()
 Ck("7.0.2 다시 눌러도 'Y' 없음 -> 멈춤 (콤보 2번, 더 누르지 않음)", LastStop().reason == "구독여부 'Y' 항목 못 찾음" && CountTag("combo") == 2, LastStop().reason " / 콤보 " CountTag("combo"))
 Setup1()
@@ -1149,19 +1190,12 @@ FakeScan.inlineFn := () => { isReady: false, subCombo: 0, yOption: 0, yListOpt: 
 ProcessStep3_Salesforce()
 Ck("ENG-5 1부 편집칸 맨 위로: 편집칸 스캔을 넘김 (1번) -> 못 찾으면 멈춤", ScrollArgs.Length == 1 && ScrollArgs[1] == "편집칸스캔" && LastStop().reason == "구독여부 편집칸 안 열림"
     , "넘김 " ScrollArgs.Length " / " LastStop().reason)
-; 점검 C4: 설정 파일이 없으면(매핑 빔) 시작 전 거절은 지나가고 D4에서 '설정 파일 없음'으로 멈춤 (상담 창 건드리기 전)
+; 점검 C4 (0.6.0 바뀜): '설정 파일 없음' 때는 없어짐 (기본값이 늘 있음) - 제품매핑이 0개(설정 창에서 모두 지움)면 시작 전 거절 (툴팁만 - 상담 창 안 건드림)
 Setup1()
-SettingsFile := A_ScriptDir "\없는_설정_파일_시험.txt", ProductMap := Map()
+ProductMap := Map()
 ProcessStep3_Salesforce()
-st := LastStop()
-Ck("C4 설정 파일 없음 + 제품군 있음 -> D4 '설정 파일 없음' 멈춤", st.reason == "제품매핑에 없는 제품군 (설정 파일 없음)" && st.tip == "" && ActivateN == 0 && Clicks.Length == 0, st.reason)
-Ck("  점검 fix-1: '설정 파일 없음' 할 일도 고정 문구 (제품군 원문 없음)", st.todo == "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인", st.todo)
-Setup1()
-CopyQ := [""], FakeClipboard := "23456789"
-ProcessStep3_Salesforce()
-Ck("C4b 설정 파일 없음 + 빈 제품군 -> 기본 검색어로 진행", LastRun() == "완료(증상 선택 팝업으로)" && FakeScan.waitArgs[1].kw == "정수기", LastRun())
-PopupManager.Close()
-SettingsFile := A_ScriptFullPath, ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex: 1 })
+Ck("C4 (0.6.0) 제품매핑 0개 -> 시작 전 거절 (툴팁·로그만, 멈춤 기록·상담 창 없음)", Stops.Length == 0 && ActivateN == 0 && Clicks.Length == 0 && Tips.Length && InStr(Tips[Tips.Length], "제품매핑 없음 - 물결(~) [F9] 설정 창") && HasLog("F2   제품매핑 0개 -> 시작 전 거절"), Tips.Length ? Tips[Tips.Length] : "(툴팁 없음)")
+ProductMap := Map("정수기", { mid: "정수기", midIndex: 1, subIndex: 1 })
 
 ; =====================================================================
 ; E. 7.0.3 계약번호 8자리 + '제품군만' (사용자 2026-10-26)
@@ -1213,7 +1247,7 @@ CopyQ := ["공기청정기"], FakeClipboard := ""
 ProcessStep3_Salesforce()
 Ck("E4 매핑에 없는 글자 셀 -> #106 멈춤 (제품군만 아님)", LastStop().reason == "계약번호 못 찾음 (셀·클립보드)" && ActivateN == 0 && CopyN == 1 && !HasLog("선택 셀이 제품군"), LastStop().reason)
 Setup1()
-CopyQ := ["공기청정기"], FakeClipboard := "23456789"
+CopyQ := ["공기청정기"], FakeClipboard := "문의내용 : 23456789 / 정수기"   ; (0.6.0: 제품군이 있는 클립보드 - 번호만이면 '제품군 못 읽음' 멈춤)
 ProcessStep3_Salesforce()
 Ck("E4b 매핑에 없는 글자 셀 + 클립보드 8자리 -> 2차(확인창 뒤)로 진행", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "23456789" && CountTag("contract") == 1, LastRun())
 PopupManager.Close()
@@ -1411,7 +1445,7 @@ for k in Sent
 Ck("FF1 F2 화면 읽기 -> 1부 완료·복사·오른쪽 키 없음·확인창 없음", LastRun() == "완료(증상 선택 팝업으로)" && CopyN == 0 && !InStr(sentTxt, "{Right") && Trim(order) == "pencil combo Y contract util prod search mid sub"
     && CurrentContractNo == "25000001" && CurrentProductGroup == "정수기" && SavedNo == "25000001", LastRun() " / " order " / 복사 " CopyN)
 Ck("FF1b 로그 갈래 한 줄(개수만)·번호 원문 없음 / CSMS 탭이 앞이면 추천 창 확인 건너뜀·계약 목록 1번 읽음", HasLog("F2   CSMS 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 보이는 계약 2개 · 총 2건")
-    && NoNumberInLogs() && FakeScan.modalCalls == 0 && FakeScan.csmsN == 1, "추천 창 확인 " FakeScan.modalCalls)
+    && NoNumberInLogs() && FakeScan.applyN == 0 && FakeScan.csmsN == 1, "추천 창 확인 " FakeScan.applyN)   ; (0.6.0 C1: F2 시작 추천 창 확인은 ScanRecommendApply)
 PopupManager.Close()
 SetupCsms(MkPk(Two, "p1", "2"))
 ProcessStep3_Salesforce()
@@ -1442,7 +1476,7 @@ Ck("FF5 하이라이트 계약 번호 꼴 아님 -> F2Stop (상담 창 건드리
 Setup1()
 FakeScan.csmsRes := MkPk(Two, "c1", "2")
 ProcessStep3_Salesforce()
-Ck("FF6 CSMS 탭이 앞이 아님 -> 계약 목록 읽지 않음·추천 창 확인은 그대로 (지금 길)", FakeScan.csmsN == 0 && FakeScan.modalCalls == 1 && CopyN >= 2 && LastRun() == "완료(증상 선택 팝업으로)", FakeScan.csmsN)
+Ck("FF6 CSMS 탭이 앞이 아님 -> 계약 목록 읽지 않음·추천 창 확인은 그대로 (지금 길)", FakeScan.csmsN == 0 && FakeScan.applyN == 1 && FakeScan.modalCalls == 0 && CopyN >= 2 && LastRun() == "완료(증상 선택 팝업으로)", FakeScan.csmsN)
 PopupManager.Close()
 SetupCsms(MkPk([{ no: "25000001", prod: "정수기", h: 38, del: true }], "c1", "1"))
 ProcessStep3_Salesforce()
@@ -1456,7 +1490,7 @@ Setup1()
 FakeScan.csmsRes := MkPk(Three, "c1", "3")
 ProcessStep3_Salesforce("multi")
 Ck("FS1 Shift+F2 CSMS 탭이 아님 -> 시작 전 거절 (작업 없음·오류 파일 없음·읽기 없음)", Runs.Length == 0 && Stops.Length == 0 && !IsMacroRunning && FakeScan.csmsN == 0
-    && HasLog("F2   Shift+F2 - CSMS 탭이 앞이 아님 -> 시작 전 거절") && HasTip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2") && FakeScan.modalCalls == 0
+    && HasLog("F2   Shift+F2 - CSMS 탭이 앞이 아님 -> 시작 전 거절") && HasTip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2") && FakeScan.applyN == 0
     && KQCancels.Length == 1 && KQCancels[1] == "Shift+F2 시작 전 거절", Runs.Length)   ; (0.2.0 점검 gap-1: 남은 선입력 키 취소)
 SetupCsms(MkPk(Three, "", "3"))
 ProcessStep3_Salesforce("multi")
@@ -1471,7 +1505,7 @@ for c in Clicks
 Ck("FS3 Shift+F2 세 계약 -> 기억은 '번호 번호 번호'·구독계약번호 칸에는 첫 번호만(0.2.1) 입력·확인 통과·1부 완료", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000001 25000002 25000003" && SavedNo == CurrentContractNo
     && Typed.Length >= 1 && Typed[1] == "25000001"
     && Trim(order) == "pencil combo Y contract util prod search mid sub" && CopyN == 0, LastRun() " / " CurrentContractNo)
-Ck("FS3b 로그(개수만)·진행 툴팁 / 번호 원문 없음", HasLog("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 넣을 계약 3개 · 보이는 계약 3개 · 총 3건") && HasTip("🚀 [Shift+F2] 계약 3개 입력 중 · 구독계약번호 칸에는 첫 번호만")
+Ck("FS3b 로그(개수만)·진행 툴팁 / 번호 원문 없음", HasLog("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 넣을 계약 3개 · 보이는 계약 3개 · 총 3건") && HasTip("🚀 [Shift+F2] 계약 3개 입력 중") && !HasTip("첫 번호만")   ; (0.6.0 UI/UX 툴팁 정리: 첫 번호만은 로그에)
     && HasLog("F2   Shift+F2 - 구독계약번호 칸에는 첫 번호만 (번호 모두는 이력셋 {계약번호}·물결 메뉴 계약번호)")
     && NoNumberInLogs() && !HasLog("가려진 계약"))
 PopupManager.Close()
@@ -1479,7 +1513,8 @@ SetupCsms(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "
 ProcessStep3_Salesforce("multi")
 Ck("FS4 해지·만기 뺌 + 가려진 계약 있음(총 5 > 화면 3) -> 알리고 진행", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000001 25000003"
     && HasLog("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 계약번호 · 넣을 계약 2개 · 해지·만기 1개 뺌 · 보이는 계약 3개 · 총 5건")
-    && HasLog("F2   가려진 계약 있음 (목록 5건 중 화면 3건)") && HasTip("🚀 [Shift+F2] 계약 2개 입력 중 · 구독계약번호 칸에는 첫 번호만 · 가려진 계약 있음(목록 5건 중 화면 3건) · 해지·만기 1개 뺌") && Typed[1] == "25000001", CurrentContractNo)
+    && HasLog("F2   가려진 계약 있음 (목록 5건 중 화면 3건)") && HasTip("🚀 [Shift+F2] 계약 2개 입력 중 (가려진 계약 있음 - 목록 확인)") && !HasTip("해지·만기")   ; (0.6.0 UI/UX 툴팁 정리: 경고만 짧게 - 개수는 로그에)
+    && Typed[1] == "25000001", CurrentContractNo)
 PopupManager.Close()
 SetupCsms(MkPk(Three, "c1", "2"))
 ProcessStep3_Salesforce("multi")
@@ -1507,7 +1542,7 @@ Ck("FS9 (대조) F2 하나 입력 확인 실패 -> 예전 이유·할 일 그대
 SetupCsms(MkPk([{ no: "25000001", prod: "공기청정기" }], "c1", "1"))
 ProcessStep3_Salesforce("multi")
 Ck("FS10 Shift+F2 D4(매핑 없는 제품군) -> 할 일 '… 넣은 뒤 Shift+F2 - …' + 작업 이름 '(Shift+F2)'", LastStop().reason == "제품매핑에 없는 제품군"
-    && LastStop().todo == "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 CSMS 탭에서 Shift+F2 - 제품군은 CSMS 계약 목록에서 확인"   ; (0.2.1 점검 gap-3: CSMS가 F2 뒤에만 있으면 붙임)
+    && LastStop().todo == "물결 [F9] 제품매핑에 넣고 저장 뒤 CSMS 탭에서 Shift+F2" && StrLen(LastStop().todo) <= 40   ; (0.2.1 점검 gap-3 / 0.6.0 UI/UX T9: Shift+F2로 바꾼 글도 40자 안 - 검증 의견)
     && Begun.Length == 1 && Begun[1] == "F2 상담입력 1부 (Shift+F2)", LastStop().todo)
 SetupCsms(MkPk(Three, "c1", "3"))
 ActivateRet := false
@@ -1534,11 +1569,11 @@ Ck("FS12 F2Stop 바꿈: 1부(Shift+F2)만 · 'F2 다시'·'(F1~F4)' 섞임 · �
 SetupCsms(MkPk(Three, "c1", "3"))
 ProcessStep3_Salesforce("multi")
 Ck("FS13 CSMS 길 -> 작업 시작 뒤 KeptToRun 1번 (이름·태그) + 증상 툴팁 [Shift+F2]", FakeScan.keptRun.Length == 1 && FakeScan.keptRun[1] == "ScanCsmsContracts|CSMS계약|1"
-    && HasTip("📋 [Shift+F2] 증상 선택"), FakeScan.keptRun.Length ? FakeScan.keptRun[1] : "없음")
+    && HasTip("ℹ️ [Shift+F2] 증상 선택"), FakeScan.keptRun.Length ? FakeScan.keptRun[1] : "없음")
 PopupManager.Close()
 Setup1()
 ProcessStep3_Salesforce()
-Ck("FS13b (대조) CSMS 탭 아님 -> KeptToRun 없음 · 증상 툴팁 [F2]", FakeScan.keptRun.Length == 0 && HasTip("📋 [F2] 증상 선택"), FakeScan.keptRun.Length)
+Ck("FS13b (대조) CSMS 탭 아님 -> KeptToRun 없음 · 증상 툴팁 [F2]", FakeScan.keptRun.Length == 0 && HasTip("ℹ️ [F2] 증상 선택"), FakeScan.keptRun.Length)
 PopupManager.Close()
 ; f1doc-3: 새 멈춤 이유는 숫자가 실사용판 멈춤 툴팁 40자 안에 (두 자리 수도)
 twelve := []
@@ -1629,7 +1664,7 @@ PopupManager.Close()
 SetupCsms(MkPk([{ no: "25000001", prod: "정수기", h: 38, del: true }, { no: "25000002", prod: "정수기" }, { no: "25000003", prod: "정수기" }], "c1", "3"))
 ProcessStep3_Salesforce("multi")
 Ck("FS17 하이라이트 계약 해지·만기 -> 칸에는 하이라이트 계약(25000001) · 기억은 셋 다 (해지 포함)", LastRun() == "완료(증상 선택 팝업으로)" && Typed[1] == "25000001" && CurrentContractNo == "25000001 25000002 25000003"
-    && HasTip("해지·만기 1개 포함")
+    && HasLog("해지·만기 1개 포함(하이라이트가 해지·만기)") && !HasTip("해지·만기")   ; (0.6.0 UI/UX 툴팁 정리: 개수는 로그에)
     , Typed.Length ? Typed[1] : "넣은 글 없음")
 PopupManager.Close()
 SetupCsms(MkPk([{ no: "25000001", prod: "정수기" }], "c1", "1"))
@@ -1652,17 +1687,17 @@ ProcessStep3_Salesforce("multi")
 Ck("FS16b (대조) 받아 시작한 Shift+F2는 여기서 풀지 않음 (작업 끝 KeyQueueOnEnd·받는 Shift 누름이 풂 - t10)", KeyQ.dupBlock && LastRun() == "완료(증상 선택 팝업으로)")
 KeyQ.dupBlock := false
 PopupManager.Close()
-; 0.2.0 진단 (조정자 2026-11-04): 탭 전환 끝내 실패 -> 멈추기 전 진단 한 번 (동작 그대로 - 0 돌려줌) / 확인되면 진단 없음
+; 탭 전환 끝내 실패 -> 0(멈춤 그대로) + 실패 로그 (0.6.0 사용자 선택 H2-3: 멈추기 전 진단 로그 줄은 뺌)
 ResetAll()
-IsMacroRunning := true, DiagCalls := []
+IsMacroRunning := true
 FakeScan.drawerFn := () => { isSearchOpen: true, utilityBtn: 0, prodTab: 0, sympTab: Rc({ tag: "symp", selected: 1 }), searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0 }
 r := WaitDrawerTabSwitch(1, "sympTab", A_TickCount, 200)
-Ck("DG6 탭 선택 1인데 Search 칸 없음 -> 0(멈춤 그대로) + 실패 로그 + 진단 1번(sympTab)", r == 0 && DiagCalls.Length == 1 && DiagCalls[1] == "sympTab"
-    && HasLog("UIA  검색 도구 탭 전환 실패: sympTab (선택상태 1)"), DiagCalls.Length)
-DiagCalls := []
+Ck("DG6 탭 선택 1인데 Search 칸 없음 -> 0(멈춤 그대로) + 실패 로그 · 진단 줄 없음 (H2-3)", r == 0
+    && HasLog("UIA  검색 도구 탭 전환 실패: sympTab (선택상태 1)") && !HasLog("서랍 입력칸 진단"))
+Logs := []
 FakeScan.drawerFn := () => { isSearchOpen: true, utilityBtn: 0, prodTab: 0, sympTab: Rc({ tag: "symp", selected: 1 }), searchInput: Rc({ tag: "search" }), saveBtn: 0, aiBtn: 0, aiOutside: 0 }
 r := WaitDrawerTabSwitch(1, "sympTab", A_TickCount, 200)
-Ck("DG7 (대조) 전환 확인 -> 진단 없음", IsObject(r) && DiagCalls.Length == 0)
+Ck("DG7 (대조) 전환 확인 -> 실패 로그 없음", IsObject(r) && !HasLog("탭 전환 실패"))
 IsMacroRunning := false
 
 Out("== 합계: 통과 " PassN " / 실패 " FailN " ==")

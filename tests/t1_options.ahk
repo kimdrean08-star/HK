@@ -4,7 +4,8 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Requires AutoHotkey v2.0
 ; [1단계 흉내 실행] [옵션] 새 키 4개 - 실제 salesforce_auto_v7.ahk에서 뗀 OptionSpecs·ParseOptions·OptionValue·ApplyOptions (t1o_blocks.ahk)
 #Include %A_ScriptDir%\t1o_blocks.ahk
-global HudAlpha := 170, HudGui := "", DefaultSearchTerm := "정수기", RecommendWaitSec := 20, LogEnabled := true, LogEnabledIni := true, LogKeepDays := 14
+global HudAlpha := 170, HudGui := "", RecommendWaitSec := 20, LogEnabled := true, LogKeepDays := 14
+global OptCurrent := Map(), AgentName := "", PayLineText := ""   ; 0.6.0
 global HudFontSize := 14   ; 7.7.2 [옵션] HUD글자크기
 global HudAlphaUser := 0   ; 0.1.0 HUD 설정 창 투명도 (0 = 없음)
 global HudFontUser := 0    ; 0.3.0 HUD 설정 창 글자 크기 (0 = 없음)
@@ -60,7 +61,7 @@ P("   경고 문구:" Warns(r))
 r := ParseOptions("처리결과 = 가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다")
 Check("처리결과 31자 -> 기본 + 경고", r.data["처리결과"] "/" r.warnings.Length, "기타_기타/1")
 r := ParseOptions("로그 = 모름")
-Check("로그 잘못된 값 -> 줄 없음 처리", r.data.Has("로그") "/" r.warnings.Length, "0/1")
+Check("로그 잘못된 값 -> 기본 켜기 + 경고 (0.6.0 - 예전: 줄 없음 처리)", r.data["로그"] "/" r.warnings.Length, "1/1")
 
 ; 4) 줄 없음 -> 기본값 (OptionValue)
 Check("처리결과 줄 없음 -> 기타_기타", OptionValue(Map(), "처리결과"), "기타_기타")
@@ -102,33 +103,27 @@ ApplyOptions(Map("같은키간격", 300))
 Check("KeyQ.dupMs 300 + 요약 줄", KeyQ.dupMs "/" (InStr(Logged[Logged.Length], "· 같은키간격 300") > 0), "300/1")
 ApplyOptions(Map())
 Check("KeyQ.dupMs 기본 150 (0.0.1 - 예전 300)", KeyQ.dupMs, 150)
-; 8) [옵션] HUD글자크기 (7.7.2 사용자 2026-11-02 - 기본 14, 8~24, 다음 HUD 만들 때(F12) 반영)
-Check("HUD글자크기 줄 없음 -> 14", OptionValue(Map(), "HUD글자크기"), 14)
-r := ParseOptions("HUD 글자 크기 = 18")
-Check("HUD글자크기 18 받음", r.data["HUD글자크기"] "/" r.warnings.Length, "18/0")
-r := ParseOptions("HUD글자크기 = 40")
-Check("HUD글자크기 40 -> 기본 14 + 경고", r.data["HUD글자크기"] "/" r.warnings.Length, "14/1")
-ApplyOptions(Map("HUD글자크기", 12))
-Check("HudFontSize 12 + 요약 줄", HudFontSize "/" (InStr(Logged[Logged.Length], "· HUD글자크기 12") > 0), "12/1")
+; 8) 0.6.0 (사용자 2026-11-06): 'HUD투명도'·'HUD글자크기' 키를 뺌 (설정 창 화면 탭 값 하나 - [HUD]) -> 이제 모르는 키 (경고 + 무시)
+r := ParseOptions("HUD투명도 = 200`nHUD글자크기 = 18")
+Check("HUD투명도·HUD글자크기 -> 모르는 키 경고 2건·값 없음", r.data.Count "/" r.warnings.Length, "0/2")
+Check("HudAlphaPick: 설정 창 값 있음·없음 (투명도·글자 기본값 고르기)", HudAlphaPick(225, 90) "/" HudAlphaPick(225, 0) "/" HudAlphaPick(14, 18), "90/225/18")
+; 9) 0.6.0 새 키 상담사·납부방법줄 / 로그 기본 켜기
+Check("상담사 줄 없음 -> 빈칸 / 납부방법줄 줄 없음 -> 기본 문구 / 로그 줄 없음 -> 켜기", "[" OptionValue(Map(), "상담사") "]/" OptionValue(Map(), "납부방법줄") "/" OptionValue(Map(), "로그"), "[]/{제품군} 납부방법 변경 완료 하였습니다./1")
+r := ParseOptions("상담사 = 김드린`n납부방법줄 = {제품군} 결제 수단 변경 완료")
+Check("상담사·납부방법줄 받음", r.data["상담사"] "/" r.data["납부방법줄"] "/" r.warnings.Length, "김드린/{제품군} 결제 수단 변경 완료/0")
+r := ParseOptions("상담사 = 가나다라마바사아자차카타파하가나다라마바사")
+Check("상담사 21자 -> 기본(빈칸) + 경고", "[" r.data["상담사"] "]/" r.warnings.Length, "[]/1")
+r := ParseOptions("납부방법줄 =")
+Check("납부방법줄 빈 값 -> 기본 문구 (경고 없음)", r.data["납부방법줄"] "/" r.warnings.Length, "{제품군} 납부방법 변경 완료 하였습니다./0")
+Logged := []
+ApplyOptions(Map("상담사", "김드린", "납부방법줄", "{제품군} 결제 수단 변경 완료"))
+Check("ApplyOptions -> AgentName·PayLineText·OptCurrent", AgentName "/" PayLineText "/" OptCurrent.Count, "김드린/{제품군} 결제 수단 변경 완료/2")
+Check("요약 줄: 상담사는 글자 수만 (이름 없음)·납부방법줄 고침", (InStr(Logged[Logged.Length], "· 상담사 3자 · 납부방법줄 고침") > 0 && !InStr(Logged[Logged.Length], "김드린")) ? 1 : 0, 1)
 ApplyOptions(Map())
-Check("HudFontSize 기본 14", HudFontSize, 14)
-; 9) 0.1.0 HUD 설정 창 투명도 (사용자 2026-11-02): hud_config.ini에 저장 값이 있으면 [옵션] HUD투명도보다 우선 (요약 줄에 '안 씀')
-ApplyOptions(Map("HUD투명도", 200))
-Check("저장 값 없음 -> [옵션] HUD투명도 200", HudAlpha "/" (InStr(Logged[Logged.Length], "· HUD투명도 200 ·") > 0), "200/1")
-HudAlphaUser := 120
-ApplyOptions(Map("HUD투명도", 210))
-Check("저장 값 120 -> HudAlpha 120 (옵션 210은 안 씀) + 요약 줄 '안 씀'", HudAlpha "/" (InStr(Logged[Logged.Length], "· HUD투명도 210(안 씀 - HUD 설정 창 값 120) ·") > 0), "120/1")
+Check("되돌림: 상담사 빈칸·납부 기본", "[" AgentName "]/" PayLineText, "[]/{제품군} 납부방법 변경 완료 하였습니다.")
+Check("요약 줄: 상담사 (빈칸)·납부방법줄 기본", InStr(Logged[Logged.Length], "· 상담사 (빈칸) · 납부방법줄 기본") > 0, true)
+ApplyOptions(Map("로그", false))
+Check("로그 끄기 -> LogEnabled 거짓", LogEnabled, false)
 ApplyOptions(Map())
-Check("저장 값 120 + 옵션 줄 없음 -> 그대로 120", HudAlpha, 120)
-HudAlphaUser := 0
-ApplyOptions(Map())
-Check("저장 값 없음 + 옵션 줄 없음 -> 기본 225", HudAlpha, 225)
-Check("HudAlphaPick: 저장 값 있음·없음", HudAlphaPick(225, 90) "/" HudAlphaPick(225, 0), "90/225")
-; 10) 0.3.0 HUD 설정 창 글자 크기 (사용자 2026-11-06): 저장 값이 있으면 요약 줄에 '안 씀' (투명도와 같은 표기 - 다음 HUD 만들 때 저장 값을 씀)
-HudFontUser := 18
-ApplyOptions(Map("HUD글자크기", 16))
-Check("저장 글자 18 + 옵션 16 -> 요약 줄 'HUD글자크기 16(안 씀 - HUD 설정 창 값 18)' (HudFontSize는 옵션 값 - [기본값]이 씀)", HudFontSize "/" (InStr(Logged[Logged.Length], "· HUD글자크기 16(안 씀 - HUD 설정 창 값 18)") > 0), "16/1")
-HudFontUser := 0
-ApplyOptions(Map())
-Check("저장 값 없음 -> 요약 줄에 '안 씀' 없음", (InStr(Logged[Logged.Length], "HUD글자크기 14") > 0 && !InStr(Logged[Logged.Length], "안 씀 - HUD 설정 창 값 18")) ? 1 : 0, 1)
+Check("로그 기본 켜기 (0.6.0 - 예전 hud_config.ini [Debug] Log)", LogEnabled, true)
 ExitApp(0)

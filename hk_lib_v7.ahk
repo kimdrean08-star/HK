@@ -2,29 +2,30 @@
 ; ==========================================================
 ; [HK 라이브러리] 원본 hk_lib_v7.ahk -> 배포본 배포\HK_lib.ahk -> 업무 PC HK_lib.ahk  (v7 2026-10-24, design_split 4장·6-1 + design_review B11)
 ;  - 한 번 세팅하고 거의 안 고치는 기반만 둠: 조건 대기·대기배율·고객 정보 가림·키/클립보드·붙여넣기 확인·커서 확인
-;    ·창/파일/글자 도구·상담 창/소프트폰 창 찾기·SafeClick·화면 읽기 엔진(UIAHelper)·설정 파일 틀(ConfigFile)
+;    ·창/파일/글자 도구·상담 창/소프트폰 창 찾기·SafeClick·화면 읽기 엔진(UIAHelper)·설정 읽기 틀(ConfigFile)·설정 값 한 줄 바꾸기(IniTextEncode/Decode)
 ;  - 7.5.0 (사용자 2026-10-27): 자주 고치는 화면 글·기록(툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)은 실행 파일 [파트 0]으로 옮김
 ;    -> 툴팁·멈춤 안내·로그를 고쳐도 HK.ahk만 옮기면 됨 (이 파일은 L3~L7·조건 대기를 고칠 때만 판을 올림)
 ;  - 0.0.1 (2026-11-02 사용자 '0.0.1부터 다시'): 7.5.0과 내용 같음 - 판 번호만 새로 시작 (실행 파일과 함께 0.0.1)
+;  - 0.1.0 (2026-11-06 사용자 '설정 창 하나로 모든 설정' - 실행 파일 0.6.0): L7 ConfigFile이 파일 경로 대신 원본 함수(srcFn)를 받음 + 설정 값 한 줄 바꾸기 IniTextEncode/Decode
 ;  - 화면 요소 이름·실측 위치·업무 규칙·흐름·팝업·HUD·단축키는 실행 파일(HK.ahk)에 둠
 ;  - 혼자 실행하지 않음: 실행 파일이 맨 위에서 #Include로 불러옴 (이 파일 맨 위 코드는 그 #Include 줄 자리에서 실행됨)
 ;  - Ctrl+F: '## [라이브러리 L' 로 구역 이동 (L1 조건 대기·대기배율 / L2 고객 정보 가림 / L3 키·클립보드·붙여넣기·커서 / L4 창·파일·글자
-;    / L5 SafeClick / L6 화면 읽기 엔진 / L7 설정 파일 틀) - 실행 파일은 '## [파트'
+;    / L5 SafeClick / L6 화면 읽기 엔진 / L7 설정 읽기 틀·한 줄 바꾸기) - 실행 파일은 '## [파트'
 ;  - [약속] 이 파일이 실행 파일에 기대는 이름 - 실행 파일에 꼭 있어야 함 (이름·인자를 바꾸면 이 목록과 실행 파일을 함께 고침)
 ;     · Log(msg, rawTail := "")                    : 실행 로그 한 줄 (StepWaitLog의 WAIT 줄·붙여넣기 확인 안 됨·LogOnce·화면 읽기 엔진·설정 형식 경고 - 7.5.0)
 ;     · StopForBgClickFail(target, why)            : SafeClick이 못 눌렀을 때 멈춤 (안내창 + 비상 중지 - 7.5.0)
 ;     · StopForFocusLost(nowHwnd, beforeClick := false) : SafeClick 앞뒤로 다른 창이 앞에 있을 때 멈춤 (안내창 + 비상 중지 - 7.5.0)
-;     · ConfigNotice.AddWarnings(label, warnings)  : ConfigFile.Load의 설정 형식 경고 확인창
+;     · ConfigNotice.AddWarnings(label, warnings)  : ConfigFile.Load의 설정 형식 경고 (실행 파일 0.6.0부터 할 일 없음 - 경고는 이 파일이 로그에 남김, 약속 이름만 그대로)
 ;    (7.5.0: ScriptVersion·EmergencyStopMacro·LoadOptions는 옮긴 함수만 써서 이 목록에서 뺌)
 ;  - [약속] 실행 파일이 값을 넣는 이 파일의 전역 (실행 파일 함수 안에서 'global 이름'으로 선언하고 값만 바꿈 - 초기값은 여기서만):
 ;     WaitScale·StepLogOn(ApplyOptions) · TargetChromeHwnd·SoftphoneChromeHwnd(창 등록·LoadSessionState) · LastPasteTick(EmergencyStopMacro가 읽고 비움)
 ;     · IsMacroRunning·MacroName·MacroStep(켜고 끄기는 실행 파일 BeginMacro·SetStep·EndMacro·전역 오류·비상 중지만 - 이 파일은 읽기만)
-;    (7.5.0: LogEnabled·IsConfirming·BgStopNote·StopFactsFn 등 [파트 0]만 쓰는 전역 13개는 실행 파일 맨 위 [화면 글·기록 전역]으로 옮김)
+;    (7.5.0: LogEnabled·IsConfirming·BgStopNote 등 [파트 0]만 쓰는 전역 13개는 실행 파일 맨 위 [화면 글·기록 전역]으로 옮김 - 0.6.0에서 그중 StopFactsFn을 빼 12개)
 ;  - 이 파일의 함수·클래스와 같은 이름을 실행 파일에 다시 만들지 않음 (불러오기 오류)
 ;    / 아래 전역에 실행 파일에서 'global 이름 := 값'을 다시 쓰지 않음 (오류 없이 나중 값이 조용히 이김 - 개발 PC 시험 2026-10-23 t12)
 ;  - 단축키·#HotIf·타이머 시작 코드를 두지 않음 (맨 위 실행 코드는 판·인코딩 점검·전역 초기값·GroupAdd뿐)
 ; ==========================================================
-global HKLibVersion := "0.0.1"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
+global HKLibVersion := "0.1.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일도 따로 점검 (두 파일은 따로 저장되므로 - 원자료 notes base) ----------
 ;  - ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패 -> 원인을 알리고 끝냄 (실행 파일의 판 확인보다 먼저 돎)
@@ -222,12 +223,17 @@ ReleaseModifiers(relMs := 50, alwaysWait := false) {
 ; 선택 영역 복사 (한 번만 - 안 되면 "" -> 호출부가 멈춤)
 ;  - v7 (2026-10-23, 결정 c13 빼기): 1차 실패 시 물리 키 방식으로 다시 복사하던 1회 재시도를 뺌 (왜 안 됐는지는 오류 파일로 보고 고침)
 ;  - ClipWait는 대기배율을 곱하지 않음 (클립보드 응답 - 화면 준비 대기가 아님)
+;  - 0.1.0 사용자 선택 D5 (2026-11-07 '추천대로'): 클립보드를 열지 못하는 등 오류가 나면 "" (예전: AutoHotkey 오류 창 - 보안 프로그램이 클립보드를 잡은 순간)
+;    -> 호출부는 '복사 응답 없음'과 같은 길 (F2 계약번호 셀 = 2차 클립보드 분석·#106 멈춤 / 제품군 셀 = '제품군 셀 읽기 실패' 멈춤)
 CopySelection(timeout := 0.4) {
-    A_Clipboard := ""
-    Send("^c")
-    if !ClipWait(timeout)
+    try {
+        A_Clipboard := ""
+        Send("^c")
+        if !ClipWait(timeout)
+            return ""
+        return Trim(A_Clipboard, " `t`r`n")
+    } catch
         return ""
-    return Trim(A_Clipboard, " `t`r`n")
 }
 
 ; ==========================================================
@@ -403,7 +409,7 @@ WaitFocus(want, wantCt := 50004, &info := "", timeoutMs := 1000) {
 }
 
 ; ##########################################################
-; ## [라이브러리 L4] 창 · 파일 · 글자 도구 (상담 창·소프트폰 창 찾기 · 메모장 본문 · 창 제목 바뀜)
+; ## [라이브러리 L4] 창 · 파일 · 글자 도구 (상담 창·소프트폰 창 찾기 · 창 제목 바뀜)  (0.1.0 전반 점검 D3: 안 쓰이던 메모장 본문 도구 NotePasted·NoteEditCtl·NoteBodyIds를 뺌)
 ; ##########################################################
 
 ; ==========================================================
@@ -507,76 +513,13 @@ GetSoftphoneChromeHwnd() {
     return 0
 }
 
-; 메모장 본문이 붙여넣기 전과 달라졌고, 맨 앞이 기록한 줄이며, 나머지가 붙여넣기 전 본문 그대로인지 (= 맨 위에 끼워 넣어짐)
-;  - 맨 윗줄이 이미 같은 기록 줄(같은 고객 재인입)일 때 커서가 본문 중간에 남아 다른 위치에 붙은 것을 '성공'으로 보지 않도록
-;  - ctl: 본문 컨트롤 HWND 또는 이름 / before·t는 같은 방식(ControlGetText)으로 읽어 줄바꿈 표현 차이 없음
-NotePasted(ctl, hwnd, before, line) {
-    try {
-        t := ControlGetText(ctl, "ahk_id " hwnd)
-        return (t != before && InStr(t, line) == 1
-            && (before == "" || (StrLen(t) > StrLen(before) && SubStr(t, -StrLen(before)) == before)))
-    }
-    return false
-}
-
-; 메모장 본문 컨트롤 중 화면에 보이는 것의 HWND와 화면 영역 (Win11 신형 RichEditD2DPT / 구형 Edit, 크기가 작거나 숨은 탭 컨트롤 제외)
-;  - 못 찾으면 0 (호출부는 기존 클릭 지점·기존 컨트롤 이름 사용) / 예외를 밖으로 내지 않음
-NoteEditCtl(noteHwnd) {
-    hwnds := []
-    try hwnds := WinGetControlsHwnd("ahk_id " noteHwnd)
-    for prefix in ["RichEditD2DPT", "Edit"] {
-        for h in hwnds {
-            try {
-                if (SubStr(WinGetClass("ahk_id " h), 1, StrLen(prefix)) != prefix || !DllCall("IsWindowVisible", "Ptr", h))
-                    continue
-                rc := Buffer(16, 0)
-                if !DllCall("GetWindowRect", "Ptr", h, "Ptr", rc)
-                    continue
-                x := NumGet(rc, 0, "Int"), y := NumGet(rc, 4, "Int")
-                w := NumGet(rc, 8, "Int") - x, hh := NumGet(rc, 12, "Int") - y
-                if (w > 40 && hh > 30)
-                    return { hwnd: h, x: x, y: y, w: w, h: hh }
-            }
-        }
-    }
-    return 0
-}
-
-; 본문 컨트롤 식별 순서: 화면에 보이는 본문(HWND) -> Win11 신형 메모장 -> 구형 메모장
-NoteBodyIds(eb) => eb ? [eb.hwnd, "RichEditD2DPT1", "Edit1"] : ["RichEditD2DPT1", "Edit1"]
-
 ; 창 제목이 t0와 달라졌는지 (창이 사라졌으면 true -> 대기 종료)
 WinTitleChanged(hwnd, t0) {
     try return WinGetTitle("ahk_id " hwnd) != t0
     return true
 }
 
-; 텍스트 파일 읽기: BOM이 있으면 그 형식 / BOM 없는 UTF-8로 읽을 수 없으면 ANSI(CP949) (예전 메모장 기본 저장 형식 대비)
-;  - UTF-8 파일은 기존 FileRead(..., "UTF-8")과 같은 내용을 돌려줌
-;  - v7 (2026-10-23): 판별한 형식을 돌려주던 &enc 인자를 뺌 (ANSI 저장 기록 줄 - 결정 c58로 빠짐) / 업무.txt 디스크 읽기(c17)도 빠져 쓰는 곳은 ConfigFile 하나
-ReadTextAuto(path) {
-    buf := FileRead(path, "RAW")
-    n := buf.Size
-    if (n == 0)
-        return ""
-    if (n >= 3 && NumGet(buf, 0, "UShort") = 0xBBEF && NumGet(buf, 2, "UChar") = 0xBF)    ; UTF-8 BOM (EF BB BF)
-        return (n > 3) ? StrGet(buf.Ptr + 3, n - 3, "UTF-8") : ""
-    if (n >= 2 && NumGet(buf, 0, "UShort") = 0xFEFF)                                      ; UTF-16 LE BOM (FF FE)
-        return (n > 2) ? StrGet(buf.Ptr + 2, (n - 2) // 2, "UTF-16") : ""
-    ; MB_ERR_INVALID_CHARS(8): UTF-8로 맞지 않는 바이트가 있으면 0 -> ANSI(CP949)로 읽음
-    if !DllCall("MultiByteToWideChar", "UInt", 65001, "UInt", 8, "Ptr", buf, "Int", n, "Ptr", 0, "Int", 0)
-        return StrGet(buf, n, "CP949")
-    return StrGet(buf, n, "UTF-8")
-}
-
-; 외부 파일 I/O 락 충돌 방지 안전 스탬프 확인 (파일 수정 시각+크기 - 파일이 없거나 못 읽으면 "")
-SafeGetFileStamp(filePath) {
-    try {
-        if FileExist(filePath)
-            return FileGetTime(filePath, "M") "_" FileGetSize(filePath)
-    }
-    return ""
-}
+; (0.1.0 2026-11-06: 설정 텍스트 파일 읽기(ReadTextAuto)·파일 스탬프(SafeGetFileStamp)를 뺌 - 실행 파일 0.6.0부터 HK_설정.txt를 읽지 않음, 설정은 HK_config.ini + 스크립트 기본값)
 
 ; 숫자 문자열 -> 1 이상의 정수 (실패 시 기본값)
 ToIndex(v, def := 1) {
@@ -672,7 +615,7 @@ TargetPoint(t, &x, &y) {
 ;       (스위치 stateCacheOK - 개발 PC 크롬 비교 시험(10단계) 전에는 false = 모든 상태 읽기가 실시간, v6와 같음)
 ;    ② 요소 감싸개(UIAEl)·스캔 결과(UIAScan)·조건/패턴/목록은 ComValue: 다 쓰면 저절로 놓임 (손으로 놓는 ObjRelease 줄이 없음 - 해제 두 번·빠짐 막기)
 ;       남는 손 해제는 UIAEl.__Delete·UIAEl.Borrow·WakeChromeAccessibility(oleacc 객체 - 검토 지적 #35)뿐
-;  - 가져오지 않음: UIA-v2 Click() 순서(실측으로 정한 ClickAction 순서 유지), 기본 시간 한도(우리 3초·5초), 크롬 깨우기(우리 150ms 한도)
+;  - 가져오지 않음: UIA-v2 Click() 순서(실측으로 정한 ClickAction 순서 유지), 기본 시간 한도(옛 3초·5초 - 7.1.0부터 한도 없음), 크롬 깨우기(우리 150ms 한도)
 
 ; 같은 글은 실행 동안 1번만 로그 (조건 필터를 못 만듦 등 - 매 스캔 같은 줄이 쌓이지 않게, design_review B22-5)
 LogOnce(text) {
@@ -973,7 +916,7 @@ class UIAHelper {
     ; 하위 요소 목록 (캐시 요청과 함께 1번에 - FindAllBuildCache) / 반환 ComValue 목록 또는 0
     ;  - cond: 조건 필터 (0이면 받지 않음 - c33: 전체 스캔으로 대신하지 않음)
     ;  - kind: 캐시 종류 (CacheReq) - v7 (c33): 캐시 FindAll이 실패하면 캐시 없는 FindAll로 다시 받지 않음
-    ;          (덤으로 응답 없는 크롬에서 요청 한도 5초를 두 번 기다리던 일이 없어짐)
+    ;          (덤으로 응답 없는 크롬에 같은 요청을 두 번 보내 기다리던 일이 없어짐 - 0.6.0 전반 점검 D7: 예전 '요청 한도 5초'는 7.1.0부터 없음, 응답이 올 때까지 기다림)
     static FindAllElements(rootEl, cond, kind := "base") {
         if (!rootEl || !cond)
             return 0
@@ -1777,7 +1720,8 @@ class UIAHelper {
     ;   1. targets(rc 배열 - rc.ref가 있는 것)가 있으면 스캔 없이 그 요소만 (SafeClick 실패 - 누르려던 요소)
     ;   2. 아니면 cts 종류로 좁힌 스캔 1회 (태그 '진단', 캐시 "dump") - 글자 50020은 넘겨받아도 뺌
     ;      [진단 생략] 같은 창의 직전 화면 읽기가 실패(lastLen < 0 && lastHwnd == hwnd)면 스캔하지 않고 '생략' 한 줄
-    ;      (응답 없는 크롬에 요청 한도 5초짜리 스캔을 다시 보내 멈춤 안내·클립보드 복원이 늦어지지 않게 - 검토 지적 #15·#40)
+    ;      (응답 없는 크롬에 스캔을 다시 보내 멈춤 안내·클립보드 복원이 늦어지지 않게 - 검토 지적 #15·#40 / 0.6.0 전반 점검 D7: UIA 호출 시간 한도는 7.1.0부터 없음 -
+    ;       응답 없는 크롬이면 끝날 때까지 기다리므로, 이 '직전 읽기가 실패면 생략' 규칙만 진단 스캔을 막음)
     ;   3. 둘 다 없으면 '넘겨받은 것 없음'
     ;   + focus: 지금 커서가 있는 요소를 맨 앞에 한 줄 (F2 - 키 입력 전 커서 확인에서 멈춤, design_review B7)
     ;  종류 스캔 길의 모양 (2026-10-26 - DumpByType):
@@ -1805,7 +1749,7 @@ class UIAHelper {
     ; ----------------------------------------------------------
     static dumpUntil := 0        ; DumpEls 실시간 읽기 한도 (A_TickCount) - 0 = 실시간 읽기 안 함 (DumpEls 밖에서는 늘 0)
     static DumpLive() => (A_TickCount < this.dumpUntil)
-    ; 실시간 읽기 한 번(t0부터)이 1초를 넘었으면 남은 실시간 읽기를 모두 그만 (응답 없는 창 - 호출마다 요청 한도 5초까지 기다릴 수 있음)
+    ; 실시간 읽기 한 번(t0부터)이 1초를 넘었으면 남은 실시간 읽기를 모두 그만 (응답 없는 창 - 호출마다 응답이 올 때까지 기다림, 7.1.0부터 호출 시간 한도 없음 - 0.6.0 전반 점검 D7)
     static slowSeq := 0          ; DumpTook이 응답 느린 창을 본 횟수 (3차 점검 T5 - 끼어든 DumpEls가 본 느림을 바깥에도 남김 / 시각은 같은 틱에 겹칠 수 있어 횟수로)
     static DumpTook(t0) {
         if (A_TickCount - t0 > 1000)
@@ -1952,7 +1896,7 @@ class UIAHelper {
             out.Push(MaskDigits("읽기: 종류 " ctText " / 화면 읽기 실패 / " scanMs " ms"))
             return
         }
-        if (this.dumpUntil)                                     ; 시간 한도는 스캔 뒤부터 (스캔은 UIA 요청 한도 5초가 따로 막음 - design_core 1.6)
+        if (this.dumpUntil)                                     ; 시간 한도는 스캔 뒤부터 (0.6.0 전반 점검 D7: 스캔 자체에는 시간 한도가 없음 - 7.1.0부터 UIA 호출 한도를 쓰지 않아 응답 없는 크롬이면 끝날 때까지 기다림 / 직전 읽기 실패면 위 '진단 생략')
             this.dumpUntil := A_TickCount + budgetMs
         onN := 0, skipped := 0, notRead := 0
         rows := []                                              ; 긴 줄 후보 (찾던 것이 없을 때 - 라벨·화면 안·문서 순)
@@ -2299,72 +2243,50 @@ class UIAHelper {
 }
 
 ; ##########################################################
-; ## [라이브러리 L7] 설정 파일 읽기 틀 (ConfigFile - 바뀐 때만 읽기 · 구역 잘라내기)
+; ## [라이브러리 L7] 설정 읽기 틀 (ConfigFile - 바뀐 때만 읽기) · 설정 값 한 줄 바꾸기 (IniTextEncode/Decode · IniFieldsPack/Unpack)
 ; ##########################################################
 
 ; ==========================================================
-; [설정 관리 (ConfigFile)] 제품매핑 / 이력셋 / 증상목록 / 발송문구 / [옵션](선택 구역) 공통 처리
-;  - 설정 원본: 같은 폴더의 HK_설정.txt (일반 텍스트, "===== [구역이름] =====" 줄로 구역이 나뉨)
-;  - 수정시각+크기 스탬프가 바뀐 경우에만 다시 읽음 -> 설정 구역을 저장하면 다시 실행하지 않아도 다음 사용 때 반영
-;  - 구역 내용을 parseFn에 넘김 -> { data, warnings } 반환, applyFn이 전역 변수에 반영 (true면 '읽음'으로 기억 / false면 다음 호출에 다시 읽음 - 예: 증상목록이 비어 있음)
-;    (구역 줄이 없으면 parseFn 대신 emptyFn() 빈 값 + 경고 -> applyFn이 기본값 유지 여부를 정함)
-;  - 형식이 잘못된 줄은 실행 로그에 기록하고 확인창으로 안내 (ConfigNotice.AddWarnings - 실행 파일 약속 함수 / 내용이 바뀔 때까지 1회, 매크로 실행 중이면 끝난 뒤)
-;  - 사용: Configs.Product.Load() 등 (파일 변경 시에만 재파싱, 미변경 시 0ms)
-;  - opts (선택 - 객체, v7 design_cfg 2.1): 구역 이름에 따른 갈래(v6 '옵션'·'제품매핑' 비교)를 등록 때 넘기는 값으로 옮김 -> 이 틀은 구역 이름을 모름
-;     · optional: true = 구역 줄이 없어도 경고하지 않음 ([옵션] - 개선사항 2-3)
-;     · missText: 구역 줄이 없을 때 경고 문구 (생략하면 "… 줄이 없어 기본값을 사용합니다")
-;     · missFn  : 구역 줄이 없을 때 파일 전체 글을 받아 덧붙일 경고 1건(없으면 "")을 돌려주는 함수 ([옵션]의 StrayOptionLinesNote - 검토 지적 #16)
-;  - v7 결정 (2026-10-23): c54 '코드가 붙여넣어진 설정' 감지(정적 표시·구역 이름 목록 함수)를 뺌 / c58 ANSI 저장 기록 줄을 뺌 (형식 자동 판별 읽기는 그대로)
-;  ※ hud_config.ini는 사용자가 편집하는 설정이 아니라 세션 상태 저장소이므로 별도 관리 (SaveSessionState / LoadSessionState)
+; [설정 관리 (ConfigFile)] 제품매핑 / 이력셋 / 증상목록 / 발송문구 / [옵션] 공통 처리
+;  - 0.1.0 (2026-11-06 사용자 '설정 창 하나로 모든 설정 · 설정.txt는 없는 파일' - 실행 파일 0.6.0): 설정 원본을 파일 경로 대신 '원본 함수(srcFn)'로 받음
+;    · srcFn.Call(구역 이름) -> { text: 구역 값(글 또는 줄 배열 - parseFn이 아는 모양), stamp: 바뀜 표시 글 }
+;      (실행 파일: HK_config.ini에 설정 창에서 고친 값이 있으면 그 값, 없으면 스크립트 안 기본값 / stamp = 설정 세대 번호 - 저장 때만 바뀜)
+;    · 예전(0.0.1): 같은 폴더 HK_설정.txt를 파일 수정 시각+크기로 다시 읽음 (0.1.0: 그 파일은 어디서도 읽지 않음 - 읽기 도우미 ReadTextAuto·SafeGetFileStamp·ExtractSettingsSection을 뺌)
+;    · 0.1.0 전반 점검 A5 (사용자 2026-11-07 '추천대로'): '구역 없음' 갈래(found·emptyFn·optional·missText)와 opts를 뺌
+;      (원본이 스크립트 안 기본값이라 구역이 빠질 수 없음 - 쓰이지 않던 틀 / 로그·안내 이름은 늘 "설정 [구역 이름]")
+;  - stamp가 지난번과 같으면 해석·적용을 하지 않음 (원본 함수는 먼저 부름) / srcFn이 오류를 내면 false (직전 값 그대로)
+;  - 구역 값을 parseFn에 넘김 -> { data, warnings } 반환, applyFn이 전역 변수에 반영 (true면 '읽음'으로 기억 / false면 다음 호출에 다시 읽음 - 예: 증상목록이 비어 있음)
+;  - 형식이 잘못된 값은 실행 로그에 기록 (내용이 바뀔 때까지 1회) + ConfigNotice.AddWarnings (실행 파일 약속 함수 - 실행 파일 0.6.0부터 확인창 없이 할 일 없음)
+;  - 사용: Configs.Product.Load() 등 (실행 파일은 시작 때와 설정 창 [저장] 때만 부름)
 ; ==========================================================
 class ConfigFile {
-    __New(path, section, parseFn, applyFn, emptyFn, opts := "") {
-        SplitPath(path, &fileName)
-        o := IsObject(opts) ? opts : {}
-        this.path      := path
-        this.section   := section      ; 설정 파일 안의 구역 이름 (예: "제품매핑")
-        this.label     := fileName " [" section "]"   ; 로그·안내용 이름 (예: "HK_설정.txt [제품매핑]")
+    __New(srcFn, section, parseFn, applyFn) {
+        this.srcFn     := srcFn
+        this.section   := section      ; 구역 이름 (예: "제품매핑")
+        this.label     := "설정 [" section "]"   ; 로그·안내용 이름
         this.parseFn   := parseFn
         this.applyFn   := applyFn
-        this.emptyFn   := emptyFn      ; 구역이 없을 때 넘길 빈 값을 만드는 함수 (호출마다 새 객체)
-        this.optional  := o.HasOwnProp("optional") && o.optional
-        this.missText  := o.HasOwnProp("missText") ? o.missText : "설정 구역에 '===== [" section "] =====' 줄이 없어 기본값을 사용합니다"
-        this.missFn    := o.HasOwnProp("missFn") ? o.missFn : ""
         this.stamp     := ""
         this.loaded    := false
-        this.warnedKey := ""           ; 마지막으로 경고 확인창을 띄운 '스탬프 + 경고 내용' (같은 내용이면 다시 알리지 않음)
+        this.warnedKey := ""           ; 마지막으로 경고를 알린(로그) '스탬프 + 경고 내용' (같은 내용이면 다시 알리지 않음)
     }
 
-    ; 반환: 이번 호출에서 파일을 다시 읽었으면 true (변경 없음·파일 없음은 false, 0ms)
+    ; 반환: 이번 호출에서 다시 읽었으면 true (바뀜 없음·원본 오류는 false)
     Load() {
-        if !FileExist(this.path) {     ; 파일이 없으면 기본값 그대로 (시작 시 ConfigNotice.SetMissing으로 1회 안내)
-            this.stamp  := ""
-            this.loaded := false
-            return false
-        }
-        stamp := SafeGetFileStamp(this.path)
-        if (stamp != "" && stamp == this.stamp && this.loaded)
-            return false
-        ; 형식 자동 판별: UTF-8(권장) / 예전 메모장 기본값 ANSI(CP949)로 저장해도 한글 구역 이름이 깨지지 않음
-        try text := ReadTextAuto(this.path)
+        try src := this.srcFn.Call(this.section)
         catch
             return false
-        sec := ExtractSettingsSection(text, this.section)
-        if (sec.found)
-            res := this.parseFn.Call(sec.text)
-        else {
-            res := { data: this.emptyFn.Call(), warnings: [] }
-            if (!this.optional)
-                res.warnings.Push(this.missText)
-            if (this.missFn != "" && (extra := this.missFn.Call(text)) != "")
-                res.warnings.Push(extra)
-        }
+        if !IsObject(src)
+            return false
+        stamp := src.HasOwnProp("stamp") ? String(src.stamp) : ""
+        if (stamp != "" && stamp == this.stamp && this.loaded)
+            return false
+        res := this.parseFn.Call(src.text)
         if (this.applyFn.Call(res.data)) {
             this.stamp  := stamp
             this.loaded := true
         }
-        ; 적용 실패(예: 증상목록이 비어 있음)로 매 호출마다 다시 읽더라도 알림은 내용이 바뀔 때까지 1회만
-        ;  - 기준: 파일 스탬프 + 경고 내용 (스탬프를 못 읽는 경우("")에도 같은 경고로 확인창이 반복해서 뜨지 않도록)
+        ; 적용 실패(예: 증상목록이 비어 있음)로 매 호출마다 다시 읽더라도 알림은 내용이 바뀔 때까지 1회만 (기준: 스탬프 + 경고 내용)
         if (res.warnings.Length) {
             wText := ""
             for w in res.warnings
@@ -2373,7 +2295,7 @@ class ConfigFile {
                 this.warnedKey := stamp "|" wText
                 for w in res.warnings
                     Log("CFG  " this.label ": " w)
-                ConfigNotice.AddWarnings(this.label, res.warnings)   ; 실행 파일 약속 함수 (확인창)
+                ConfigNotice.AddWarnings(this.label, res.warnings)   ; 실행 파일 약속 함수 (0.6.0부터 할 일 없음 - 예전 확인창)
             }
         }
         return true
@@ -2381,21 +2303,75 @@ class ConfigFile {
 }
 
 ; ----------------------------------------------------------
-; [설정 구역 읽기] 설정 파일(HK_설정.txt) 전체에서 "===== [구역이름] =====" 줄부터 다음 구역 표시 줄 직전까지의 내용을 반환
-;  반환: { found: 구역 존재 여부, text: 구역 내용 }
-;  (v4 형식(.ahk 안 "/* ===== 설정 시작" ~ "*/" 주석 구역) 지원은 v6에서 뺌 - HK_설정.txt는 파일 전체가 설정인 일반 텍스트)
+; [설정 값 한 줄로 바꾸기] 0.1.0 - 여러 줄 문구(이력셋·발송문구 등)를 설정 파일(ini)의 'key=값' 한 줄에 넣을 수 있게 (순수 함수 - 시험 t12)
+;  - \ -> \\ / 줄바꿈(CRLF·CR·LF) -> \n / 탭 -> \t / " -> \q / ' -> \a / | -> \p (IniFieldsPack 칸 나눔) / 맨 앞·맨 끝 빈칸 -> \s (빈칸마다)
+;  - 까닭: ini 읽기(IniRead)가 값의 앞뒤 빈칸과 양 끝 따옴표를 지움 (Windows INI 함수 동작 - 개발 PC t12에서 확인) / 줄바꿈은 줄 형식을 깸
 ; ----------------------------------------------------------
-ExtractSettingsSection(fileText, name) {
-    inSection := false, found := false, text := "", n := 0
-    Loop Parse, fileText, "`n", "`r" {
-        if RegExMatch(A_LoopField, "^\s*=====\s*\[(.+?)\]\s*=====\s*$", &m) {
-            inSection := (m[1] == name)
-            if (inSection)
-                found := true
+IniTextEncode(s) {
+    s := StrReplace(String(s), "\", "\\")
+    s := StrReplace(s, "`r`n", "`n")
+    s := StrReplace(s, "`r", "`n")
+    s := StrReplace(s, "`n", "\n")
+    s := StrReplace(s, "`t", "\t")
+    s := StrReplace(s, '"', "\q")
+    s := StrReplace(s, "'", "\a")
+    s := StrReplace(s, "|", "\p")
+    body := Trim(s, " ")
+    if (body == "") {                         ; 모두 빈칸 (또는 빈 값)
+        out := ""
+        Loop StrLen(s)
+            out .= "\s"
+        return out
+    }
+    pre := "", post := ""
+    Loop StrLen(s) - StrLen(LTrim(s, " "))
+        pre .= "\s"
+    Loop StrLen(s) - StrLen(RTrim(s, " "))
+        post .= "\s"
+    return pre body post
+}
+
+; [설정 값 풀기] 0.1.0 - IniTextEncode의 반대 (줄바꿈은 LF 하나 `n) / 모르는 '\글자'는 그대로 둠 (순수 함수 - 시험 t12)
+IniTextDecode(s) {
+    s := String(s)
+    if !InStr(s, "\")
+        return s
+    out := "", i := 1, n := StrLen(s)
+    while (i <= n) {
+        c := SubStr(s, i, 1)
+        if (c == "\" && i < n) {
+            d := SubStr(s, i + 1, 1)
+            switch d, true {
+                case "\": out .= "\"
+                case "n": out .= "`n"
+                case "t": out .= "`t"
+                case "q": out .= '"'
+                case "a": out .= "'"
+                case "p": out .= "|"
+                case "s": out .= " "
+                default:  out .= c d
+            }
+            i += 2
             continue
         }
-        if (inSection)
-            text .= (n++ ? "`n" : "") A_LoopField   ; 줄 사이만 줄바꿈 (v5의 줄 배열 -> 합치기와 같은 결과)
+        out .= c
+        i++
     }
-    return { found: found, text: text }
+    return out
+}
+
+; [여러 칸을 한 값으로] 0.1.0 - 칸 배열 -> 칸마다 IniTextEncode 후 '|'로 이음 (칸 안의 '|'는 \p라 나눔과 섞이지 않음 / 순수 함수 - 시험 t12)
+IniFieldsPack(fields) {
+    s := ""
+    for f in fields
+        s .= (A_Index > 1 ? "|" : "") IniTextEncode(f)
+    return s
+}
+
+; [한 값을 여러 칸으로] 0.1.0 - IniFieldsPack의 반대 -> 칸 배열 (빈 값이면 빈 칸 1개)
+IniFieldsUnpack(s) {
+    out := []
+    for f in StrSplit(String(s), "|")
+        out.Push(IniTextDecode(f))
+    return out
 }

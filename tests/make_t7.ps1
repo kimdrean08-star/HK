@@ -3,8 +3,8 @@ $W = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'   # 8단계: 라이브러리 블록도 함께 찾음
 $out = Join-Path $PSScriptRoot 't7_blocks.ahk'
-$names = 'WaitUntil', 'WaitMs', 'OptGet', 'FocusCheck', 'WaitFocus', 'BuildSendContentText', 'ProcessStep4_SendMessage',
-         'ExecuteStep4_SendMessage', 'F3Stop', 'F3Hint', 'F3Run', 'F3Finish', 'F3ApplyRecommend', 'F3ResultKept', 'F3ResultKnown', 'F3ValText', 'F3SetResult', 'F3Facts', 'F3FindSendFields', 'F3PressSend'
+$names = 'class:TipBg', 'WaitUntil', 'WaitMs', 'OptGet', 'FocusCheck', 'WaitFocus', 'BuildSendContentText', 'SendPayLine', 'SendTitleFinal', 'SendAgentMissing', 'ProcessStep4_SendMessage',
+         'ExecuteStep4_SendMessage', 'F3Stop', 'F3Hint', 'F3Run', 'F3Finish', 'F3ApplyRecommend', 'F3ResultKept', 'F3ResultKnown', 'F3ValText', 'F3SetResult', 'F3Facts', 'F3FindSendFields', 'F3PressSend', 'F3TitleNorm'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)

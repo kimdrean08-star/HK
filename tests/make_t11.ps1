@@ -9,10 +9,16 @@ $o = & (Join-Path $W '배포본_만들기.ps1') -LiteSource $liteSrc
 if ($LASTEXITCODE -ne 0) { $o; "임시 실사용 원본을 만들지 못함"; exit 1 }
 $lib = Join-Path $W 'hk_lib_v7.ahk'
 $ex = Join-Path $W 'tools\extract_blocks.ps1'
-$names = @('Tip', 'HideTip', 'CanStartMacro', 'MacroShortName', 'BeginMacro', 'SetStep', 'EndMacro', 'Log', 'HandleGlobalError', 'StopMacro',
+$names = @('Tip', 'HideTip', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipHideNow', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'class:HudStat', 'OneLineText', 'CanStartMacro', 'MacroShortName', 'BeginMacro', 'SetStep', 'EndMacro', 'Log', 'HandleGlobalError', 'StopMacro',
     'StopForBgClickFail', 'StopForFocusLost', 'OptGet', 'OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions', 'HudAlphaPick', 'class:KeyQ',
     'FlowScan.lastScanOk', 'FlowScan.treeMixed', 'FlowScan.treeScrolled', 'FlowScan.recModalSeen', 'FlowScan.Keep', 'FlowScan.MarkRecModal', 'FlowScan.KeepTree', 'F3Facts')
 & $ex -Src $liteSrc, $lib -Names $names -Out (Join-Path $PSScriptRoot 't11_blocks.ahk') -Fake
 $code = $LASTEXITCODE
+# 0.6.0 통합 설정 창: 임시 실사용 원본에 설정 창·저장 계획·옛 상태 파일 옮기기는 있고, 로그·단계 기록 칸·[Debug] 옮기기는 없는지 (시험 본문 10절이 이 줄을 봄)
+$ls = [IO.File]::ReadAllText($liteSrc, [Text.UTF8Encoding]::new($false))
+$has = @("`nSettingsBuild(g, st, tab) {", "`nSettingsPlan(state) {", "`nSettingsMoveOldIni() {", "`nSettingsCheck(st) {") | ForEach-Object { [int]$ls.Contains($_) }
+$not = @('c["o_로그"]', 'Num("로그보관일"', 'c["o_단계기록"]', '"Debug", "Log"', '"로그 보관일"') | ForEach-Object { [int]$ls.Contains($_) }
+[IO.File]::AppendAllText((Join-Path $PSScriptRoot 't11_blocks.ahk'), "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'status_fake.ahk')), [Text.UTF8Encoding]::new($false))   # 0.6.0 상태 줄 그리기 가짜
+[IO.File]::AppendAllText((Join-Path $PSScriptRoot 't11_blocks.ahk'), ("`nglobal LiteSettingsFacts := `"" + ((@($has) + @($not)) -join '') + "`"`n"), [Text.UTF8Encoding]::new($false))
 Remove-Item -LiteralPath $liteSrc -ErrorAction SilentlyContinue
 exit $code

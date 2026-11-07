@@ -7,7 +7,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ;  - 툴팁·안내창은 가짜가 받아 두기만 함 (출력은 통과·실패 줄만 - run_all '실패 줄' 셈에 걸리지 않게 받은 글은 실패 때만 보임)
 #Include %A_ScriptDir%\t11_blocks.ahk
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0, MacroStep := "", BgStopNote := "", TipSeq := 0
-global HudAlpha := 225, HudGui := "", DefaultSearchTerm := "정수기", RecommendWaitSec := 20, WaitScale := 1.0, StaleRecheckSec := 10
+global HudAlpha := 225, HudGui := "", RecommendWaitSec := 20, WaitScale := 1.0, StaleRecheckSec := 10
 global CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true, HudFontSize := 14, HudAlphaUser := 0, HudFontUser := 0
 global Tips := [], Boxes := [], BoxTitles := [], KQEnds := [], Emerg := [], cleanN := 0, passN := 0, failN := 0
 class PopupManager {
@@ -31,7 +31,6 @@ FakeMsgBox(t := "", title := "", *) {
     Boxes.Push(t), BoxTitles.Push(title)
     return "OK"
 }
-LoadOptions() => 0
 RefreshScreenLabels() => 0
 KeyQueueOnEnd(name, result) {
     global KQEnds
@@ -72,7 +71,9 @@ Check("3 긴 이유 39자 + '…' / 둘째 줄 이미 끝난 일", StrLen(long) 
 ; 4) 완료 꼴 (결과가 '완료…') - '(로그 확인)' 없이 / 할 일·끝난 일이 없으면 한 줄
 BeginMacro("F1 고객정보 추출")
 StopMacro("CSMS 결과 확인 못 함", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 확인 못 함" })
-Check("4 완료 툴팁 한 줄", Last(Tips) == "✅ [F1] 완료 - CSMS 확인 못 함", Last(Tips))
+Check("4 완료 툴팁 한 줄 (0.6.0 UI/UX T3: 할 일이 남은 완료는 ⚠️)", Last(Tips) == "⚠️ [F1] 완료 - CSMS 확인 못 함", Last(Tips))
+blk11 := FileRead(A_ScriptDir "\t11_blocks.ahk", "UTF-8")
+Check("4 0.6.0 T9 실사용판 멈춤 툴팁은 늘 8초 (로그가 없어 이유·할 일이 툴팁에만)", InStr(blk11, "Tip(tipText, 8000)") && !InStr(blk11, "Min(OptGet(opt, `"ms`", 4000), 6000)"), "")
 Check("4 완료 결과로 끝냄", Last(KQEnds) == "F1 고객정보 추출|완료(CSMS 조회 못 함)", Last(KQEnds))
 
 ; 5) 안내창 길 - '[작업] 이유' + 할 일 / 안내창 동안 IsConfirming
@@ -131,6 +132,9 @@ Check("9 MarkRecModal -> recModalSeen 켬", FlowScan.recModalSeen == true)
 rows := ["a", "b"]
 Check("9 KeepTree -> 같은 목록", FlowScan.KeepTree(rows) == rows)
 Check("9 F3Facts -> 0", F3Facts(0) == 0)
+; 10) 0.6.0 통합 설정 창 (사용자 2026-11-06): 실사용판에는 동작 탭 고급의 로그·로그 보관일·단계 기록 칸과 [Debug] 로그 옮기기가 없음
+;  - make_t11.ps1이 임시 실사용 원본 글에서 센 것 (LiteSettingsFacts: 있어야 할 4개 '1' + 없어야 할 5개 '0')
+Check("10 설정 창·저장 계획·옛 상태 파일 옮기기·검사는 있음 / 로그 칸·단계 기록 칸·[Debug] 옮기기·로그 보관일 이름은 없음", LiteSettingsFacts == "111100000", LiteSettingsFacts)
 
 P("t11_lite: 통과 " passN " / 실패 " failN)
 ExitApp(failN ? 1 : 0)

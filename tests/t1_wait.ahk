@@ -7,6 +7,9 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ;  - 적는 경우: 작업 실행 중 + 한도 300ms 이상 + [옵션] 단계기록 켜기 (StepLogOn) / 안 적는 경우: 한도 300ms 미만·작업 밖·끄기·중지로 끝남
 ;  - 3차 점검: T3 부른 곳 줄 번호 '@줄'(래퍼 WaitStableRect를 건너뜀 - WaitOrStop은 최적화 ENG-7로 라이브러리에서 뺌) / T4 WaitStableRect는 한 줄(확인 스캔까지 본 결과)·'보완' 대기·기록 끄기 / T7 점검_*.log 보관일 정리
 #Include %A_ScriptDir%\t1_blocks.ahk
+class FlowScan {   ; (0.6.0 전반 점검 A7) ErrDecisionLines가 FlowScan.StopFacts를 바로 부름 -> 가짜 (흐름 해석 줄 없음 - 예전 훅 StopFactsFn = 0과 같음)
+    static StopFacts() => []
+}
 KeyQueueOnEnd(*) => 0   ; 7.7.0 선입력: EndMacro가 작업의 첫 끝에 부름 (선입력 시험은 t10_keyq)
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", WaitScale := 1.0, BgStopNote := ""
@@ -14,7 +17,6 @@ global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1w", LastPasteTick := 0
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 FakeToolTip(*) => 0
 FakeMsgBox(*) => "OK"
-LoadOptions() => 0
 EmergencyStopMacro(cause := "") => 0
 AutoLog() => FileExist(LogDir "\auto_" FormatTime(, "yyyyMMdd") "_v" ScriptVersion ".log") ? FileRead(LogDir "\auto_" FormatTime(, "yyyyMMdd") "_v" ScriptVersion ".log", "UTF-8") : ""
 CountIn(hay, needle) {

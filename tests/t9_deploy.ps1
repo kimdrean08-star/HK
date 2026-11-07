@@ -56,7 +56,7 @@ Check '⑨ 기계 검사·실사용판 문법 검사 줄' ($a.out.Contains('실�
 Check '⑨ #Include HK_lib.ahk 1줄 / #Warn 없음' (([regex]::Matches($lk1, '(?m)^#Include %A_ScriptDir%\\HK_lib\.ahk$')).Count -eq 1 -and -not $lk1.Contains('hk_lib_v7') -and -not $lk1.Contains('#Warn'))
 Check '⑨ 파일 쓰기·logs·오류 파일 없음' (-not ($lk1 -match '(?<![\w.])(FileOpen|FileAppend|FileDelete|DirCreate)\(') -and -not $lk1.Contains('\logs') -and -not $lk1.Contains('WriteErrorFile') -and -not $lk1.Contains('(로그 확인)'))
 Check '⑨ Log 몸통 빔' ($lk1.Contains("`nLog(msg, rawTail := `"`") {`n}`n"))
-Check '⑨ 시작 툴팁 실사용 준비 / 판 줄 같음' ($lk1.Contains('" 실사용 준비", 3000)') -and ($lk1 -match ('(?m)^global ScriptVersion\s*:=\s*"' + [regex]::Escape($sv) + '"')))
+Check '⑨ 시작 툴팁 실사용 준비 / 판 줄 같음' ($lk1.Contains('" 실사용 준비" hudOffNote, 3000, , false)') -and ($lk1 -match ('(?m)^global ScriptVersion\s*:=\s*"' + [regex]::Escape($sv) + '"')))
 Check '⑨ 실사용 라이브러리 = 전체판 라이브러리' ($ll1 -ceq [IO.File]::ReadAllText((Join-Path $dep 'HK_lib.ahk'), $enc))
 Check '⑨ 실사용판 실행 파일이 더 짧음' ($lk1.Length -lt $hk.Length) ("{0} / {1}" -f $lk1.Length, $hk.Length)
 # ② 다시 만들기 -> 백업 4개 (판·시각 이름 / 실사용판은 '실사용_' 접두)
@@ -84,10 +84,10 @@ Check '④ 전역 겹침 -> exit 1·WaitScale 이름' ($a4.code -eq 1 -and $a4.o
 # ④-2 한 파일 안 전역 두 번 -> 멈춤 (7.5.0 점검 gap1: 실행 파일로 옮긴 전역을 같은 파일에서 다시 선언)
 $r4b = NewRoot 'r4b'
 $e4b = Join-Path $r4b 'salesforce_auto_v7.ahk'
-$t4b = [IO.File]::ReadAllText($e4b, $enc).Replace("global HudIniFile ", "global StopFactsFn := 0`nglobal HudIniFile ")
+$t4b = [IO.File]::ReadAllText($e4b, $enc).Replace("global HudIniFile ", "global IsConfirming := false`nglobal HudIniFile ")
 [IO.File]::WriteAllText($e4b, $t4b, $enc)
 $a4b = Run @('-Root', $r4b)
-Check '④-2 한 파일 안 전역 두 번 -> exit 1·StopFactsFn 이름' ($a4b.code -eq 1 -and $a4b.out.Contains('StopFactsFn') -and $a4b.out.Contains('두 번') -and -not (Test-Path (Join-Path $r4b '배포\HK_v7.ahk'))) $a4b.out
+Check '④-2 한 파일 안 전역 두 번 -> exit 1·IsConfirming 이름' ($a4b.code -eq 1 -and $a4b.out.Contains('IsConfirming') -and $a4b.out.Contains('두 번') -and -not (Test-Path (Join-Path $r4b '배포\HK_v7.ahk'))) $a4b.out
 # 판 다름 -> 멈춤
 $r5 = NewRoot 'r5'
 $l5 = Join-Path $r5 'hk_lib_v7.ahk'
@@ -124,15 +124,15 @@ Check '① 배포본에 #Warn 줄 없음' (-not ([IO.File]::ReadAllText((Join-Pa
 $r10 = NewRoot 'r10'
 $e10 = Join-Path $r10 'salesforce_auto_v7.ahk'
 $t10 = [IO.File]::ReadAllText($e10, $enc)
-$runLine = '    Log("RUN  [" name "] 시작")' + "`n" + '    LoadOptions()' + "`n"
+$runLine = '    Log("RUN  [" name "] 시작")' + "`n" + '}' + "`n"   # (0.6.0 전반 점검 A1: BeginMacro 끝의 LoadOptions()를 뺌 - 시작 로그 줄 바로 뒤가 '}')
 Check '⑩ 준비: BeginMacro 시작 로그 줄 1곳' (([regex]::Matches($t10, [regex]::Escape($runLine))).Count -eq 1)
-$t10 = $t10.Replace($runLine, '    Log("RUN  [" name "] 시작")   ;@실사용 빼기 - t9' + "`n" + '    ;@실사용 넣기: Log("t9 넣기")' + "`n" + '    LoadOptions()' + "`n")
+$t10 = $t10.Replace($runLine, '    Log("RUN  [" name "] 시작")   ;@실사용 빼기 - t9' + "`n" + '    ;@실사용 넣기: Log("t9 넣기")' + "`n" + '}' + "`n")
 [IO.File]::WriteAllText($e10, $t10, $enc)
 $a10 = Run @('-Root', $r10)
 $f10 = [IO.File]::ReadAllText((Join-Path $r10 '배포\HK_v7.ahk'), $enc)
 $k10 = [IO.File]::ReadAllText((Join-Path $r10 '배포\실사용\HK.ahk'), $enc)
 Check '⑩ exit 0·전체판 = 표시 전 결과(r1)' ($a10.code -eq 0 -and $f10 -ceq $hk) $a10.out
-Check '⑩ 실사용판만 바뀜 (시작 로그 줄 빠짐·넣기 줄 들어감)' (-not $k10.Contains('Log("RUN  [" name "] 시작")') -and $k10.Contains("`nLog(`"t9 넣기`")`nLoadOptions()`n") -and $lk1.Contains('Log("RUN  [" name "] 시작")'))
+Check '⑩ 실사용판만 바뀜 (시작 로그 줄 빠짐·넣기 줄 들어감)' (-not $k10.Contains('Log("RUN  [" name "] 시작")') -and $k10.Contains("`nLog(`"t9 넣기`")`n}`n") -and $lk1.Contains('Log("RUN  [" name "] 시작")'))
 # ⑬-0 (점검 deploy-3): 전체판에는 실사용판 글이 없음 / 로그 안내는 그대로
 Check '⑬ 전체판: 실사용 준비 없음·(로그 확인) 있음·Log 몸통 있음' (-not $hk.Contains('실사용 준비') -and $hk.Contains('(로그 확인)') -and -not $hk.Contains("`nLog(msg, rawTail := `"`") {`n}`n"))
 # ⑭ (점검 deploy-3): 표시를 모두 지운 원본으로 만든 전체판(-NoLite - 시험용)이 표시 있는 원본으로 만든 전체판(r1)과 바이트까지 같음
@@ -238,9 +238,9 @@ function LineCheck([string]$label, [string[]]$extra, [string]$depFile, [string]$
         $m = [regex]::Match($a.out, '배포본 (\d+)줄 = 원본 (\d+)줄')
         if (-not $m.Success) { $bad += "$n(결과 없음)"; continue }
         $o = [int]$m.Groups[2].Value
-        $code = $dl[$n - 1]
+        $code = $dl[$n - 1]   # (0.6.0: 이어쓰기 글 줄은 배포본에도 들여쓰기가 남음 - 앞 빈칸을 빼고 비교)
         $orig = $sl[$o - 1].Trim()
-        if ($orig.StartsWith($code) -or ($code -eq '#Include %A_ScriptDir%\HK_lib.ahk' -and $orig -eq '#Include %A_ScriptDir%\hk_lib_v7.ahk') -or $orig.Contains(';@실사용 대신: ' + $code) -or $orig.Contains(';@실사용 넣기: ' + $code)) { $ok++ } else { $bad += "$n->$o" }
+        if ($orig.StartsWith($code.Trim()) -or ($code -eq '#Include %A_ScriptDir%\HK_lib.ahk' -and $orig -eq '#Include %A_ScriptDir%\hk_lib_v7.ahk') -or $orig.Contains(';@실사용 대신: ' + $code) -or $orig.Contains(';@실사용 넣기: ' + $code)) { $ok++ } else { $bad += "$n->$o" }
         if ($a.out.Contains('낡음')) { $bad += "$n(낡음 경고)" }
     }
     Check ("⑤ $label $($ns.Count)곳 대조") ($bad.Count -eq 0 -and $ok -eq $ns.Count) (($bad -join ', ') + " / 맞음 $ok")

@@ -5,6 +5,9 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ; [1단계 흉내 실행] 실제 salesforce_auto_v7.ahk에서 뗀 블록(t1_blocks.ahk - extract_blocks.ps1 -Fake)으로 멈춤 한 길을 돌려 봄
 ;  - 안내창·툴팁은 가짜(FakeMsgBox·FakeToolTip)가 출력만 함 / 클립보드·키·창 조작 없음 / 화면 읽기 없음
 #Include %A_ScriptDir%\t1_blocks.ahk
+class FlowScan {   ; (0.6.0 전반 점검 A7) ErrDecisionLines가 FlowScan.StopFacts를 바로 부름 -> 가짜 (흐름 해석 줄 없음 - 예전 훅 StopFactsFn = 0과 같음)
+    static StopFacts() => []
+}
 ; 7.7.0 선입력: EndMacro가 작업의 첫 끝에만 부름 (이름·결과만 적음 - 선입력 시험은 t10_keyq)
 global KQEnds := []
 KeyQueueOnEnd(name, result) {
@@ -32,7 +35,6 @@ FakeMsgBox(t := "", title := "", *) {
     }
     return "OK"
 }
-LoadOptions() => 0
 EmergencyStopMacro(cause := "") => P("   [흉내] EmergencyStopMacro(" cause ") / StopRecorded=" StopRecorded " 실행 중=" IsMacroRunning)
 AutoLog() => FileExist(LogDir "\auto_" FormatTime(, "yyyyMMdd") "_v" ScriptVersion ".log") ? FileRead(LogDir "\auto_" FormatTime(, "yyyyMMdd") "_v" ScriptVersion ".log", "UTF-8") : ""
 CountIn(hay, needle) {
@@ -160,11 +162,11 @@ Check("7.4.0 점검 할 일이 없으면 TODO 줄 없음", !InStr(AutoLog(), "TO
 ; 7.4.0 점검 lib-2·tips-3: 결과가 '완료…'인 멈춤 = 완료 꼴 툴팁 (짧은 낱말 = opt.tipWord)
 BeginMacro("F1 고객정보 추출")
 StopMacro("CSMS 입력칸 못 찾음 시험", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함", todo: "CSMS 조회는 직접" })
-Check("7.4.0 점검 완료 꼴 툴팁 '✅ [F1] 완료 - CSMS 못 함 (로그 확인)'", Shown[Shown.Length] == "✅ [F1] 완료 - CSMS 못 함 (로그 확인)", Shown[Shown.Length])
+Check("7.4.0 점검 완료 꼴 툴팁 '⚠️ [F1] 완료 - CSMS 못 함 (로그 확인)' (0.6.0 UI/UX T3: 할 일이 남은 완료는 ⚠️)", Shown[Shown.Length] == "⚠️ [F1] 완료 - CSMS 못 함 (로그 확인)", Shown[Shown.Length])
 Check("  RUN 줄은 넘긴 결과 그대로", InStr(AutoLog(), "RUN  [F1 고객정보 추출] 완료(CSMS 조회 못 함)") > 0)
 BeginMacro("F1 고객정보 추출")
 StopMacro("낱말 없는 완료 멈춤", { result: "완료(시험)" })
-Check("  낱말 없으면 '✅ [F1] 완료 (로그 확인)'", Shown[Shown.Length] == "✅ [F1] 완료 (로그 확인)", Shown[Shown.Length])
+Check("  낱말 없으면 '⚠️ [F1] 완료 (로그 확인)'", Shown[Shown.Length] == "⚠️ [F1] 완료 (로그 확인)", Shown[Shown.Length])
 
 ; 6) 전역 오류 (실행 중 -> 표시 꺼짐 / Return -> 그대로)
 BeginMacro("F3 발송업무")
@@ -197,7 +199,7 @@ StopMacro("가나다라마바사아자차카타파하가나다라마바사아자
 Check("  40자 넘으면 39자 + '…'", Shown[Shown.Length] == "⚠️ [F2] 멈춤: 가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카…", Shown[Shown.Length])
 BeginMacro("F1 고객정보 추출")
 StopMacro("CSMS 못 함 (로그 꺼짐)", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함" })
-Check("  로그 꺼짐 + 완료 꼴은 '(로그 확인)' 없이", Shown[Shown.Length] == "✅ [F1] 완료 - CSMS 못 함", Shown[Shown.Length])
+Check("  로그 꺼짐 + 완료 꼴은 '(로그 확인)' 없이", Shown[Shown.Length] == "⚠️ [F1] 완료 - CSMS 못 함", Shown[Shown.Length])
 ; 7.4.0 점검 fix-2: 로그 꺼짐 툴팁만 둘째 줄에 할 일(없으면 이미 끝난 일, 40자까지)
 BeginMacro("변수 붙여넣기")
 StopMacro("붙여넣기 확인 안 됨", { done: "붙여넣기 키(^v)는 보냄", todo: "칸에 이미 들어갔는지 먼저 확인 (안 들어갔으면 칸 클릭 뒤 F4로 다시)" })
@@ -208,7 +210,13 @@ StopMacro("'내용' 칸 커서 확인 안 됨")
 Check("  fix-2 로그 꺼짐: 할 일 없으면 둘째 줄 = 이미 끝난 일", Shown[Shown.Length] == "⚠️ [F3] 멈춤: '내용' 칸 커서 확인 안 됨`n제목은 입력됐습니다 (내용은 아직)", Shown[Shown.Length])
 BeginMacro("F1 고객정보 추출")
 StopMacro("CSMS 못 함 (로그 꺼짐 2)", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함", todo: "CSMS 조회는 직접" })
-Check("  fix-2 로그 꺼짐 + 완료 꼴도 둘째 줄 할 일", Shown[Shown.Length] == "✅ [F1] 완료 - CSMS 못 함`nCSMS 조회는 직접", Shown[Shown.Length])
+Check("  fix-2 로그 꺼짐 + 완료 꼴도 둘째 줄 할 일", Shown[Shown.Length] == "⚠️ [F1] 완료 - CSMS 못 함`nCSMS 조회는 직접", Shown[Shown.Length])
+; 0.6.0 UI/UX T9 (사용자 선택 2026-11-07): 로그 꺼짐이면 전역 오류도 툴팁 ('(로그 확인)' 없이 - 예전: 툴팁 없음) / 멈춤 툴팁은 8초
+BeginMacro("F3 발송업무")
+HandleGlobalError(Error("로그 꺼짐 오류"), "Exit")
+Check("0.6.0 T9 로그 꺼짐 전역 오류 -> '⚠️ [F3] 멈춤' (로그 확인 없이)", Shown[Shown.Length] == "⚠️ [F3] 멈춤", Shown[Shown.Length])
+blk1 := FileRead(A_ScriptDir "\t1_blocks.ahk", "UTF-8")
+Check("0.6.0 T9 멈춤 툴팁 시간: 로그 꺼짐 8초 · 켜짐 예전대로 (StopMacro 글)", InStr(blk1, "Tip(tipText, LogEnabled ? Min(OptGet(opt, `"ms`", 4000), 6000) : 8000)") > 0)
 LogEnabled := true
 
 ; 8) reload 길 (SafeClick 실패·포커스 잃음)
@@ -432,6 +440,147 @@ Log("계속 가능 오류 앞 줄")
 HandleGlobalError(Error("계속 가능 오류 (로그 닫기 시험)"), "Return")
 Check("7.4.0 전역 오류(계속 가능) 뒤 로그 파일 닫힘·실행 표시 유지", CanOpenReadShare() && IsMacroRunning == true)
 EndMacro("완료")
+
+; 18) 0.6.0 UI/UX T1 (사용자 선택 2026-11-07): 바탕 안내 - ms 0 안내(작업 진행·콜대기·재확인)를 기억 -> 짧은 툴팁이 끝나면(HideTip) 아직 맞는 것을 다시 (TipSeq 그대로)
+global IsWaitingCall := false, StaleRecheck := { active: false }
+LastShown() => Shown.Length ? Shown[Shown.Length] : ""
+Shown := []
+IsWaitingCall := true
+Tip("📞 콜대기 안내", 0, "wait")
+seq0 := TipSeq
+Tip("✅ 짧은 안내", 3000)
+HideTip()   ; (타이머 대신 바로 - 시간이 끝난 것과 같음)
+Check("T1 짧은 툴팁 끝 -> 콜대기 안내 되살림 · TipSeq는 짧은 툴팁만큼만 (되살림은 안 셈 - 소프트폰 경고 되돌리기 판정)", LastShown() == "📞 콜대기 안내" && TipSeq == seq0 + 1 && TipBg.shown == "wait", LastShown() " / " TipSeq - seq0)
+BeginMacro("F2 상담입력 2부")
+Tip("🚀 진행 안내", 0)
+Tip("ℹ️ 짧게", 1500)
+HideTip()
+c1 := LastShown()
+Tip("✅ 완료 안내", 3000)
+EndMacro("완료")
+c2 := LastShown()
+HideTip()
+Check("T1 작업 중 짧은 툴팁 끝 -> 진행 안내 / 완료 툴팁이 보이는 채 작업 끝 -> 그대로, 끝나면 콜대기 안내", c1 == "🚀 진행 안내" && c2 == "✅ 완료 안내" && LastShown() == "📞 콜대기 안내", c1 " / " c2 " / " LastShown())
+BeginMacro("상담결과 추천 선택")
+Tip("🚀 추천 진행", 0)
+EndMacro("완료")
+Check("T1 진행 안내가 보이는 채 작업 끝 (EndMacro) -> 바로 콜대기 안내", LastShown() == "📞 콜대기 안내" && TipBg.run == "", LastShown())
+Tip("🚀 미리 띄운 진행", 0)   ; F2처럼 작업 시작 전 (runTick -1)
+BeginMacro("F2 상담입력 1부")
+Tip("ℹ️ 짧게", 1000)
+HideTip()
+c3 := LastShown()
+EndMacro("완료")
+Tip("🚀 미리 2", 0)
+Tip("⚠️ 시작 전 거절", 3000)   ; 작업 밖 짧은 툴팁 -> 미리 띄운 진행 안내 버림
+BeginMacro("F3 발송업무")
+Tip("ℹ️ 짧게 2", 1000)
+HideTip()
+c4 := LastShown()
+EndMacro("완료")
+Check("T1 작업 시작 전 진행 안내는 그 작업이 이어받음 / 시작 전에 거절되면 버림 (다음 작업에 엉뚱한 진행 안내 없음)", c3 == "🚀 미리 띄운 진행" && c4 == "📞 콜대기 안내", c3 " / " c4)
+StaleRecheck := { active: true }
+Tip("📞 재확인 안내", 0, "recheck")
+Tip("ℹ️ 짧게", 1000)
+HideTip()
+c5 := LastShown()
+StaleRecheck.active := false
+Tip("ℹ️ 짧게", 1000)
+HideTip()
+Check("T1 재확인 중 -> 재확인 안내가 콜대기보다 먼저 / 재확인 끝 -> 콜대기", c5 == "📞 재확인 안내" && LastShown() == "📞 콜대기 안내", c5 " / " LastShown())
+Suspend(1)
+Tip("ℹ️ 일시정지", 1000)
+HideTip()
+c6 := TipBg.shown
+Suspend(0)
+Tip("ℹ️ 다시 가동", 1000)
+HideTip()
+Check("T1 일시정지 중에는 되살리지 않음 (F1 안내가 맞지 않음) / 다시 켜면 되살림", c6 == "" && LastShown() == "📞 콜대기 안내", c6 " / " LastShown())
+BeginMacro("F1 고객정보 추출")
+StopMacro("안내창 멈춤 (바탕 안내 시험)", { box: true, boxTitle: "알림" })
+Check("T1 안내창 멈춤: 안내창 동안 툴팁 없음 -> 닫힌 뒤 콜대기 안내", Shown[Shown.Length - 1] == "[F1] 안내창 멈춤 (바탕 안내 시험)" && LastShown() == "📞 콜대기 안내", Shown[Shown.Length - 1] " / " LastShown())
+IsWaitingCall := false, TipBg.wait := ""
+Tip("ℹ️ 짧게", 1000)
+HideTip()
+Check("T1 콜대기 끝(바탕 비움) -> 짧은 툴팁 끝에 아무것도 안 띄움", TipBg.shown == "" && LastShown() == "ℹ️ 짧게", LastShown())
+
+; 19) 0.6.0 상태 줄 (사용자 선택 2026-11-07 '툴팁 -> HUD 상태 줄'): HUD가 보이면 툴팁 대신 상태 줄 (그리기는 가짜 HudStatusDraw - tests\status_fake.ahk)
+;  - 짧은 안내가 끝나면 바탕 안내, 없으면 '마지막 결과 흐리게'(rest) / 진행 안내는 마지막 결과로 남기지 않음 / HUD가 숨으면 예전처럼 툴팁 / TipSeq는 Tip마다 그대로
+global HudGui := { Hwnd: 1 }, HudHiddenByUser := false, StatusLog := []
+Shown := [], HudStat.last := "", HudStat.src := "", HudStat.text := ""
+IsWaitingCall := true
+seq1 := TipSeq
+Tip("📞 콜대기 안내", 0, "wait")
+s1 := HudStat.src ":" HudStat.text
+Tip("✅ [F2] 완료", 3000)
+s2 := HudStat.src ":" HudStat.text "|" HudStat.last
+HideTip()
+s3 := HudStat.src ":" HudStat.text "|" (TipSeq - seq1)
+got := s1 " # " s2 " # " s3 " # " Shown.Length
+Check("상태 줄: 바탕 안내(bg)·짧은 안내(tip) -> 상태 줄 / 끝 -> 콜대기 안내로 / 결과는 마지막 결과로 기억 / TipSeq는 Tip만큼 / 툴팁 없음", got == "bg:📞 콜대기 안내 # tip:✅ [F2] 완료|✅ [F2] 완료 # bg:📞 콜대기 안내|2 # 0", got)
+IsWaitingCall := false, TipBg.wait := ""
+Tip("ℹ️ 짧게", 1000)
+HideTip()
+s4 := HudStat.src ":" HudStat.text
+BeginMacro("F2 상담입력 2부")
+Tip("🚀 [F2] 입력 중", 0)
+s5 := HudStat.src ":" HudStat.text
+EndMacro("중단 - 시험")
+s6 := HudStat.src ":" HudStat.text "|" HudStat.last
+got := s4 " # " s5 " # " s6
+Check("상태 줄: 바탕 안내 없음 -> 마지막 결과 흐리게(rest) / 진행 안내가 보이는 채 작업 끝 -> 진행 안내를 남기지 않고 마지막 결과", got == "rest:✅ [F2] 완료 # bg:🚀 [F2] 입력 중 # rest:✅ [F2] 완료|✅ [F2] 완료", got)
+Tip("⚠️ [F2] 멈춤: 이유`n할 일", 8000)
+s7 := HudStat.text "|" HudStat.last
+TipHideNow()
+s8 := HudStat.src ":" HudStat.text
+HudHiddenByUser := true   ; F8 일시정지·F7 끔 -> 툴팁 길 (상태 줄은 그대로)
+Tip("ℹ️ 일시정지", 1000)
+s9 := LastShown() "|" HudStat.src
+HudHiddenByUser := false
+got := s7 " # " s8 " # " s9
+Check("상태 줄: 두 줄 멈춤 안내도 그대로 넘김(그리기가 둘째 줄을 할 일로) · 결과 기억 / 바로 숨김 -> 마지막 결과 / HUD 숨음 -> 툴팁", got == "⚠️ [F2] 멈춤: 이유`n할 일|⚠️ [F2] 멈춤: 이유`n할 일 # rest:⚠️ [F2] 멈춤: 이유`n할 일 # ℹ️ 일시정지|rest", got)
+; 점검 A1: 안내창 멈춤(box)은 Tip을 부르지 않음 -> 그래도 이번 멈춤을 마지막 결과로 (앞 작업 '✅ 완료'가 흐리게 남지 않게)
+HudStat.last := "✅ [F1] 완료 - 앞 고객", Shown := []
+BeginMacro("F1 고객정보 추출")
+StopMacro("인입번호 못 찾음 (A1 시험)", { box: true, boxTitle: "알림" })
+got := HudStat.last " # " HudStat.src ":" HudStat.text
+Check("점검 A1: 안내창 멈춤 뒤 마지막 결과 = 이번 멈춤 (상태 줄도 그 멈춤 흐리게)", got == "⚠️ [F1] 멈춤 (로그 확인) # rest:⚠️ [F1] 멈춤 (로그 확인)", got)
+; 점검 C5·A3: 짧은 안내(Tip)와 HUD 칸 복사 안내(HudTip)가 서로를 일찍 지우지 않음
+HudStat.last := "✅ [F2] 완료"
+Tip("✅ [F2] 완료", 3000)
+HudTip("📋 전화번호 복사", 1200)
+HideTip()                                  ; (앞 짧은 안내 타이머가 먼저 끝남 - 복사 안내는 그대로)
+c1 := HudStat.src ":" HudStat.text
+HudTipHide()                               ; 복사 안내 끝 -> 짧은 안내도 이미 끝 -> 마지막 결과
+c2 := HudStat.src ":" HudStat.text
+Tip("📞 [F1] 통화 연결 - 열린 창을 닫으면 기록", 4000)
+HudTip("📋 전화번호 복사", 1200)
+HudTipHide()                               ; 복사 안내가 먼저 끝남 -> 시간이 남은 짧은 안내를 되살림
+c3 := HudStat.src ":" HudStat.text
+HideTip()
+c4 := HudStat.src ":" HudStat.text
+SetTimer(HideTip, 0), SetTimer(HudTipHide, 0)
+got := c1 " # " c2 " # " c3 " # " c4
+Check("점검 C5·A3: 앞 안내 끝이 복사 안내를 안 지움 / 복사 안내 끝 -> 남은 짧은 안내 되살림 -> 그 안내 끝에 마지막 결과", got == "hud:📋 전화번호 복사 # rest:✅ [F2] 완료 # tip:📞 [F1] 통화 연결 - 열린 창을 닫으면 기록 # rest:✅ [F2] 완료", got)
+; C7 (사용자 선택 2026-11-07 '작업 결과만 남김'): 거절 안내는 넷째 인자 거짓 -> 정한 시간만 보이고 마지막 결과로 기억하지 않음
+HudStat.last := "⚠️ [F2] 완료 - AI 추천은 직접"
+Tip("⚠️ [변수] 값 없음", 1500, , false)
+r1 := HudStat.src ":" HudStat.text
+HideTip()
+r2 := HudStat.src ":" HudStat.text
+Tip("✅ [변수] 모두 삭제", 2000)
+r3 := HudStat.last
+SetTimer(HideTip, 0)
+got := r1 " # " r2 " # " r3
+Check("C7: 거절 안내(기억 안 함)는 보이기만 하고 끝나면 앞 작업 결과 그대로 / 작업 결과는 기억", got == "tip:⚠️ [변수] 값 없음 # rest:⚠️ [F2] 완료 - AI 추천은 직접 # ✅ [변수] 모두 삭제", got)
+srcC7 := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8"), c7n := 0
+for t in ['Tip("⚠️ 다른 작업 중 - 끝난 뒤 다시", 1500, , false)', 'Tip("⚠️ [변수] 값 없음", 1500, , false)', 'Tip("⚠️ [F2] 다른 작업 중 - 끝난 뒤 F2 다시", 3000, , false)', 'Tip("⚠️ [F2] 1부 결과 만료 - F2 다시", 2000, , false)'
+    , 'Tip("⚠️ [추천] 메인 상담창 없음 - Alt+Q로 등록", 2000, , false)', 'Tip("❌ 선입력 취소", 2000, , false)', 'Tip(msg, 3000, , false)', 'hudOffNote, 3000, , false)']
+    c7n += InStr(srcC7, t) ? 1 : 0
+Check("C7: 실행 파일의 거절·준비(시작 '준비'·창 등록) 안내는 기억 안 함 표시 (8곳 표본) / 작업 결과(StopMacro·F3 끝·Shift+F1 탭 못 가림 - 점검 F1)는 표시 없음 / 비상 중지 뒤 시작 안내는 따로 기억 (점검 F2)"
+    , c7n "|" (InStr(srcC7, "Tip(tipText, LogEnabled ? Min(OptGet(opt, `"ms`", 4000), 6000) : 8000)") ? 1 : 0) "|" (InStr(srcC7, "Tip(msg tail, (tail != `"`") ? Max(ms, 3000) : ms)") ? 1 : 0)
+    . "|" (InStr(srcC7, "Tip(`"⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1`", 3000)") && !InStr(srcC7, "고객 통합 관리 탭에서 Shift+F1`", 3000, , false)") ? 1 : 0) "|" (InStr(srcC7, "if (stopLine != `"`")") && InStr(srcC7, "    HudStatusRemember(stopLine)") ? 1 : 0) == "8|1|1|1|1", c7n)
+HudGui := "", StatusLog := []
 
 P("---- 오류 파일 목록 ----")
 for x in ErrFiles()

@@ -30,7 +30,8 @@ Log(msg, rawTail := "") {
         h.Call(msg)
     }
 }
-Tip(msg, ms := 2000) {
+global HudInPrev := false   ; 0.6.0 UI/UX H1 (HudRows가 봄)
+Tip(msg, ms := 2000, bg := "", mem := true) {   ; (0.6.0 T1: 셋째 인자 바탕 종류 - 가짜는 받기만)
     global TipLines
     TipLines.Push(msg)
 }
@@ -63,26 +64,25 @@ ProcessStep3_Salesforce(mode := "") => Act((mode == "multi") ? "Shift+F2 작업"
 ShiftF1Read() => Act("Shift+F1 읽기")   ; 0.2.0 Shift+F1 (실제는 t5)
 ProcessStep4_SendMessage() => Act("F3 작업")
 ShowHistoryMenu() => Act("F4 이력셋")
-; 0.1.0 점검 settings-2: F키 입구(KeyDispatch·KeyGlobalAction)가 HUD 설정 창을 먼저 닫음 - 가짜는 부른 수만 셈 (창 없음)
-;  - 고침 검증 set-1: SetFront(설정 창이 앞인 척)일 때만 Act("설정 창 닫기")를 남기고 앞이 아니게 됨 -> 작업과의 순서를 Calls로 확인
+; 0.6.0 (사용자 2026-11-06 Q5): 통합 설정 창이 앞이면 F키 입구(KeyGlobalAction·ShiftFKeyDown)가 작업하지 않고 툴팁만 - 가짜는 부른 수만 셈 (창 없음)
+;  - SetFront(설정 창이 앞인 척)이면 Act("설정 창 앞 - 막음:키")를 남기고 true -> 작업이 불리지 않는지 Calls로 확인
 global SetCloseCalls := 0, SetFront := false
-HudSettingsCloseIfFront() {
+SettingsKeyBlocked(name) {
     global SetCloseCalls, SetFront
     SetCloseCalls += 1
     if (SetFront) {
-        SetFront := false
-        Act("설정 창 닫기")
+        Act("설정 창 앞 - 막음:" name)
+        return true
     }
-    return 0
+    return false
 }
 ; 고침 검증 set-1: Esc 두 곳의 실제 몸통(make_t10이 '~*Esc:: {'·'Esc:: {'를 EscGlobalHK·EscPopupHK 함수로 뗌)이 부르는 것 - 창·새로고침 없음
 global IsWaitingCall := false, StaleRecheck := { active: false }, RegGuide := { active: false }
-HudSettingsFront() => SetFront
-HudSettingsClose() {
+SettingsWinFront() => SetFront
+SettingsCancel() {
     global SetFront
     SetFront := false
-    Act("설정 창 닫기(Esc)")
-    return 0
+    Act("설정 창 취소(Esc)")
 }
 EmergencyStopMacro(cause := "") => Act("비상 중지:" cause)
 CallWaitEsc(now) => Act("콜대기 Esc")
@@ -175,7 +175,7 @@ r := HudRows()
 Check("HudRows 4줄: '선입력' · 'F1 → F1 → F9 → F4' · 라벨 노랑 · 값 있음", r.Length "|" r[4].label "|" r[4].text "|" r[4].labelColor "|" r[4].filled, "4|선입력|F1 → F1 → F9 → F4|FFD54F|1")
 KeyQueueCancel("시험")
 Check("취소 -> HudRows 3줄 (선입력 줄 사라짐)", HudRows().Length "|" HudSeen[HudSeen.Length], "3|-")
-Check("  취소 툴팁·로그 이유와 버린 키", TipLines[TipLines.Length] "|" LastLog(), "⏹ 선입력 취소됨|KEY  선입력 취소 - 시험 (버린 키: F1 → F1 → F9 → F4)")
+Check("  취소 툴팁·로그 이유와 버린 키", TipLines[TipLines.Length] "|" LastLog(), "❌ 선입력 취소|KEY  선입력 취소 - 시험 (버린 키: F1 → F1 → F9 → F4)")
 Check("  꺼내기 타이머 끔", Timers[Timers.Length], "KeyQueueTick:0")
 Check("남은 키 없을 때 취소 -> 아무것도 안 함 (로그·툴팁 없음)", (n := LogLines.Length, t := TipLines.Length, KeyQueueCancel("없음"), (LogLines.Length - n) "|" (TipLines.Length - t)), "0|0")
 
@@ -210,7 +210,7 @@ Check("  취소 로그", InStr(KeyLogs(), "KEY  선입력 취소 - 확인창이 
 Reset()
 BeginTask("F2 상담입력 1부"), Press("F1"), IsConfirming := true
 KeyQueueTick()
-Check("꺼내기 때 확인창(설정 확인창 등) -> 취소", KeyQ.list.Length "|" LastLog(), "0|KEY  선입력 취소 - 확인창이 떠 있음 (버린 키: F1)")
+Check("꺼내기 때 확인창(계약번호 확인창 등) -> 취소", KeyQ.list.Length "|" LastLog(), "0|KEY  선입력 취소 - 확인창이 떠 있음 (버린 키: F1)")
 
 ; ---------- 3) 작업 끝 ----------
 Out("3) 작업 끝 - 첫 끝만 다음 단계를 정함 (EndMacro 두 번) / 꺼내기는 타이머 / 증상 팝업으로 넣기")
@@ -271,7 +271,7 @@ EndMacro("완료")
 RecommendWatchActive := false   ; 감시가 한도(추천대기초)에 닿아 끝남
 KeyQ.endTick := A_TickCount - 25000
 KeyQueueTick()
-Check("감시가 끝났는데 메뉴 없음 -> 취소 (툴팁·이유)", KeyQ.list.Length "|" TipLines[TipLines.Length] "|" LastLog(), "0|⏹ 선입력 취소됨|KEY  선입력 취소 - 추천 메뉴가 안 뜸 (추천대기초 20초) (버린 키: F1)")
+Check("감시가 끝났는데 메뉴 없음 -> 취소 (툴팁·이유)", KeyQ.list.Length "|" TipLines[TipLines.Length] "|" LastLog(), "0|❌ 선입력 취소|KEY  선입력 취소 - 추천 메뉴가 안 뜸 (추천대기초 20초) (버린 키: F1)")
 Check("  HUD 줄 사라짐", HudSeen[HudSeen.Length], "-")
 Reset()
 BeginTask("F2 상담입력 2부"), Press("F1"), F2RecMenuPending := true   ; 저장 확인 때 추천 창이 이미 떠 있음 (작업 정리 뒤 메뉴)
@@ -649,7 +649,7 @@ At(ms) {   ; 다음 누름의 '누른 때' (KeyPressTick 흉내)
 Reset(), KeyQ.dupMs := 500, KeyQ.dupBlock := false, At(1000), KeyQueueDup("-")   ; (앞 절의 마지막 누름과 이어지지 않게)
 BeginTask("F2 상담입력 1부")
 At(10000), Press("F1"), At(10200), Press("F1")
-Check("작업 중 F1 두 번(0.2초) -> 둘째 버림 + 남은 키 모두 취소 + 이번 작업 동안 안 받음", KeyQueueText() "|" KeyQ.dupBlock "|" (InStr(KeyLogs(), "KEY  같은 키 짧게 두 번 - 둘째 F1 버림") > 0) "|" (TipLines.Length ? TipLines[TipLines.Length] : ""), "|1|1|⏹ 같은 키 두 번 - 선입력 멈춤")
+Check("작업 중 F1 두 번(0.2초) -> 둘째 버림 + 남은 키 모두 취소 + 이번 작업 동안 안 받음", KeyQueueText() "|" KeyQ.dupBlock "|" (InStr(KeyLogs(), "KEY  같은 키 짧게 두 번 - 둘째 F1 버림") > 0) "|" (TipLines.Length ? TipLines[TipLines.Length] : ""), "|1|1|❌ 같은 키 두 번 - 선입력 멈춤")   ; (0.6.0 UI/UX 기호 정리: ⏹ -> ❌)
 Check("  취소 로그 (버린 키: F1)", InStr(KeyLogs(), "KEY  선입력 취소 - 같은 키 짧게 두 번 (버린 키: F1)") > 0, 1)
 At(11000), Press("F4"), At(12000), Press("F3")
 Check("  그 뒤 작업 중 누른 키도 담지 않음 (밀리지 않게)", KeyQ.list.Length "|" Calls.Length "|" (InStr(KeyLogs(), "KEY  같은 키 두 번 뒤라 버림 F4") > 0) "|" (InStr(KeyLogs(), "KEY  같은 키 두 번 뒤라 버림 F3") > 0), "0|0|1|1")
@@ -699,7 +699,7 @@ Body(head) {   ; 원본에서 head 줄부터 다음 줄 맨 앞 '}'까지
 Check("작업 중 F키 #HotIf = KeyQueueCapturing()", InStr(src, "`n#HotIf KeyQueueCapturing()`n*F1::`n") > 0, 1)
 Check("*F1~*F11(F8 포함 - 점검 hk4)이 KeyQueueStar (수식키 확인) / *F12만 흡수", InStr(src, "`n*F10::`n*F11:: KeyQueueStar(A_ThisHotkey)") > 0 && InStr(src, "`n*F7::`n*F8::`n*F9::`n") > 0 && InStr(src, "`n*F12:: return`n*F1 up::") > 0, 1)
 f2s := Body("ProcessStep3_Salesforce(mode := `"`") {")   ; (0.2.0: Shift+F2 mode 인자)
-Check("F2 진행 툴팁을 추천 창 확인 전에 (점검 hk2 - 사용자 2026-10-28 / 0.2.0 키 이름 F2·Shift+F2)", (InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") && InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") < InStr(f2s, "FlowScan.IsRecommendModalOpen(") && InStr(f2s, "HideTip()") < InStr(f2s, "ShowRecommendMenu()")) ? 1 : 0, 1)
+Check("F2 진행 툴팁을 추천 창 확인 전에 (점검 hk2 - 사용자 2026-10-28 / 0.2.0 키 이름 F2·Shift+F2 / 0.6.0 C1: 확인은 ScanRecommendApply)", (InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") && InStr(f2s, "FlowScan.ScanRecommendApply(chkHwnd") > 0 && InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") < InStr(f2s, "FlowScan.ScanRecommendApply(chkHwnd") && InStr(f2s, "HideTip()") < InStr(f2s, "ShowRecommendMenu()")) ? 1 : 0, 1)
 Check("클립보드 못 되돌림 -> 남은 키 취소 (점검 q2)", InStr(Body("RestoreClipOrWarn(clipAll, clipText) {"), "KeyQueueCancel(`"클립보드 못 되돌림`", false)") > 0, 1)
 hge := Body("HandleGlobalError(thrown, mode) {")
 Check("전역 오류 -> errHold 켜고 우선순위 -1 타이머로 풂 (점검 q1)", (InStr(hge, "KeyQ.errHold := true") && InStr(hge, "SetTimer(KeyQueueErrHoldEnd, -50, -1)")) ? 1 : 0, 1)
@@ -708,7 +708,7 @@ Check("$F1 up~$F4 up·$F8 up·$F12 up·팝업 $F5 up·$F12 up -> KeyQueueUp", (I
 Check("PopupFKey 뗌 -> KeyQueueUp / 누름 -> KeyDispatch", (InStr(Body("PopupFKey(k, checkUp := false, releaseUp := false) {"), "KeyQueueUp(key)") && InStr(Body("PopupFKey(k, checkUp := false, releaseUp := false) {"), "KeyDispatch(k)")) ? 1 : 0, 1)
 Check("$F1~$F4·팝업 $F5 = FKeyDown", InStr(src, "`n$F1::  FKeyDown(`"F1`")") && InStr(src, "`n$F4::  FKeyDown(`"F4`")") && InStr(src, "`n$F5:: FKeyDown(`"F5`")") ? 1 : 0, 1)
 Check("$F1~$F4는 같은 키 스레드 2개 (점검 cap1) - 바로 뒤에서 1로 되돌림", InStr(src, "`n#MaxThreadsPerHotkey 2`n$F1::  FKeyDown(`"F1`")`n$F2::  FKeyDown(`"F2`")`n$F3::  FKeyDown(`"F3`")`n$F4::  FKeyDown(`"F4`")`n#MaxThreadsPerHotkey 1`n") > 0, 1)
-Check("$F8도 같은 키 스레드 2개 - 블록 끝에서 1로", (InStr(src, "`n#MaxThreadsPerHotkey 2`n$F8:: {") && InStr(src, "Tip(`"▶️ 다시 가동`", 2000)`n}`n#MaxThreadsPerHotkey 1`n")) ? 1 : 0, 1)
+Check("$F8도 같은 키 스레드 2개 - 블록 끝에서 1로", (InStr(src, "`n#MaxThreadsPerHotkey 2`n$F8:: {") && RegExMatch(src, "Tip\(`"ℹ️ 다시 가동`" \(HudOff [^\n]*\n\}\n#MaxThreadsPerHotkey 1\n")) ? 1 : 0, 1)
 Check("~*Esc -> KeyQueueCancel('Esc')", InStr(Body("~*Esc:: {"), "KeyQueueCancel(`"Esc`")") > 0, 1)
 f8 := Body("$F8:: {")
 Check("$F8 -> 일시정지 아닐 때 먼저 KeyQueueTake('F8') (사용자: F8도 다른 키처럼 담음) / 취소 안 함", (InStr(f8, "if (!A_IsSuspended && KeyQueueTake(`"F8`"))") && InStr(f8, "KeyQueueTake(`"F8`")") < InStr(f8, "Suspend(-1)") && !InStr(f8, "KeyQueueCancel(")) ? 1 : 0, 1)
@@ -722,30 +722,31 @@ Check("결과 글 '완료(증상 선택 팝업으로)'·'넘김 - 추천 창 없
 Check("$F12(새로고침) -> KeyQueueCancel('F12', false)", InStr(src, "KeyQueueCancel(`"F12`", false)") > 0, 1)
 Check("팝업 Esc·F12 -> 취소", InStr(Body("Esc:: {"), "KeyQueueCancel(`"Esc`")") && InStr(src, "`n    KeyQueueCancel(`"F12`")`n    PopupManager.HandleKey(`"F12`")") ? 1 : 0, 1)
 Check("비상 중지 -> 취소", InStr(Body("EmergencyStopMacro(cause := `"`") {"), "KeyQueueCancel(`"비상 중지`", false)") > 0, 1)
-cfg := Body("ShowConfigNotice() {")
-Check("설정 확인창 -> 띄우기 전에 취소", (InStr(cfg, "KeyQueueCancel(`"설정 확인창`")") && InStr(cfg, "KeyQueueCancel(`"설정 확인창`")") < InStr(cfg, "IsConfirming := true")) ? 1 : 0, 1)
+; (0.6.0 사용자 선택 2026-11-07: '설정 값 확인' 확인창(ShowConfigNotice)을 빼서 그 선입력 취소 시험도 뺌 - 확인창이 없으니 취소할 일 없음)
+Check("설정 확인창 함수 없음 (0.6.0 - 경고는 로그만)", (!InStr(src, "ShowConfigNotice() {") && !InStr(src, "KeyQueueCancel(`"설정 확인창`")")) ? 1 : 0, 1)
 f2 := Body("ProcessStep3_Salesforce(mode := `"`") {")   ; (0.2.0: mode 인자)
 Check("계약번호 확인창 -> 띄우기 전에 취소", (InStr(f2, "KeyQueueCancel(`"계약번호 확인창`")") && InStr(f2, "KeyQueueCancel(`"계약번호 확인창`")") < InStr(f2, "answer := MsgBox(")) ? 1 : 0, 1)
 Check("UpdateHud는 Critical로 감싸고 되돌림", (InStr(Body("UpdateHud() {"), "Critical`n") && InStr(Body("UpdateHud() {"), "Critical(prevCrit)")) ? 1 : 0, 1)
 Check("HudLayout 줄 라벨 글색 (labelColor)", InStr(Body("HudLayout() {"), "row.HasOwnProp(`"labelColor`")") > 0, 1)
 
-; 0.1.0 점검 settings-2·3: HUD 설정 창이 앞이면 F키 입구가 먼저 닫음 / Esc는 설정 창 닫기만
+; 0.6.0 (사용자 2026-11-06 Q5): 통합 설정 창이 앞이면 팝업 밖 F1~F4 작업을 하지 않고 툴팁만 / Esc는 설정 창 [취소]만
 Reset(), SetCloseCalls := 0, SetFront := true
 KeysDown["F2"] := true
 FKeyDown("F2")
-Check("0.1.0 F2 직접 (설정 창이 앞) -> 입구(KeyDispatch·KeyGlobalAction 2번 봄)에서 설정 창을 먼저 닫고 F2 작업", SetCloseCalls "|" CallsText(), "2|설정 창 닫기 | F2 작업")
+Check("0.6.0 F2 직접 (설정 창이 앞) -> KeyGlobalAction에서 막음 (F2 작업 없음)", SetCloseCalls "|" CallsText(), "1|설정 창 앞 - 막음:F2")
 SetCloseCalls := 0
 KeyGlobalAction("F7")
-Check("  F5~ (팝업 밖 작업 없음) -> 닫지 않음", SetCloseCalls, 0)
+Check("  F5~ (팝업 밖 작업 없음) -> 설정 창 확인 안 함", SetCloseCalls, 0)
 Reset(), SetFront := true
 OpenPopup("symptom", Map("F5", Pick("증상", "F5")))
 KeysDown["F5"] := true
 FKeyDown("F5")
-Check("  팝업이 열린 채 누른 키 (KeyDispatch -> PopupManager.HandleKey) -> 설정 창 닫기 뒤 팝업 [F5]", CallsText(), "설정 창 닫기 | 증상:F5")
+Check("  팝업이 열린 채 누른 키 (KeyDispatch -> PopupManager.HandleKey) -> 팝업 [F5] 그대로", CallsText(), "증상:F5")
 Reset(), SetFront := true
 KeyQ.list := ["F3"]
 KeyQueueTick()
-Check("  선입력에서 꺼낸 키 (KeyQueueTick -> KeyGlobalAction) -> 설정 창 닫기 뒤 F3 작업", CallsText() "|" KeyQ.list.Length, "설정 창 닫기 | F3 작업|0")
+Check("  선입력에서 꺼낸 키 (KeyQueueTick -> KeyGlobalAction) -> 막음 (F3 작업 없음·키는 씀)", CallsText() "|" KeyQ.list.Length, "설정 창 앞 - 막음:F3|0")
+SetFront := false
 ; Esc 두 곳 실제 몸통 (EscGlobalHK = 전역 ~*Esc / EscPopupHK = 팝업 Esc)
 Reset(), SetFront := true, IsWaitingCall := true
 EscGlobalHK()
@@ -768,15 +769,15 @@ OpenPopup("history", Map("F1", Pick("이력셋", "F1")))
 EscPopupHK()
 e1 := CallsText() "|" (PopupManager.IsOpen ? 1 : 0)
 EscPopupHK()
-Check("  팝업 Esc: 설정 창이 앞 -> 설정 창만 닫고 팝업은 그대로 / 다시 Esc -> 팝업 취소", e1 "|" (PopupManager.IsOpen ? 1 : 0), "설정 창 닫기(Esc)|1|0")
+Check("  팝업 Esc: 설정 창이 앞 -> 설정 창 [취소]만, 팝업은 그대로 / 다시 Esc -> 팝업 취소", e1 "|" (PopupManager.IsOpen ? 1 : 0), "설정 창 취소(Esc)|1|0")
 Reset(), SetFront := true, IsMacroRunning := true
 OpenPopup("history", Map())
 EscPopupHK()
 Check("  팝업 Esc: 작업 중이면 설정 창보다 비상 중지 먼저", CallsText() "|" (SetFront ? 1 : 0), "비상 중지:Esc(팝업 열림)|1")
 Reset(), SetFront := false, IsWaitingCall := false
 escG := Body("~*Esc:: {"), escP := Body("Esc:: {")
-Check("  전역 ~*Esc: 설정 창이 앞이면 콜대기·재확인·창 등록 갈래 건너뜀 (비상 중지 다음 갈래)", (InStr(escG, "} else if HudSettingsFront() {") && InStr(escG, "} else if HudSettingsFront() {") < InStr(escG, "} else if (IsWaitingCall) {")) ? 1 : 0, 1)
-Check("  팝업 Esc: 비상 중지 다음 설정 창 닫기 (팝업 취소 전)", (InStr(escP, "if HudSettingsFront() {") && InStr(escP, "HudSettingsClose()") < InStr(escP, "PopupManager.Cancel()") && InStr(escP, "EmergencyStopMacro") < InStr(escP, "HudSettingsFront()")) ? 1 : 0, 1)
+Check("  전역 ~*Esc: 설정 창이 앞이면 콜대기·재확인·창 등록 갈래 건너뜀 (비상 중지 다음 갈래)", (InStr(escG, "} else if SettingsWinFront() {") && InStr(escG, "} else if SettingsWinFront() {") < InStr(escG, "} else if (IsWaitingCall) {")) ? 1 : 0, 1)
+Check("  팝업 Esc: 비상 중지 다음 설정 창 닫기 (팝업 취소 전)", (InStr(escP, "if SettingsWinFront() {") && InStr(escP, "SettingsCancel()") < InStr(escP, "PopupManager.Cancel()") && InStr(escP, "EmergencyStopMacro") < InStr(escP, "SettingsWinFront()")) ? 1 : 0, 1)
 Reset()
 
 ; ---------- 19) 0.2.0 Shift+F1·Shift+F2 ----------
@@ -792,7 +793,10 @@ ShiftFKeyDown("F1")
 Check("  뗀 뒤 새 누름 -> 다시 읽기", CallsText(), "Shift+F1 읽기 | Shift+F1 읽기")
 Reset(), SetFront := true
 ShiftFKeyDown("F2")
-Check("Shift+F2 -> HUD 설정 창이 앞이면 먼저 닫고 Shift+F2 작업 (mode multi)", CallsText(), "설정 창 닫기 | Shift+F2 작업")
+Check("Shift+F2 -> 설정 창이 앞이면 막음 (Shift+F2 작업 없음 - 0.6.0 Q5)", CallsText(), "설정 창 앞 - 막음:Shift+F2")
+Reset(), SetFront := false
+ShiftFKeyDown("F2")
+Check("  설정 창이 앞이 아니면 Shift+F2 작업 (mode multi)", CallsText(), "Shift+F2 작업")
 Reset(), SetFront := false, IsMacroRunning := true
 ShiftFKeyDown("F2")
 Check("작업 중 Shift+F2 -> 버림 (줄에 안 담음·로그 한 줄·뗄 때까지 'q')", CallsText() "|" KeyQ.list.Length "|" KeyLogs() "|" KeyQ.held["F2"], "|0|KEY  Shift+F2 버림 - 작업 중|q")
@@ -894,6 +898,21 @@ Check("gap-4 Shift+F2 시작 전 거절 두 곳 -> 바로 다음 줄 KeyQ.dupBlo
 sfk := Body("ShiftFKeyDown(k) {")
 Check("ShiftFKeyDown은 줄에 담지 않음 (KeyQ.list.Push·KeyQueueTake 없음) / 버리면 'q'", (sfk != "" && !InStr(sfk, "KeyQ.list.Push") && !InStr(sfk, "KeyQueueTake(") && InStr(sfk, "KeyQueueHeld(k, `"q`")")) ? 1 : 0, 1)
 Check("KeyQueueUp('$+F2 up') -> 'F2' 기억 지움 (+ 접두를 뗌)", (KeyQ.held["F2"] := "d", KeyQueueUp("$+F2 up"), KeyQ.held.Has("F2") ? 1 : 0), 0)
+; ---------- 0.6.0 F7 = HUD 끄기·켜기 (사용자 2026-11-07): 평소에만 (#HotIf HudF7Idle) ----------
+Out("F7) HudF7Idle - 평소에만 HUD 끄기·켜기 / 담는 때·팝업·누른 채 자동 반복은 그대로")
+Reset()
+f7 := HudF7Idle() ? "1" : "0"                         ; 평소
+BeginTask("F2 상담입력 1부")
+f7 .= HudF7Idle() ? "1" : "0"                         ; 작업 중 -> *F7이 담음
+IsMacroRunning := false, KeyQ.list := ["F1"]
+f7 .= HudF7Idle() ? "1" : "0"                         ; 남은 선입력 키 -> 담음
+KeyQ.list := [], OpenPopup("history")
+f7 .= HudF7Idle() ? "1" : "0"                         ; 팝업 열림 -> 팝업 7번
+PopupManager.Close(), KeyQ.held["F7"] := "q"
+f7 .= HudF7Idle() ? "1" : "0"                         ; 받은 누름을 누른 채 -> 자동 반복은 KeyHeldQIdle이 버림
+KeyQ.held := Map(), IsConfirming := true
+f7 .= HudF7Idle() ? "1" : "0"                         ; 확인창 (작업 밖) -> HUD 끄기·켜기는 그대로 받음 (크롬 캐럿 브라우징으로 가지 않게)
+Check("HudF7Idle: 평소 1 / 작업 중 0 / 남은 키 0 / 팝업 0 / 누른 채 0 / 확인창(작업 밖) 1", f7, "100001")
 Reset()
 Out("== 합계: 통과 " Passes " / 실패 " Fails " ==")
 Out(Fails ? "실패 " Fails "건" : "모두 통과")

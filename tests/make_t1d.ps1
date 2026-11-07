@@ -4,8 +4,8 @@ $W = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $lib = Join-Path $W 'hk_lib_v7.ahk'
 $out = Join-Path $PSScriptRoot 't1d_blocks.ahk'
-$names = 'Tip', 'HideTip', 'MacroShortName', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'Log', 'LogToFile', 'LogRelease', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'OptGet',
-         'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'global:StopFactsFn', 'StopRecord', 'StopMacro',
+$names = 'Tip', 'HideTip', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipHideNow', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'class:HudStat', 'OneLineText', 'MacroShortName', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'Log', 'LogToFile', 'LogRelease', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'OptGet',
+         'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'StopRecord', 'StopMacro',
          'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.decTag', 'UIAHelper.decTick', 'UIAHelper.decLen', 'UIAHelper.decHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq',
          'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.DumpTargets', 'UIAHelper.DumpByType', 'UIAHelper.DumpShort', 'UIAHelper.OffWhere', 'UIAHelper.WantFromText', 'UIAHelper.ElLine', 'UIAHelper.PatternList', 'UIAHelper.ParentChain',
          'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown', 'UIAHelper.CtName', 'UIAHelper.AriaKeys', 'UIAHelper.DumpText', 'UIAHelper.ClipText'
@@ -65,4 +65,5 @@ class UIAHelper {
 $t = $t.Replace("class UIAHelper {", ($fake -replace "`r`n", "`n"))
 $t = [regex]::Replace($t, '(?<![\w.])WinGetPos\(', 'FakeWinGetPos(')   # (2026-10-26) 창 위치·크기 = t1_dump 전역 FakeWin (화면 밖 방향 시험)
 [IO.File]::WriteAllText($out, $t, $enc)
+[IO.File]::AppendAllText($out, "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'status_fake.ahk')), $enc)   # 0.6.0 상태 줄 그리기 가짜
 "가짜 넣음 -> $out"

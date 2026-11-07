@@ -5,6 +5,10 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ; [점검 A1·B1 흉내 실행] 라이브러리 DumpEls 시간 한도·생략 규칙 / 작업 밖 멈춤 안내 생략 - make_t1d.ps1이 만든 t1d_blocks.ahk (가짜 화면 읽기)
 ;  - 느린 크롬은 가짜 읽기의 Sleep으로 흉내 (창·키·클릭·실제 화면 읽기 없음)
 #Include %A_ScriptDir%\t1d_blocks.ahk
+global FakeFactsFn := 0   ; (0.6.0 전반 점검 A7) 예전 훅 전역 StopFactsFn 자리 - 0이면 흐름 해석 줄 없음
+class FlowScan {   ; ErrDecisionLines가 FlowScan.StopFacts를 바로 부름 -> 가짜 (시험이 FakeFactsFn에 넣은 함수를 부름)
+    static StopFacts() => IsObject(FakeFactsFn) ? FakeFactsFn.Call() : []
+}
 KeyQueueOnEnd(*) => 0   ; 7.7.0 선입력: EndMacro가 작업의 첫 끝에 부름 (선입력 시험은 t10_keyq)
 global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", BgStopNote := ""
@@ -20,7 +24,6 @@ FakeToolTip(t := "", *) {
         Tips.Push(t)
 }
 FakeMsgBox(*) => "OK"
-LoadOptions() => 0
 EmergencyStopMacro(cause := "") => 0
 AutoLog() => FileExist(LogDir "\auto_" FormatTime(, "yyyyMMdd") "_v" ScriptVersion ".log") ? FileRead(LogDir "\auto_" FormatTime(, "yyyyMMdd") "_v" ScriptVersion ".log", "UTF-8") : ""
 ; 캐시 없는 가짜 요소 (커서 요소처럼 - 머리 읽기도 실시간)
@@ -217,7 +220,7 @@ ReadRec(reason, els, facts := 0) {
 }
 ; (점검 G1 2026-10-26: 결정 읽기 값은 decTag·decTick·decLen·decHwnd - '진단' 다시 읽기는 바꾸지 않음 / lastLen·lastHwnd는 '직전 읽기 실패면 생략' 규칙용)
 UIAHelper.decTick := A_TickCount - 50, UIAHelper.decTag := "처리결과", UIAHelper.decLen := 12, UIAHelper.decHwnd := 777, UIAHelper.lastLen := 5, UIAHelper.lastHwnd := 777
-StopFactsFn := 0
+FakeFactsFn := 0
 b := ReadRec("편집 아래 [저장] 못 찾음", { hwnd: 777, cts: [50000], want: ["취소"] })
 Check("11-1 결정 읽기 장 (훅 없음 = 라이브러리 줄만 / 경과 FmtMs)", InStr(b, "`n---- 결정 읽기 (멈추기로 판단할 때 본 화면 = 마지막 화면 읽기) ----`n마지막 화면 읽기: 이름표 처리결과 / 받은 12개 / 멈추기 ")
     && RegExMatch(b, "멈추기 \d+ms 전 / 창 같음`n`n---- ") && !InStr(b, "해석:") && !InStr(b, "이번 작업 전"))
@@ -230,13 +233,13 @@ Check("11-1d 둘째 기록의 결정 읽기가 첫 기록의 진단 읽기가 �
 UIAHelper.Scan(777, 0, "발송")
 Check("11-1e 진단이 아닌 읽기는 결정 읽기 값을 바꿈", UIAHelper.decTag == "발송" && UIAHelper.decLen == 11 && UIAHelper.decTick >= A_TickCount - 100)
 UIAHelper.decTick := A_TickCount - 50, UIAHelper.decTag := "처리결과", UIAHelper.decLen := 12
-StopFactsFn := HookFacts
+FakeFactsFn := HookFacts
 b := ReadRec("훅 시험", { hwnd: 777, cts: [50000] })
 Check("11-2 훅 줄 (숫자 가림)", InStr(b, "`n해석: 시험 (5ms 전) | ok 1 · 번호 010***78`n  둘째 줄`n") && !InStr(b, "01012345678"))
-StopFactsFn := HookBad
+FakeFactsFn := HookBad
 b := ReadRec("훅 오류 시험", { hwnd: 777, cts: [50000] })
 Check("11-3 훅 오류여도 기록은 남음", b != "" && InStr(b, "(흐름 해석 줄을 만들지 못함 - Error)") && InStr(b, "---- 멈춘 순간 요소 정보"))
-StopFactsFn := 0, UIAHelper.decTick := 0
+FakeFactsFn := 0, UIAHelper.decTick := 0
 b := ReadRec("읽기 없음 시험", 0)
 Check("11-4 읽기 없음 + 요소 정보 안 넘김", InStr(b, "마지막 화면 읽기: 없음 (이 실행에서 화면을 읽지 않음)") && InStr(b, "---- 멈춘 순간 요소 정보 ----`n(이 멈춤은 요소 정보를 넘기지 않음)"))
 UIAHelper.decTick := A_TickCount, UIAHelper.decHwnd := 555, UIAHelper.decLen := -1
@@ -255,7 +258,7 @@ MacroName := "", UIAHelper.decTick := A_TickCount - 5000
 b := ReadRec("작업 밖 시험", 0)
 Check("11-6c 작업 밖 기록이면 표시 없음", InStr(b, "이름표 처리결과") && !InStr(b, "이번 작업 전"))
 ; 점검 D2: 판단한 순간에 받아 둔 줄(opt.facts)이 있으면 그 줄을 적고 훅을 부르지 않음
-StopFactsFn := HookFacts, UIAHelper.decTick := A_TickCount, UIAHelper.decTag := "보내기"
+FakeFactsFn := HookFacts, UIAHelper.decTick := A_TickCount, UIAHelper.decTag := "보내기"
 fx := { lines: ["마지막 화면 읽기: 이름표 처리결과 / 받은 3개 / 멈추기 10ms 전 / 창 같음", "해석: ScanResultField (10ms 전) | loading 0 · 번호 01012345678"], tick: A_TickCount - 2000 }
 b := ReadRec("받아 둔 줄 시험", 0, fx)
 Check("11-7 받아 둔 줄 = 결정 읽기 (가림) / 지금 읽기·훅 줄 없음 / 장 머리는 '판단한 순간에 받아 둔 줄' (점검 N2)", RegExMatch(b, "---- 결정 읽기 \(판단한 순간에 받아 둔 줄 - 이 기록 20\d\dms 전\) ----`n마지막 화면 읽기: 이름표 처리결과 / 받은 3개")
@@ -267,7 +270,7 @@ b := ReadRec("받아 둔 줄 + 요소 정보 시험", { hwnd: 777, cts: [50000] 
 Check("11-7b 요소 정보 장 제목 = '판단 뒤 n' (마지막 화면 읽기 뒤 아님)", RegExMatch(b, "---- 멈춘 순간 요소 정보 \(기록 때 다시 읽음 - 판단 뒤 30\d\dms\) ----") && !InStr(b, "마지막 화면 읽기 뒤"))
 b := ReadRec("받아 둔 줄 없음 대조", { hwnd: 777, cts: [50000] })
 Check("11-7c (대조) 받아 둔 줄이 없으면 지금처럼 '마지막 화면 읽기 뒤 n'", RegExMatch(b, "---- 멈춘 순간 요소 정보 \(기록 때 다시 읽음 - 마지막 화면 읽기 뒤 \d+ms\) ----") && InStr(b, "---- 결정 읽기 (멈추기로 판단할 때 본 화면 = 마지막 화면 읽기) ----"))
-StopFactsFn := 0
+FakeFactsFn := 0
 FakeScanRes := 0, FakeWin := 0, UIAHelper.decTick := 0, UIAHelper.lastLen := 5
 try DirDelete(LogDir, true)
 ExitApp(0)

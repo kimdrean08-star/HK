@@ -12,9 +12,10 @@ OnErr(e, mode) {
 ;    / HaltMacro·RecordErrorFile 대신 StopMacro·StopRecord(WARN) 가짜 (멈춤은 EndMacro '중단 - 이유'까지)
 #Include t7_blocks.ahk
 
-global IsMacroRunning := true, SendTitleText := "", SendMsgProblem := "", SendContentText := "고객님 안녕하세요`n본문", CurrentProductGroup := ""
+global IsMacroRunning := true, SendTitleText := "", SendContentText := "고객님 안녕하세요`n본문", CurrentProductGroup := ""
+global AgentName := "김드린", PayLineText := "{제품군} 납부방법 변경 완료 하였습니다."   ; 0.6.0 [옵션] 상담사·납부방법줄
 global Step4ClipBakText := "", Step4ClipBakAll := "", BgStopNote := "", F3ResultTarget := "기타_기타", WaitScale := 0.02, MacroStep := ""
-global FakeClipboard := "원래", Configs := { Send: { Load: (*) => 0 } }
+global FakeClipboard := "원래"   ; (0.6.0 전반 점검 A1: F3가 Configs.Send.Load()를 더 부르지 않아 그 흉내를 뺌)
 global G := {}, passN := 0, failN := 0
 
 Out(t) => FileAppend(t "`n", "*", "UTF-8")
@@ -45,13 +46,13 @@ LastTip() {
     return G.tips.Length ? G.tips[G.tips.Length] : ""
 }
 ResetMock() {
-    global G, IsMacroRunning, BgStopNote, Step4ClipBakText, Step4ClipBakAll, FakeClipboard, F3ResultTarget, SendMsgProblem, SendTitleText
+    global G, IsMacroRunning, BgStopNote, Step4ClipBakText, Step4ClipBakAll, FakeClipboard, F3ResultTarget, SendTitleText, AgentName, PayLineText
     G := { RQ: [], SQ: [], BQ: [], XQ: [], FQ: [], GQ: [{ n: "내용", v: "", ct: 50004 }], PR: 1, clicks: [], clickFail: Map(), logs: [], tips: []
          , halt: [], recs: [], recKinds: [], ends: [], resets: 0, restores: 0, restoreOk: true, sends: [], sendTexts: 0, optNames: []
          , rCount: 0, sCount: 0, bCount: 0, xCount: 0, pastes: 0, pasteArgs: "", throwAt: "", emergClear: false, recOpen: 0, recLight: 0, recHeavy: 0, clipOk: true, tabSel: 0
          , btnArgs: [], lastScan: 0, xFromOk: true, AQ: [], aCount: 0, recFacts: [], kq: [] }
     IsMacroRunning := true, BgStopNote := "", Step4ClipBakText := "", Step4ClipBakAll := ""
-    FakeClipboard := "원래", F3ResultTarget := "기타_기타", SendMsgProblem := "", SendTitleText := "[LG전자] 고객님, 안녕하세요."
+    FakeClipboard := "원래", F3ResultTarget := "기타_기타", SendTitleText := "[LG전자] 고객님, 안녕하세요.", AgentName := "김드린", PayLineText := "{제품군} 납부방법 변경 완료 하였습니다."
 }
 Pop(q) {   ; 앞에서 꺼냄 - 마지막 1개는 계속 돌려줌
     if (q.Length == 0)
@@ -201,7 +202,7 @@ GetTargetChromeHwnd() => 1
 ActivateWin(h, t := 1.5) => true
 StopRecommendWatcher() => 0
 ReleaseModifiers(w := 50, a := false) => 0
-Tip(t, ms := 0) {
+Tip(t, ms := 0, bg := "", mem := true) {   ; (0.6.0 T1: 셋째 인자 바탕 종류 - 가짜는 받기만)
     global G
     G.tips.Push(t)
 }
@@ -243,7 +244,7 @@ StopMacro(reason, opt := 0) {
     if (!IsMacroRunning && OptGet(opt, "run", "") == "")
         return ""
     els := OptGet(opt, "els", 0)
-    G.halt.Push({ stage: OptGet(opt, "step", ""), why: reason, done: OptGet(opt, "done", ""), tail: OptGet(opt, "tip", ""), todo: OptGet(opt, "todo", ""), hasHint: IsObject(els), els: els })
+    G.halt.Push({ stage: OptGet(opt, "step", ""), why: reason, done: OptGet(opt, "done", ""), tail: OptGet(opt, "tip", ""), todo: OptGet(opt, "todo", ""), hasHint: IsObject(els), els: els, box: OptGet(opt, "box", false), boxTitle: OptGet(opt, "boxTitle", "") })
     if (IsMacroRunning)
         EndMacro(OptGet(opt, "result", "중단 - " reason))
     return "오류_test.log"
@@ -779,7 +780,7 @@ TestSend() {
 }
 
 TestE2E() {
-    global G, SendMsgProblem, F3ResultTarget
+    global G, F3ResultTarget, AgentName, SendContentText, SendTitleText, CurrentProductGroup, PayLineText
     T := E("title", 100, 500, 400, 30), B := E("body", 100, 560, 400, 90)
     Both() => SM({ titleEdit: T, bodyEdit: B })
     OkScan() => SM({ titleEdit: TT(SendTitleText), bodyEdit: BB(true), sendBtn: Btn(1), sendBtnCount: 1 })
@@ -820,20 +821,32 @@ TestE2E() {
     ExecuteStep4_SendMessage(false, true, true)
     Check("E7 [F3] 붙여넣기 -1 = 보내기 안 누름 멈춤", G.halt.Length == 1 && G.halt[1].stage == "보내기" && G.bCount == 0)
 
-    ResetMock(), SendMsgProblem := "옵션 줄"
+    ; 0.6.0 (사용자 2026-11-06 Q1): 상담사 이름이 비었는데 {상담사}가 있으면 시작 멈춤 (예전 E8 '발송문구 섞임' 자리 - 섞임 감지는 뺌)
+    keepBody := SendContentText
+    ResetMock(), AgentName := "", SendContentText := "LG전자 고객센터 {상담사}입니다.`n본문"
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E8 발송문구 섞임 = 시작 멈춤", G.halt.Length == 1 && G.halt[1].stage == "시작" && G.restores == 0 && G.rCount == 0 && !G.halt[1].hasHint)
+    Check("E8 상담사 이름 빈칸 + {상담사} = 시작 멈춤 (크롬 안 건드림)", G.halt.Length == 1 && G.halt[1].stage == "시작" && G.restores == 0 && G.rCount == 0 && !G.halt[1].hasHint && G.halt[1].why == "상담사 이름이 비어 있음")
+    Check("E8a 점검 v60-l1 (사용자 '안내창으로'): 안내창(box '알림') + 할 일 '물결 메뉴 [F9] 설정 창 > 동작 탭 > 상담사 이름에 넣어 주세요'", G.halt.Length == 1 && G.halt[1].box == true && G.halt[1].boxTitle == "알림" && G.halt[1].todo == "물결 메뉴 [F9] 설정 창 > 동작 탭 > 상담사 이름에 넣어 주세요" && G.halt[1].done == "입력·보내기 안 함")
+    ResetMock(), AgentName := "", SendContentText := keepBody
+    Check("E8b 이름 빈칸이어도 {상담사}가 없으면 멈추지 않음 (제목·본문·납부 줄 모두 없음)", !SendAgentMissing(true))
+    ResetMock(), SendContentText := "LG전자 고객센터 {상담사}입니다.`n`n본문 둘째", CurrentProductGroup := "정수기"
+    Check("E8c 이름이 있으면 본문 {상담사} -> 이름 / 납부 줄 {제품군} -> 제품군 (첫 줄 뒤)", BuildSendContentText(true) == "LG전자 고객센터 김드린입니다.`n`n정수기 납부방법 변경 완료 하였습니다.`n`n본문 둘째")
+    CurrentProductGroup := "", PayLineText := "{제품군} 결제 수단 변경 완료"
+    Check("E8d 제품군 빈칸 -> 납부 줄에서 {제품군}과 붙은 빈칸이 빠짐 / 고친 납부 줄 문구", SendPayLine("") "|" SendPayLine(" 냉장고 "), "결제 수단 변경 완료|냉장고 결제 수단 변경 완료")
+    SendTitleText := "{상담사} 제목"
+    Check("E8e 제목의 {상담사}도 이름으로 (SendTitleFinal)", SendTitleFinal() == "김드린 제목")
+    SendContentText := keepBody, CurrentProductGroup := ""
 
     ResetMock(), G.RQ := [View(), EditM(), EditM(), Pick(), ValOk()], G.SQ := [Both()], G.BQ := [OkScan()]
     ExecuteStep4_SendMessage(true, true, true)
     Check("E9 처리결과·보내기 둘 다 확인 안 됨", Joined(G.ends) == "완료(확인 안 됨)" && G.recs.Length == 2 && G.resets == 0 && Joined(G.recKinds) == "WARN,WARN"
-        && LastTip() == "⚠️ [F3] 보내기 확인 안 됨 - 화면 확인 · 처리결과 저장 확인 안 됨" && !InStr(LastTip(), "오류_test.log"))   ; 7.4.0 한 줄·기록 파일 이름 없음
+        && LastTip() == "⚠️ [F3] 보내기 누름·발송 확인 안 됨 - 다시 보내기 전 발송 내역 확인 · 처리결과 [저장] 누름 - 다시 저장 말고 확인" && !InStr(LastTip(), "오류_test.log"))   ; 7.4.0 한 줄·기록 파일 이름 없음 / 0.6.0 UI/UX T2 다시 보내지·저장하지 말 것
     Check("E9b 점검 D2: 처리결과 기록은 발송 단계 전에 받아 둔 줄(b0) / 보내기 기록은 보낸 뒤 줄", G.recFacts.Length == 2 && IsObject(G.recFacts[1]) && IsObject(G.recFacts[2])
         && InStr(G.recFacts[1].lines[1], " b0") && !InStr(G.recFacts[2].lines[1], " b0"))
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.restoreOk := false
     ExecuteStep4_SendMessage(false, false, false)
-    Check("E10a 클립보드 복원 실패 안내(완료)", LastTip() == "✅ [F3] 완료 · 클립보드 확인" && HasLog("CLIP"))
+    Check("E10a 클립보드 복원 실패 안내(완료 - 0.6.0 UI/UX T3: 확인할 일이 붙으면 ⚠️)", LastTip() == "⚠️ [F3] 완료 · 클립보드 확인" && HasLog("CLIP"))
     Check("E10a2 클립보드 경고 -> 남은 선입력 키 취소 (툴팁 없음 - 7.7.0 점검 deq7)", Joined(G.kq) == "F3 끝 안내에 경고|툴팁없음")
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()]
     ExecuteStep4_SendMessage(false, false, false)
@@ -879,7 +892,7 @@ TestE2E() {
     ; (7.1.4: 처리결과는 팝업 [F3]·[F4]만 - 아래 처리결과 시험은 [F3](보내기)로)
     ResetMock(), F3ResultTarget := "", G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)
-    Check("E14 처리결과 끔 = 처리결과 읽기 없이 완료", Joined(G.ends) == "완료" && G.rCount == 0 && HasLog("([옵션] 처리결과 비어 있음)"))
+    Check("E14 처리결과 끔 = 처리결과 읽기 없이 완료", Joined(G.ends) == "완료" && G.rCount == 0 && HasLog("(설정 창 동작 탭 F3 처리결과 비어 있음)"))
 
     ResetMock(), G.RQ := [View()], G.SQ := [Both()]
     ExecuteStep4_SendMessage(false, true, true)
@@ -890,7 +903,7 @@ TestE2E() {
 
     ResetMock(), G.RQ := [RF({ row: E("row"), rowValue: "응대중" })], G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)
-    Check("E16 처리결과 칸 못 찾음 = 경고 들고 완료", Joined(G.ends) == "완료" && LastTip() == "✅ [F3] 완료 - 보내기·변수삭제 · 처리결과 못 바꿈")
+    Check("E16 처리결과 칸 못 찾음 = 경고 들고 완료 (0.6.0 T3: ⚠️)", Joined(G.ends) == "완료" && LastTip() == "⚠️ [F3] 완료 - 보내기·변수삭제 · 처리결과 못 바꿈")
     Check("E16b 처리결과 못 바꿈 경고 -> 남은 선입력 키 취소 (툴팁 없음 - 7.7.0 점검 deq7)", Joined(G.kq) == "F3 끝 안내에 경고|툴팁없음")
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.clipOk := false

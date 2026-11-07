@@ -13,7 +13,12 @@ FakeSend(k) {
     if (k == "^c" && FakeCopyOk)
         FakeClipboard := "  12345678`r`n"
 }
-FakeClipWait(t := "") => (FakeClipboard != "")
+global ClipWaitThrow := false   ; 0.6.0 사용자 선택 D5: 참이면 ClipWait가 오류를 던짐 (클립보드를 잡은 다른 프로그램 흉내)
+FakeClipWait(t := "") {
+    if (ClipWaitThrow)
+        throw Error("클립보드 열기 실패 (시험)")
+    return (FakeClipboard != "")
+}
 class FakeAll {
     __New(n) => this.Size := n
 }
@@ -25,4 +30,7 @@ Check("크기 0 서식 + 글자 -> 글자", SafeRestoreClipboard(FakeAll(0), "xy
 Check("복사 한 번 -> 값", CopySelection() == "12345678" && Sent.Length == 1)
 FakeCopyOk := false, Sent := []
 Check("복사 실패 -> 다시 복사 안 함", CopySelection() == "" && Sent.Length == 1)
+FakeCopyOk := true, Sent := [], ClipWaitThrow := true
+Check("D5 클립보드 오류 -> 오류 창 없이 빈 값 (호출부는 '복사 응답 없음' 길)", CopySelection() == "" && Sent.Length == 1)
+ClipWaitThrow := false
 ExitApp(0)

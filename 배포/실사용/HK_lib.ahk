@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-global HKLibVersion := "0.0.1"
+global HKLibVersion := "0.1.0"
 if (Ord("한") != 0xD55C) {
 SplitPath(A_LineFile, &hkLibFile)
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -116,11 +116,14 @@ if (touched || alwaysWait)
 Sleep(relMs)
 }
 CopySelection(timeout := 0.4) {
+try {
 A_Clipboard := ""
 Send("^c")
 if !ClipWait(timeout)
 return ""
 return Trim(A_Clipboard, " `t`r`n")
+} catch
+return ""
 }
 SafeRestoreClipboard(clipAll, clipText) {
 vals := []
@@ -301,58 +304,9 @@ return h
 }
 return 0
 }
-NotePasted(ctl, hwnd, before, line) {
-try {
-t := ControlGetText(ctl, "ahk_id " hwnd)
-return (t != before && InStr(t, line) == 1
-&& (before == "" || (StrLen(t) > StrLen(before) && SubStr(t, -StrLen(before)) == before)))
-}
-return false
-}
-NoteEditCtl(noteHwnd) {
-hwnds := []
-try hwnds := WinGetControlsHwnd("ahk_id " noteHwnd)
-for prefix in ["RichEditD2DPT", "Edit"] {
-for h in hwnds {
-try {
-if (SubStr(WinGetClass("ahk_id " h), 1, StrLen(prefix)) != prefix || !DllCall("IsWindowVisible", "Ptr", h))
-continue
-rc := Buffer(16, 0)
-if !DllCall("GetWindowRect", "Ptr", h, "Ptr", rc)
-continue
-x := NumGet(rc, 0, "Int"), y := NumGet(rc, 4, "Int")
-w := NumGet(rc, 8, "Int") - x, hh := NumGet(rc, 12, "Int") - y
-if (w > 40 && hh > 30)
-return { hwnd: h, x: x, y: y, w: w, h: hh }
-}
-}
-}
-return 0
-}
-NoteBodyIds(eb) => eb ? [eb.hwnd, "RichEditD2DPT1", "Edit1"] : ["RichEditD2DPT1", "Edit1"]
 WinTitleChanged(hwnd, t0) {
 try return WinGetTitle("ahk_id " hwnd) != t0
 return true
-}
-ReadTextAuto(path) {
-buf := FileRead(path, "RAW")
-n := buf.Size
-if (n == 0)
-return ""
-if (n >= 3 && NumGet(buf, 0, "UShort") = 0xBBEF && NumGet(buf, 2, "UChar") = 0xBF)
-return (n > 3) ? StrGet(buf.Ptr + 3, n - 3, "UTF-8") : ""
-if (n >= 2 && NumGet(buf, 0, "UShort") = 0xFEFF)
-return (n > 2) ? StrGet(buf.Ptr + 2, (n - 2) // 2, "UTF-16") : ""
-if !DllCall("MultiByteToWideChar", "UInt", 65001, "UInt", 8, "Ptr", buf, "Int", n, "Ptr", 0, "Int", 0)
-return StrGet(buf, n, "CP949")
-return StrGet(buf, n, "UTF-8")
-}
-SafeGetFileStamp(filePath) {
-try {
-if FileExist(filePath)
-return FileGetTime(filePath, "M") "_" FileGetSize(filePath)
-}
-return ""
 }
 ToIndex(v, def := 1) {
 v := Trim(v)
@@ -1634,44 +1588,26 @@ return (s != "") ? s : "-"
 }
 }
 class ConfigFile {
-__New(path, section, parseFn, applyFn, emptyFn, opts := "") {
-SplitPath(path, &fileName)
-o := IsObject(opts) ? opts : {}
-this.path      := path
+__New(srcFn, section, parseFn, applyFn) {
+this.srcFn     := srcFn
 this.section   := section
-this.label     := fileName " [" section "]"
+this.label     := "설정 [" section "]"
 this.parseFn   := parseFn
 this.applyFn   := applyFn
-this.emptyFn   := emptyFn
-this.optional  := o.HasOwnProp("optional") && o.optional
-this.missText  := o.HasOwnProp("missText") ? o.missText : "설정 구역에 '===== [" section "] =====' 줄이 없어 기본값을 사용합니다"
-this.missFn    := o.HasOwnProp("missFn") ? o.missFn : ""
 this.stamp     := ""
 this.loaded    := false
 this.warnedKey := ""
 }
 Load() {
-if !FileExist(this.path) {
-this.stamp  := ""
-this.loaded := false
-return false
-}
-stamp := SafeGetFileStamp(this.path)
-if (stamp != "" && stamp == this.stamp && this.loaded)
-return false
-try text := ReadTextAuto(this.path)
+try src := this.srcFn.Call(this.section)
 catch
 return false
-sec := ExtractSettingsSection(text, this.section)
-if (sec.found)
-res := this.parseFn.Call(sec.text)
-else {
-res := { data: this.emptyFn.Call(), warnings: [] }
-if (!this.optional)
-res.warnings.Push(this.missText)
-if (this.missFn != "" && (extra := this.missFn.Call(text)) != "")
-res.warnings.Push(extra)
-}
+if !IsObject(src)
+return false
+stamp := src.HasOwnProp("stamp") ? String(src.stamp) : ""
+if (stamp != "" && stamp == this.stamp && this.loaded)
+return false
+res := this.parseFn.Call(src.text)
 if (this.applyFn.Call(res.data)) {
 this.stamp  := stamp
 this.loaded := true
@@ -1690,17 +1626,65 @@ ConfigNotice.AddWarnings(this.label, res.warnings)
 return true
 }
 }
-ExtractSettingsSection(fileText, name) {
-inSection := false, found := false, text := "", n := 0
-Loop Parse, fileText, "`n", "`r" {
-if RegExMatch(A_LoopField, "^\s*=====\s*\[(.+?)\]\s*=====\s*$", &m) {
-inSection := (m[1] == name)
-if (inSection)
-found := true
+IniTextEncode(s) {
+s := StrReplace(String(s), "\", "\\")
+s := StrReplace(s, "`r`n", "`n")
+s := StrReplace(s, "`r", "`n")
+s := StrReplace(s, "`n", "\n")
+s := StrReplace(s, "`t", "\t")
+s := StrReplace(s, '"', "\q")
+s := StrReplace(s, "'", "\a")
+s := StrReplace(s, "|", "\p")
+body := Trim(s, " ")
+if (body == "") {
+out := ""
+Loop StrLen(s)
+out .= "\s"
+return out
+}
+pre := "", post := ""
+Loop StrLen(s) - StrLen(LTrim(s, " "))
+pre .= "\s"
+Loop StrLen(s) - StrLen(RTrim(s, " "))
+post .= "\s"
+return pre body post
+}
+IniTextDecode(s) {
+s := String(s)
+if !InStr(s, "\")
+return s
+out := "", i := 1, n := StrLen(s)
+while (i <= n) {
+c := SubStr(s, i, 1)
+if (c == "\" && i < n) {
+d := SubStr(s, i + 1, 1)
+switch d, true {
+case "\": out .= "\"
+case "n": out .= "`n"
+case "t": out .= "`t"
+case "q": out .= '"'
+case "a": out .= "'"
+case "p": out .= "|"
+case "s": out .= " "
+default:  out .= c d
+}
+i += 2
 continue
 }
-if (inSection)
-text .= (n++ ? "`n" : "") A_LoopField
+out .= c
+i++
 }
-return { found: found, text: text }
+return out
+}
+IniFieldsPack(fields) {
+s := ""
+for f in fields
+s .= (A_Index > 1 ? "|" : "") IniTextEncode(f)
+return s
+}
+IniFieldsUnpack(s) {
+out := []
+for f in StrSplit(String(s), "|")
+out.Push(IniTextDecode(f))
+return out
 }

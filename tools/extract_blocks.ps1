@@ -3,7 +3,7 @@
 #  - 이름 규칙 (ahk-dev.md):
 #     · 함수 'Name'         : 줄 맨 앞 'Name(' ~ 줄 맨 앞 '}' (한 줄 '=>' 함수는 그 줄만)
 #     · 클래스 'class:Name' : 줄 맨 앞 'class Name' ~ 줄 맨 앞 '}'
-#     · 메서드 'Cls.Name'   : 4칸 'static Name(' ~ 4칸 '}' (한 줄 '=>'는 그 줄만) -> 같은 Cls끼리 'class Cls {' … '}'로 감쌈
+#     · 메서드 'Cls.Name'   : 'class Cls' 범위 안의 4칸 'static Name(' ~ 4칸 '}' (한 줄 '=>'는 그 줄만) -> 같은 Cls끼리 'class Cls {' … '}'로 감쌈
 #     · 전역 줄 'global:Name' : 줄 맨 앞 'global Name ' 한 줄
 #  - 블록 바로 위의 주석 줄(';'로 시작)은 넣지 않음 / 못 찾은 이름은 화면에 '없음'으로 알리고 exit 1
 #  - -Fake: 화면·클립보드·키를 건드리는 내장 함수를 가짜 이름으로 바꿈 (시험 본문이 Fake… 함수를 정의)
@@ -51,7 +51,13 @@ foreach ($nm in $Names) {
     } elseif ($nm -match '^([A-Za-z_]\w*)\.([A-Za-z_]\w*)$') {
         $cls = $Matches[1]; $m = $Matches[2]
         $rx = '^    static\s+' + [regex]::Escape($m) + '\s*(\(|:=|=>)'
-        for ($i = 0; $i -lt $lines.Length; $i++) {
+        # 0.6.0 전반 점검 E1: 그 클래스 범위(줄 맨 앞 'class Cls' ~ 다음 줄 맨 앞 '}') 안에서만 찾음
+        #  (예전: 파일 전체에서 첫 4칸 'static 이름'을 잡아 다른 클래스·함수 안 static 줄을 가져옴 - 예 PopupManager.Busy가 StopMacro의 'static busy := …')
+        $crx = '^class\s+' + [regex]::Escape($cls) + '\b'
+        $cs = -1; $ce = -1
+        for ($i = 0; $i -lt $lines.Length; $i++) { if ($lines[$i] -match $crx) { $cs = $i; break } }
+        if ($cs -ge 0) { for ($i = $cs + 1; $i -lt $lines.Length; $i++) { if ($lines[$i] -match '^\}') { $ce = $i; break } } }
+        for ($i = $cs + 1; $cs -ge 0 -and $i -lt $ce; $i++) {
             if ($lines[$i] -match $rx) {
                 if (-not $methods.Contains($cls)) { $methods[$cls] = New-Object System.Collections.Generic.List[string] }
                 if ($Matches[1] -eq ':=') { $methods[$cls].Add($lines[$i]) }   # 정적 속성 한 줄 (메서드 인자의 ':='와 구별)

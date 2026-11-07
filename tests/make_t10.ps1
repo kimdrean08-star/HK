@@ -8,8 +8,8 @@ $lib = Join-Path $W 'hk_lib_v7.ahk'
 $out = Join-Path $PSScriptRoot 't10_blocks.ahk'
 $names = 'class:KeyQ', 'KeyQueueCapturing', 'FKeyDown', 'KeyDispatch', 'KeyQueueStar', 'KeyQueueUp', 'KeyQueueDup', 'KeyQueueErrHoldEnd', 'KeyGlobalAction', 'KeyQueueTake', 'KeyQueueHeld', 'KeyQueueHeldTick', 'KeyQueueText',
          'KeyQueueCancel', 'KeyQueueOnEnd', 'KeyQueueExpect', 'KeyQueueFlowPopup', 'KeyQueuePopupName', 'KeyQueueTick', 'KeyQueueNext',
-         'EndMacro', 'LogRunEnd', 'FmtMs', 'WaitSelectKeysUp', 'PopupFKey',
-         'HudRows', 'HudVal', 'HudAnyVal', 'HudPhone', 'OneLineText', 'HudPartsRow', 'HudNamesDiffer', 'HudNamesSame', 'HudBirthView',   # 0.0.1 HudRows 색 조각 (0.2.2 같음)
+         'EndMacro', 'LogRunEnd', 'FmtMs', 'WaitSelectKeysUp', 'PopupFKey', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'class:HudStat', 'HudF7Idle',   # 0.6.0 상태 줄 · F7 / 0.6.0 UI/UX T1 바탕 안내 (EndMacro가 부름)
+         'HudRows', 'HudEmptyGray', 'HudVal', 'HudAnyVal', 'HudPhone', 'OneLineText', 'HudCellsJoin', 'HudNamesDiffer', 'HudNamesSame', 'HudBirthView', 'class:UiCol',   # (0.6.0 H1 '이전' 색 이름)   # 0.0.1 HudRows 색 조각 (0.2.2 같음)
          'ShiftFKeyDown', 'ShiftFKeyBlockWhy',   # 0.2.0 Shift+F1·Shift+F2 받는 때·버리는 때
          'KeyHeldQ', 'KeyHeldQIdle',   # 0.0.1 점검 key-1 고른 키 'q' 판정 (#HotIf KeyHeldQIdle())
          'VarPick', 'WaitSelectKeysUpAbsorb', 'CanStartMacro',   # 0.0.1 다시 점검 key-3: 물결 [F8] 변수삭제를 실제 길로 (변수 지우기·붙여넣기·작업 시작은 시험 본문 가짜)
@@ -31,10 +31,8 @@ foreach ($hk in @(@('~*Esc:: {', 'EscGlobalHK() {'), @('Esc:: {', 'EscPopupHK() 
 foreach ($f in 'GetKeyState', 'KeyWait', 'SetTimer') {
     $t = [regex]::Replace($t, '(?<![\w.])' + $f + '\(', 'Fake' + $f + '(')
 }
-# 'PopupManager.Busy'는 extract_blocks가 대소문자를 가리지 않아 먼저 나오는 StopMacro의 'static busy := false, …' 줄을 잡음 -> 실제 속성 줄로 바꿈
-$busyLine = (Get-Content $src -Encoding UTF8 | Where-Object { $_ -cmatch '^    static Busy => ' } | Select-Object -First 1)
-if (-not $busyLine) { "원본에 'static Busy =>' 줄 없음"; exit 1 }
-$t = [regex]::Replace($t, '(?m)^    static busy := false, busyTick := -1$', $busyLine.Replace('$', '$$'))
-if ($t -notmatch '(?m)^    static Busy => ') { "Busy 속성 줄 바꾸기 실패"; exit 1 }
+# (0.6.0 전반 점검 E1: extract_blocks가 'Cls.Name'을 그 클래스 범위 안에서만 찾게 되어, StopMacro의 'static busy := …' 줄을 PopupManager.Busy로 잡던 것을 바꿔 끼우던 땜질을 뺌 - 확인만 남김)
+if ($t -notmatch '(?m)^    static Busy => ') { "PopupManager.Busy 속성 줄 없음"; exit 1 }
 [IO.File]::WriteAllText($out, $t, $enc)
+[IO.File]::AppendAllText($out, "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'status_fake.ahk')), $enc)   # 0.6.0 상태 줄 그리기 가짜
 "가짜 바꿈 끝 -> $out"

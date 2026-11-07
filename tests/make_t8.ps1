@@ -1,6 +1,7 @@
 ﻿# [8단계 판 확인·인코딩 점검 흉내 실행] tests\t8\<경우>\ 에 라이브러리 사본(HK_lib.ahk)과 시험 실행 파일을 만들고 돌림 (창 없음 - MsgBox는 FakeMsg로)
-#  - 경우: same(원본 라이브러리 판) / low(0.0.0) / high(5.9.9) / old(7.5.0 - 옛 번호, 낮은 판으로 봄) / none(HKLibVersion 줄 없음) / enc(라이브러리를 CP949로 저장)
-#    (0.0.1 2026-11-02 판 번호 새로 시작: 예전 low 6.9.9·high 99.0.0은 옛 번호라 둘 다 '낮은 판'이 됨 -> 새 번호 값으로 바꾸고 old를 더함 / 판정 함수 HKLibFixFile도 떼어 옴)
+#  - 경우: same(원본 라이브러리 판) / low(0.0.0) / high(5.9.9) / none(HKLibVersion 줄 없음) / enc(라이브러리를 CP949로 저장)
+#    (0.0.1 2026-11-02 판 번호 새로 시작: 예전 low 6.9.9·high 99.0.0은 옛 번호라 둘 다 '낮은 판'이 됨 -> 새 번호 값으로 바꿈 / 판정 함수 HKLibFixFile도 떼어 옴)
+#    (0.6.0 전반 점검 A9: 옛 번호(7.5.0)를 낮은 판으로 보던 갈래를 빼며 old 경우도 뺌)
 #    (7.1.0 2026-10-26: 판 번호를 원본 라이브러리에서 읽음 - 예전에는 7.0.0을 글자로 적어 라이브러리 판이 오르면 바꿔 끼우기가 빗나감)
 #  - 판 확인 블록은 실제 실행 파일에서 떼어 옴 ('if (!IsSet(HKLibVersion)' ~ 닫는 '}')
 #  - 머리의 빈 함수는 라이브러리 [약속] 이름 (7.5.0: Log·StopForBgClickFail·StopForFocusLost·ConfigNotice - Log가 없으면 내장 Log로 잡혀 불러오기 오류)
@@ -39,7 +40,7 @@ class ConfigNotice {
 #Include %A_ScriptDir%\HK_lib.ahk
 '@
 $head = $head.Replace('@VER@', $libVer)
-$cases = [ordered]@{ same = $libVer; low = '0.0.0'; high = '5.9.9'; old = '7.5.0'; none = ''; enc = $libVer; encsmall = $libVer }
+$cases = [ordered]@{ same = $libVer; low = '0.0.0'; high = '5.9.9'; none = ''; enc = $libVer; encsmall = $libVer }
 $root = Join-Path $PSScriptRoot 't8'
 # 경우마다 기대 글 (정규식 - 0.0.1 점검 ver-6: 예전에는 결과를 보여 주기만 하고 판정하지 않았음)
 #  - enc: 라이브러리 전체를 CP949로 저장하면 깨진 글자가 문법 오류를 먼저 냄 (그래서 encsmall로 점검 코드를 따로 봄 - 예전부터 같은 결과)
@@ -47,7 +48,6 @@ $expect = @{
     same     = '통과 \(판 같음\)'
     low      = 'HK_lib\.ahk 판: 0\.0\.0 .*HK_lib\.ahk \(라이브러리\)를 다시'
     high     = 'HK_lib\.ahk 판: 5\.9\.9 .*HK\.ahk \(실행 파일\)를 다시'
-    old      = 'HK_lib\.ahk 판: 7\.5\.0 .*HK_lib\.ahk \(라이브러리\)를 다시'
     none     = 'HK_lib\.ahk 판: 없음 .*HK_lib\.ahk \(라이브러리\)를 다시'
     enc      = 'validate 실패'
     encsmall = '파일 인코딩 오류'
@@ -77,7 +77,7 @@ foreach ($c in $cases.Keys) {
     $ok = $expect.ContainsKey($c) -and ($txt -match $expect[$c])   # 기대 글이 없는 경우 키는 실패 (다시 점검 hud-2)
     # 다시 점검 hud-2 (2026-11-02): 판이 다른 경우는 시작하지 않고(통과 글 없음) 오류 없이(ERR 없음) 안내 뒤 ExitApp(0)으로 끝났는지도 봄
     #  / 판이 같은 경우는 안내창 글(MSG[)이 없고 ExitApp(0)인지도 봄
-    if ($c -in 'low', 'high', 'old', 'none') { $ok = $ok -and ($txt -notmatch '통과 \(판 같음\)') -and ($txt -notmatch '(?m)^ERR ') -and ($txt -match '(?m)^run exit=0$') }
+    if ($c -in 'low', 'high', 'none') { $ok = $ok -and ($txt -notmatch '통과 \(판 같음\)') -and ($txt -notmatch '(?m)^ERR ') -and ($txt -match '(?m)^run exit=0$') }
     if ($c -eq 'same') { $ok = $ok -and ($txt -notmatch 'MSG\[') -and ($txt -notmatch '(?m)^ERR ') -and ($txt -match '(?m)^run exit=0$') }
     if (-not $ok) { "  ! 기대와 다름 ($c): " + $(if ($expect.ContainsKey($c)) { $expect[$c] } else { '(기대 글 없음)' }); $bad++ }
 }

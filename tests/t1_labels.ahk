@@ -3,7 +3,7 @@
 OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | line " e.Line "`n", "*", "UTF-8"), ExitApp(2), 1))
 #Requires AutoHotkey v2.0
 #Include %A_ScriptDir%\t1l_blocks.ahk
-global ProductMap := Map("상냉장", { mid: "냉장고", midIndex: 2, subIndex: 1 }), F3ResultTarget := "기타_완료", DefaultSearchTerm := "정수기"
+global ProductMap := Map("상냉장", { mid: "냉장고", midIndex: 2, subIndex: 1 }), F3ResultTarget := "기타_완료"
 global SymptomList := [{ name: "계약 관련", keyword: "계약 관련" }, { name: "명의 변경/상이", keyword: "명의 변경" }]
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 RefreshScreenLabels()

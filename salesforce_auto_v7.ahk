@@ -2,60 +2,25 @@
 #SingleInstance Force
 
 ; ==========================================================
-; [구성] v7 (2026-10-24, 사용자 결정 2026-10-23) 업무 PC 한 폴더에 세 파일 (각각 전체 복사 -> 붙여넣기)
-;  - HK.ahk      : 실행 파일 (이 파일) - 단축키·F1~F4 흐름·팝업·HUD·화면별 스캔(FlowScan)·설정 구역별 읽기·계약번호 규칙
+; [구성] v7 (2026-10-24, 사용자 결정 2026-10-23) 업무 PC 한 폴더에 두 파일 (각각 전체 복사 -> 붙여넣기 - 0.6.0부터 설정 파일 없음)
+;  - HK.ahk      : 실행 파일 (이 파일) - 단축키·F1~F4 흐름·팝업·HUD·설정 창·설정 기본값·화면별 스캔(FlowScan)·계약번호 규칙
 ;                  + 화면 글·기록(툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미 - [파트 0], 7.5.0 라이브러리에서 옮김)
 ;                  개발 PC 원본 salesforce_auto_v7.ahk -> 배포본 배포\HK_v7.ahk (주석·빈 줄·들여쓰기를 뺀 것) -> 업무 PC HK.ahk
-;  - HK_lib.ahk  : 라이브러리 - 거의 안 고치는 기반 (조건 대기·키/클립보드·붙여넣기 확인·창 도구·SafeClick·화면 읽기 엔진(UIAHelper)·설정 파일 틀) (아래 #Include로 불러옴)
+;  - HK_lib.ahk  : 라이브러리 - 거의 안 고치는 기반 (조건 대기·키/클립보드·붙여넣기 확인·창 도구·SafeClick·화면 읽기 엔진(UIAHelper)·설정 읽기 틀) (아래 #Include로 불러옴)
 ;                  개발 PC 원본 hk_lib_v7.ahk -> 배포본 배포\HK_lib.ahk -> 업무 PC HK_lib.ahk
 ;                  ※ 이 파일이 없으면 AutoHotkey가 '#Include file "...\HK_lib.ahk" cannot be opened.' 오류 창을 띄우고 시작하지 않음
-;  - HK_설정.txt : 설정 (제품매핑/증상목록/이력셋/발송문구/[옵션]) - 사용자가 직접 고침 (코드 업데이트 때 그대로 둠)
+;  - 0.6.0 (사용자 2026-11-06 '설정 창 하나로 · 파일은 딱 2개 · 이제 설정.txt는 없는 파일'): 설정 기본값은 이 파일 안(SettingsDefault·OptionSpecs),
+;    고친 값은 설정 창(HUD 우클릭·물결 메뉴 [F9] - [파트 5-1])이 HK_config.ini에 저장 / HK_설정.txt는 어디서도 읽지 않음
 ;  ※ 코드는 개발 PC 원본에서만 고침 (Ctrl+F: 이 파일은 "## [파트", 라이브러리는 "## [라이브러리") / 업무 PC 오류 창의 줄 번호는 배포본 기준
 ;     (오류 창의 파일 이름이 HK.ahk면 배포본_만들기.ps1 -Line N, HK_lib.ahk면 -Line N -Lib 로 원본 줄을 찾음)
 ;  ※ 판: 이 파일 ScriptVersion / 라이브러리 HKLibVersion - 두 파일을 문제없이 불러온 뒤, 이 파일의 HKLibWant와 라이브러리 판이 다르면 시작하지 않고 어느 파일을 다시 붙일지 안내
 ;     (판끼리 함수 모양이 다르면 그 안내보다 먼저 AutoHotkey 영문 오류 창(겹친 함수·인자 수)이나 변수 경고 창이 뜸 -> 두 파일을 모두 다시 붙임 - 아래 [판 확인])
 ;  ※ 업무 PC 붙이는 순서: HK_lib.ahk를 먼저 저장 -> HK.ahk 저장 -> 두 파일을 모두 저장한 뒤 F12 (메모장 저장: 파일 형식 '모든 파일', 인코딩 'UTF-8')
-;  ※ hud_config.ini 는 실행 중 자동으로 만들어지는 상태 저장 파일 (logs 폴더와 함께 이 스크립트 폴더에 만들어짐)
+;  ※ HK_config.ini 는 실행 중 자동으로 만들어지는 설정·상태 저장 파일 (logs 폴더와 함께 이 스크립트 폴더에 만들어짐 - 0.5.0까지는 hud_config.ini)
+;     - 설정 창에서 고친 값·HUD 자리·창 등록·상담 기억값(고객 이름·번호)이 함께 있음 -> 다른 사람에게 보내지 않음
 ;  ※ v6 정리 (v5 대비): 추정 좌표 보조 클릭 4곳 제거(찾지 못하면 안내 후 중단) / Ctrl+F6 자가 진단 제거
 ;     / 옛 Alt 단축키(Alt+` · Alt+1~4) 제거 (Alt+Q 창 등록은 유지) / 쓰지 않는 함수·옛 설정 형식 호환 코드 제거
-;  ※ HK_설정.txt [옵션] 구역 (선택 - 없어도 됨: 구역이 없으면 경고 없이 아래 기본값 = 지금 동작)
-;     (v7 2026-10-23: 결정 c1 '두기' + 새 키 4개 - 대기배율·재확인초·CSMS조회·처리결과 / 견본은 design_cfg 4.4 / 2026-10-24 사용자 요청: 단계기록)
-;     - 쓰려면 HK_설정.txt 맨 위(첫 '===== [제품매핑] =====' 줄 위)에 '===== [옵션] =====' 줄과 함께 아래 줄을 붙이고 맨 앞 ';'를 지운 뒤 값만 고침
-;       ('===== [옵션] =====' 줄을 빼거나 틀리면 옵션 줄이 적용되지 않고 확인창으로 알림 / 발송문구에 섞이면 F3는 입력 전에 멈춤)
-;       (바꾸지 않을 줄은 넣지 않아도 됨 / 설정 파일 전체를 개발 PC 사본으로 덮어쓰지 않음)
-;     - 형식: '키 = 값' 한 줄에 하나 / # 으로 시작하는 줄과 빈 줄은 무시 / 저장하면 다음 F키 작업·팝업 때 반영 (F12 없이)
-;     - 모르는 키·숫자가 아닌 값·범위 밖 값은 확인창으로 알리고 기본값
-;     ===== [옵션] =====
-;     # 선택 팝업 불투명도 (120~255, 기본 225 / 낮을수록 뒤 화면이 더 비침)
-;     팝업투명도 = 225
-;     # HUD 불투명도 (60~255, 기본 225 - 7.6.0부터, 예전 170 / 팝업과 같음) - 0.1.0: HUD 설정 창(HUD 우클릭·물결 메뉴 [F9]) 슬라이더로 고른 값이 있으면 그 값이 우선
-;     HUD투명도 = 225
-;     # F2 저장 뒤 '상담 결과 추천' 창을 기다리는 시간 (초, 5~120, 기본 20)
-;     추천대기초 = 20
-;     # 제품군을 못 읽었을 때 쓰는 제품 검색어 (기본 정수기 / 비워 두면 기본)
-;     기본검색어 = 정수기
-;     # 실행 로그 (켜기 / 끄기 - 이 줄이 없으면 hud_config.ini [Debug] Log / 끄기면 시작 때도 쓰지 않음)
-;     로그 = 켜기
-;     # 실행 로그·오류 파일 보관 일수 (1~365, 기본 14) - F12 새로고침 때 정리
-;     로그보관일 = 14
-;     # 화면이 준비되기를 기다리는 최대 시간에 곱하는 수 (0.5~3.0, 기본 1.0 / PC가 느린 날 1.5처럼)
-;     #  (연필·목록·보내기 확인처럼 화면이 바뀌기를 기다리는 한도만 바뀜 - 화면이 빨리 바뀌면 기다리지 않고 바로 진행)
-;     대기배율 = 1.0
-;     # F1 통화 연결 뒤 화면이 아직 직전 고객이면 다시 확인하는 시간 (초, 3~30, 기본 10)
-;     재확인초 = 10
-;     # F1 끝에 CSMS 조회를 할지 (켜기 / 끄기, 기본 켜기)
-;     CSMS조회 = 켜기
-;     # F3 팝업 [F3]·[F4]가 발송업무 전에 고르는 상담 '처리결과' 항목 이름 (기본 기타_기타 / 따옴표 없이, 세일즈포스 목록 이름과 글자까지 같게 / [F1]·[F2]는 처리결과를 손대지 않음 - 7.1.4)
-;     #  ('처리결과 =' 처럼 비워 두면 처리결과를 바꾸지 않음 / 목록에 없는 이름이면 F3가 처리결과 단계에서 멈춤)
-;     #  (지금 처리결과가 '--없음--'·'재통화'·'응대중'·'독촉'일 때만 이 이름으로 바꿈 - 나머지는 그대로 두고 넘어감, 7.1.3 / '독촉'은 2026-10-27)
-;     처리결과 = 기타_기타
-;     # 작업 중 화면 대기마다 실행 로그에 'WAIT [작업] 단계 | 통과 n ms / 한도 n ms' 한 줄 (켜기 / 끄기, 기본 켜기 - 서브 로직이 필요한 곳 가리기용)
-;     단계기록 = 켜기
-;     # 같은 F키를 이 시간(ms) 안에 두 번 누르면 실수로 보고 둘째는 버림 (0~2000, 기본 150 / 0 = 끔 - 7.7.1, 7.8.0에서 500 -> 300, 0.0.1에서 300 -> 150)
-;     #  (일부러 같은 키를 이어 미리 누를 때 - F2 -> 증상 F2, F3 -> 발송 F3 - 는 이보다 천천히 / Esc·F12는 해당 없음)
-;     같은키간격 = 150
-;     # HUD 글자 크기 (8~24, 기본 14 - 7.7.2, 예전 10 / HUD 너비·여백도 같은 비율로 커짐 - F12 새로고침 뒤 반영)
-;     HUD글자크기 = 14
+;  ※ 0.6.0 전의 'HK_설정.txt [옵션] 구역' 안내(키 = 값 견본)는 뺌 - 같은 값을 설정 창 화면·동작 탭에서 고침 (키 목록·기본값·범위는 OptionSpecs)
 ; ==========================================================
 
 
@@ -86,7 +51,7 @@ OnError(HandleGlobalError)
 ; [버전] 2026-10-22 사용자 요청 - 업무 PC로 넘기는 코드를 바꿀 때마다 올림 (세 자리 '판.기능.수정', 사용자 선택)
 ;  - (2026-11-02 전 규칙) 판: v6 -> v7 같은 새 판 / 기능: 기능 추가·동작 변경 / 수정: 작은 고침 (동작은 같음)
 ;  - 2026-11-02 (사용자 '0.0.1부터 다시'): 7.8.0 다음 판이 0.0.1 - 고침 = 끝자리 / 새 기능·동작 변경 = 가운데 자리 / 앞자리는 사용자가 정할 때만
-;    · 앞자리는 5 이하만 씀 (6 이상은 옛 번호로 봄 - [판 확인] HKLibFixFile) / 앞자리를 6 이상으로 올릴 때는 HKLibFixFile 기준('6.0.0')도 함께 바꿈
+;    · (0.6.0 전반 점검 A9: [판 확인] HKLibFixFile의 옛 번호(앞자리 6 이상 - 7.x) 갈래를 뺌 - 업무 PC에 옛 7.x 라이브러리가 남을 일이 없어짐 -> 앞자리 제한 없음)
 ;  - 시작 안내 툴팁·로그 시작 줄·로그 파일 이름(logs\auto_날짜_v버전.log)·오류 파일 이름에 함께 찍힘
 ;    -> 업무 PC에서 F12 뒤 툴팁·로그로 '지금 도는 코드가 어느 판인지' 바로 확인
 ;  - 버전마다 바뀐 것과 업무 PC에서 확인할 로그 줄은 개발 PC의 버전기록.md에 (업무 PC에는 두지 않음)
@@ -111,7 +76,6 @@ OnError(HandleGlobalError)
 ;    / F2 계약번호 3차(업무.txt 지금 고객 묶음) 찾기도 뺌 - 1차 선택한 표 칸·2차 클립보드만) - 라이브러리는 7.5.0 그대로 (라이브러리의 메모장 도구는 안 쓰여도 남김)
 ;  - [판 번호 새로 시작] 2026-11-02 (사용자 '버전이 너무 올라간다, 0.0.1부터 다시'): 7.8.0 다음 판이 0.0.1 (실행 파일·라이브러리 모두 - 7.9.0이라는 판은 없음)
 ;    · 앞으로: 고침 = 끝자리(0.0.1 -> 0.0.2) / 새 기능 = 가운데 자리(0.0.2 -> 0.1.0) / 앞자리는 사용자가 정할 때만 (파일 이름의 'v7'은 그대로)
-;    · 옛 번호(앞자리 6 이상)는 새 번호보다 낮은 판으로 봄 - 아래 [판 확인] HKLibFixFile
 ;  - 0.0.1 (사용자 2026-11-02): 실행 파일 (HUD 색 글자 - 확인된 고객 인입 이름 빨강·CSMS 이름이 다르면 주황 / CSMS 줄 계약번호·제품군 뺌·실사용자면 휴대폰번호
 ;    / 계약자 전화번호(CSMS '휴대폰번호') 값 + 물결 메뉴 [F4] - 변수삭제 F7 -> F8) + 라이브러리 0.0.1 (내용은 7.5.0과 같음 - 판 번호만 새로 시작)
 ;  - 0.0.2 (업무 PC 2026-11-02 15:15, 사용자 '다시 읽어 같은 행이면 누름'): 실행 파일만 (F2 목록 행이 누르기 직전 다시 그려져 사라졌으면
@@ -138,19 +102,23 @@ OnError(HandleGlobalError)
 ;  - 0.5.0 (사용자 2026-11-06 'CSMS 조회 내역이 없을 때 다른 탭에서 하나 더 조회'): 실행 파일만 (F1·Shift+F1 메인 길 CSMS 계약자·실사용자 모두 결과 없음 ->
 ;    하단 '구독 청약 내역조회'에서 등록일자 2026.01.01~·휴대폰번호(계약자)로 조회 - n건이면 그 화면, 0건이면 1번 탭, 못 하면 CSMS에 두고 안내 - CsmsSubscribeLookup
 ;    / 0.4.0 점검 고침: Shift+F1 CSMS 읽기 고객 여러 명이면 고른 줄만·F1 시작 때 생년월일도 지움·두 번 읽기 비교에 휴대폰번호) - 라이브러리는 0.0.1 그대로
+;  - 0.6.0 (사용자 2026-11-06 '설정 창 하나로 모든 설정 · 파일은 딱 2개 · 이제 설정.txt는 없는 파일'): 실행 파일 + 라이브러리 0.1.0 (두 파일 함께)
+;    · 통합 설정 창 7탭(화면·동작·제품매핑·증상·이력셋·발송문구·창 등록 - [파트 5-1]) / 작은 HUD 설정 창을 없애고 HUD 우클릭·물결 메뉴 [F9]가 이 창을 엶
+;    · 설정 = 이 파일 안 기본값 + HK_config.ini에 저장한 고친 값 (hud_config.ini는 한 번 옮겨 담음, HK_설정.txt는 읽지 않음) / 발송문구 {상담사}·[옵션] 상담사·납부방법줄
+;    · 라이브러리 0.1.0: ConfigFile이 원본 함수를 받음 + 설정 값 한 줄 바꾸기 (옛 설정 텍스트 읽기 도우미를 뺌)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk·HK_lib.ahk를 함께 만듦 - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘)
-global ScriptVersion        := "0.5.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
-global HKLibWant            := "0.0.1"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
+global ScriptVersion        := "0.6.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+global HKLibWant            := "0.1.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - #Include보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
 ;  - 초기값은 여기서만 (다른 곳은 함수 안 'global 이름'으로 값만 바꿈) / 라이브러리 함수도 쓰는 전역(IsMacroRunning·MacroName·MacroStep 등)은 라이브러리 맨 위
-; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (보관 일수는 실행 파일 LogKeepDays -> CleanupOldLogs 인자 / hud_config.ini [Debug] Log=0·[옵션] 로그 = 끄기로 끔)
+; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (보관 일수는 실행 파일 LogKeepDays -> CleanupOldLogs 인자 / 설정 창 동작 탭 고급 로그 끄기 = [옵션] 로그 = 끄기로 끔)
 ;  - 파일 이름에 버전(ScriptVersion)을 넣음 (2026-10-22 사용자 요청 - 버전별로 로그를 나눠 어느 판의 기록인지 바로 보이게)
 global LogDir              := A_ScriptDir "\logs"   ;@실사용 빼기 - A_ScriptDir = 실행 파일 폴더 (#Include한 파일 안에서도 같음)
-global LogEnabled          := true   ;@실사용 빼기 - 실행 파일 시작 코드·ApplyOptions가 hud_config.ini [Debug] Log / [옵션] '로그' 값으로 바꿈
+global LogEnabled          := true   ;@실사용 빼기 - 실행 파일 시작 코드·ApplyOptions가 [옵션] '로그' 값으로 바꿈 (0.6.0: 기본 켜기)
 global MacroStartTick      := 0                      ; 실행 시작 시각 (소요시간 로그용)
 global BgStopNote          := ""                     ; 멈출 때 안내·오류 파일에 덧붙일 '이미 끝난 일' (흐름이 넣음 - 예: F1 고객정보 HUD에 넣음 / F2 [저장] 누름 / BeginMacro에서 지움)
 ; [멈춤 한 길] v7 (2026-10-23, 명세 2장 1 / design_review 2장 A·B1)
@@ -162,19 +130,15 @@ global RunLogName          := ""   ;@실사용 빼기 - RunLog를 모은 작업 
 global StopRecorded        := false   ;@실사용 빼기 - 이번 작업에서 STOP·ERR 기록(오류 파일)을 했는지 (BeginMacro에서 false - WARN은 켜지 않음)
 global StopRecordedFor     := ""   ;@실사용 빼기 - 그 기록을 한 작업 이름 (실행 중 작업 또는 run 이름) - 같은 이름일 때만 두 번째 파일을 안 씀 (점검 A4 2026-10-24)
 global LastStopFile        := ""   ;@실사용 빼기 - 마지막으로 쓴 오류 파일 이름 (비상 중지 뒤 새로 시작한 툴팁·전역 오류 안내에 '(로그 확인)'을 붙일지 - 7.4.0부터 이름은 화면에 안 냄)
-; F2 계약번호 확인창(MsgBox)·설정 안내 확인창 표시 중 플래그 (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과 - CanStartMacro·전역 오류가 봄)
+; F2 계약번호 확인창(MsgBox)·안내창 표시 중 플래그 (0.6.0: 설정 안내 확인창은 뺌) (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과 - CanStartMacro·전역 오류가 봄)
 global IsConfirming        := false
 global TipSeq              := 0                      ; Tip을 띄울 때마다 +1 (3차 점검 T1 2026-10-24 - 실행 파일 F1이 '내 안내 뒤 다른 안내가 떴는지' 비교용, v6 LastTip 비교 대신)
-; [결정 읽기 훅] 2026-10-26 (사용자 결정: 모든 멈춤 오류 파일에 '멈추기로 판단할 때 본 화면'의 요약 - 자동 동작은 바꾸지 않음)
-;  - 실행 파일이 시작 때 넣는 함수 (인자 없음 -> 줄 배열 또는 글 한 줄) / 0이면 화면 읽기 엔진의 마지막 화면 읽기 줄만 (ErrDecisionLines)
-;  - 7.5.0: 이 전역을 읽는 ErrDecisionLines가 라이브러리에서 이 파일 [파트 0]으로 와서 라이브러리는 이 전역을 읽지 않음
-;    (예전 까닭 '라이브러리 단독 스텁 검사 유지'는 없어짐 - 훅 없이 바로 불러도 되지만 동작 그대로 둠, 정리 후보)
-global StopFactsFn         := 0   ;@실사용 빼기
+; (0.6.0 전반 점검 A7: 결정 읽기 훅 전역 StopFactsFn을 뺌 - [파트 0] ErrDecisionLines가 FlowScan.StopFacts를 바로 부름)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
 ;  (Win10 1809 이하 메모장 기본값 ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패) -> 원인을 알리고 종료
 ;  - 안내 문구는 인코딩이 깨져도 읽히도록 ASCII(16진수 글자 코드)로 만듦 (KStr - 라이브러리 함수, 라이브러리 맨 위 코드가 돌기 전이지만 함수는 이미 있음 - 시험 t16)
-;  - 라이브러리도 맨 위에서 자기 파일을 따로 점검함 / 설정 파일(HK_설정.txt)은 읽을 때 형식 자동 판별
+;  - 라이브러리도 맨 위에서 자기 파일을 따로 점검함 (0.6.0: 설정 텍스트 파일은 없음 - HK_config.ini는 IniWrite가 UTF-16으로 만듦)
 if (Ord("한") != 0xD55C) {
     MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"   ; '파일 인코딩 오류'
         . A_ScriptName "`n"
@@ -190,7 +154,6 @@ if (Ord("한") != 0xD55C) {
 
 ; ---------- [판 확인] (#Include 바로 뒤 - 여기부터 라이브러리 전역을 씀) ----------
 ;  - 라이브러리가 더 낮은 판이면 HK_lib.ahk를, 더 높은 판이면 HK.ahk를 다시 붙이라고 안내 (VerCompare - HKLibFixFile)
-;    (0.0.1 사용자 2026-11-02 판 번호 새로 시작: 옛 번호(앞자리 6 이상 - 예 7.5.0) 라이브러리는 더 낮은 판으로 봄 -> HK_lib.ahk)
 ;  - HKLibVersion이 아예 없는 파일(라이브러리가 아닌 내용을 붙임)이면 HK_lib.ahk를 다시 붙이라고 안내
 ;  - hkLibVer·hkFixFile은 맨 위 대입이라 전역 (같은 이름 함수 없음)
 ;  - 이 확인은 두 파일을 불러오는 데 성공한 뒤에만 돎 (점검 A2·X2 2026-10-24 - 개발 PC 시험으로 확인된 오류 문구)
@@ -212,15 +175,11 @@ if (!IsSet(HKLibVersion) || HKLibVersion != HKLibWant) {
 }
 ; [판 확인 - 다시 붙일 파일] 라이브러리 판 libVer('없음' = 판 줄 없음)과 원하는 판 want -> 다시 붙일 파일 이름 (순수 함수 - t4 12절, t8 흉내)
 ;  - 판 줄 없음 / 라이브러리가 더 낮은 판 -> 'HK_lib.ahk (라이브러리)' / 라이브러리가 더 높은 판 -> 'HK.ahk (실행 파일)'
-;  - 0.0.1 (사용자 2026-11-02 '0.0.1부터 다시'): 옛 번호(앞자리 6 이상 - 2026-11-02 전 판, 예 7.5.0)는 새 번호(앞자리 6 미만)보다 낮은 판으로 봄 (어느 쪽이 옛 번호든)
-;    (업무 PC에 옛 라이브러리 7.5.0이 남은 채 새 실행 파일 0.0.1을 붙이면 7.5.0 > 0.0.1이라 반대로 'HK.ahk를 다시 붙이라'고 안내하던 것)
-;    · 반대(옛 실행 파일 7.8.0 + 새 라이브러리 0.0.1)는 옛 실행 파일 코드가 안내하므로 고칠 수 없음 -> 할일.md 옮기는 법 '두 파일 모두 붙이고, 판 확인 창이 뜨면 두 파일 모두 다시'
+;  - 0.6.0 전반 점검 A9 (사용자 2026-11-07 '추천대로'): 0.0.1에 넣은 '옛 번호(앞자리 6 이상 - 7.x)는 낮은 판' 갈래를 뺌
+;    (업무 PC에는 0.0.1부터 새 번호 라이브러리만 넘어가 옛 7.x 라이브러리가 남을 일이 없어짐 - 원문은 git 0.5.0의 이 자리)
 HKLibFixFile(libVer, want) {
     if (libVer == "없음")
         return "HK_lib.ahk (라이브러리)"
-    libOld := (VerCompare(libVer, "6.0.0") >= 0), wantOld := (VerCompare(want, "6.0.0") >= 0)
-    if (libOld != wantOld)   ; 옛 번호와 새 번호가 섞임 -> 옛 번호 쪽이 낮은 판 (옛 라이브러리면 라이브러리, 옛 실행 파일이면 실행 파일)
-        return libOld ? "HK_lib.ahk (라이브러리)" : "HK.ahk (실행 파일)"
     return (VerCompare(libVer, want) > 0) ? "HK.ahk (실행 파일)" : "HK_lib.ahk (라이브러리)"
 }
 
@@ -229,26 +188,28 @@ HKLibFixFile(libVer, want) {
 ;    · 켜려면 여기만 true로 -> 실행 파일만 다시 붙이면 됨 (라이브러리·HKLibWant는 그대로)
 ;    · ① 상태 캐시 비교 시험(tests\uia_cache_test_v7.ahk - 점검 모드 E0-3은 7.5.0에서 점검 모드와 함께 빠짐)이 '다름 0'일 때만 켬
 UIAHelper.stateCacheOK := false
-; ---------- [결정 읽기 훅] 2026-10-26 (사용자 결정) - 멈춤 오류 파일 '결정 읽기' 장에 흐름 화면 읽기의 해석 줄 (FlowScan.StopFacts) ----------
-;  - WriteErrorFile(ErrDecisionLines - 7.5.0부터 이 파일 [파트 0])이 이 전역의 함수만 부름
-StopFactsFn := ObjBindMethod(FlowScan, "StopFacts")   ;@실사용 빼기
 
 ; ==========================================================
 ; [전역 변수 - 최상단 일괄 선언 (슈퍼글로벌)]
 ;  - 라이브러리 함수가 쓰는 전역(IsMacroRunning·MacroName·MacroStep·LastPasteTick·TargetChromeHwnd·SoftphoneChromeHwnd·WaitScale·StepLogOn)은
 ;    라이브러리 맨 위에서 초기값을 줌 -> 이 파일에서 'global 이름 := 값'으로 다시 쓰지 않음 (함수 안 'global 이름'으로 값만 바꿈)
-;  - [파트 0]이 쓰는 전역(LogDir·LogEnabled·BgStopNote·IsConfirming·TipSeq 등 13개)은 맨 위 [화면 글·기록 전역] (7.5.0 - #Include 위)
+;  - [파트 0]이 쓰는 전역(LogDir·LogEnabled·BgStopNote·IsConfirming·TipSeq 등 12개 - 0.6.0 A7에서 StopFactsFn을 뺌)은 맨 위 [화면 글·기록 전역] (7.5.0 - #Include 위)
 ; ==========================================================
 
 ; 외부 데이터 파일 경로 (Rule 6: 데이터와 로직의 철저한 분리)
 ;  - 7.8.0 (사용자 2026-11-02): 업무.txt 경로(WorkFilePath)·파일 이름(WorkFileName·WorkFileNameNoExt) 전역을 뺌 (F1 메모장 기록·F2 3차 찾기를 뺌)
-global SettingsFile         := A_ScriptDir "\HK_설정.txt"   ; 설정 파일(제품매핑/이력셋/증상목록/발송문구, 일반 텍스트 - #Include 하지 않고 읽기만)
-global HudIniFile           := A_ScriptDir "\hud_config.ini"
+;  - 0.6.0 (사용자 2026-11-06 '설정 창 하나로 모든 설정 · 설정 파일을 많이 만들지 않게 · 이제 설정.txt는 없는 파일'):
+;    설정은 '스크립트 안 기본값 + 설정 창에서 고친 값(HK_config.ini)'뿐 - HK_설정.txt는 어디서도 읽지 않음 (옛 SettingsFile 전역을 뺌)
+;    · HK_config.ini 하나에 모두: [HUD] 모양·위치 / [Option] 화면·동작 값 / [Product]·[Symptom]·[History]·[Send] 고친 목록·문구 / [Session] 상담 기억값 / [Stop]
+;    · 전역 이름 HudIniFile은 그대로 둠 (배포본_만들기.ps1 실사용판 기계 검사가 'IniWrite·IniDelete 대상 HudIniFile'만 받음 - 예전 hud_config.ini)
+;    · 옛 hud_config.ini는 HK_config.ini가 없을 때 시작에서 한 번 옮겨 담고 지우지 않음 (SettingsMoveOldIni - [파트 3])
+global HudIniFile           := A_ScriptDir "\HK_config.ini"   ; 0.6.0: 모든 설정·상태 파일 (IniWrite가 처음 만들 때 UTF-16 - 한글 그대로)
+global OldHudIniFile        := A_ScriptDir "\hud_config.ini"  ; 0.5.0까지의 상태 파일 (읽기만 - 옮겨 담을 때)
+global SettingsGen          := 1      ; 0.6.0 설정 세대 번호 - 설정 창 [저장] 때 +1 (ConfigFile이 이 값이 바뀌었을 때만 다시 읽음 - 세션 저장으로 파일이 바뀌어도 다시 읽지 않음)
 
-; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (14일 보관 / hud_config.ini [Debug] Log=0 으로 끄기 - 로그 폴더·켜기 표시 LogDir·LogEnabled는 맨 위 [화면 글·기록 전역] - 7.5.0)
+; [단계별 실행 로그] logs\auto_YYYYMMDD_v버전.log (14일 보관 - 로그 폴더·켜기 표시 LogDir·LogEnabled는 맨 위 [화면 글·기록 전역] - 7.5.0)
 ;  - 파일 이름에 버전(ScriptVersion)을 넣음 (2026-10-22 사용자 요청 - 버전별로 로그를 나눠 어느 판의 기록인지 바로 보이게)
-;  - HK_설정.txt [옵션] 구역에 '로그'·'로그보관일' 줄이 있으면 그 값이 우선 (개선사항 2-3 - ApplyOptions)
-global LogEnabledIni        := true   ;@실사용 빼기 - hud_config.ini [Debug] Log 값 ([옵션] '로그' 줄이 없을 때 쓰는 값 - 시작할 때 1번 읽음)
+;  - 켜기·끄기·보관일은 설정 창 동작 탭 고급 ([Option] 로그·로그보관일 - ApplyOptions / 0.6.0: 옛 hud_config.ini [Debug] Log=0은 옮길 때 [Option] 로그=끄기로)
 global LogKeepDays          := 14   ;@실사용 빼기 - 로그 보관 일수 (기본 14 - [옵션] 로그보관일 / 시작할 때 CleanupOldLogs가 씀)
 
 ; [계약번호 유효성 패턴] 정확히 8자리 숫자 + 0으로 시작 불가 (국내 전화번호는 항상 0으로 시작하므로 원천 배제)
@@ -256,11 +217,14 @@ global LogKeepDays          := 14   ;@실사용 빼기 - 로그 보관 일수 (�
 global ContractNoPattern    := "^[1-9]\d{7}$"
 global DummyContractNo      := "12345678"
 
-; 외부 설정 파일 파싱 결과 (ConfigFile이 파일 변경 시에만 다시 읽어 갱신)
+; 설정 읽은 결과 (ConfigFile이 설정 세대가 바뀌었을 때만 다시 읽어 갱신 - 시작 때 기본값 또는 HK_config.ini 고친 값)
 global ProductMap           := Map()
 global HistoryTemplates     := Map()
-global DefaultSearchTerm    := "정수기"   ; 제품군을 못 읽었을 때 쓰는 제품 검색어 (기본 '정수기' - [옵션] 기본검색어 / GetProductInfo)
-global Configs              := ""   ; 시작 초기화에서 ConfigFile 5개 등록 (Option(선택 구역 [옵션]) / Product / History / Symptom / Send)
+; (0.6.0 사용자 요청 2026-11-07 '기본 검색어 항목 삭제. 못 읽으면 오류 표시': 제품군을 못 읽었을 때 쓰던 검색어 전역 DefaultSearchTerm·[옵션] 기본검색어를 뺌 - F2가 '제품군 못 읽음'으로 멈춤)
+global Configs              := ""   ; 시작 초기화에서 ConfigFile 5개 등록 (Option / Product / History / Symptom / Send - 원본은 SettingsSrc)
+global OptCurrent           := Map()  ; 0.6.0 지금 적용된 [옵션] 값 (ApplyOptions가 넣음 - 설정 창이 열 때 칸 값으로 씀, 없는 키 = 기본값)
+global AgentName            := ""     ; 0.6.0 상담사 이름 ([옵션] 상담사 - 발송문구 {상담사} 자리 / 비어 있는데 {상담사}가 있으면 F3가 입력 전에 멈춤)
+global PayLineText          := "{제품군} 납부방법 변경 완료 하였습니다."   ; 0.6.0 F3 [F2]·[F4]가 본문 첫 줄 뒤에 넣는 줄 ([옵션] 납부방법줄 - {제품군} = 제품군)
 ; [옵션] v7 새 키 (2026-10-23 사용자 답 - 결정 c1 '두기 + 새 키 4개' / 처음 값 = 지금 동작 = OptionSpecs 기본값과 같게 둘 것)
 ;  - 대기배율(WaitScale)은 조건 대기 도우미가 쓰므로 라이브러리 전역 (HK_lib.ahk 맨 위)
 global StaleRecheckSec      := 10            ; [옵션] 재확인초 - F1 통화 뒤 직전 고객 화면 재확인 시간 (초, 3~30 / 쓰는 곳은 F1 5단계)
@@ -279,11 +243,11 @@ global CurrentPhoneNumber   := ""  ; 인입번호
 global CurrentContractNo    := ""  ; 계약번호
 global CurrentProductGroup  := ""  ; 제품군
 ; 생년월일 - 7.3.0 (사용자 2026-10-27): F1이 CSMS 고객 목록에서 읽은 '생년월일/사업자번호' (사업자번호일 수 있음 - 물결 키 메뉴 '생년월일' 줄이 붙임, 7.5.0까지는 F4 변수 줄)
-;  - 이름·전화번호처럼 hud_config.ini [Session]에 저장·복원 / 새 통화(ForgetPrevContract)·변수삭제(ResetSessionVariables) 때 지움
+;  - 이름·전화번호처럼 HK_config.ini [Session] (0.6.0 전 hud_config.ini)에 저장·복원 / 새 통화(ForgetPrevContract)·변수삭제(ResetSessionVariables) 때 지움
 ;  - 로그·오류 파일에 남기지 않음
 global CurrentBirthDate     := ""
 ; [HUD 새 값] 7.6.0 (사용자 2026-10-27) - HUD 3줄·물결 키 메뉴가 보여 주고 붙이는 값 (7.8.0부터 업무.txt 기록은 뺌 - 고객정보는 HUD에만)
-;  - hud_config.ini [Session]에 저장 (7.8.0 점검 f11부터 - 7.7.x까지는 저장하지 않아 F12·비상 중지 뒤 빈칸 '-') / 변수삭제(ResetSessionVariables)로 지움
+;  - HK_config.ini [Session]에 저장 (7.8.0 점검 f11부터 - 7.7.x까지는 저장하지 않아 F12·비상 중지 뒤 빈칸 '-') / 변수삭제(ResetSessionVariables)로 지움
 ;  - 로그·툴팁·오류 파일에는 값 대신 항목 이름·글자 수만
 ;  - CurrentArsType: F1이 1번 탭에서 이름·전화번호와 함께 읽는 'ARS 구분' (예: 렌탈해지) -> HUD '인입' 줄 셋째 칸
 ;      F1 고객정보 추출이 성공할 때 이름·전화번호와 함께 넣음
@@ -301,7 +265,7 @@ global CurrentCsmsKind      := ""
 global CurrentCsmsAddr      := ""
 global CurrentCsmsPhone     := ""
 ;  - CurrentArsVerified: 7.6.0 H7 (사용자 2026-10-27) - F1이 ARS 본인확인 문구를 본 고객이면 true -> HUD '인입' 줄 이름 뒤 '(확인)'
-;      (0.0.1 사용자 2026-11-02: 인입 이름 부분을 빨간 글자로 - HudRows 색 조각(parts)·HudLayout)
+;      (0.0.1 사용자 2026-11-02: 인입 이름 부분을 빨간 글자로 - HudRows 칸(cells)의 color·HudLayout / 0.6.0 B5: 옛 색 조각 parts는 뺌)
 ;      (ExtractCustomerInfo의 verified - ARS 본인확인 문구가 보였는지) / F1 추출 성공 때 이름과 함께 정함 / HUD 표시만 (물결 메뉴 [F1]로 붙는 이름은 이름만)
 global CurrentArsVerified   := false
 ; [통화 연결 때 '이전 고객 화면' 판단 기준] (빠른 모드 F1에서 화면 번호가 이 값들과 같으면 아직 이전 고객으로 보고 추출하지 않음)
@@ -326,33 +290,24 @@ global PendingRelease       := ""
 global HudGui               := ""
 global HudRowCtrls          := []    ; 7.6.0: HUD 줄마다 [라벨 글 칸, 값 글 칸, 값 칸 글색(H3), 라벨 글색(7.7.0), 색 조각 글 칸 배열·그 글색 배열(0.0.1)] (HudLayout이 줄 수만큼 만듦 - 예전 글 칸 하나 HudTextCtrl 대신)
 global HudWidth             := 440   ; 7.6.0: HUD 너비 (논리 px - 높이는 줄 수·주소 줄 바꿈에 따라 HudLayout이 정함) / 7.7.2: 글자 크기 10 기준 440 -> CreateHudGui가 글자 크기 비율로 정함
-global HudFontSize          := 14    ; 7.7.2 (사용자 2026-11-02 'HUD 크기·글자 크기 키움' - 1.4배): HUD 글자 크기 (예전 10 / [옵션] HUD글자크기, 다음 HUD 만들 때(F12) 반영)
-global HudFontNow           := 14    ; 지금 HUD를 만든 글자 크기 (HudLayout이 글꼴·여백·라벨 칸을 이 비율로 - 옵션이 바뀌어도 F12 전까지 그대로)
-global HudAlpha             := 225   ; HUD 불투명도 (기본 225 - [옵션] HUD투명도 / CreateHudGui·SetHudVisible·ApplyOptions)
-                                     ;  (7.6.0 H1 사용자 2026-10-27: 170 -> 225, 팝업과 같음 - 흰 글이 덜 비쳐 진하게 보이게 / HK_설정.txt [옵션]에 'HUD투명도 =' 줄이 있으면 그 값)
-                                     ;  (0.1.0: HUD 설정 창 슬라이더로 고른 값(HudAlphaUser)이 있으면 그 값 - [옵션] HUD투명도보다 우선)
-; 0.1.0 (사용자 2026-11-02 'HUD 칸을 누르면 클립보드로 · 투명도 슬라이드 · 클릭 통과 단추'): HUD 칸 복사·HUD 설정 창 ([파트 5] 머리 주석)
-global HudAlphaUser         := 0     ; HUD 설정 창에서 고른 투명도 (hud_config.ini [HUD] Alpha, 60~255 - 0 = 없음 -> [옵션] HUD투명도를 씀)
-global HudClickThrough      := false ; HUD 클릭 통과 (켜면 HUD를 눌러도 뒤 창이 눌림 - hud_config.ini [HUD] ClickThrough, 기본 꺼짐)
+global HudFontSize          := 14    ; 7.7.2 (사용자 2026-11-02 'HUD 크기·글자 크기 키움' - 1.4배): HUD 글자 크기 기본값 (예전 10 / 0.6.0: 설정 창 화면 탭 값(HudFontUser)이 있으면 그 값)
+global HudFontNow           := 14    ; 지금 HUD를 만든 글자 크기 (HudLayout이 글꼴·여백·라벨 칸을 이 비율로 - 설정 창 미리 보기·[저장]·[취소]가 HudApplySize로 바꿈)
+global HudAlphaDef          := 225   ; 0.6.0 HUD 불투명도 기본값 (7.6.0 H1 사용자 2026-10-27: 170 -> 225, 팝업과 같음 - 흰 글이 덜 비쳐 진하게 보이게)
+global HudAlpha             := 225   ; 지금 HUD 불투명도 (CreateHudGui·SetHudVisible / 0.6.0: 설정 창 화면 탭 값(HudAlphaUser)이 있으면 그 값 - 예전 [옵션] HUD투명도는 뺌)
+; 0.1.0 (사용자 2026-11-02 'HUD 칸을 누르면 클립보드로 · 투명도 슬라이드 · 클릭 통과 단추'): HUD 칸 복사 ([파트 5] 머리 주석) / 0.6.0: 설정은 통합 설정 창 화면 탭 ([파트 5-1])
+global HudAlphaUser         := 0     ; 설정 창에서 고른 투명도 (HK_config.ini [HUD] Alpha, 60~255 - 0 = 없음 -> 기본 225)
+global HudClickThrough      := false ; HUD 클릭 통과 (켜면 HUD를 눌러도 뒤 창이 눌림 - HK_config.ini [HUD] ClickThrough, 기본 꺼짐)
 global HudCellMap           := []    ; HUD 줄마다 칸 자리 (HudLayout이 그릴 때 기억 - 누른 칸 찾기 HudCellHit)
+global HudInPrev            := false ; 0.6.0 UI/UX H1 (사용자 선택 2026-11-07): '인입' 줄 값이 앞 고객 것 (F1 시작에 켜고 기록 성공·변수삭제에 끔 - 저장하지 않아 F12·다시 켜면 꺼짐)
+global HudClickBar          := ""    ; 0.6.0 UI/UX H3: 클릭 통과일 때 HUD 왼쪽 끝 세로 띠 (CreateHudGui가 만듦)
 global HudPress             := { on: false, cap: false, cx: 0, cy: 0, up: 0 }   ; HUD를 누른 채인지·잡았는지(SetCapture)·누른 자리(HUD 안쪽 실제 px)·뗐는데 뗌 메시지가 안 온 횟수 (OnHudLButtonDown·HudPressTick)
-global HudSetGui            := ""    ; HUD 설정 창 (열려 있을 때만)
-global HudSetPrevHwnd       := 0     ; 설정 창을 열 때 앞에 있던 창 (닫을 때 다시 앞으로 - HudSettingsClose)
-global HudSetNum            := ""    ; 설정 창의 투명도 숫자 글 칸
-global HudSetBtn            := ""    ; 설정 창의 클릭 통과 단추
-global HudSetCloseBtn       := ""    ; 설정 창의 [닫기] 단추 (클릭 통과 단추를 누른 뒤 포커스 - Enter = 닫기)
-global HudSetOpenAlpha      := 0     ; 설정 창을 연 때의 투명도 (저장 값이 없으면 이 값과 다를 때만 저장 - HudAlphaShouldSave)
-; 0.3.0 (사용자 2026-11-06 'HUD 크기 조절이나 글자 크기 변경' - 선택 'HUD 설정 창 슬라이더' + '글자 + HUD 너비 따로'): HUD 설정 창 글자 크기·너비 ([파트 5] HUD 설정 창 머리 주석)
-global HudFontUser          := 0     ; HUD 설정 창에서 고른 글자 크기 (hud_config.ini [HUD] FontSize, 8~24 - 0 = 없음 -> [옵션] HUD글자크기를 씀)
+; 0.3.0 (사용자 2026-11-06 'HUD 크기 조절이나 글자 크기 변경' - '글자 + HUD 너비 따로'): 글자 크기·너비 (0.6.0부터 설정 창 화면 탭)
+global HudFontUser          := 0     ; 설정 창에서 고른 글자 크기 (HK_config.ini [HUD] FontSize, 8~24 - 0 = 없음 -> 기본 14)
 global HudWidthPct          := 100   ; 지금 HUD 값 칸 너비 배율 % (70~200 - 100 = 그 글자 크기의 7.7.2 너비)
-global HudWidthUser         := 0     ; HUD 설정 창에서 고른 너비 배율 (hud_config.ini [HUD] WidthPct, 70~200 - 0 = 없음 -> 100)
-global HudSetOpenFont       := 0     ; 설정 창을 연 때의 글자 크기·너비 배율 (저장 값이 없으면 이 값과 다를 때만 저장 - HudAlphaShouldSave와 같은 규칙)
-global HudSetOpenPct        := 0
-global HudSetFontSl         := ""    ; 설정 창의 글자 크기·너비 슬라이더와 숫자 글 칸
-global HudSetPctSl          := ""
-global HudSetFontNum        := ""
-global HudSetPctNum         := ""
-global HudHiddenByUser      := false ; 0.3.0 점검 edge-1: F8로 HUD를 숨겼는지 (SetHudVisible) - 누름 판정의 '숨음'을 IsWindowVisible 대신 이 값으로 (WM_SETREDRAW 0이 보임 표시를 지우므로)
+global HudWidthUser         := 0     ; 설정 창에서 고른 너비 배율 (HK_config.ini [HUD] WidthPct, 70~200 - 0 = 없음 -> 100)
+global HudHiddenByUser      := false ; 0.3.0 점검 edge-1: HUD가 숨었는지 (F8 일시정지 또는 0.6.0 F7 끔 - HudVisibleApply) - 누름 판정의 '숨음'을 IsWindowVisible 대신 이 값으로 (WM_SETREDRAW 0이 보임 표시를 지우므로)
+global HudPaused            := false ; 0.6.0: F8 일시정지로 숨김 (SetHudVisible - 다시 켜면 풀림)
+global HudOff               := false ; 0.6.0 F7 (사용자 2026-11-07): 사용자가 HUD를 끔 (HK_config.ini [HUD] Off=1 - F12·다시 켜도 그대로, F8 다시 켜기로는 안 보임)
 global HudEdgeStep          := false ; 0.3.0 점검 edge-1: 가장자리 끌기 한 걸음(다시 배치) 중 - 그 사이 온 뗌·잡기 잃음·보조 틱은 걸음이 끝난 뒤 처리
 global HudEdgeAnchor        := 0     ; 0.3.0 점검 edge-2: 왼쪽 가장자리 끌기 중 { right, minX } - HudSetClientSize가 x와 크기를 한 번에 (오른쪽 끝 그대로)
 
@@ -361,13 +316,12 @@ global HudEdgeAnchor        := 0     ; 0.3.0 점검 edge-2: 왼쪽 가장자리 
 ;  - v7 (2026-10-23): 감시 시작 시각·현재 주기(c83 주기 자동 조절)·못 찾은 시각(c84)·감시하던 창 번호(c85)·'대기' 5초 기록 표시(c82)·Esc 눌림 표시(c94) 전역을 뺌
 global IsWaitingCall        := false
 global CallDeferNoticed     := false ; 통화 연결을 감지했지만 선택 팝업·확인창 때문에 기록을 미룬다는 안내를 이번 콜대기에서 이미 했는지
-global CallDeferPending     := false ; 이번 콜대기에서 통화 연결 기록을 미룬 적이 있는지 (미루는 사이 통화가 끝나도 팝업이 닫히면 화면 기준으로 1회 기록 - c86)
+global CallDeferPending     := false ; 이번 콜대기에서 통화 연결 기록을 미룬 적이 있는지 (팝업·확인창이 닫힌 뒤 아직 통화중이면 기록 / 0.6.0 사용자 선택 H1-3: 그 사이 끝난 통화의 1회 기록(c86)은 뺌 - '후처리'를 보면 콜대기 끝)
 ; [콜대기 Esc 두 번 취소 · 소프트폰 계속 대기] 개선사항 2-2 (2026-10-22 사용자 요청: 추천대로 - 안 A + 소프트폰 계속 대기)
 ;  - CallWaitEscTick: 콜대기 중(매크로 진행 중 아님) 마지막으로 누른 Esc 1번의 시각(A_TickCount) / 0 = 없음
 ;    -> 0.5초 안에 두 번째 Esc가 오면 대기 취소 (CallWaitEsc / IsEscDoublePress) / 감시 시작·끝(Start/StopSoftphoneCallWatcher)에서 0으로 비움
 ;    -> [Q1 답 (나)] 미뤄 둔 통화 기록(CallDeferPending)이 있으면 Esc로 취소하지 않고 안내만 (v7 c94로 키 반복 구분을 뺀 대신)
 ;  - CallWaitSoftMissing: 감시 중 소프트폰 창을 못 찾는 상태인지 (#84 단순안 - 못 찾아도 감시를 끝내지 않고 0.2초마다 창만 다시 찾음, 경고 4초 툴팁 1번)
-;    (ShowConfigNotice도 씀 - 못 찾는 동안은 설정 확인창을 미루지 않음)
 ; [소프트폰에서 직접 대기 취소] 2026-10-22 사용자 요청 - 소프트폰 아래쪽 상태 글자: 평소 '후처리' -> 콜대기를 누르면 '대기' -> 전화가 오면 '통화중'
 ;  (업무 PC uia_test F10 실측 2026-10-22: 상태 글자는 글자 요소(50020) 하나, 화면 안, 부모 slds-size_1-of-12 칸(132x39)
 ;   - '후처리' 3자 창 기준 205,124 37x17 / '대기' 2자 같은 자리 205,124 25x17 (왼쪽 맞춤) / 사용자가 소프트폰에서 대기를 취소하면 '후처리'로 돌아감)
@@ -418,47 +372,25 @@ global RecommendWatchActive    := false   ; 감시 중 여부 (감시를 끈 뒤
 global LastProdSearch    := { term: "", sig: "" }
 global RegGuide          := { active: false, startTick: 0, lastHwnd: 0 }   ; 시작 시 창 등록 안내 상태 (v7: 남은 창 안내 기억은 뺌 - c8)
 
-; 증상 매핑 목록 (HK_설정.txt [증상목록] 구역과 실시간 동기화, 기본 6종 fallback)
-global SymptomList := [
-    { name: "계약 관련",      keyword: "계약 관련" },
-    { name: "결제 방법",      keyword: "결제 방법" },
-    { name: "케어십 해지",    keyword: "케어십 해지" },
-    { name: "계약 해지/반환", keyword: "계약 해지/반환" },
-    { name: "명의 변경/상이", keyword: "명의 변경" },
-    { name: "유지 관리",      keyword: "유지 관리" }
-]
+; 증상 목록 (F2 증상 선택 팝업 F1~F11 - 설정 창 증상 탭 / 기본 6종은 SettingsDefault - 시작 때 Configs.Symptom.Load가 넣음)
+global SymptomList := []
 
-; [F3 발송업무 자동 입력 제목 & 본문 (HK_설정.txt [발송문구] 구역과 실시간 동기화)]
-global SendTitleText := "[LG전자] 고객님, 안녕하세요."
-global SendContentText :=
-(
-"LG전자 고객센터 김드린입니다.
-
-고객님, 어렵게 연락 주시고도 좋은 말씀해 주셔서 제가 상담을 잘 마칠 수 있었습니다. 어렵게 연결 되었던 만큼, 상담이 도움이 되었길 바랍니다.
-
-언제든 연락 주시면 늘 최선을 다해 상담 하겠습니다. 언제나 기분 좋은 일들만 가득하시길 바라겠습니다. 감사합니다.
-
-※ 가전구독 결제 및 계약 정보 확인/변경은 LGE.COM 앱 또는 홈페이지에서 간편하게 이용하실 수 있습니다.
-▶ LG전자 가전구독 홈페이지 바로가기 ☞ https://www.lge.co.kr/care-solutions
-▶ ① 결제정보 변경 (로그인→마이페이지 [구독관리]→계약현황 하단 [납부방법 변경]) *계약자 명의 결제 수단만 변경가능 ② 멤버십포인트 요금 차감신청 (로그인→마이페이지 [구독관리]→계약현황 하단 [멤버십포인트]) ③ 정기방문/자가관리 일정 (로그인→마이페이지 [구독관리]→[방문일정/예약])
-▶ LG전자 고객센터: 1544-7777 (ARS `"구독`" 선택)"
-)
-; [발송문구 섞임 표시] 검토 지적 #16·#17 (2026-10-22) - HK_설정.txt [발송문구] 구역에 [옵션] 줄('팝업투명도 = …')이나 스크립트 코드 줄이 섞여 있으면
-;  그 이유 글자("옵션 줄" / "스크립트 코드" / 둘 다), 없으면 "" (ParseSendMessage가 찾고 ApplySendMessage가 넣음)
-;  - "" 가 아니면 F3는 크롬 창을 건드리기 전에 안내하고 멈춤 (팝업 [F1]~[F4] 모두 - 섞인 문구가 고객 문자로 나가지 않도록 / ExecuteStep4_SendMessage)
-;  - 설정 파일을 고쳐 저장하면 다음 F3에서 다시 읽어 풀림
-global SendMsgProblem := ""
+; [F3 발송업무 자동 입력 제목 & 본문] (설정 창 발송문구 탭 / 기본값은 SettingsDefault - 시작 때 Configs.Send.Load가 넣음)
+;  - 0.6.0: 본문·제목의 {상담사}는 F3가 넣을 때 [옵션] 상담사로 바꿈 (BuildSendContentText·SendTitleFinal)
+;  - (0.6.0: 예전 'HK_설정.txt [발송문구]에 옵션 줄·코드가 섞임' 감지(SendMsgProblem·SettingsCodeTrace)를 뺌 - 설정 파일을 직접 고치지 않아 생기지 않는 일)
+global SendTitleText := ""
+global SendContentText := ""
 
 ; ==========================================================
 ; [오류 파일 라벨 허용 목록] v7 (2026-10-23, 명세 2장 1 / design_core 1.7 + design_review B22-18 + q_answers Q2)
 ;  - 오류 파일 '멈춘 순간 요소 정보'·커서 확인 기록에서 이름을 그대로 적어도 되는 화면 라벨 (그 밖의 이름은 '(이름 n자)')
 ;  - 코드가 이름으로 찾는 화면 요소의 이름 (화면 이름이 바뀌면 여기와 찾는 코드를 함께 고침 - 실행 파일에 둠)
-;  - [Q2 답 (나)] 설정에 적은 업무 이름(제품매핑 제품군·검색어, 증상 이름·키워드, [옵션] 처리결과·기본검색어)도 그대로 - 고객 정보 아님
+;  - [Q2 답 (나)] 설정에 적은 업무 이름(제품매핑 제품군·검색어, 증상 이름·키워드, [옵션] 처리결과)도 그대로 - 고객 정보 아님 (0.6.0: 기본검색어는 뺌)
 ;    (그래도 '콜센터'·'고객님'이 든 이름은 빼고 7자리 이상 숫자는 가림 - UIAHelper.NameShown·MaskDigits)
 ;  - 넣지 않는 것: 글자 요소(50020)에서만 읽는 낱말(인입번호·ARS·안녕하세요 등 - 글자 요소는 읽지 않음), 클래스 이름
 ; ==========================================================
 ScreenLabels() {
-    global ProductMap, SymptomList, F3ResultTarget, DefaultSearchTerm
+    global ProductMap, SymptomList, F3ResultTarget
     static fixed := [
         "콜대기", "업무예약", "통화중", "전화끊기", "대기", "후처리"                                   ; 소프트폰
       , "입력하세요.", "조회", "고객 통합 관리", "열기", "닫기", "Open", "Close"                     ; CSMS 전화번호 칸·단추·하단 탭·목록 단추
@@ -486,7 +418,7 @@ ScreenLabels() {
                 out.Push(s.keyword)
         }
     }
-    try out.Push(F3ResultTarget, DefaultSearchTerm)
+    try out.Push(F3ResultTarget)
     return out
 }
 ; 앞부분 이름 (그 뒤는 길이만 - 예: '상담 결과 추천…'(13자) / '처리결과…'(16자): 줄 이름 가운데가 처리결과 값)
@@ -503,54 +435,56 @@ RefreshScreenLabels() {
 ; ==========================================================
 ; (v7 2026-10-23, 결정 c3 빼기: 옛 v4·v5 동시 실행 검사를 뺌 - 업무 PC 파일 이름이 HK.ahk 그대로라 #SingleInstance Force가 v6를 꺼 줌, 명세 L1)
 ; (v7 결정 c59: 쓸 수 없는 폴더면 상태 파일·로그를 AppData로 옮기던 확인을 뺌 - 쓰기 실패는 NoteWriteFail이 실행당 1번 툴팁으로 알림)
-try LogEnabledIni := (IniRead(HudIniFile, "Debug", "Log", "1") != "0")   ;@실사용 빼기
-LogEnabled := LogEnabledIni   ;@실사용 빼기 - [옵션] '로그' 줄이 있으면 아래 LoadOptions(ApplyOptions)가 그 값으로 바꿈
-; [실사용판] 2026-11-02 (사용자 요청 - 다른 사람이 쓰는 판, 로그·오류 파일 없음): 단계기록을 처음부터 끔 (설정 파일이 없어 [옵션]을 적용하지 않는 때도)
+; [실사용판] 2026-11-02 (사용자 요청 - 다른 사람이 쓰는 판, 로그·오류 파일 없음): 단계기록을 처음부터 끔
 ;@실사용 넣기: StepLogOn := false
-; 설정 5종(제품매핑/이력셋/증상목록/발송문구 + 선택 구역 [옵션])은 모두 HK_설정.txt 의 각 구역에서 읽음 (파일이 없으면 기본값 + 시작 시 안내)
-;  (예전 '설정 4종' 문구를 [옵션]을 더한 지금에 맞게 고침 - 검토 지적 #21 2026-10-22)
-;  - ConfigFile(파일, 구역 이름, 구역 읽기, 적용, 구역이 없을 때 빈 값[, opts])
-;  - [옵션]은 선택 구역 (개선사항 2-3 (2026-10-22 사용자 요청: 추천대로) - 구역이 없으면 경고 없이 기본값 / 옵션 줄만 있으면 StrayOptionLinesNote 경고 1건)
-;  - v7 (2026-10-23, design_cfg 2.1): 구역별 갈래를 opts로 넘김 - [제품매핑] 줄 없음은 'F2가 멈춤' 문구 / [이력셋] 줄 없음은 'F4에 이력셋이 나오지 않음'
-;    (c68로 옛 기본 이력셋이 없어져 '기본값을 사용합니다'가 틀린 말이 됨) / [발송문구] 빈 값도 problem: "" 을 가짐 (ApplySendMessage 한 줄)
-;  - 여기서는 만들기만 함 (파일은 아래 Load에서 읽음 - [옵션]을 로그 정리·시작 기록보다 먼저 읽으려고 이 블록을 위로 옮김)
+; 0.6.0 (사용자 2026-11-06): 옛 hud_config.ini -> HK_config.ini 한 번 옮겨 담기 (HK_config.ini가 없을 때만 - 로그 줄은 '스크립트 시작' 뒤에 남김)
+movedNote := SettingsMoveOldIni()
+; 설정 5종(제품매핑/이력셋/증상목록/발송문구 + [옵션]) - 0.6.0: 원본은 SettingsSrc (HK_config.ini에 고친 값이 있으면 그 값, 없으면 스크립트 기본값 SettingsDefault)
+;  - ConfigFile(원본 함수, 구역 이름, 읽기, 적용) - 라이브러리 L7 (0.6.0 전반 점검 A5: 쓰이지 않던 '구역이 없을 때 빈 값'·opts 인자를 뺌 - 원본은 늘 있음)
+;  - 여기서는 만들기만 함 ([옵션]을 로그 정리·시작 기록보다 먼저 읽으려고 이 블록을 위로 옮김)
 Configs := {
-    Option:  ConfigFile(SettingsFile, "옵션",     ParseOptions,          ApplyOptions,          () => Map(), { optional: true, missFn: StrayOptionLinesNote }),
-    Product: ConfigFile(SettingsFile, "제품매핑", ParseProductMap,       ApplyProductMap,       () => Map(), { missText: "설정 구역에 '===== [제품매핑] =====' 줄이 없습니다 (고칠 때까지 F2는 세일즈포스 입력 전에 멈춥니다)" }),
-    History: ConfigFile(SettingsFile, "이력셋",   ParseHistoryTemplates, ApplyHistoryTemplates, () => Map(), { missText: "설정 구역에 '===== [이력셋] =====' 줄이 없어 F4에 이력셋이 나오지 않습니다" }),
-    Symptom: ConfigFile(SettingsFile, "증상목록", ParseSymptomList,      ApplySymptomList,      () => []),
-    Send:    ConfigFile(SettingsFile, "발송문구", ParseSendMessage,      ApplySendMessage,      () => ({ title: "", body: "", problem: "" }))
+    Option:  ConfigFile(SettingsSrc, "옵션",     ParseOptions,     ApplyOptions),
+    Product: ConfigFile(SettingsSrc, "제품매핑", ProductRowsParse, ApplyProductMap),
+    History: ConfigFile(SettingsSrc, "이력셋",   HistoryRowsParse, ApplyHistoryTemplates),
+    Symptom: ConfigFile(SettingsSrc, "증상목록", SymptomRowsParse, ApplySymptomList),
+    Send:    ConfigFile(SettingsSrc, "발송문구", SendTextParse,    ApplySendMessage)
 }
 ; [옵션] 먼저 읽음: 로그 켜기/끄기·보관 일수가 바로 아래 로그 정리·'스크립트 시작' 기록에 쓰이도록
-;  (그래서 [옵션] 구역 형식 경고·'[옵션] 적용'의 CFG 줄은 '스크립트 시작' 줄보다 앞에 남음)
-;  - [옵션] '로그 = 끄기'면 시작할 때 아무 줄도 쓰지 않음 ('[옵션] 적용' 줄 포함 - 검토 지적 #20 2026-10-22)
-;    (예전: 첫 적용 때 hud_config.ini 값(기본 켜기)으로 '적용' 줄을 먼저 쓴 뒤 꺼서, 끄기로 둬도 시작·새로고침마다 로그 파일이 생김
-;     -> ApplyOptions는 처음 적용에서 끄는 경우 적용 줄을 남기지 않음 / v7: ANSI 저장 기록 줄은 결정 c58로 빠짐)
-HudLoadLook()   ; 0.1.0: HUD 설정 창 값(투명도·클릭 통과)을 [옵션] 적용 전에 읽음 (저장된 투명도가 있으면 ApplyOptions가 [옵션] HUD투명도를 쓰지 않음)
-LoadOptions()
+;  (그래서 [옵션] 형식 경고·'[옵션] 적용'의 CFG 줄은 '스크립트 시작' 줄보다 앞에 남음)
+;  - [옵션] '로그 = 끄기'면 시작할 때 아무 줄도 쓰지 않음 ('[옵션] 적용' 줄 포함 - 검토 지적 #20 2026-10-22 / ApplyOptions는 처음 적용에서 끄는 경우 적용 줄을 남기지 않음)
+HudLoadLook()   ; 0.1.0: HUD 모양 값(투명도·클릭 통과·글자·너비 - [HUD])을 HUD 만들기 전에 읽음
+;  - 읽다가 오류가 나도 시작은 이어 감 (로그만 - 옵션은 전역 처음 값 그대로)
+;  - 0.6.0 전반 점검 A1 (사용자 2026-11-07 '추천대로'): 옛 LoadOptions 몸통을 이 자리로 옮김 - 설정은 이제 시작 때와 설정 창 [저장] 때만 읽음
+;    (작업 시작·팝업·이력셋·증상·F2 제품매핑·F3 발송문구 앞에서 다시 읽던 10곳은 설정 세대가 늘 같아 하는 일이 없었음 - HK_config.ini만 읽고 버림)
+try Configs.Option.Load()
+catch Any as e
+    try Log("CFG  [옵션] 읽기 오류: " e.Message)
 CleanupOldLogs(LogKeepDays)   ;@실사용 빼기 - 보관 일수: 기본 14 ([옵션] 로그보관일) - 정리는 시작할 때(F12 새로고침 포함)만
 Log("==== 스크립트 시작 (v" ScriptVersion ", 라이브러리 v" HKLibVersion ", AHK " A_AhkVersion ", DPI " A_ScreenDPI ", 화면 " A_ScreenWidth "x" A_ScreenHeight ") ====")   ;@실사용 빼기
+if (movedNote != "")
+    Log("CFG  " movedNote)
 for cfg in [Configs.Product, Configs.History, Configs.Symptom, Configs.Send]
     cfg.Load()
-if !FileExist(SettingsFile) {           ; 설정 파일이 없으면 기본값으로 계속 + 시작 직후 확인창으로 안내 (타이머로 띄워 시작 초기화는 멈추지 않음)
-    Log("CFG  설정 파일(HK_설정.txt) 없음 -> 기본값으로 동작")
-    ConfigNotice.SetMissing()
-}
 RefreshScreenLabels()                   ; v7: 오류 파일 라벨 허용 목록 (설정 이름 포함 - 위 Load 뒤)
 wasStopped := LoadSessionState()
-; [비상 중지 기록 파일] v7 (2026-10-23, design_review B3): 새로고침 전 EmergencyStopMacro가 hud_config.ini [Stop] File에 둔 오류 파일 이름 -> 읽고 지움
+; [비상 중지 기록 파일] v7 (2026-10-23, design_review B3): 새로고침 전 EmergencyStopMacro가 HK_config.ini [Stop] File에 둔 오류 파일 이름 -> 읽고 지움
 stopFile := ""   ;@실사용 빼기
 try stopFile := IniRead(HudIniFile, "Stop", "File", "")   ;@실사용 빼기
-try IniDelete(HudIniFile, "Stop")   ;@실사용 빼기
+if (stopFile != "")   ;@실사용 빼기 - 0.6.0 점검 v60-x1: 읽은 것이 있을 때만 지움 (없는 파일에 IniDelete = 0바이트 파일 -> 뒤 IniWrite가 UTF-16이 아닌 ANSI로 씀)
+    try IniDelete(HudIniFile, "Stop")   ;@실사용 빼기
 CreateHudGui()
 ; [시작 안내] v7 (2026-10-23, 결정 w22 빼기·c8 두기·c18 빼기 / design_base 5장):
 ;  - 메인 상담창·소프트폰 창 등록이 빠져 있으면(재부팅·크롬 재시작 후) 시작 툴팁 대신 바로 창 등록 안내 (고정 2.2·3.2초 대기 없음 - 툴팁이 겹치지 않게 한 개만)
 ;  - 비상 중지 뒤 다시 시작이면 그 안내를 앞에 붙임 / 디스플레이 배율 안내 갈래는 뺌 (c18)
-;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄씩 - 시작 '✅ HK v판 · lib 판 준비'(판 확인은 남김) / 비상 중지 뒤 '🛑 비상 중지 - 다시 시작'
+;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄씩 - 시작 '✅ HK v판 · lib 판 준비'(판 확인은 남김) / 비상 중지 뒤 '⚠️ 비상 중지 - 다시 시작' (0.6.0 UI/UX 기호 정리: 🛑 -> ⚠️)
 ;    (오류 파일 이름은 뺌 - 기록이 있으면 '(로그 확인)'만 / 창 등록 안내와 함께면 ' · '로 이어 한 줄)
-stopLine := wasStopped ? "🛑 비상 중지 - 다시 시작" ((stopFile != "") ? " (로그 확인)" : "") : ""   ;@실사용 대신: stopLine := wasStopped ? "🛑 비상 중지 - 다시 시작" : ""
-if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "")
-    Tip((stopLine != "") ? stopLine : "✅ HK v" ScriptVersion " · lib " HKLibVersion " 준비", 3000)   ;@실사용 대신: Tip((stopLine != "") ? stopLine : "✅ HK v" ScriptVersion " · lib " HKLibVersion " 실사용 준비", 3000)
+;  - 0.6.0 F7 (사용자 2026-11-07): HUD를 끈 채 시작하면 안내 끝에 ' · HUD 꺼짐 (F7)' (HUD가 숨어 툴팁으로 보임)
+stopLine := wasStopped ? "⚠️ 비상 중지 - 다시 시작" ((stopFile != "") ? " (로그 확인)" : "") : ""   ;@실사용 대신: stopLine := wasStopped ? "⚠️ 비상 중지 - 다시 시작" : ""
+hudOffNote := HudOff ? " · HUD 꺼짐 (F7)" : ""
+if (stopLine != "")   ; (점검 F2 - 사용자 선택 C7: 비상 중지는 멈춤 결과 -> 마지막 결과로 기억 / '준비'·'창 등록' 안내는 기억 안 함)
+    HudStatusRemember(stopLine)
+if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNote)
+    Tip((stopLine != "") ? stopLine hudOffNote : "✅ HK v" ScriptVersion " · lib " HKLibVersion " 준비" hudOffNote, 3000, , false)   ;@실사용 대신: Tip((stopLine != "") ? stopLine hudOffNote : "✅ HK v" ScriptVersion " · lib " HKLibVersion " 실사용 준비" hudOffNote, 3000, , false)
 
 ; ==========================================================
 ; [메인 단축키 (F1 ~ F4 · F8 단독 실행 + 팝업 오픈 시 F1 ~ F12 선택 자동 전환)]
@@ -565,12 +499,15 @@ if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "")
 ; `             : 상담 값 붙여넣기 메뉴 (7.6.0 - Shift 없이 누른 ` 키, ShowTildeMenu) - 인입 이름·전화번호·CSMS 이름·생년월일·계약번호·주소·변수삭제
 ;                 (사용자 키 규칙 2026-10-27: 모든 키는 F키, 이 키만 예외 / Shift+`(물결표 ~)는 그대로 글자)
 ; F5            : (기본 기능 유지 - 브라우저/시스템 새로고침)
-; F6 · F7       : (기본 기능 유지 - 선택 팝업이 열려 있을 때만 6·7번 항목 선택)
+; F6            : (기본 기능 유지 - 선택 팝업이 열려 있을 때만 6번 항목 선택)
+; F7            : (0.6.0 사용자 2026-11-07) 평소 = HUD 끄기·켜기 (자동화는 그대로 - 끈 상태는 HK_config.ini [HUD] Off, F12·다시 켜도 유지)
+;                 / 선택 팝업이 열려 있으면 7번 항목 / 작업 중·선입력으로 담는 때는 지금처럼 담음 (예전 평소 F7은 크롬 캐럿 브라우징으로 감)
 ; F9 ~ F11      : (기본 기능 유지 - F10 메뉴 / 크롬 F11 전체 화면 등, 선택 팝업이 열려 있을 때만 9~11번 항목 선택)
 ;                 (F5~F7·F9~F11 포함 모든 F키는 자동화 진행 중에만 막음 - 진행 중 새로 고침·메뉴 열림 방지)
 ;                 (7.7.0 선입력: 막는 동안 누른 F키는 줄에 담아 다음 단계에 넣음 - 남은 키가 있는 동안(추천 기다림 최대 추천대기초 포함)도 막고 담음)
 ; Alt+Q         : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창) - 평소에는 시작 시 등록 안내로 등록 (F6 단축키는 없앰)
 ; F8            : 자동화 일시정지 / 활성화 토글 + HUD 숨김 / 표시 (기존 F7 HUD 토글을 합침, HUD는 드래그로 위치 이동)
+;                 (0.6.0: F7로 끈 HUD는 F8 다시 켜기로 보이지 않음 - F7로 켬)
 ; F12           : 스크립트 새로고침 (Reload)
 ; Esc           : [비상정지] 매크로 동작 중 즉시 강제 올스톱 & 스크립트 리셋
 ;                 (F1 콜대기 중(매크로 진행 중 아님)에는 0.5초 안에 두 번 눌러야 대기 취소, 한 번이면 안내만 - 개선사항 2-2)
@@ -590,7 +527,7 @@ LockTargetChrome() {
         return
     }
     if !WinActive("ahk_group SfBrowser") {   ; 허용 브라우저(크롬) 창만 등록
-        Tip("⚠️ 크롬 창을 누른 뒤 Alt+Q", 2500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+        Tip("⚠️ 크롬 창을 누른 뒤 Alt+Q", 2500, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return
     }
     ShowWindowLockMenu(WinActive("A"))
@@ -627,7 +564,7 @@ ShowWindowLockMenu(hwnd) {
 RegisterLockedWindow(hwnd, kind) {
     global TargetChromeHwnd, SoftphoneChromeHwnd
     if (!hwnd || !WinExist("ahk_id " hwnd)) {
-        Tip("⚠️ 등록할 창 없음 - 다시 시도", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 3개)
+        Tip("⚠️ 등록할 창 없음 - 다시 시도", 2000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 3개)
         return
     }
     if (kind == "main") {
@@ -635,13 +572,13 @@ RegisterLockedWindow(hwnd, kind) {
         if (SoftphoneChromeHwnd == hwnd)   ; 같은 창을 두 역할로 중복 등록 방지
             SoftphoneChromeHwnd := 0
         SaveSessionState()
-        Tip("📌 메인 상담창 등록 완료", 2000)
+        Tip("✅ 메인 상담창 등록 완료", 2000, , false)   ; (0.6.0 UI/UX 기호 정리: 📌 -> ✅)
     } else {
         SoftphoneChromeHwnd := hwnd
         if (TargetChromeHwnd == hwnd)
             TargetChromeHwnd := 0
         SaveSessionState()
-        Tip("📞 소프트폰 창 등록 완료", 2000)
+        Tip("✅ 소프트폰 창 등록 완료", 2000, , false)
     }
 }
 
@@ -656,15 +593,16 @@ RegisterLockedWindow(hwnd, kind) {
 ;  - v7 (2026-10-23, 결정 c8 두기·w22 빼기 / design_base 3.8): 시작 코드가 타이머 없이 바로 부름 -> 반환 true = 안내를 띄움 / false = 모두 등록됨
 ;    · prefix: 안내 툴팁 앞에 붙일 글 (비상 중지 뒤 다시 시작 안내 - 툴팁이 겹치지 않게 한 개로)
 ;    · '하나 등록되면 남은 창 안내'는 뺌 (c8 note '세부 안내는 줄임')
-;    · 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '📌 창 등록 필요: 빠진 창 - 크롬 창 클릭' (8초 -> 6초)
-StartupWindowRegistration(prefix := "") {
+;    · 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '⚠️ 창 등록 필요: 빠진 창 - 크롬 창 클릭' (8초 -> 6초 / 0.6.0 UI/UX 기호 📌 -> ⚠️)
+;    · suffix: 안내 끝에 붙일 글 (0.6.0 F7 - HUD를 끈 채 시작하면 ' · HUD 꺼짐 (F7)')
+StartupWindowRegistration(prefix := "", suffix := "") {
     global RegGuide
     missing := MissingRegistrations()
     if (missing == "")
         return false
     RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }
     Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
-    Tip(prefix "📌 창 등록 필요: " missing " - 크롬 창 클릭", 6000)
+    Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" suffix, 6000, , false)
     SetTimer(RegGuideTick, 300)
     return true
 }
@@ -685,7 +623,7 @@ StopRegGuide(msg := "") {
     SetTimer(RegGuideTick, 0)
     RegGuide.active := false
     if (msg != "")
-        Tip(msg, 3000)
+        Tip(msg, 3000, , false)
 }
 
 RegGuideTick() {
@@ -696,16 +634,17 @@ RegGuideTick() {
     }
     ; 등록 메뉴(또는 다른 팝업/작업) 진행 중이거나 F8 일시정지 중이면 대기
     ;  (일시정지 중에는 팝업 단축키(Esc·F1~F12 선택)가 꺼져 있어, 이때 띄운 메뉴는 조작도 닫기도 안 됨)
-    if (PopupManager.IsOpen || IsMacroRunning || IsConfirming || A_IsSuspended)
+    ;  - 0.6.0 확인 점검 z60-r2 (개발 결정): 설정 창 [다시 등록]을 기다리는 동안(SetWin.reg)도 쉼 - 두 등록 길이 부딪혀 창이 안 받아지는 길 막기 (5분 시간은 그대로 감)
+    if (PopupManager.IsOpen || IsMacroRunning || IsConfirming || A_IsSuspended || IsObject(SetWin.reg))
         return
     missing := MissingRegistrations()
     if (missing == "") {
         Log("REG  창 등록 완료")
-        StopRegGuide("✅ 창 등록 완료 (상담창·소프트폰)")   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+        StopRegGuide("✅ 창 등록 완료")   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return
     }
     if ((A_TickCount - RegGuide.startTick) > 300000) {
-        StopRegGuide("ℹ️ 창 등록 안내 끝 - 필요하면 Alt+Q")
+        StopRegGuide("❌ 창 등록 안내 끝 - 필요하면 Alt+Q")
         return
     }
     hwnd := WinActive("ahk_group SfBrowser")
@@ -826,6 +765,7 @@ $+F2 up:: KeyQueueUp(A_ThisHotkey)
 ; 스크립트가 쓰는 F키(F1~F4·F8·F12)의 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F1 도움말 등 원천 차단)
 ;  (쓰지 않는 F5·F6·F7·F9~F11은 풀어 둠 - 아래 '팝업 오픈 시 보조 핫키'에서 팝업이 열려 있을 때만 사용, 사용자 요청)
 ;  - F6(창 등록)은 시작 시 등록 안내 + Alt+Q로 대신 / F7(HUD)은 F8(일시정지)에 합침 (2026-10-21 사용자 요청)
+;    -> 0.6.0 (사용자 2026-11-07): 평소 F7 = HUD 끄기·켜기로 다시 둠 ([팝업 오픈 시 보조 핫키] 아래 #HotIf HudF7Idle)
 ;  (7.7.0 점검 cap5: 뗌은 선입력의 '누른 채' 기억도 지움 - KeyQueueUp)
 $F1 up::
 $F2 up::
@@ -846,7 +786,9 @@ $F12 up:: {
 ;  - 수식키(Shift·Ctrl·Alt·Win)를 함께 누르면 이 단축키가 걸리지 않아 원래대로 (Shift+` = 물결표 ~ 글자 / '*' 없는 단축키는 다른 수식키가 눌려 있으면 안 걸림)
 ;  - 이 키를 누르면 ` 글자는 어느 창에도 들어가지 않음 (작업 중·확인창·팝업이 떠 있어 메뉴를 안 여는 때도 - 작업 중인 입력칸에 ` 글자가 끼지 않게)
 ;  - F8 일시정지 중에는 다른 단축키처럼 꺼짐 (그때는 ` 글자가 그대로 들어감)
+#HotIf !SettingsWinFront()   ; 0.6.0 (사용자 2026-11-06 Q5): 설정 창이 앞이면 이 단축키가 걸리지 않아 ` 글자가 설정 창 칸에 들어감
 $SC029:: ShowTildeMenu()
+#HotIf
 
 #SuspendExempt
 ; ==========================================================
@@ -859,7 +801,7 @@ $SC029:: ShowTildeMenu()
 ;    · 맥락 문구(작업·F2 단계·경과)와 '안내창 뒤 원래 원인' 보정을 뺌 -> 기록은 멈춤 기록(StopRecord)·오류 파일 한 길로
 ;      (SafeClick 실패·포커스 잃음은 StopMacro가 안내창 전에 이미 기록함 = StopRecorded -> 안내창 중 Esc·F12로 불려도 다시 쓰지 않아 원래 이유가 남음)
 ;    · Esc·F12로 직접 멈추면 여기서 'STOP … 비상 중지 - 원인' + 오류 파일 / 'RUN [작업] 중단 - 비상 중지(원인)' 줄도 남김 ('중단'으로 찾을 수 있게)
-;    · 새로고침 전에는 안내를 띄울 수 없으므로 마지막 오류 파일 이름은 hud_config.ini [Stop] File에 두고 새로 시작한 툴팁이 봄
+;    · 새로고침 전에는 안내를 띄울 수 없으므로 마지막 오류 파일 이름은 HK_config.ini [Stop] File에 두고 새로 시작한 툴팁이 봄
 ;      (7.4.0 툴팁 간소화: 이름은 보이지 않고 기록이 있으면 '(로그 확인)'만)
 ;      ([Session] 구역은 SaveSessionState가 통째로 다시 쓸 수 있어 다른 구역에 둠)
 EmergencyStopMacro(cause := "") {
@@ -918,7 +860,7 @@ EmergencyStopMacro(cause := "") {
     global IsMacroRunning, IsWaitingCall, IsConfirming, StaleRecheck, RegGuide
     ; v7 결정 c94 (2026-10-23): Esc 키 반복 구분(눌림 표시·~*Esc up)을 뺌
     ;  - 그 대신 [Q1 답 (나)] 미뤄 둔 통화 기록이 있으면(CallDeferPending) Esc로 콜대기를 취소하지 않고 안내만 (CallWaitEsc)
-    ;    (선택 팝업을 Esc를 길게 눌러 닫을 때 키 반복이 'Esc 두 번'으로 세어져 미룬 통화 기록(c86 두기 - 핵심 기능)이 사라지지 않게)
+    ;    (선택 팝업을 Esc를 길게 눌러 닫을 때 키 반복이 'Esc 두 번'으로 세어져 미룬 통화 기록(#96·c96 - 핵심 기능)이 사라지지 않게)
     ;  - 미룬 통화가 없을 때 Esc를 0.5초 넘게 누르면 키 반복으로 콜대기가 취소될 수 있음 (원자료 #94 받아들인 동작)
     ;  - 선택 팝업이 열려 있으면 Esc 첫 누름은 팝업 단축키(#HotIf PopupManager.IsOpen 의 Esc::)가 먼저 받음 (팝업 Esc 동작은 그대로)
     KeyQueueCancel("Esc")   ; 7.7.0 선입력 (사용자 2026-10-27): Esc는 지금처럼 + 남은 키 취소 (남은 키가 없으면 아무것도 안 함)
@@ -926,8 +868,8 @@ EmergencyStopMacro(cause := "") {
         return
     if (IsMacroRunning) {
         EmergencyStopMacro("Esc")
-    } else if HudSettingsFront() {
-        ; 0.1.0 점검 settings-3: HUD 설정 창이 앞이면 Esc는 설정 창 닫기만 (창의 Escape 이벤트 - '~'라 창에도 감)
+    } else if SettingsWinFront() {
+        ; 0.1.0 점검 settings-3 (0.6.0 통합 설정 창): 설정 창이 앞이면 Esc는 설정 창 [취소]만 (창의 Escape 이벤트 - '~'라 창에도 감)
         ;  -> 아래 콜대기 취소·재확인 취소·창 등록 안내 끄기는 건너뜀 (작업 중 비상 중지는 위 그대로)
     } else if (IsWaitingCall) {
         ; [콜대기 취소는 Esc 두 번] 개선사항 2-2 (2026-10-22 사용자 요청: 추천대로 - 안 A) - c7 두기
@@ -939,11 +881,12 @@ EmergencyStopMacro(cause := "") {
         StopStalePhoneRecheck()
         Tip("❌ [F1] 재확인 취소", 1500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 단축키의 툴팁 2개)
     } else if (RegGuide.active) {
-        StopRegGuide("ℹ️ 창 등록 안내 끔 - 필요하면 Alt+Q")
+        StopRegGuide("❌ 창 등록 안내 끔 - 필요하면 Alt+Q")
     }
 }
 
 ; F8: 자동화 일시정지 / 가동 + HUD 숨김 / 표시 (기존 F7 HUD 토글을 합침 - HUD가 보이면 가동 중, 안 보이면 일시정지)
+;  - 0.6.0 (사용자 2026-11-07 F7): F7로 HUD를 끈 동안은 HUD가 안 보여도 가동 중일 수 있음 - F8 다시 켜기 안내 끝에 ' · HUD 꺼짐 (F7)' (점검 C6)
 ;  - 자동화 진행 중(실행 중 표시)에는 무시: 이 단축키($F8)가 진행 중 F키 흡수(*F8)보다 먼저 실행되어, 진행 도중 누르면 일시정지가 켜지고
 ;    진행 중 F키 차단 단축키까지 함께 꺼지던 문제 방지 (멈추려면 Esc) - 확인창(IsConfirming)이 떠 있는 동안도 같음
 ;  - 7.7.0 선입력 (사용자 2026-10-27 점검 뒤 'F8도 다른 키처럼 담음'): 작업 중·남은 키가 있으면 줄에 담음 (증상·이력셋 8번을 미리 고름)
@@ -951,7 +894,7 @@ EmergencyStopMacro(cause := "") {
 ;    · 같은 키 스레드 2개 (팝업에서 직접 고른 [F8] 작업이 도는 동안 다시 누른 F8도 담음 - 위 $F1~$F4와 같은 이유 cap1)
 #MaxThreadsPerHotkey 2
 $F8:: {
-    global IsMacroRunning, IsConfirming
+    global IsMacroRunning, IsConfirming, IsWaitingCall, StaleRecheck, HudOff
     if (!A_IsSuspended && KeyQueueTake("F8"))
         return
     if (A_IsSuspended && KeyQueueDup("F8"))   ; 7.7.1 확인: 일시정지 중에도 F8 짧게 두 번 -> 둘째 무시 (일시정지가 바로 풀리지 않게 - 작업 밖은 KeyQueueTake가 봄)
@@ -964,12 +907,20 @@ $F8:: {
     }
     Suspend(-1)
     SetHudVisible(!A_IsSuspended)
-    if (A_IsSuspended)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
-        Tip("⏸️ 일시정지 (F8: 다시 켜기)", 2500)
+    ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.6.0 UI/UX T4 (사용자 선택 2026-11-07): 일시정지는 단축키만 끔 - 콜대기·재확인 감시가 계속 돌면 그렇게 알림 (4초)
+    ;  (Esc는 #SuspendExempt 안이라 일시정지 중에도 콜대기·재확인 취소가 됨 / 일시정지 동안은 콜대기 안내를 되살리지 않음 - TipBgShow, 다시 켜면 되살아남)
+    if (A_IsSuspended)
+        Tip(PauseTipText(IsWaitingCall, StaleRecheck.active), (IsWaitingCall || StaleRecheck.active) ? 4000 : 2500)
     else
-        Tip("▶️ 다시 가동", 2000)
+        Tip("ℹ️ 다시 가동" (HudOff ? " · HUD 꺼짐 (F7)" : ""), 2000)   ; (0.6.0 점검 C6: F7로 끈 HUD는 다시 켜도 숨어 있음 - 시작 안내와 같은 꼬리)
 }
 #MaxThreadsPerHotkey 1
+
+; [일시정지 툴팁 글] 0.6.0 UI/UX T4 - 콜대기 중·재확인 중이면 감시가 계속 돎을 알림 (순수 함수 - t5)
+PauseTipText(waiting, recheck) {
+    return waiting ? "ℹ️ 일시정지 - 콜대기는 계속 (F8: 다시 켜기 / Esc 두 번: 콜대기 취소)"
+         : recheck ? "ℹ️ 일시정지 - 재확인은 계속 (F8: 다시 켜기 / Esc: 재확인 취소)" : "ℹ️ 일시정지 (F8: 다시 켜기)"
+}
 
 $F12:: {
     global IsMacroRunning
@@ -986,7 +937,7 @@ $F12:: {
     if KeyHeldQ("F12")
         return
     KeyQueueCancel("F12", false)   ; 7.7.0 선입력: 새로고침 전 남은 키 취소 (로그 한 줄 - 툴팁은 아래 새로고침 안내)
-    Tip("🔄 스크립트 새로고침", 800)
+    Tip("ℹ️ 스크립트 새로고침", 800)
     Reload()
 }
 #SuspendExempt false
@@ -1026,8 +977,8 @@ Esc:: {
         EmergencyStopMacro("Esc(팝업 열림)")
         return
     }
-    if HudSettingsFront() {   ; 0.1.0 점검 settings-3: HUD 설정 창이 앞이면 설정 창 닫기만 (이 단축키가 Esc를 먹어 창의 Escape 이벤트가 오지 않으므로 직접 닫음 - 팝업은 그대로)
-        HudSettingsClose()
+    if SettingsWinFront() {   ; 0.1.0 점검 settings-3 (0.6.0 통합 설정 창): 설정 창이 앞이면 설정 창 [취소]만 (이 단축키가 Esc를 먹어 창의 Escape 이벤트가 오지 않으므로 직접 - 팝업은 그대로)
+        SettingsCancel()
         return
     }
     KeyQueueCancel("Esc")
@@ -1039,6 +990,13 @@ $F7 up::
 $F9 up::
 $F10 up::
 $F11 up:: PopupFKey("", false, true)
+#HotIf
+
+; [F7 = HUD 끄기·켜기] 0.6.0 (사용자 2026-11-07) - 평소(작업 밖·담는 때 아님·팝업 닫힘)만 (HudF7Idle - 위 [파트 5] HudUserToggle 머리 주석)
+;  - 같은 $F7의 다른 묶음(KeyHeldQIdle 자동 반복 버림·팝업 7번)이 먼저 정의되어 먼저 받음 / 담는 때는 이 묶음이 꺼져 *F7(KeyQueueStar)이 지금처럼 담음
+;  - 뗌은 KeyHeldQ 뗌 묶음이 받음 (받은 누름을 'q'로 기억 - 뗌 신호도 크롬으로 가지 않음)
+#HotIf HudF7Idle()
+$F7:: HudUserToggle()
 #HotIf
 
 ; 팝업에서 F6·F7·F9~F11을 누름(k) / 그 키를 뗄 때 흡수할지 확인(checkUp) / 뗀 뒤 정리(releaseUp)
@@ -1076,14 +1034,119 @@ PopupFKey(k, checkUp := false, releaseUp := false) {
 ; -> 이전에 예약된 숨김 타이머를 반드시 취소해 진행 툴팁이 도중에 사라지지 않도록 함
 ;  - v7 (2026-10-23, 결정 c11 빼기): 툴팁 문구를 실행 로그에 남기던 'TIP' 줄과 셋째 인자(로그 문구)를 없앰
 ;    -> 멈춘 이유는 멈춤 도우미(StopMacro)가 로그 한 줄·오류 파일로 남김 / 완료·진행 안내는 화면에만
-Tip(msg, ms := 2000) {
-    global TipSeq
+;  - 0.6.0 UI/UX T1 (사용자 선택 2026-11-07 '바탕 안내 되살리기'): ms = 0으로 띄운 안내(작업 진행·콜대기·재확인)를 바탕 안내로 기억 (TipBg)
+;    · 셋째 인자 bg: 바탕 종류 'run'(작업 진행 - 기본) / 'wait'(콜대기 안내 - 이름 'call'은 클래스의 Call 메서드와 겹쳐 실행 중 오류가 나서 'wait') / 'recheck'(직전 고객 재확인 안내) - 부르는 곳이 넘김
+;      (작업 안에서 띄우는 재확인 안내·콜대기 중 F2 진행 안내처럼 IsMacroRunning만으로는 종류를 가를 수 없어서 - 검증 의견)
+;    · 짧은 툴팁(ms > 0)이 끝나면 HideTip이 바로 지우는 대신 바탕 안내가 아직 맞는지 보고 다시 띄움 (TipBgShow - TipSeq를 올리지 않음)
+;    · 작업 밖에서 띄운 짧은 툴팁(작업 전 거절·작업 뒤 안내)은 작업 시작 전에 미리 띄운 진행 안내를 버림 (그 작업이 시작되지 않음)
+;  - 툴팁 꼴 (0.6.0 UI/UX 사용자 2026-11-07 '모든 툴팁은 일관성 있고 간결하고 명료하게'): '기호 [작업] 핵심 한 마디 (할 일)' 한 줄
+;    · 기호: ✅ 다 끝남 / ⚠️ 할 일 있음·멈춤·못 함·거절 / 🚀 작업 중 / 📞 콜대기·통화 / ❌ 취소·끝 / ℹ️ 알림 / 📋 복사함만
+;    · 개수·열 이름·판정 이유 같은 내부 사정은 로그에만 / 직접 할 일이 남은 '완료'는 ⚠️
+;  - 0.6.0 상태 줄 (사용자 선택 2026-11-07 '툴팁 -> HUD 상태 줄'): HUD가 보이면(HudStatusOn) 툴팁 대신 HUD 맨 아래 상태 줄에 씀 (남은 툴팁은 지움)
+;    · ms가 있으면 그만큼 보인 뒤 HideTip이 바탕 안내(TipBg)로, 없으면 '마지막 결과 흐리게'로 (HudStatusRest) / HUD가 안 보이면(F8·F7·HUD 없음) 예전처럼 툴팁
+;    · 결과 글(✅·⚠️·❌ + ms > 0)은 HUD가 안 보여도 마지막 결과로 기억 (HudStatusRemember) / TipSeq는 예전처럼 Tip마다 +1 (콜대기 경고 되돌리기 판정 그대로)
+;    · 0.6.0 사용자 선택 (2026-11-07 상태 줄 점검 뒤 C7 '작업 결과만 남김'): 넷째 인자 mem 거짓 = 마지막 결과로 기억하지 않음
+;      (거절·준비·등록 안내 - '⚠️ 다른 작업 중'·'⚠️ [변수] 값 없음'·시작 안내 등은 정한 시간만 보임 / 작업 결과(완료·멈춤·취소·콜대기 끝)만 기억)
+Tip(msg, ms := 2000, bg := "", mem := true) {
+    global TipSeq, IsMacroRunning, MacroStartTick
     TipSeq += 1   ; 툴팁 순번 (3차 점검 T1 - 모양·동작은 그대로, 순번만 셈)
-    ToolTip(msg)
+    TipShowNow(msg, (ms > 0) ? "tip" : "bg")
+    if (ms > 0) {
+        if (mem)
+            HudStatusRemember(msg)   ; 0.6.0 상태 줄: 마지막 결과 (C7: 작업 결과만)
+        TipBg.shown := ""
+        TipBg.tipText := msg, TipBg.tipUntil := A_TickCount + ms   ; 0.6.0 점검 A3: 짧은 안내 글·끝 시각 (HUD 칸 복사 안내가 덮었다 끝나면 남은 시간만큼 되살림 - HudTipHide)
+        if (!IsMacroRunning)   ; T1: 작업 밖 짧은 툴팁 -> 작업 시작 전에 띄운 진행 안내는 버림 (작업이 시작되지 않았거나 이미 끝남)
+            TipBg.run := ""
+    } else {
+        TipBg.tipUntil := 0   ; (바탕 안내가 오면 짧은 안내는 끝 - 아래 HideTip 타이머도 끔)
+        kind := (bg != "") ? bg : "run"
+        TipBg.%kind% := msg
+        TipBg.shown := kind
+        if (kind == "run")   ; 어느 작업의 진행 안내인지 (-1 = 작업 시작 전에 미리 띄움 - F2 '누르자마자' 진행 안내, BeginMacro가 이어받음)
+            TipBg.runTick := IsMacroRunning ? MacroStartTick : -1
+    }
     SetTimer(HideTip, (ms > 0) ? -ms : 0)
 }
 
-HideTip() => ToolTip()
+; [툴팁 숨김] 짧은 툴팁 시간이 끝남(타이머) 또는 바로 숨김 - 0.6.0 T1: 맞는 바탕 안내가 있으면 지우지 않고 그것을 다시 띄움
+;  - 0.6.0 상태 줄: 바탕 안내가 없으면 툴팁을 지우고, HUD가 보이면 상태 줄은 '마지막 결과 흐리게'로
+;  - 0.6.0 점검 C5: 상태 줄에 HUD 칸 복사 안내(src 'hud')가 보이는 중이면 상태 줄은 건드리지 않음 (그 안내가 일찍 지워지지 않게 - 끝나면 HudTipHide가 바탕 안내·마지막 결과로)
+HideTip() {
+    TipBg.tipUntil := 0
+    if (HudStatusOn() && HudStat.src == "hud") {
+        ToolTip(), TipBg.shown := ""
+        return
+    }
+    if TipBgShow()
+        return
+    ToolTip(), TipBg.shown := ""
+    if HudStatusOn()
+        HudStatusRest()
+}
+
+; [안내 글 보이기] 0.6.0 상태 줄 - HUD가 보이면 상태 줄(src: "tip" 짧은 안내 / "bg" 바탕 안내) + 남은 툴팁 지움, 안 보이면 툴팁 (Tip·TipBgShow 공통)
+TipShowNow(msg, src) {
+    if HudStatusOn() {
+        ToolTip()
+        HudStatusShow(msg, src)
+    } else
+        ToolTip(msg)
+}
+
+; [바탕 안내] 0.6.0 UI/UX T1 (사용자 선택 2026-11-07) - 계속 떠 있어야 하는 안내 글을 종류별로 기억 (TipBg.shown = 지금 보이는 바탕 종류, "" = 짧은 툴팁이거나 없음)
+class TipBg {
+    static run     := ""   ; 작업 진행 안내 (그 작업 중일 때만 맞음 - EndMacro가 비움)
+    static runTick := 0    ; 그 진행 안내를 띄운 작업 (MacroStartTick / -1 = 작업 시작 전 - BeginMacro가 이어받거나 버림)
+    static wait    := ""   ; 콜대기 안내 (IsWaitingCall일 때만 - StopSoftphoneCallWatcher가 비움)
+    static recheck := ""   ; 직전 고객 재확인 안내 (StaleRecheck.active일 때만 - StopStalePhoneRecheck가 비움)
+    static shown   := ""
+    static tipText := ""   ; 0.6.0 점검 A3: 지금 짧은 안내 글 (Tip(글, ms > 0))
+    static tipUntil := 0   ;  그 안내가 끝날 시각 (A_TickCount / 0 = 없음 - HideTip·TipHideNow·바탕 안내가 0으로)
+}
+
+; [맞는 바탕 안내 다시 띄우기] 작업 진행 > 재확인 > 콜대기 차례로 지금도 맞는 것 하나를 ToolTip으로 (Tip을 거치지 않아 TipSeq가 그대로 -> 콜대기 소프트폰 경고 되돌리기 판정과 부딪히지 않음)
+;  - F8 일시정지 중이면 띄우지 않음 (F1 등 단축키가 꺼져 안내 글의 'F1: 기록'이 맞지 않음 - 다시 켜면 '다시 가동' 툴팁이 끝난 뒤 되살아남)
+;  - 콜대기 소프트폰 창 못 찾음 경고(4초)가 끝난 뒤에도 콜대기 안내가 되살아남 (감시는 계속 돎 - 창을 다시 찾으면 WatchSoftphoneCall이 한 번 더 띄움)
+;  - 반환 true = 띄움 / 읽다 오류(시험처럼 전역이 없음)면 false
+TipBgShow() {
+    global IsMacroRunning, IsWaitingCall, StaleRecheck, MacroStartTick
+    k := ""
+    try {
+        if (A_IsSuspended)
+            return false
+        k := (TipBg.run != "" && IsMacroRunning && TipBg.runTick == MacroStartTick) ? "run"
+           : (TipBg.recheck != "" && StaleRecheck.active) ? "recheck"
+           : (TipBg.wait != "" && IsWaitingCall) ? "wait" : ""
+    }
+    if (k == "")
+        return false
+    TipShowNow(TipBg.%k%, "bg")   ; 0.6.0 상태 줄: HUD가 보이면 상태 줄 (TipSeq는 그대로)
+    TipBg.shown := k
+    return true
+}
+
+; [작업 끝 바탕 안내] EndMacro가 부름 - 작업 진행 안내를 비우고, 그 진행 안내가 아직 보이는 채면(짧은 툴팁이 덮지 않음) 콜대기·재확인 안내로 바꿈
+;  - 짧은 툴팁(완료·멈춤 안내)이 떠 있으면 그대로 둠 (그 툴팁이 끝날 때 HideTip이 되살림) / 맞는 바탕 안내가 없으면 보이는 글 그대로 (예전과 같음)
+;  - 0.6.0 상태 줄: 상태 줄에 보이던 진행 안내('🚀 … 중')는 남기지 않고 '마지막 결과 흐리게'로 (툴팁 길은 예전처럼 그대로)
+TipBgEndRun() {
+    TipBg.run := ""
+    if (TipBg.shown == "run" && !TipBgShow() && HudStatusOn()) {
+        TipBg.shown := ""
+        HudStatusRest()
+    }
+}
+
+; [바로 숨김] 안내창을 띄우기 전 등 - 짧은 툴팁 타이머도 끄고 지움 (바탕 안내 기억은 그대로 - 안내창이 닫힌 뒤 TipBgShow로 되살림)
+;  - 0.6.0 상태 줄: 상태 줄은 '마지막 결과 흐리게'로 (진행 안내가 안내창 동안 남지 않게)
+TipHideNow() {
+    SetTimer(HideTip, 0)
+    TipBg.tipUntil := 0
+    ToolTip()
+    TipBg.shown := ""
+    if HudStatusOn()
+        HudStatusRest()
+}
 
 ; (7.5.0 라이브러리 L1에서 옮김 - 멈춤 한 길 설명 / 옵션 꺼내기 OptGet은 라이브러리 L1에 남음)
 ; ==========================================================
@@ -1097,7 +1160,7 @@ HideTip() => ToolTip()
 ;  - 이유·단계·이미 끝난 일은 코드에 적은 고정 문구만 (고객 이름·전화번호·계약번호·입력값 금지)
 ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27 - '어차피 로그로 볼 것이니 짧게'):
 ;    · 툴팁은 늘 한 줄 '⚠️ [작업] 멈춤 (로그 확인)' (작업 = MacroShortName 짧은 이름) - 이유·할 일·오류 파일 이름은 로그·오류 파일에만
-;      (7.4.0 점검: 결과가 '완료…'면 '✅ [작업] 완료 - 낱말 (로그 확인)' / 로그 끄기면 '(로그 확인)' 대신 ': 이유' 40자)
+;      (7.4.0 점검: 결과가 '완료…'면 '✅ [작업] 완료 - 낱말 (로그 확인)' -> 0.6.0 T3: '⚠️ [작업] 완료 - …' / 로그 끄기면 '(로그 확인)' 대신 ': 이유' 40자)
 ;    · 할 일(opt.todo)은 STOP 줄 뒤 'TODO [작업] 할 일' 한 줄 + 오류 파일 머리 '할 일:' 줄 (7.4.0 점검 - '로그 확인'을 보면 할 일까지 보이게)
 ;    · 안내창은 두 줄: '[작업] 이유' + 할 일 한 줄 (opt.todo / 없으면 이미 끝난 일)
 ;      / reload는 둘째 줄 = 이미 끝난 일(없으면 할 일), '확인 = 다시 시작'은 창 제목 끝 (7.4.0 점검)
@@ -1124,7 +1187,7 @@ CanStartMacro(quiet := false) {
     global IsMacroRunning, IsConfirming
     if (IsMacroRunning || IsConfirming) {
         if (!quiet)
-            Tip("⏳ 다른 작업 진행 중 - 끝난 뒤 다시", 1500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+            Tip("⚠️ 다른 작업 중 - 끝난 뒤 다시", 1500, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return false
     }
     return true
@@ -1136,7 +1199,7 @@ CanStartMacro(quiet := false) {
 ;  - 0.2.0 점검 csms-2: Shift+F2로 시작한 F2 1부(작업 이름 끝 '(Shift+F2)')는 'Shift+F2' (멈춤 툴팁 '[Shift+F2] 멈춤' - 다시 누를 키와 같게)
 MacroShortName(name) {
     static table := [["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["상담결과 추천", "추천"]
-        , ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"], ["점검", "점검"]]
+        , ["이력셋", "이력셋"], ["변수", "변수"], ["빈 변수", "변수"]]   ; (0.6.0 전반 점검 A8: 7.5.0에 뺀 점검 모드의 ["점검","점검"]을 뺌)
     if InStr(name, "(Shift+F2)")
         return "Shift+F2"
     if InStr(name, "(Shift+F1)")   ; 0.4.0 'F1 CSMS 결과 읽기 (Shift+F1)'
@@ -1149,8 +1212,8 @@ MacroShortName(name) {
 
 ; [작업 시작] keepRunLog = true: 앞 작업의 로그 모음을 이어 씀 (F2 2부 - 1부 기록이 2부 오류 파일에 남게 / '이미 끝난 일'은 새로)
 ;  - 단계·멈춤 기록 표시(StopRecorded)·'이미 끝난 일'(BgStopNote)은 작업마다 새로
-;  - [옵션 다시 읽기] 개선사항 2-3 - 작업을 시작할 때마다 HK_설정.txt [옵션]이 바뀌었는지 확인 (LoadOptions - [파트 3])
-;    (바뀌지 않았으면 파일 시각·크기만 보고 끝 - 0ms / 형식 경고 확인창은 작업이 끝난 뒤에 뜸)
+;  - 0.6.0 전반 점검 A1 (사용자 2026-11-07 '추천대로'): 작업 시작마다 [옵션]을 다시 읽던 일(LoadOptions)을 뺌
+;    (설정은 시작 때와 설정 창 [저장] 때만 바뀜 - [저장]이 바로 다섯 구역을 다시 읽으므로 여기서는 늘 '안 바뀜'이었음)
 ;  - 점검 A4 (2026-10-24): 마지막 오류 파일 이름(LastStopFile)도 작업마다 새로 (이번 작업에서 파일을 못 쓴 채 Esc면 앞 작업 파일 이름을 안내하지 않게)
 BeginMacro(name, keepRunLog := false) {
     global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote, StopRecorded, StopRecordedFor, RunLog, RunLogDrop, RunLogName, LastStopFile   ;@실사용 대신: global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote
@@ -1158,6 +1221,11 @@ BeginMacro(name, keepRunLog := false) {
     MacroName      := name
     MacroStartTick := A_TickCount
     MacroStep      := ""
+    ; 0.6.0 UI/UX T1: 작업 시작 전에 미리 띄운 진행 안내(-1 - F2 '누르자마자')는 이 작업 것으로 이어받고, 그 밖의 남은 진행 안내는 버림
+    if (TipBg.runTick == -1)
+        TipBg.runTick := MacroStartTick
+    else
+        TipBg.run := ""
     StopRecorded   := false, StopRecordedFor := ""   ;@실사용 빼기
     BgStopNote     := ""
     LastStopFile   := ""   ;@실사용 빼기
@@ -1165,7 +1233,6 @@ BeginMacro(name, keepRunLog := false) {
     if (!keepRunLog)   ;@실사용 빼기
         RunLog := [], RunLogDrop := 0   ;@실사용 빼기
     Log("RUN  [" name "] 시작")
-    LoadOptions()
 }
 
 ; [단계 이름] 멈춤 기록·오류 파일의 '단계' (메모리 모음에만 'STEP 이름' 한 줄 - 전체 로그 파일에는 쓰지 않음)
@@ -1200,6 +1267,7 @@ EndMacro(result := "") {
     MacroName      := ""
     MacroStep      := ""
     BgStopNote     := ""
+    TipBgEndRun()   ; 0.6.0 UI/UX T1: 작업 진행 바탕 안내를 비움 (진행 안내가 그대로 보이면 콜대기·재확인 안내로)
     if (first) {   ; 7.7.0 선입력 (오류가 나면 남은 키를 버림 - 작업 끝 처리는 그대로)
         try KeyQueueOnEnd(name, result)
         catch Any as e
@@ -1286,8 +1354,8 @@ HandleGlobalError(thrown, mode) {
     }
     try LogRelease()   ;@실사용 빼기 - 7.4.0 (사용자 2026-10-27): 오류 창이 떠 있는 동안에도 로그 파일을 메모장으로 열 수 있게 (계속 가능 오류면 다음 Log가 다시 엶)
     ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '⚠️ [작업] 멈춤 (로그 확인)' - 오류 파일 이름은 로그·오류 파일에만 (예전 '(기록: 파일)' 8초)
-    if (file != "")   ;@실사용 빼기
-        try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류") " (로그 확인)", 5000)   ;@실사용 대신: try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류"), 5000)
+    ;  - 0.6.0 UI/UX T9 (사용자 선택 2026-11-07): 툴팁은 늘 띄움 (예전: 오류 파일이 없으면(로그 끄기) 툴팁도 없었음) / '(로그 확인)'은 오류 파일이 있을 때만
+    try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류") ((file != "") ? " (로그 확인)" : ""), 5000)   ;@실사용 대신: try Tip("⚠️ [" who "] " ((mode != "Return") ? "멈춤" : "오류"), 5000)
     return false
 }
 
@@ -1499,13 +1567,16 @@ WriteErrorFile(name, kind, reason, step, done, runName, opt := 0) {
 ; [결정 읽기] 오류 파일 '결정 읽기' 장의 줄 (2026-10-26 사용자 결정 - 멈추기로 판단할 때 본 화면 = 마지막 화면 읽기의 요약 / 자동 동작은 바꾸지 않음)
 ;  - 엔진 줄: 마지막 화면 읽기(라이브러리 UIAHelper.Scan - 이름표 '진단' 다시 읽기는 빼고)의 이름표·받은 개수(또는 읽기 실패)·멈추기 얼마 전·오류 파일 창과 같은 창인지
 ;    (기억한 값만 - 새로 읽지 않음 / 점검 G1: 진단 읽기는 decTag·decTick·decLen·decHwnd를 바꾸지 않음)
-;  - 흐름 줄: 전역 훅 StopFactsFn(시작 코드가 넣음 - 흐름 화면 읽기 결과의 해석)이 있으면 그 줄들 (오류가 나도 기록은 계속 - try)
+;  - 흐름 줄: FlowScan.StopFacts(흐름 화면 읽기 결과의 해석)의 줄들 (오류가 나도 기록은 계속 - try)
+;    (0.6.0 전반 점검 A7: 예전에는 전역 훅 StopFactsFn을 거쳐 불렀음 - 7.5.0부터 이 함수가 실행 파일에 있어 바로 부름, 평소 동작 같음
+;     / 다른 점 하나 (고친 부분 점검 A2): 예전 훅은 [판 확인] 뒤에 등록돼, 그보다 앞(OnError 등록 ~ #Include 라이브러리 맨 위 코드)에서 난 시작 초기 오류의
+;       오류 파일에는 흐름 줄이 없었음 -> 지금은 그때도 '해석: (이 실행에서 흐름 화면 읽기 결과 없음)' 한 줄이 붙음 - 코드는 그대로 둠)
 ;  - 점검 L1·D1 (2026-10-26): 경과 시간은 FmtMs (16분 40초가 넘는 7자리 ms를 MaskDigits가 가려 읽을 수 없게 되던 것)
 ;    / 실행 중 작업이 있는데 그 작업 시작(MacroStartTick) 전의 읽기면 '(이번 작업 전 읽기)' - 작업 밖 기록이면 붙이지 않음
 ;  - 줄 가리기(MaskDigits)는 부르는 쪽(WriteErrorFile) / 흐름도 판단한 순간의 줄을 받아 두려고 부름 (F3 '확인 안 됨' 기록 - 점검 D2)
 ;  - 한계: 마지막 화면 읽기는 모든 읽기가 함께 쓰는 값 - 그 사이 끼어든 감시 타이머의 읽기일 수 있음 (이름표·얼마 전으로 가림)
 ErrDecisionLines(hwnd) {
-    global StopFactsFn, MacroName, MacroStartTick
+    global MacroName, MacroStartTick
     lines := []
     try {
         lt := UIAHelper.decTick
@@ -1517,15 +1588,13 @@ ErrDecisionLines(hwnd) {
             lines.Push("마지막 화면 읽기: 없음 (이 실행에서 화면을 읽지 않음)")
     } catch as e
         lines.Push("마지막 화면 읽기: 적지 못함 (" Type(e) ")")
-    if IsObject(StopFactsFn) {
-        try {
-            r := StopFactsFn.Call()
-            for ln in (IsObject(r) ? r : [r])
-                if (ln != "")
-                    lines.Push(ln)
-        } catch as e
-            lines.Push("(흐름 해석 줄을 만들지 못함 - " Type(e) ")")
-    }
+    try {
+        r := FlowScan.StopFacts()
+        for ln in (IsObject(r) ? r : [r])
+            if (ln != "")
+                lines.Push(ln)
+    } catch as e
+        lines.Push("(흐름 해석 줄을 만들지 못함 - " Type(e) ")")
     return lines
 }
 
@@ -1609,12 +1678,14 @@ StopMacro(reason, opt := 0) {
         ;  - 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 결과(opt.result)가 '완료…'인 멈춤(F1 고객정보 추출은 끝나고 CSMS만 실패 등)은
         ;    완료 꼴 '✅ [작업] 완료 - 짧은 낱말 (로그 확인)' (짧은 낱말 = opt.tipWord, 호출부가 넘김) - 끝난 일이 있음을 보이게
         ;    (7.7.x까지는 '멈춤'을 보고 F1을 다시 눌러 업무.txt에 같은 줄을 또 적지 않게 - 7.8.0에서 업무.txt 기록을 뺌)
+        ;    · 0.6.0 UI/UX T3 (사용자 선택 2026-11-07 - 7.4.0 꼴을 바꿈): 완료 꼴 멈춤은 늘 직접 할 일(CSMS 조회 등)이 남으므로 기호 ⚠️
+        ;      ('직접 할 일이 남은 완료는 ⚠️, 다 끝났으면 ✅' - 낱말 '완료'는 그대로 두어 끝난 부분이 있음을 보임)
         ;  - 7.4.0 점검 lib-1: [옵션] 로그 = 끄기(LogEnabled 거짓 - 볼 로그가 없음)면 '(로그 확인)' 대신 이유 한 줄(40자까지) '⚠️ [작업] 멈춤: 이유'
         ;    + 점검 fix-2: 로그 끄기 툴팁만 둘째 줄에 할 일(opt.todo - 없으면 이미 끝난 일, 40자까지) - 로그·오류 파일이 없어 그 둘이 어디에도 안 남으므로
         ;      (로그가 켜져 있으면 지금처럼 한 줄 - 할 일·끝난 일은 TODO·STOP 줄)
         tw := OptGet(opt, "tipWord", "")
         if (SubStr(OptGet(opt, "result", ""), 1, 2) == "완료")
-            tipText := "✅ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")   ;@실사용 대신: tipText := "✅ [" who "] 완료" ((tw != "") ? " - " tw : "")
+            tipText := "⚠️ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")   ;@실사용 대신: tipText := "⚠️ [" who "] 완료" ((tw != "") ? " - " tw : "")
         else
             tipText := "⚠️ [" who "] 멈춤" (LogEnabled ? " (로그 확인)" : ": " Cut40(reason))   ;@실사용 대신: tipText := "⚠️ [" who "] 멈춤: " Cut40(reason)
         if (!LogEnabled) {   ;@실사용 빼기
@@ -1630,7 +1701,8 @@ StopMacro(reason, opt := 0) {
             ;  (안내창이 떠 있는 동안 Esc·F12도 비상 중지 - 기록은 StopRecorded라 다시 쓰지 않음)
             ;  7.4.0 점검 (사용자 2026-10-27): 둘째 줄 = 이미 끝난 일(예: F2 '[저장] 이미 누름 - 다시 저장하지 마세요'), 없으면 할 일(opt.todo)
             ;   / '확인 = 다시 시작'은 창 제목 끝에 (예: '작업 멈춤 - 확인 = 다시 시작') - 오류 파일 이름은 로그·오류 파일에
-            ToolTip()
+            HudStatusRemember(tipText)   ; (0.6.0 점검 A1: 툴팁을 띄우지 않는 길 - 이번 멈춤을 마지막 결과로, 앞 작업 '✅ 완료'가 남지 않게)
+            TipHideNow()   ; (0.6.0 상태 줄: 툴팁과 상태 줄의 진행 안내를 함께 지움 - 예전 ToolTip())
             LogRelease()   ;@실사용 빼기 - 7.4.0 (사용자 2026-10-27): 안내창이 떠 있는 동안 로그 파일을 메모장으로 열 수 있게 (실행 중 표시는 켠 채 - 다음 Log가 다시 엶)
             line2 := (done != "") ? done : OptGet(opt, "todo", "")
             MsgBox(boxLine ((line2 != "") ? "`n" line2 : ""), OptGet(opt, "boxTitle", "작업 멈춤") " - 확인 = 다시 시작", "Icon! 0x40000")
@@ -1648,16 +1720,24 @@ StopMacro(reason, opt := 0) {
             Log("STOP 안내 생략 (기록하는 사이 다른 작업이 돎 - 그 작업 안내를 덮지 않음): " reason)
             return file
         }
+        ; 0.6.0 점검 A1·C8: 이번 멈춤을 마지막 결과로 먼저 기억 (안내창 길은 Tip을 부르지 않음) + 작업 끝(EndMacro)이 진행 안내 자리에 옛 결과를 한 번 그리지 않게
+        ;  (곧 이 멈춤 안내가 덮음 - 옛 결과가 2줄이면 HUD가 커졌다 줄며 화면 안으로 옮겨질 수 있었음)
+        HudStatusRemember(tipText)
+        TipBg.shown := ""
         if (IsMacroRunning)
             EndMacro(OptGet(opt, "result", "중단 - " reason))
         if OptGet(opt, "box", false) {
-            HideTip()
+            TipHideNow()                        ; 0.6.0 T1: 안내창 동안은 툴팁 없음 (짧은 툴팁 타이머가 바탕 안내를 안내창 위에 되살리지 않게) / 상태 줄은 이번 멈춤 흐리게 (A1)
             IsConfirming := true                ; 안내창 동안 F1~F4 시작 막음, Esc는 안내창 닫기로만
             todo := OptGet(opt, "todo", done)   ; 7.4.0: 둘째 줄 = 짧은 할 일 (없으면 이미 끝난 일, 둘 다 없으면 한 줄)
             try MsgBox(boxLine ((todo != "") ? "`n" todo : ""), OptGet(opt, "boxTitle", "HK 멈춤"), "Icon! 0x40000")
             finally IsConfirming := false
-        } else
-            Tip(tipText, Min(OptGet(opt, "ms", 4000), 6000))
+            TipBgShow()                         ; 0.6.0 T1: 안내창이 닫히면 콜대기·재확인 안내가 아직 맞을 때 다시
+        } else {
+            ; 0.6.0 UI/UX T9 (사용자 선택 2026-11-07): 로그 끄기·실사용판(이유·할 일이 툴팁에만 보임)은 8초 / 로그가 있으면 예전처럼 (기본 4초, 6초까지)
+            ;  (실사용판 줄 바꿈 표시는 중괄호 안에 - 중괄호 없는 else 바로 아래 줄은 바꾸지 않음, 배포 스크립트 검사 ⑤)
+            Tip(tipText, LogEnabled ? Min(OptGet(opt, "ms", 4000), 6000) : 8000)   ;@실사용 대신: Tip(tipText, 8000)
+        }
         return file
     } finally {
         busy := prevBusy, busyTick := prevTick
@@ -1740,9 +1820,9 @@ StopForFocusLost(nowHwnd, beforeClick := false) {
 ;    · 평소 흐름 팝업(증상·추천·이력셋·발송)이 떠 있으면 그 팝업 키로 넣음 / 그 밖의 팝업(창 등록·물결 키 메뉴)이면 취소
 ;    · 작업·팝업이 없으면 앞 작업 끝(KeyQueueOnEnd -> KeyQueueExpect)이 정한 다음 단계대로:
 ;      'popup' = 3초 안에 팝업이 떠야 함 / 'recommend' = 추천 창 기다리기(추천대기초)가 도는 동안 기다림 / '' = F1~F4 작업으로 바로 (F5~F11은 취소)
-;  - 남은 키 모두 취소 (KeyQueueCancel - 툴팁 '⏹ 선입력 취소됨' 한 줄 + 로그 'KEY  선입력 취소 - 이유'):
+;  - 남은 키 모두 취소 (KeyQueueCancel - 툴팁 '❌ 선입력 취소'(0.6.0 - 예전 '⏹ 선입력 취소됨') 한 줄 + 로그 'KEY  선입력 취소 - 이유'):
 ;    (작업 끝·F3 끝 경고·오류로 취소할 때는 툴팁 없음 - 작업이 띄운 완료·경고·멈춤 안내를 덮지 않게, 점검 deq8)
-;    추천 메뉴가 추천대기초 안에 안 뜸 / 그 밖의 다음 창이 앞 작업 끝 뒤 3초 안에 안 뜸 / 흐름에 없는 창(창 등록·물결 키 메뉴·계약번호 확인창·설정 확인창)·
+;    추천 메뉴가 추천대기초 안에 안 뜸 / 그 밖의 다음 창이 앞 작업 끝 뒤 3초 안에 안 뜸 / 흐름에 없는 창(창 등록·물결 키 메뉴·계약번호 확인창 - 0.6.0: 설정 확인창은 뺌)·
 ;    통화 자동 기록 / 앞 작업이 멈춤·경고 붙은 완료로 끝남('완료(증상 선택 팝업으로)'는 이어감) / F1이 백그라운드 재확인으로 넘김 / F3 끝 안내에 경고 /
 ;    꺼낸 키가 그 팝업에 없음 / F12·Esc·비상 중지·작업 밖 오류 / 팝업 없이 F5~F11
 ;    (애매하면 취소 - 사용자 2026-10-27 '안전하고 단순')
@@ -1777,11 +1857,10 @@ FKeyDown(k) {
 ; [키 넣기] 팝업이 열려 있으면 팝업 키, 아니면 F1~F4 작업 - 넣는 동안은 KeyQ.starting을 올려 다른 F키를 줄에 담음
 ;  - 7.7.0 점검 cap2 (2026-10-27): 직접 누른 F2는 작업 시작(BeginMacro) 전에 추천 창 확인(크롬 창 전체 읽기, 업무 PC 약 1.25초)을 함
 ;    -> 그 틈에 누른 증상 키가 담기지 않고 크롬(F5 새로고침 등)이나 F1 작업으로 가던 문제 막음
-;  - 0.1.0 점검 (메인 개발 결정 settings-2): HUD 설정 창이 앞 창이면 먼저 닫고(앞에 있던 창을 되돌림) 넣음 (HudSettingsCloseIfFront - 설정 창이 F키 작업을 막지 않게)
+;  - 0.6.0 (사용자 2026-11-06 Q5): 통합 설정 창이 앞 창이면 팝업 밖 F1~F4 작업을 하지 않고 툴팁만 (KeyGlobalAction -> SettingsKeyBlocked - 예전 0.1.0: 작은 HUD 설정 창을 닫고 넣음)
 KeyDispatch(k) {
     KeyQ.starting += 1
     try {
-        HudSettingsCloseIfFront()
         if PopupManager.IsOpen
             PopupManager.HandleKey(k)
         else
@@ -1798,7 +1877,7 @@ KeyDispatch(k) {
 ;      'd'면 KeyQueueTake가 작업 밖에서 '지금처럼'으로 보내 보통 F1(업무예약·콜대기)·F2(복사 길)가 돌았음 -> 'q'는 뗄 때까지 늘 버림
 ;  - 0.2.0 점검 key-3: 맨 앞(단축키 스레드 첫머리 - 누른 때가 맞음)에서 '같은 키 짧게 두 번' 기록(KeyQueueDup)에 남김
 ;    -> 바로 뒤(같은키간격 안) 보통 F2·Shift+F2가 둘째로 걸려 버려짐 (예전: Shift+F2 바로 뒤 튄 F2가 증상 2번으로 담겼음) / 둘째 Shift 누름이면 로그 한 줄 + 'q'
-;  - 넣는 동안은 KeyQ.starting을 올려 그사이 누른 다른 F키를 줄에 담음 (KeyDispatch와 같음) + HUD 설정 창이 앞이면 먼저 닫음 (F1~F4와 같음 - settings-2)
+;  - 넣는 동안은 KeyQ.starting을 올려 그사이 누른 다른 F키를 줄에 담음 (KeyDispatch와 같음) + 0.6.0: 설정 창이 앞이면 툴팁만 (F1~F4와 같음 - SettingsKeyBlocked)
 ;  - 누른 Shift: 두 작업 모두 키를 보내기 전에 ReleaseModifiers(보조키를 뗄 때까지 0.3초 기다린 뒤 아직 눌려 있으면 떼는 신호)를 지남
 ;    (Shift+F1 = ExtractCustomerInfo 맨 앞 / Shift+F2 = F2 1부 BeginMacro 바로 뒤 - 그 전 CSMS 계약 목록 읽기는 키를 보내지 않음)
 ShiftFKeyDown(k) {
@@ -1820,7 +1899,8 @@ ShiftFKeyDown(k) {
     KeyQueueHeld(k, "q")
     KeyQ.starting += 1
     try {
-        HudSettingsCloseIfFront()
+        if SettingsKeyBlocked("Shift+" k)   ; 0.6.0 Q5: 설정 창이 앞이면 툴팁만
+            return
         if (k == "F1")
             ShiftF1Read()
         else
@@ -1902,10 +1982,10 @@ KeyQueueUp(hk) {
 }
 
 ; [팝업 밖 F1~F4 작업] 단축키와 같은 함수 (FKeyDown·꺼내기 공통) / 반환: 그 키의 작업이 있으면 true (F5~는 팝업 밖에서 스크립트가 쓰지 않는 키 - false)
-;  - 0.1.0 점검 (메인 개발 결정 settings-2): F1~F4면 HUD 설정 창이 앞일 때 먼저 닫음 (선입력에서 꺼낸 키도 - KeyQueueTick은 KeyDispatch를 거치지 않음)
+;  - 0.6.0 (사용자 2026-11-06 Q5): F1~F4면 통합 설정 창이 앞일 때 작업하지 않고 툴팁만 (선입력에서 꺼낸 키도 - KeyQueueTick은 KeyDispatch를 거치지 않음 / 그 키는 쓴 것으로 봄)
 KeyGlobalAction(k) {
-    if RegExMatch(k, "^F[1-4]$")
-        HudSettingsCloseIfFront()
+    if (RegExMatch(k, "^F[1-4]$") && SettingsKeyBlocked(k))
+        return true
     switch k {
         case "F1": ProcessFirstChromeData()
         case "F2": ProcessStep3_Salesforce()
@@ -1953,7 +2033,7 @@ KeyQueueTake(k) {
             KeyQueueCancel("같은 키 짧게 두 번", false)
             KeyQ.dupBlock := true
             Log("KEY  같은 키 두 번 -> 이번 작업 동안 미리 누른 키 안 받음")
-            Tip("⏹ 같은 키 두 번 - 선입력 멈춤", 2500)
+            Tip("❌ 같은 키 두 번 - 선입력 멈춤", 2500, , false)
             UpdateHud()
         }
         return true
@@ -2000,7 +2080,7 @@ KeyQueueText() {
     return s
 }
 
-; [남은 키 모두 취소] why: 로그 이유 (고정 낱말·키 이름만) / showTip: 툴팁 '⏹ 선입력 취소됨' (새로고침 직전 등은 false)
+; [남은 키 모두 취소] why: 로그 이유 (고정 낱말·키 이름만) / showTip: 툴팁 '❌ 선입력 취소'(0.6.0 - 예전 '⏹ 선입력 취소됨') (새로고침 직전 등은 false)
 ;  - 남은 키가 없으면 아무것도 안 함 (false) / 뗄 때까지 기억(KeyQ.held)은 그대로 - 담았던 누름의 자동 반복은 계속 버림
 ;  - 작업 끝(멈춤·경고 붙은 완료 - KeyQueueOnEnd)·F3 끝 경고·클립보드 못 되돌림·전역 오류에서 부를 때는 showTip false
 ;    (그 작업의 완료·경고·멈춤 안내를 덮지 않게 - 점검 deq8 / 취소는 로그·HUD 줄이 사라지는 것으로 앎)
@@ -2014,7 +2094,7 @@ KeyQueueCancel(why, showTip := true) {
     Log("KEY  선입력 취소 - " why " (버린 키: " left ")")
     UpdateHud()
     if (showTip)   ; (인자 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
-        Tip("⏹ 선입력 취소됨", 2000)
+        Tip("❌ 선입력 취소", 2000, , false)
     return true
 }
 
@@ -2254,7 +2334,7 @@ SoftReservePlan(hasChk, hasLabel, state) {
 ;    · 계약 목록 = '고객 계약 목록' 글 아래 120px 안의 '계약번호' 머리글 (개발 결정: 글이 없으면 계약 목록 없음 - 다른 CSMS 화면의 '계약번호' 열과 섞지 않게)
 ;      (0.2.0 점검 gap-3: 그 글이 여럿이면(화면 제목·탭 이름 등 - 짐작) 아래 120px 안·왼쪽 x ±40px에 '계약번호' 머리글이 짝지어지는 글 가운데 머리글에 가장 가까운 것(재점검 csmsfix-2) / 짝이 없으면 맨 위 글 - 총 건수만 읽음)
 ;    · 계약 목록 머리글 줄 = 그 '계약번호' 머리글과 세로로 겹치는 머리글 (두 단 머리글 포함)
-;    · 칸의 열 (ColOf - ScanCsmsResult와 같은 규칙): 칸 아래 끝보다 위에서 시작하는 머리글 가운데
+;    · 칸의 열 (CsmsColOf - ScanCsmsResult와 같은 규칙, 잣대만 다름): 칸 아래 끝보다 위에서 시작하는 머리글 가운데
 ;      ① 왼쪽 x(±2)·너비(±2)가 같은 가장 아래 머리글 ② 없으면 칸 가운데 x를 품은 가장 아래 머리글 (아래 다른 표의 머리글이 있으면 그 표 칸으로 봄)
 ;        (0.2.0 점검 csms-4: ①에서 같은 높이·다른 이름 머리글이 비기면 정하지 않음 - 0, 그 칸은 버림)
 ;        (0.2.1: 칸·머리글에 고정·스크롤 열 표시(own)가 둘 다 있고 다르면 그 머리글은 보지 않음 - FlowScan.GridOwnerMark가 고정 열 자리에 x·너비가 같고 세로로 겹치는 다른 머리글이 있을 때만 채움,
@@ -2272,6 +2352,49 @@ SoftReservePlan(hasChk, hasLabel, state) {
 ;          , hiCol('계약번호'·'제품군'·'기타' - hiIn 1일 때), hiColText(그 칸 글) }
 ;  - 글자 값(no·prod·hiText·hiColText)은 고객 정보일 수 있어 로그에 넣지 않음 (결정 읽기 Keep은 글자 수·배열 길이만)
 ; ==========================================================
+; [CSMS 표 칸의 열 머리글] 0.6.0 전반 점검 A2 (사용자 2026-11-07 '추천대로'): CsmsContractPick(계약 목록)·FlowScan.ScanCsmsResult(F1 결과)의 안쪽 ColOf 두 벌을 하나로 (순수 함수 - t3·t6)
+;  - 그 칸(cc)의 열 머리글 (없으면 0): ① 왼쪽 x(±2)·너비(±2)가 같은 머리글 ② 없으면 칸 가운데 x를 품은 머리글 (둘 다 칸 위의 것 가운데 가장 아래)
+;  - byCenter: 칸 '위'와 '가장 아래'를 재는 잣대 (두 곳이 달랐던 잣대를 그대로 둠 - 동작 같음)
+;     · 거짓 (CsmsContractPick): 머리글 위 끝(y)이 칸 아래 끝(y+h)보다 위 / 가장 아래 = 위 끝(y)이 가장 큰 것
+;     · 참 (ScanCsmsResult): 머리글 세로 가운데(cy)가 칸 세로 가운데보다 위 / 가장 아래 = 세로 가운데(cy)가 가장 큰 것
+;  - 0.2.1 점검 csms-1·fix-2: 첫 바퀴 = 고정·스크롤 거름 (칸·머리글에 고정·스크롤 열 표시 own이 둘 다 있고 다르면 그 머리글은 보지 않음 - GridOwnerMark)
+;    / 둘째 바퀴 = 거르지 않은 규칙 - 첫 바퀴 ①이 비었는데 ① 후보(x·너비 같음)를 걸렀거나, 거른 뒤 ①·② 모두 없을 때
+;    (예: 고정 '계약번호' 머리글이 스크롤로 잘못 정해지면 첫 바퀴에 ②로 위 고객 목록 '구독고객명'(같은 x)이 남아 계약번호 칸을 잃음 -> 0.2.0 규칙으로)
+;  - 0.2.0 점검 csms-4: ①에서 같은 높이·다른 이름 머리글이 비기면 정하지 않음 (0 - 그 칸은 어느 열에도 안 셈)
+;    (가로 스크롤로 고정 열 뒤에 반쯤 숨은 스크롤 쪽 열 - 예 '계약일' 20251103 - 이 x·너비가 같아 계약번호·제품군 열로 잘못 잡히지 않게 / 짐작 장면)
+;    -> 계약 목록 계약번호 열이 비면 F2는 복사 길·Shift+F2는 거절·멈춤 쪽 / F1은 그 칸의 이름·생년월일·번호·주소가 빈 값 쪽 (잘못된 값을 넣지 않음 - 안전 쪽)
+;    / 같은 이름 겹침(같은 머리글 두 번 읽힘)은 그대로
+CsmsColOf(cc, hdrs, byCenter) {
+    k := byCenter ? "cy" : "y"
+    Loop 2 {
+        ownPass := (A_Index == 1), ownSkip := false, ownSkipSame := false
+        colSame := 0, colBest := 0, colTie := false
+        for colH in hdrs {
+            if (byCenter ? (colH.cy >= cc.cy) : (colH.y >= cc.y + cc.h))
+                continue
+            if (ownPass && cc.own != "" && colH.own != "" && cc.own != colH.own) {   ; 0.2.1: 고정 칸은 고정 머리글로만·스크롤 칸은 스크롤 머리글로만 (둘 다 정해졌을 때만)
+                ownSkip := true
+                if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2)
+                    ownSkipSame := true                      ; 거른 머리글이 ① 후보 (x·너비 같음)
+                continue
+            }
+            if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2) {
+                if (!colSame || colH.%k% > colSame.%k%)
+                    colSame := colH, colTie := false
+                else if (colH.%k% == colSame.%k% && colH.t != colSame.t)
+                    colTie := true
+            }
+            if (cc.cx >= colH.x - 1 && cc.cx <= colH.x + colH.w + 1 && (!colBest || colH.%k% > colBest.%k%))
+                colBest := colH
+        }
+        if (colSame || (!ownSkipSame && (colBest || !ownSkip)))   ; 둘째 바퀴로 가는 때 (위 설명)
+            break
+    }
+    if (colTie)
+        return 0
+    return colSame ? colSame : colBest
+}
+
 CsmsContractPick(items) {
     res := { list: false, total: -1, cons: [], shownN: 0, badN: 0, hiN: 0, hiText: "", hiIn: 0, hiIdx: 0, hiCol: "", hiColText: "" }
     label := 0, labels := [], texts := [], hdrs := [], cells := [], rowEls := [], his := []
@@ -2354,46 +2477,12 @@ CsmsContractPick(items) {
         if (h.y < conHdr.y + conHdr.h - 2 && h.y + h.h > conHdr.y + 2)
             band[h] := true
     hdrBot := conHdr.y + conHdr.h
-    ColOf(cc) {                                              ; (안쪽 함수 변수 이름은 바깥과 겹치지 않게 - ahk-dev 함정)
-        Loop 2 {                                             ; 0.2.1 점검 csms-1·fix-2: 첫 바퀴 = 고정·스크롤 거름 / 둘째 바퀴 = 거르지 않은 지금 규칙 (아래 break 조건)
-            ownPass := (A_Index == 1), ownSkip := false, ownSkipSame := false
-            colSame := 0, colBest := 0, colTie := false
-            for colH in hdrs {
-                if (colH.y >= cc.y + cc.h)
-                    continue
-                if (ownPass && cc.own != "" && colH.own != "" && cc.own != colH.own) {   ; 0.2.1: 고정 칸은 고정 머리글로만·스크롤 칸은 스크롤 머리글로만 (둘 다 정해졌을 때만 - GridOwnerMark)
-                    ownSkip := true
-                    if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2)
-                        ownSkipSame := true                  ; 거른 머리글이 ① 후보 (x·너비 같음)
-                    continue
-                }
-                if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2) {
-                    if (!colSame || colH.y > colSame.y)
-                        colSame := colH, colTie := false
-                    else if (colH.y == colSame.y && colH.t != colSame.t)
-                        colTie := true
-                }
-                if (cc.cx >= colH.x - 1 && cc.cx <= colH.x + colH.w + 1 && (!colBest || colH.y > colBest.y))
-                    colBest := colH
-            }
-            ; 둘째 바퀴로 가는 때 (점검 fix-2): 첫 바퀴 ①이 비었는데 ① 후보(x·너비 같음)를 고정·스크롤 때문에 걸렀음, 또는 거른 뒤 ①·② 모두 없음
-            ;  - 예: 고정 '계약번호' 머리글이 스크롤로 잘못 정해지면 첫 바퀴에 ②로 위 고객 목록 '구독고객명'(같은 x)이 남아 계약번호 칸을 잃음 -> 0.2.0 규칙으로
-            if (colSame || (!ownSkipSame && (colBest || !ownSkip)))
-                break
-        }
-        ; 0.2.0 점검 csms-4: ①에서 같은 높이·다른 이름 머리글이 비기면 정하지 않음(0 - 그 칸 버림) - 가로 스크롤로 고정 열 뒤에 반쯤 숨은
-        ;  스크롤 쪽 열(예: '계약일' 20251103 - 계약번호 꼴)이 x·너비가 같아 계약번호·제품군 열로 잘못 잡히지 않게 (UIA 순서로 먼저 나온 쪽이 이기던 것 - 짐작 장면)
-        ;  -> 계약 목록 계약번호 열이 비기면 그 칸들이 빠져 F2는 복사 길, Shift+F2는 거절·멈춤 쪽 (안전) / 같은 이름 겹침(같은 머리글 두 번 읽힘)은 그대로
-        if (colTie)
-            return 0
-        return colSame ? colSame : colBest
-    }
     VisCy(cc) => (Max(cc.y, hdrBot) + cc.y + cc.h) // 2      ; 머리글 아래 보이는 부분의 세로 가운데
     noCells := [], prodCells := [], hiIns := []
     for c in cells {
         if (c.y + c.h <= hdrBot + 1)                         ; 머리글 줄보다 위 (고객 목록 등) / 머리글 밑으로 다 가린 칸
             continue
-        if !(h := ColOf(c))
+        if !(h := CsmsColOf(c, hdrs, false))   ; (0.6.0 전반 점검 A2: 안쪽 ColOf 대신 공통 함수 - 잣대 '위 끝')
             continue
         if !band.Has(h)
             continue
@@ -2456,11 +2545,11 @@ class FlowScan {
     ;  - 화면별 읽기 함수가 결과를 돌려주기 직전(모든 return 길)에 Keep(함수 이름, 결과)로 마지막 결과 하나만 기억 (새로 읽지 않음)
     ;    대상: SoftphoneReserveAndCallWait(F1 업무예약·콜대기 - 점검 G2)·ScanCsmsPhoneSearch·ScanCsmsListOption·ScanCsmsResult(7.3.0)·ScanCsmsContracts(0.2.0)·ScanF2Entry·ScanInlineSubFields·ScanResultField·ScanSearchToolDrawer
     ;          ·ScanDrawerTreeColumn·ScanRecommendModal·ScanRecommendApply·ScanSendMessageTab
-    ;    (넣지 않음: 감시 타이머도 부르는 IsRecommendModalOpen·IsSoftphoneInCall / 값이 고객 정보인 ExtractCustomerInfo)
+    ;    (넣지 않음: IsRecommendModalOpen(F2 흐름 안 가림 확인 - 열림을 본 자리만 아래 MarkRecModal이 따로 Keep)·감시 타이머도 부르는 IsSoftphoneInCall / 값이 고객 정보인 ExtractCustomerInfo)
     ;    + extra로 결과 밖 판정 값: recModalSeen (ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry·ScanDrawerTreeColumn - 점검 D3)
     ;  - 기억은 베낀 값만 (Snap): 숫자·허용 글자·위치·상태 값 / 요소 감싸개(ref·el)·스캔 목록(sc)·COM 값은 쥐지 않음
     ;    (결과를 쥐면 화면 요소 참조가 다음 읽기까지 남음 - t3_real 참조 수 시험) / 허용 안 된 글자는 길이만 남김
-    ;  - 멈출 때 WriteErrorFile([파트 0]) -> 전역 훅 StopFactsFn(시작 때 StopFacts를 넣음) -> 기억한 값을 Facts로 요약 ('해석: 이름 (얼마 전) | …' - 경과는 FmtMs, 작업 시작 전 읽기면 '(이번 작업 전 읽기)')
+    ;  - 멈출 때 WriteErrorFile([파트 0]) -> ErrDecisionLines([파트 0])가 StopFacts를 바로 부름 -> 기억한 값을 Facts로 요약 ('해석: 이름 (얼마 전) | …' - 경과는 FmtMs, 작업 시작 전 읽기면 '(이번 작업 전 읽기)')
     ;  - 멈춤 자리는 고치지 않음 (60여 곳 모두 저절로 들어감) / 자동 동작은 바꾸지 않음
     ;  - 개인정보: 글자 값은 함수마다 정한 허용 목록(FactsAllow) 키만 그대로 - 처리결과 목록 값·연락처 종류·'Y'·애매함 설명 같은 고정 낱말만
     ;    (전화번호·이름·계약번호·입력값·발송 제목·목록 항목 이름은 허용하지 않음 -> '키 (n자)'만) / 줄 가리기(MaskDigits)는 라이브러리
@@ -2615,7 +2704,7 @@ class FlowScan {
             s .= IsObject(v.value) ? ", 값 (" v.value._len "자)" : ", 값 '" this.FactClip(v.value) "'"
         return s ")"
     }
-    ; 전역 훅 StopFactsFn이 부름 ([파트 0] ErrDecisionLines) -> '해석: 이름 (얼마 전)[ (이번 작업 전 읽기)] | …' 줄 배열
+    ; [파트 0] ErrDecisionLines가 바로 부름 (0.6.0 전반 점검 A7 - 예전 전역 훅 StopFactsFn) -> '해석: 이름 (얼마 전)[ (이번 작업 전 읽기)] | …' 줄 배열
     ;  - 점검 D1 (2026-10-26): 경과 시간은 FmtMs (7자리 ms는 MaskDigits에 가려짐) / 실행 중 작업의 시작 전 읽기면 '(이번 작업 전 읽기)'
     ;    (kept는 작업이 바뀌어도 지우지 않음 - F4처럼 Keep하는 읽기가 없는 작업의 멈춤에 앞 작업 읽기가 남는 것을 이 표시로 가림 / 작업 밖 기록이면 안 붙임)
     static StopFacts() {
@@ -2634,7 +2723,7 @@ class FlowScan {
     }
     ;@실사용 빼기 끝
     ; [흐름이 추천 창을 직접 확인한 자리] F2 흐름이 IsRecommendModalOpen() == 1을 보고 recModalSeen을 켠 뒤 RecModalBlocks로 멈추는 곳 (점검 N1 2026-10-26)
-    ;  - IsRecommendModalOpen은 감시 타이머도 불러 Keep하지 않음 -> 그대로 두면 해석 줄에 앞 Keep의 recModalSeen 0이 남아 멈춤 이유와 어긋남
+    ;  - IsRecommendModalOpen은 Keep하지 않음 (예전에는 감시 타이머도 불렀음 - 0.6.0부터 F2 흐름 안에서만) -> 그대로 두면 해석 줄에 앞 Keep의 recModalSeen 0이 남아 멈춤 이유와 어긋남
     ;  - 흐름 자리에서만 이 함수로 켜고 그 판단을 한 번 기억 (타이머 길은 그대로 Keep하지 않음)
     static MarkRecModal() {
         this.recModalSeen := true
@@ -2830,29 +2919,11 @@ class FlowScan {
         return res
     }
 
-    ; [F1 마무리] 2번 탭(CSMS) 화면에서 하단 '고객 통합 관리' 탭 + 전화번호 입력칸 + '조회' 단추 찾기 (화면에 보이는 것만)
-    ;      - 하단 탭: 이름 '고객 통합 관리' 탭(50019, MUI 탭) - 여럿이면 가장 아래 것 / 선택 상태(1 선택 / 0 아님 / -1 판정 불가)도 읽음
-    ;        (업무 PC 실측 2026-10-21: -1,1000 127x32 화면 맨 아래, 선택=1 + aria selected=true)
-    ;      - 입력칸: 이름 '입력하세요.' 편집칸(50004, MUI 입력칸) / 단추: 이름 '조회'(50000)
-    ;      - 입력칸·단추 짝: 같은 줄(세로 중심 차 12px 이내) + 입력칸이 단추 왼쪽
-    ;        (업무 PC 실측 2026-10-21: 입력칸 1346,224 110x18 / 조회 1822,217 56x32 -> 중심 거리 449px)
-    ;        v7.0.0 (결정 c43 빼기): 짝이 정확히 1개일 때만 고름 (예전 v6: 여럿이면 실측 거리 449px에 가장 가까운 짝)
-    ;        -> 업무 PC CSMS 줄은 '입력하세요.' 칸이 2개라 늘 못 찾고 멈춤 (업무 PC 오류 파일·점검 모드 2026-10-26: 창 기준 925,232 / 1354,232, '조회' 1830,225)
-    ;        7.0.1 (사용자 선택 2026-10-26): 짝 가운데 왼쪽에 붙은 연락처 종류 콤보 값에 '연락처'가 든 입력칸이 정확히 1개일 때만 고름
-    ;        -> 없거나 2개 이상이면 못 찾음 (F1이 CSMS 조회 단계에서 멈춤, 오류 파일에 후보가 남음)
-    ;      - [연락처 종류 콤보] 2026-10-22 사용자 요청 - 전화번호 입력칸 왼쪽 드롭다운 (값 '계약자연락처' / '실사용자연락처')
-    ;        (업무 PC uia_test F10 실측 2026-10-22: 콤보 상자 50003, 이름 없음, 클래스 'MuiAutocomplete-input …', 값 '계약자연락처',
-    ;         화면 1199,219 99x28 = 입력칸(1346,224) 바로 왼쪽 같은 줄 / 펼침·값 패턴, 기본 동작 '확장' / 부모 MuiAutocomplete-root 140x32)
-    ;        · 콤보: 클래스에 'MuiAutocomplete-input'이 든 콤보 상자 중 입력칸과 같은 줄 + 입력칸 왼쪽, 입력칸에 가장 가까운 것 (7.0.1: 이 콤보 값으로 전화번호 칸을 가림)
-    ;        · (7.0.3 업무 PC 로그 2026-10-26, 사용자 요청: 콤보 오른쪽 ▼ 열기 단추(opener)는 찾지 않음 - F1이 키보드로만 고름, 쓰는 곳 없음)
-    ;      - 반환: { tab, tabSel, input, button, combo, comboVal(콤보 값) } - 못 찾은 항목은 0 (comboVal은 "")
-    ;        - 콤보 값(캐시 안 되는 왕복 호출)은 짝이 된 입력칸마다 그 왼쪽 콤보 1개씩만 읽음 (값은 고정 낱말 - 고객 정보 아님)
-    ;      - v7 (결정 c35 빼기): 로그에만 쓰던 짝 개수(count)·중심 거리(dx)·콤보 후보 수(comboN)를 뺌
     ; [연락처 카드 '전화번호1' 번호] 0.5.0 D (사용자 2026-11-06 '다른 곳에서 Shift+F1을 하면 셀포스 창으로 가서 지금 보내준 곳에 있는 전화번호 기준으로 HUD에 입력하고 CSMS도 그 번호로 조회'
     ;   / '전화번호1 전화번호2 이렇게 있는데 전화번호1로 조회하면 됨') - 상담 화면(1번 탭) 한 번 읽어 판정 (ContactCardPick)
     ;  - 실측 업무 PC 2026-11-06 15:18:50 uia_test F10: 하이퍼링크 [50005] 이름 '전화하려면 클릭 ***-****-****'(하이픈 꼴 번호) 창 기준 49,539 110x20, 화면 밖 0
     ;    / 패턴 Invoke·Value·LegacyIAccessible (기본 동작 '점프'), 값 'javascript:void(*)'
-;    / 15:30:27·15:30:39 (다른 고객, 카드 536x414): 전화번호1 링크 화면 41,463 110x20 · 다른 번호 308,463 109x20 (두 칸 배치 - 같은 줄 왼쪽·오른쪽 칸, 부모2 244x42·243x42)
+    ;    / 15:30:27·15:30:39 (다른 고객, 카드 536x414): 전화번호1 링크 화면 41,463 110x20 · 다른 번호 308,463 109x20 (두 칸 배치 - 같은 줄 왼쪽·오른쪽 칸, 부모2 244x42·243x42)
     ;    / 부모 1단계 slds-form-element__static 220x20 > 2단계 slds-form-element slds-form-element_readonly 244x42 > 3단계 'slds-card cSC_ContactCard' 536x394
     ;  - 이 링크는 절대 누르거나 Invoke하지 않음 (누르면 전화가 걸림) - 이름에서 번호(숫자)만 읽음
     ;  - 칸 제목('전화번호1') = 텍스트 [50020] (업무 PC 실측 2026-11-06 15:36:40 - ContactCardPick 머리) / 찾기는 종류를 묶지 않고 이름으로 (링크·단추는 뺌)
@@ -2963,6 +3034,25 @@ class FlowScan {
         res.total := CsmsSubTotal(texts)
         return this.Keep("ScanCsmsSubscribe", res)
     }
+
+    ; [F1 마무리] 2번 탭(CSMS) 화면에서 하단 '고객 통합 관리' 탭 + 전화번호 입력칸 + '조회' 단추 찾기 (화면에 보이는 것만)
+    ;      - 하단 탭: 이름 '고객 통합 관리' 탭(50019, MUI 탭) - 여럿이면 가장 아래 것 / 선택 상태(1 선택 / 0 아님 / -1 판정 불가)도 읽음
+    ;        (업무 PC 실측 2026-10-21: -1,1000 127x32 화면 맨 아래, 선택=1 + aria selected=true)
+    ;      - 입력칸: 이름 '입력하세요.' 편집칸(50004, MUI 입력칸) / 단추: 이름 '조회'(50000)
+    ;      - 입력칸·단추 짝: 같은 줄(세로 중심 차 12px 이내) + 입력칸이 단추 왼쪽
+    ;        (업무 PC 실측 2026-10-21: 입력칸 1346,224 110x18 / 조회 1822,217 56x32 -> 중심 거리 449px)
+    ;        v7.0.0 (결정 c43 빼기): 짝이 정확히 1개일 때만 고름 (예전 v6: 여럿이면 실측 거리 449px에 가장 가까운 짝)
+    ;        -> 업무 PC CSMS 줄은 '입력하세요.' 칸이 2개라 늘 못 찾고 멈춤 (업무 PC 오류 파일·점검 모드 2026-10-26: 창 기준 925,232 / 1354,232, '조회' 1830,225)
+    ;        7.0.1 (사용자 선택 2026-10-26): 짝 가운데 왼쪽에 붙은 연락처 종류 콤보 값에 '연락처'가 든 입력칸이 정확히 1개일 때만 고름
+    ;        -> 없거나 2개 이상이면 못 찾음 (F1이 CSMS 조회 단계에서 멈춤, 오류 파일에 후보가 남음)
+    ;      - [연락처 종류 콤보] 2026-10-22 사용자 요청 - 전화번호 입력칸 왼쪽 드롭다운 (값 '계약자연락처' / '실사용자연락처')
+    ;        (업무 PC uia_test F10 실측 2026-10-22: 콤보 상자 50003, 이름 없음, 클래스 'MuiAutocomplete-input …', 값 '계약자연락처',
+    ;         화면 1199,219 99x28 = 입력칸(1346,224) 바로 왼쪽 같은 줄 / 펼침·값 패턴, 기본 동작 '확장' / 부모 MuiAutocomplete-root 140x32)
+    ;        · 콤보: 클래스에 'MuiAutocomplete-input'이 든 콤보 상자 중 입력칸과 같은 줄 + 입력칸 왼쪽, 입력칸에 가장 가까운 것 (7.0.1: 이 콤보 값으로 전화번호 칸을 가림)
+    ;        · (7.0.3 업무 PC 로그 2026-10-26, 사용자 요청: 콤보 오른쪽 ▼ 열기 단추(opener)는 찾지 않음 - F1이 키보드로만 고름, 쓰는 곳 없음)
+    ;      - 반환: { tab, tabSel, input, button, combo, comboVal(콤보 값) } - 못 찾은 항목은 0 (comboVal은 "")
+    ;        - 콤보 값(캐시 안 되는 왕복 호출)은 짝이 된 입력칸마다 그 왼쪽 콤보 1개씩만 읽음 (값은 고정 낱말 - 고객 정보 아님)
+    ;      - v7 (결정 c35 빼기): 로그에만 쓰던 짝 개수(count)·중심 거리(dx)·콤보 후보 수(comboN)를 뺌
     static ScanCsmsPhoneSearch(chromeHwnd) {
         res := { tab: 0, tabSel: -1, input: 0, button: 0, combo: 0, comboVal: "", pairN: 0, contactN: 0, unreadN: 0 }   ; pairN·contactN·unreadN: 못 고른 이유용 개수 (7.0.3 점검 rA-2)
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50000, 50019, 50003), "CSMS")
@@ -3070,7 +3160,7 @@ class FlowScan {
     ; [F1 CSMS 결과 읽기] 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): '조회' 뒤 결과가 있는지·없는지 + 고객 이름·생년월일·주소
     ;  - 읽는 곳: CSMS '고객 통합 관리' 화면의 표 칸 [50029] + 오른쪽 고객 정보 묶음 [50026] (업무 PC uia_test 실측 2026-10-26)
     ;    · 표 칸: 머리글 = 클래스에 'rg-header-cell' / 묶음 머리글 = 'rg-header-group-cell' / 데이터 = 'rg-data-cell' (줄 묶음 'rg-data-row'도 50029라 클래스로 거름)
-    ;    · 열은 머리글 글자로 찾음 (가로 스크롤로 x가 바뀜) - 데이터 칸의 열 머리글 (ColOf, 7.3.0 점검 csms-3):
+    ;    · 열은 머리글 글자로 찾음 (가로 스크롤로 x가 바뀜) - 데이터 칸의 열 머리글 (CsmsColOf 잣대 세로 가운데, 7.3.0 점검 csms-3):
     ;      ① 칸과 왼쪽 x(±2)·너비(±2)가 같은 머리글 가운데 바로 위(가장 가까운) 것 (같은 열은 왼쪽 끝·너비가 같음 - 실측: 고정 열 67/167/267, 가운데 열 81/181…)
     ;         (0.2.0 점검 csms-4: ①에서 같은 높이·다른 이름 머리글이 비기면 정하지 않음 - 그 칸은 어느 열에도 안 셈)
     ;         (0.2.1: 고정 열 자리에 x·너비가 같고 세로로 겹치는 다른 머리글이 있으면 칸마다 고정·스크롤을 정해 같은 쪽 머리글로만 - 거른 뒤 ①이 비었는데 ① 후보를 걸렀거나 후보가 없으면 지금 규칙, FlowScan.GridOwnerMark·ScanCsmsContracts와 같은 규칙)
@@ -3186,38 +3276,6 @@ class FlowScan {
         IsCust(hd) => (custHdr && Abs(hd.cy - custHdr.cy) <= 40)
         IsCon(hd) => (custHdr && hd.cy > custHdr.cy + 40)
         InUser(hd) => (!userGrp || (hd.cx >= userGrp.x - 2 && hd.cx <= userGrp.x + userGrp.w + 2))   ; '실사용자' 묶음 안 열 (묶음을 못 찾으면 참)
-        ColOf(cc) {                                          ; 그 칸의 열 머리글 (없으면 0) - ① 왼쪽 x·너비가 같은 머리글 ② 가운데 x를 품은 머리글 (둘 다 바로 위 것)
-            Loop 2 {                                         ; 0.2.1 점검 csms-1·fix-2: 첫 바퀴 = 고정·스크롤 거름 / 둘째 바퀴 = 거르지 않은 지금 규칙 (아래 break 조건)
-                ownPass := (A_Index == 1), ownSkip := false, ownSkipSame := false
-                colSame := 0, colBest := 0, colTie := false
-                for colH in hdrs {
-                    if (colH.cy >= cc.cy)
-                        continue
-                    if (ownPass && cc.own != "" && colH.own != "" && cc.own != colH.own) {   ; 0.2.1: 고정 칸은 고정 머리글로만·스크롤 칸은 스크롤 머리글로만 (둘 다 정해졌을 때만)
-                        ownSkip := true
-                        if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2)
-                            ownSkipSame := true              ; 거른 머리글이 ① 후보 (x·너비 같음)
-                        continue
-                    }
-                    if (Abs(colH.x - cc.x) <= 2 && Abs(colH.w - cc.w) <= 2) {
-                        if (!colSame || colH.cy > colSame.cy)
-                            colSame := colH, colTie := false
-                        else if (colH.cy == colSame.cy && colH.t != colSame.t)
-                            colTie := true
-                    }
-                    if (cc.cx >= colH.x - 1 && cc.cx <= colH.x + colH.w + 1 && (!colBest || colH.cy > colBest.cy))
-                        colBest := colH
-                }
-                if (colSame || (!ownSkipSame && (colBest || !ownSkip)))   ; 둘째 바퀴로 가는 때는 CsmsContractPick ColOf와 같음 (점검 fix-2)
-                    break
-            }
-            ; 0.2.0 점검 csms-4 (CsmsContractPick ColOf와 같게): ①에서 같은 높이·다른 이름 머리글이 비기면 정하지 않음 (0 - 그 칸은 어느 열에도 안 셈)
-            ;  - F1 영향: 드문 겹침(가로 스크롤로 고정 열 뒤에 같은 x·너비 열이 숨음 - 짐작)에서 그 칸의 이름·생년월일·번호·주소가 빈 값 쪽 (예전: UIA 순서로 먼저 나온 머리글 열로 셈)
-            ;    -> 결과 있음을 못 가리거나 HUD 값이 빔 (잘못된 값을 넣지 않음 - 안전 쪽)
-            if (colTie)
-                return 0
-            return colSame ? colSame : colBest
-        }
         rows := [], phoneCells := [], addrCells := [], noCells := [], conCells := []
         RowOf(cc) {                                          ; 고객 목록 줄 (세로 가운데가 가까운 칸끼리 한 줄)
             for rowIt in rows
@@ -3228,7 +3286,7 @@ class FlowScan {
             return rowNew
         }
         for c in cells {
-            if !(h := ColOf(c))
+            if !(h := CsmsColOf(c, hdrs, true))   ; (0.6.0 전반 점검 A2: 안쪽 ColOf 대신 공통 함수 - 잣대 '세로 가운데')
                 continue
             if IsCust(h) {
                 if InStr(c.cls, "rg-focused")             ; 0.5.0 (점검 A1): 고객 목록 칸 하이라이트 = 고른 줄 (업무 PC 실측 2026-11-06 16:27 - 고른 줄 이름 칸 'rg-focused-cell')
@@ -3266,12 +3324,14 @@ class FlowScan {
         ;  (골라진 줄 = 칸 rg-focused-cell·줄 rg-focused-row - 업무 PC 실측 2026-11-06 16:27, 위 focused) / 골라진 줄을 못 가리면 쓸 줄이 맨 위 줄이 아닐 때만
         ;  / 결과 있음 판정 앞에서 셈 (누른 뒤 오른쪽 묶음이 바뀌어 결과 있음이 흔들려도 골라짐은 봄 - CsmsPickRow) / 누르기는 CsmsPickRow (쓸 줄 이름 칸 = pickCell)
         UIAHelper.SortByY(rows)
+        birthIdx := 0                                        ; 위에서부터 생년월일 칸이 비지 않은 첫 줄 (0 = 없음 - 0.6.0 전반 점검 A3: 아래 [쓸 줄]·[이름·생년월일]이 함께 씀)
+        for rw in rows
+            if (Trim(rw.birth) != "") {
+                birthIdx := A_Index
+                break
+            }
         if (!anyRow && rows.Length >= 2) {
-            for rw in rows
-                if (Trim(rw.birth) != "") {
-                    res.pickIdx := A_Index
-                    break
-                }
+            res.pickIdx := birthIdx
             if (res.pickIdx) {
                 bRow := rows[res.pickIdx]
                 for rw in rows
@@ -3307,13 +3367,8 @@ class FlowScan {
         if (custPhones.Count == 1)
             for , pv in custPhones
                 res.custPhone := pv
-        ; [이름·생년월일] 위에서부터 생년월일 칸이 비지 않은 첫 줄 (모두 비면 맨 위 줄 - rows는 위에서 이미 위->아래로 정렬)
-        pick := rows.Length ? rows[1] : 0
-        for rw in rows
-            if (Trim(rw.birth) != "") {
-                pick := rw
-                break
-            }
+        ; [이름·생년월일] 위에서부터 생년월일 칸이 비지 않은 첫 줄 (birthIdx - 위 [쓸 줄]과 같은 줄 / 모두 비면 맨 위 줄, 줄이 없으면 0 - rows는 위에서 이미 위->아래로 정렬)
+        pick := birthIdx ? rows[birthIdx] : (rows.Length ? rows[1] : 0)
         ; 0.5.0 (점검 A1 - 사용자 2026-11-06 'csms에서 ^F1을 하면 조회는 하지 않고 조회되어 있는 내용만 변수에 입력'): Shift+F1 CSMS 읽기(anyRow)에서
         ;  고객 줄이 2개 이상이면 고른 줄(하이라이트 - 위 focused)의 이름·생년월일만 / 고른 줄이 정확히 1개가 아니면 빈 값 + multiNoPick (첫 줄 것을 넣지 않음 - 동명이인 섞임 막기)
         ;  - F1(번호로 가리는 자동 길 - anyRow 거짓)은 그대로 (위 '생년월일 칸이 비지 않은 첫 줄')
@@ -3444,7 +3499,7 @@ class FlowScan {
     ; [표 칸의 고정 열·스크롤 열 나누기] 0.2.1 (조정자 2026-11-06 - 업무 PC 10:17 멈춤 대비 / 점검 w77rtpci2 csms-1·csms-2로 좁힘 - 평소 동작은 그대로)
     ;  - 업무 PC 2026-11-06 10:17 (HK 0.2.0): 'CSMS 계약 목록 하이라이트 줄의 계약번호 칸 못 찾음' - 결정 읽기 cons 0개 · shownN 0 · total 8 · hiIn 1 · hiN 2 · hiCol '기타'
     ;    짐작 원인 (실측 못 받음 - 사용자가 같은 화면에서 다시 하니 '지금은 잘 됨'): 가로 스크롤로 스크롤 열의 둘째 줄 머리글(y673 h21)이 고정 '계약번호' 머리글(y652 h42)과
-    ;    같은 x·너비가 되어 ColOf ①(같은 x·너비 가운데 가장 아래 머리글)이 스크롤 머리글을 골라 고정 계약번호 칸이 모두 그 열로 감 -> 계약 0개
+    ;    같은 x·너비가 되어 CsmsColOf ①(같은 x·너비 가운데 가장 아래 머리글)이 스크롤 머리글을 골라 고정 계약번호 칸이 모두 그 열로 감 -> 계약 0개
     ;  - 나누는 때 = ①이 실제로 틀리는 모양만 (그 밖은 부모를 읽지 않음 - 동작·시간 그대로):
     ;    · 고정 줄 = 'rg-data-row' 가운데 너비 < 1000 (실측: 고정 줄 300x38 - F10 2026-11-04 '부모 1단계 rg-data-row rg-focused-row 300x38', 고정 머리글 rg-table 300x42 - Ctrl+F9
     ;      / 스크롤 표 3310·스크롤 줄 11670 - 실측) -> 그 x 범위(고정 열 자리)
@@ -3453,10 +3508,10 @@ class FlowScan {
     ;      (점검 csms-2: 실측 7.3.0 가로 스크롤 화면 - 스크롤 둘째 줄 머리글 x81·181·281 y673 h21, 고정 머리글 x67·167·267 y652 h42 - 은 14px 어긋나
     ;       ①이 고정 머리글을 맞게 고르므로 겹침이 아님 -> 부모를 읽지 않음. 예전 판정(x로 5px 넘게 겹침)은 이 흔한 화면에서도 칸마다 부모를 읽었음)
     ;  - 겹치면: 그 범위 안 머리글·칸마다 GridOwnerOf로 고정·스크롤을 정함 -> .own = "fixed"·"scroll"·"" (못 정함)
-    ;    (ColOf가 칸·머리글 둘 다 정해졌는데 다르면 그 머리글을 건너뜀 - 건너뛴 뒤 ①이 비었는데 ① 후보를 건너뛰었거나 ①·② 모두 없으면 건너뛰지 않은 지금 규칙으로 다시 고름 - 점검 fix-2)
+    ;    (CsmsColOf가 칸·머리글 둘 다 정해졌는데 다르면 그 머리글을 건너뜀 - 건너뛴 뒤 ①이 비었는데 ① 후보를 건너뛰었거나 ①·② 모두 없으면 건너뛰지 않은 지금 규칙으로 다시 고름 - 점검 fix-2)
     ;  - 부모 읽기 수: 겹칠 때만, 고정 열 자리의 머리글·칸(보이는 줄 수 x 몇 칸)만 - 칸마다 최대 6단계 (실측 사슬로는 칸 1단계: 칸 -> 줄 300 / 머리글 2단계: 머리글 -> 이름 없는 300x21 -> rg-table 300)
     ;  - 반환 { ovHdr(고정 열 자리에서 스크롤로 정한 머리글 수), fix, scr, unk(판정한 머리글·칸 수) } - 겹침이 없으면 모두 0 (가로 스크롤한 평소 화면도 0)
-    ;  - hdrs·cells·rows: { x, y, w, h, t(이름), idx(sc 안 순번), own } (CsmsContractPick·ScanCsmsResult가 넘김 - own을 여기서 채움)
+    ;  - hdrs·cells·rows: { x, y, w, h, t(이름), idx(sc 안 순번), own } (ScanCsmsContracts·ScanCsmsResult가 넘김 - own을 여기서 채움 / 0.6.0 전반 점검 A4: 예전 주석의 CsmsContractPick은 이 함수를 부르지 않음)
     static GridOwnerMark(sc, hdrs, cells, rows) {
         out := { ovHdr: 0, fix: 0, scr: 0, unk: 0 }
         fx1 := "", fx2 := ""
@@ -3475,7 +3530,7 @@ class FlowScan {
             for j, hb in hin {
                 if (j <= i || Trim(ha.t) == Trim(hb.t))
                     continue
-                if (Abs(ha.x - hb.x) <= 2 && Abs(ha.w - hb.w) <= 2 && Min(ha.y + ha.h, hb.y + hb.h) - Max(ha.y, hb.y) > 0)   ; 점검 csms-2: ColOf ①과 같은 잣대 + fix-1: 같은 머리글 줄(세로 겹침)
+                if (Abs(ha.x - hb.x) <= 2 && Abs(ha.w - hb.w) <= 2 && Min(ha.y + ha.h, hb.y + hb.h) - Max(ha.y, hb.y) > 0)   ; 점검 csms-2: CsmsColOf ①과 같은 잣대 + fix-1: 같은 머리글 줄(세로 겹침)
                     clash := true
             }
         }
@@ -3511,7 +3566,7 @@ class FlowScan {
     ;  · 실측 (업무 PC 2026-11-06 11:31 F10, 계약 목록 고정 '계약번호' 머리글 [50029] 'rg-header-cell rg-header-focus' @67,652 100x42 - 하이라이트 열이라 rg-header-focus):
     ;    부모 1단계 [50029] 이름·클래스 없음 300x21 / 2단계 [50036] 'grid table' rg-table 300x42 / 3단계 [50026] rg-header 303x42 (rg-fixed 클래스 없음)
     ;    -> 가장 가까운 rg-table 300 = 고정 (실측으로 맞음) / 스크롤 쪽 머리글 표는 2026-11-04 Ctrl+F9 '[50036] .rg-table @-1409,652 3310x42' = 스크롤
-    ;  · 못 정하면 "" (부모 읽기 실패·6단계 안에 없음 포함 - ColOf는 지금 규칙)
+    ;  · 못 정하면 "" (부모 읽기 실패·6단계 안에 없음 포함 - CsmsColOf는 지금 규칙)
     static GridOwnerOf(el) {
         cur := el
         Loop 6 {
@@ -3930,119 +3985,7 @@ class FlowScan {
     ;  - [서랍 'Search' 입력칸 실측] 업무 PC 2026-11-04 17:25 (평소 상태 uia_test F10): 증상검색 탭의 검색칸 = [50004] 이름 'Search', class slds-input,
     ;    ARIA 역할 searchbox, AutomationId input-(숫자), 창 기준 @38,626 406x32, 값 패턴 있음 / 부모 slds-form-element__control > slds-form-element > custom_search
     ;    -> 평소에는 위 조건(서랍 창 안 이름 'Search' 편집칸 정확히 1개)과 맞음
-    ;    (같은 날 16:25 멈춤(0.1.0)에서는 탭 선택 1인데 'Search' 편집칸 0개·이름 모를 편집칸 화면 안 2개 - 원인 자료는 DrawerTabFailDiag 로그로 받음)
-
-    ;@실사용 빼기 시작 - 실사용판: 서랍 입력칸 진단 개수 (진단 로그 한 줄용 - 실사용판은 로그가 없음)
-    ; [서랍 입력칸 진단 개수] 0.2.0 (조정자 2026-11-04 - F2 2부 '증상검색 탭 전환 확인 안 됨' 원인 자료) - 서랍 읽기 sc의 편집칸(50004)을 이름 모양별로 셈
-    ;  - 0.2.1 점검 gap-1 (2026-11-06): '검색 도구' 서랍 창 사각형 안에 든 것만 세면 서랍 사각형(창 왼쪽 아래 약 840x480) 안에 덮인 상담 화면 칸도 들어감
-    ;    (어떤 칸인지는 실측 전 - 0.2.1 점검 diag-5: 1부에서 연 구독계약번호 칸(창 기준 1103,742)은 가운데가 서랍 오른쪽 밖이라 해당 없음) -> 서랍 창의 자손인지로 나눔
-    ;    · 자손 판정 (개발 결정): 칸마다 부모를 걸어 올라가는 대신 서랍 창 요소 아래 편집칸을 한 번에 찾아(DlgEdits - FindAll 한 번) 위치·크기가 같은 칸을 자손으로 봄
-    ;      (부모 걷기는 단계 한도를 짐작해야 함 - Search 칸 부모 slds-form-element__control > slds-form-element > custom_search > … 서랍까지 단계 수는 실측 전)
-    ;    · 0.2.1 점검 diag-1: 셈은 sc(실패 판단 때 읽기)의 이름으로 함 (자손 찾기는 그 뒤라 그 사이 이름이 바뀐 칸을 '서랍 밖'으로 잘못 나누지 않게 - 열쇠는 위치·크기만)
-    ;      / 자손 찾기에만 있는 칸(그 사이 새로 보인 칸) = newSeen
-    ;    · 0.2.1 점검 diag-4: 판단 읽기(DrawerFromArray)와 같은 기준으로 '보이는' 칸(가운데가 서랍 사각형 안·w>0·h>0·화면 안)만 서랍 안으로 셈
-    ;      / 자손인데 보이지 않는 칸(숨은 다른 탭 패널 칸 등 - 짐작) = hidden
-    ;    · 0.2.1 점검 drawer-3: 실패 때 보이지 않던 칸(크기 0·화면 밖)은 '서랍 밖'으로 보내지 않음 - 짝인 자손(위치·크기 같음)이 지금 보이면 newSeen, 그 밖은 셈하지 않음
-    ;      (크기 0이던 칸이 크기를 얻으면 열쇠가 달라 짝이 없음 -> 그 자손은 짝 없는 보이는 자손이라 newSeen) / 실패 때 보이던 자손 칸은 지금 보이지 않아도 실패 때 이름으로 셈
-    ;  - 반환 { ok(읽기 있음), dlg(서랍 창 찾음 - 못 찾으면 창 전체 편집칸으로 셈), search(이름 'Search'), blank(이름 빈 칸), other(그 밖 이름) - 서랍 안 보이는 칸
-    ;          , outside(서랍 사각형 안인데 자손 아님), hidden(자손인데 보이지 않음), newSeen(자손 찾기에만 있음), unknown(자손 읽기 못 함 - 그때는 사각형 안 보이는 칸을 이름별로) }
-    ;  - 이름 글자는 남기지 않음 (개수만) / 위치·이름만 베낌 (서랍 창 감싸개 하나만 자손 찾기에 잠깐 씀)
-    static DrawerEditCounts(sc) {
-        out := { ok: false, dlg: false, search: 0, blank: 0, other: 0, outside: 0, hidden: 0, newSeen: 0, unknown: 0 }
-        if (!IsObject(sc) || !sc.ok)
-            return out
-        out.ok := true
-        dlgs := [], tabs := [], edits := []
-        for el in sc {
-            ct := el.CT
-            if (ct != 50004 && ct != 50032 && ct != 50019)
-                continue
-            nm := Trim(el.Name), r := el.Rect
-            box := { x: r.x, y: r.y, w: r.w, h: r.h, cx: r.cx, cy: r.cy }
-            if (ct == 50004) {
-                off := false
-                try off := el.Off ? true : false
-                edits.Push({ x: box.x, y: box.y, w: box.w, h: box.h, cx: box.cx, cy: box.cy, t: nm, off: off })
-            } else if (ct == 50032 && nm == "검색 도구" && box.w > 0 && box.h > 0)
-                box.el := el, dlgs.Push(box)
-            else if (ct == 50019 && (nm == "제품검색" || nm == "증상검색"))
-                tabs.Push(box)
-        }
-        InBox(b, r) => (b.cx >= r.x - 2 && b.cx <= r.x + r.w + 2 && b.cy >= r.y - 2 && b.cy <= r.y + r.h + 2)
-        Tally(name) {
-            if (name == "Search")
-                out.search++
-            else if (name == "")
-                out.blank++
-            else
-                out.other++
-        }
-        dlg := 0
-        for tb in tabs {
-            for r in dlgs
-                if InBox(tb, r) {
-                    dlg := r
-                    break
-                }
-            if (dlg)
-                break
-        }
-        if (!dlg) {                                          ; 서랍 창을 못 찾음 -> 창 전체 편집칸 (자손 판정 없음)
-            for e in edits
-                Tally(e.t)
-            return out
-        }
-        out.dlg := true
-        Seen(b) => (b.w > 0 && b.h > 0 && !b.off && InBox(b, dlg))   ; 판단 읽기와 같은 '보이는 칸' 기준
-        kids := 0
-        try kids := this.DlgEdits(dlg.el)
-        if !IsObject(kids) {                                 ; 자손 읽기 못 함 -> 사각형 안 보이는 칸을 이름별로 (판정 못 함 표시)
-            out.unknown := 1
-            for e in edits
-                if Seen(e)
-                    Tally(e.t)
-            return out
-        }
-        kidKeys := Map()                                     ; 위치·크기 -> 보이는 자손이면 참 / 보이지 않는 자손이면 거짓 (이름은 열쇠에 넣지 않음)
-        for k in kids {
-            kr := 0, kOff := false
-            try kr := k.Rect, kOff := k.Off ? true : false
-            if !IsObject(kr)
-                continue
-            kb := { x: kr.x, y: kr.y, w: kr.w, h: kr.h, cx: kr.cx, cy: kr.cy, off: kOff }
-            vis := Seen(kb)
-            if (!vis)
-                out.hidden++
-            kidKeys[kb.x "|" kb.y "|" kb.w "|" kb.h] := vis
-        }
-        used := Map()
-        for e in edits {
-            if !InBox(e, dlg)
-                continue
-            key := e.x "|" e.y "|" e.w "|" e.h
-            if !Seen(e) {                                    ; 0.2.1 점검 drawer-3: 실패 때 보이지 않던 칸 (크기 0·화면 밖) - '서랍 밖'으로 보내지 않음
-                if (kidKeys.Has(key) && kidKeys[key])
-                    out.newSeen++, used[key] := true         ; 짝인 자손이 지금 보임 = 실패 판단 뒤 새로 보임
-                continue
-            }
-            if !kidKeys.Has(key) {
-                out.outside++                                ; 서랍 사각형 안인데 서랍 창 자손 아님 (덮인 상담 화면 칸 등)
-                continue
-            }
-            used[key] := true
-            Tally(e.t)                                       ; 실패 판단 때 보이던 자손 칸 - 실패 판단 때 읽은 이름으로 셈 (지금 보이지 않아도)
-        }
-        for key, vis in kidKeys
-            if (vis && !used.Has(key))
-                out.newSeen++
-        return out
-    }
-    ; [서랍 창 아래 편집칸] DrawerEditCounts가 부름 - dlgEl(서랍 창 요소) 아래 편집칸(50004) 목록 (for k in …) / 못 읽으면 0 (시험은 이 함수를 가짜로 바꿈)
-    static DlgEdits(dlgEl) {
-        arr := UIAHelper.FindAllElements(dlgEl, UIAHelper.CondCT(50004))
-        return arr ? UIAScan(0, arr, UIAHelper.ArrLen(arr)) : 0
-    }
-    ;@실사용 빼기 끝
+    ;    (같은 날 16:25 멈춤(0.1.0)에서는 탭 선택 1인데 'Search' 편집칸 0개·이름 모를 편집칸 화면 안 2개 - 0.6.0 사용자 선택 H2-3 (2026-11-07): 그 원인 자료용 진단 로그(DrawerTabFailDiag·DrawerEditCounts·DlgEdits)는 뺌 - 원문은 git 0.5.0)
 
     ; [서랍 목록] 검색 도구 서랍 내 '콘솔 트리(50024)' 결과 목록(2열: 제품중 / 3열: 제품소·증상소) 1회 스캔 (Y 오름차순)
     ;      col: 2 = 중분류(X≈313), 3 = 소분류(X≈584)
@@ -4262,7 +4205,8 @@ class FlowScan {
     ; ==========================================================
     ; F2·F3: 상담 결과 추천 창 (가림 확인 안전장치 #45 - 결정 변경 없음, UIA-v2 ② 뼈대만)
     ; ==========================================================
-    ; ['상담 결과 추천' 창 열림 여부만] 편집칸만 받는 가벼운 스캔 - F2 시작 확인 / 배경 감시용
+    ; ['상담 결과 추천' 창 열림 여부만] '처리내용' 편집칸(50004)·'유/무상' 라디오 그룹(50026)·대화상자(50032) 세 종류를 읽음 - F2 흐름 안 클릭 전 가림 확인용
+    ;      (0.6.0 사용자 선택 C1: F2 시작·추천 감시는 대화상자만 읽는 ScanRecommendApply(h, false)로 바꿈 - 예전 '편집칸만·가벼운 스캔' 설명은 틀렸음)
     ;      판정 기준은 ScanRecommendModal의 isOpen과 동일 (ModalBodyOf: '상담 결과 추천' 대화상자 / '처리내용' 바로 아래 '유/무상' 라디오 그룹)
     ;      반환: 1 = 열림 / 0 = 열리지 않음 / -1 = 스캔 실패(판정 불가 - 요소 0개 포함, v6와 같음) -> 호출부는 == 1 로 비교
     static IsRecommendModalOpen(chromeHwnd) {
@@ -4627,15 +4571,15 @@ class FlowScan {
 }
 
 ; ##########################################################
-; ## [파트 3] 외부 설정 파일(ConfigFile: [옵션]/제품매핑/이력셋/증상목록/발송문구) 및 세션 상태 저장(hud_config.ini)
+; ## [파트 3] 설정(ConfigFile: [옵션]/제품매핑/이력셋/증상목록/발송문구 - 기본값 + HK_config.ini) 및 세션 상태 저장(HK_config.ini)
 ; ##########################################################
-;  - 읽기 틀(SafeGetFileStamp·ConfigFile·ExtractSettingsSection)은 라이브러리 HK_lib.ahk (L4·L7), 구역별 읽기·적용과 확인창·상태 파일은 이 파일
-;  ※ hud_config.ini는 사용자가 고치는 설정이 아니라 실행 중 상태 저장 파일 (SaveSessionState / LoadSessionState / HUD 위치)
+;  - 읽기 틀(ConfigFile)·한 줄 바꾸기(IniTextEncode/Decode·IniFieldsPack/Unpack)는 라이브러리 HK_lib.ahk L7, 기본값·원본·읽기·적용·저장 계획과 확인창·상태 파일은 이 파일
+;  - 0.6.0 (사용자 2026-11-06): 설정과 상태를 HK_config.ini 하나에 (예전 hud_config.ini + HK_설정.txt) - 설정은 설정 창([파트 5-1])에서만 고침, HK_설정.txt는 읽지 않음
 
 
 ; ==========================================================
 ; [세션 상태 영구 보존 및 비상 복구]
-; Reload(비상 중지·F12) 시에도 고객명, 인입번호, 계약번호, 고정창 핸들이 증발하지 않도록 hud_config.ini [Session]에 씀
+; Reload(비상 중지·F12) 시에도 고객명, 인입번호, 계약번호, 고정창 핸들이 증발하지 않도록 HK_config.ini [Session]에 씀 (0.6.0 전: hud_config.ini)
 ; ==========================================================
 ;  - v7 결정 c60 (2026-10-23): v6의 '바뀐 값만 쓰기'·'작업 중이면 미뤘다가 EndMacro에서 쓰기'를 빼고 구역 통째 쓰기 1번(IniWrite 구역 형식)으로
 ;    -> 파일 쓰기 1번 (v6는 키마다 1번씩 최대 9번) / 작업 중에도 바로 씀 (F1 기록·F2 계약번호 도중 1번)
@@ -4672,11 +4616,11 @@ SaveSessionState(isEmergencyStopped := false) {
 ;  - [Q6 답 (나) 2026-10-23] 툴팁 1회는 남김: 스크립트 폴더에 쓸 수 없으면 logs에도 못 써 로그도 남지 않음 -> 알릴 길이 툴팁뿐 (원자료 #59 의견)
 NoteWriteFail(what) {
     static warned := false
-    try Log("CFG  " what " 쓰기 실패 (hud_config.ini)")
+    try Log("CFG  " what " 쓰기 실패 (HK_config.ini)")
     if (warned)
         return
     warned := true
-    Tip("⚠️ hud_config.ini 저장 실패 - 재시작 뒤 등록이 풀릴 수 있음", 4000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+    Tip("⚠️ HK_config.ini 저장 실패 - 재시작 뒤 등록이 풀릴 수 있음", 4000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.6.0 파일 이름
 }
 
 ; [세션 상태 읽기] 시작 때 1번 (F12·비상 중지 새로고침 포함) - 반환: 비상 중지로 새로고침됐으면 true
@@ -4739,7 +4683,9 @@ ResetSessionVariables() {
     global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr   ; 7.6.0 HUD 새 값 (7.8.0부터 상태 파일에도 저장 - 아래 SaveSessionState가 지운 값으로 씀)
     global CurrentCsmsPhone     ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호')도 지움
     global CurrentArsVerified   ; 7.6.0 H7: HUD 이름 뒤 '(확인)'도 지움
+    global HudInPrev            ; 0.6.0 UI/UX H1: 값을 모두 지웠으므로 '이전' 표시도 끔
     AiClickContract     := ""
+    HudInPrev           := false
     CurrentContractNo   := ""
     CurrentProductGroup := ""
     CurrentCustomerName := ""
@@ -4754,336 +4700,188 @@ ResetSessionVariables() {
 }
 
 ; ==========================================================
-; [설정 안내 확인창] 설정 파일 형식 경고 / 설정 파일 없음 안내를 확인창(MsgBox)으로 표시 (결정 c57 두기 - 긴 문구만 1~2줄로)
-;  - 경고는 내용이 바뀔 때까지 1회 (ConfigFile.warnedKey) / 같은 파일 여러 구역의 경고는 모아서 확인창 1개로
-;  - 툴팁은 곧바로 다음 진행 툴팁에 덮이고, Windows 알림(TrayTip)은 집중 지원·알림 끄기 PC에서 보이지 않음 -> 확인창으로 안내
-;  - 매크로 실행 중(F2가 진행 중 설정을 다시 읽은 경우 등)·확인창·팝업이 열려 있으면 끝난 뒤 표시
-;    (진행 중 확인창이 뜨면 포커스를 가져가 뒤따르는 키 입력이 확인창으로 들어감)
-;  - 설정 파일 없음: 시작 시 1회 안내 (기본값으로 계속 동작)
-;  - [w78] v7 (2026-10-23, design_cfg 3장): 첫 지연 300ms를 없앰 -> 우선순위 -1 타이머로 '지금 도는 스레드(시작 초기화·F키 작업)가 끝난 다음 틈'에 확인
-;    · 개발 PC 시험(2026-10-23 cfgtest t_basics): 우선순위 -1 타이머는 우선순위 0 스레드(자동 실행·단축키·타이머)가 Sleep 중이어도 끼어들지 못하고
-;      그 스레드가 끝난 뒤 실행됨 -> 시작 초기화(LoadSessionState·CreateHudGui 전)나 팝업에서 고른 작업(BeginMacro 전)을 확인창이 끊지 않음
-;      (원자료 #78 의견의 '시작 초기화 끝' 표시를 스레드 우선순위로 대신 - 따로 전역을 두지 않음)
-;    · 띄워도 되는지는 아래 상태로 판단 - 아니면 0.5초 뒤 다시 확인 (조건 확인 주기 - 결정 대상 아님)
-;    · 다시 확인 타이머도 우선순위 -1을 꼭 함께 줌 (빠뜨리면 그 뒤부터 우선순위 0이 되어 작업을 끊을 수 있음)
-;  - v7 결정 c54: '설정에 코드가 붙여넣어짐' 안내 1건(구역 4개가 모두 없고 '#Requires AutoHotkey'가 있을 때)을 뺌 -> 그런 파일이면 구역마다 '줄이 없음' 경고가 뜸
+; [설정 형식 경고] 라이브러리 약속 이름 ConfigNotice.AddWarnings (ConfigFile.Load가 부름 - 라이브러리 [약속], 스텁 3곳과 같은 모양)
+;  - 0.6.0 사용자 선택 (2026-11-07 '추천대로'): 작업 뒤 띄우던 '설정 값 확인' 확인창(ShowConfigNotice)과 그 미루기(작업·확인창·팝업·콜대기·재확인·추천 감시 - 여섯 조건,
+;    우선순위 -1 타이머 0.5초 다시 확인 - w78)를 뺌 -> 경고는 실행 로그에만 (라이브러리 ConfigFile.Load가 부르기 전에 'CFG  설정 [구역]: 경고' 줄을 이미 남김)
+;    · 까닭: 0.6.0부터 설정 창이 검사한 값만 저장해 이 확인창은 HK_config.ini를 손으로 고친 때에만 뜸 (설정 값 검사·경고 글은 ParseOptions 등 그대로)
+;  - 원문은 git 0.5.0의 이 자리
 ; ==========================================================
 class ConfigNotice {
-    static items   := []      ; { label, warnings } - 아직 보여주지 않은 경고
-    static missing := false   ; 시작 시 설정 파일 없음 안내 대기
-
-    ; ConfigFile.Load가 이 이름으로 부름 (라이브러리 -> 실행 파일 약속 함수 - design_review 2장 A·B11)
-    static AddWarnings(label, warnings) {
-        this.items.Push({ label: label, warnings: warnings })
-        SetTimer(ShowConfigNotice, -1, -1)
-    }
-    static SetMissing() {
-        this.missing := true
-        SetTimer(ShowConfigNotice, -1, -1)
+    static AddWarnings(label, warnings) {   ; 할 일 없음 (경고 줄은 라이브러리가 이미 로그에 남김)
     }
 }
 
-ShowConfigNotice() {
-    global IsMacroRunning, IsConfirming, SettingsFile, IsWaitingCall, StaleRecheck, RecommendWatchActive, CallWaitSoftMissing
-    if (!ConfigNotice.items.Length && !ConfigNotice.missing)
-        return
-    ; 매크로·확인창·팝업(증상 선택 대기 등)·F1 통화 대기·재확인·추천 창 감시가 끝난 뒤 표시
-    ;  (곧 자동으로 이어지는 작업이 있으면 그 사이 항상 위 확인창이 클릭 지점을 가리거나 포커스를 가져가지 않도록)
-    ;  - [소프트폰을 못 찾는 콜대기는 기다리지 않음] 검토 지적 #7·#41 (2026-10-22)
-    ;    콜대기는 소프트폰 창을 못 찾아도 끝나지 않으므로 점심·퇴근 때 소프트폰을 닫아 두면 IsWaitingCall이 계속 켜져
-    ;    이 확인창이 0.5초마다 미뤄지기만 하고 끝내 뜨지 않았음 -> 못 찾는 동안(CallWaitSoftMissing)은 통화 감지·자동 기록이 없으므로 미루지 않고 표시
-    ;    (확인창이 떠 있는 동안 소프트폰이 돌아와 통화가 연결되면 감시가 IsConfirming 때문에 기록을 미뤘다가 확인창을 닫은 뒤 기록 - WatchSoftphoneCall)
-    if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || (IsWaitingCall && !CallWaitSoftMissing) || StaleRecheck.active || RecommendWatchActive) {
-        SetTimer(ShowConfigNotice, -500, -1)   ; 우선순위 -1 꼭 함께 (w78)
-        return
-    }
-    items := ConfigNotice.items, missing := ConfigNotice.missing
-    ConfigNotice.items := [], ConfigNotice.missing := false
-    SplitPath(SettingsFile, &cfgName)
-    msg := ""
-    if (missing)   ; 결정 c57 '긴 문구 1~2줄로' + c68(옛 기본 이력셋 없음)·D4(제품매핑 없으면 F2 멈춤)에 맞춤
-        msg .= "설정 파일(" cfgName ")이 없습니다. 이 스크립트와 같은 폴더에 두고 F12를 눌러 주세요.`n(그동안 F2는 제품매핑이 없어 멈추고, F4에는 이력셋이 없습니다)"
-    if (items.Length) {
-        total := 0
-        for it in items
-            total += it.warnings.Length
-        msg .= (msg != "" ? "`n`n" : "") "⚠️ 설정 파일 형식 확인이 필요합니다. (경고 " total "건)`n"
-        for it in items {
-            msg .= "`n[" it.label "]"
-            for w in it.warnings {
-                if (A_Index > 5) {   ; (실사용판 2026-11-02 점검 text-5: 나머지는 로그가 없어 '고친 뒤 다음 사용 때 보임'을 붙임)
-                    msg .= "`n - 외 " (it.warnings.Length - 5) "건"   ;@실사용 대신: msg .= "`n - 외 " (it.warnings.Length - 5) "건 (위 줄을 고쳐 저장하면 다음 사용 때 남은 줄이 보입니다)"
-                    break
-                }
-                msg .= "`n - " w
-            }
-        }
-        ; 끝 문구: '멈춥니다'로 안내한 항목(제품매핑 없음 -> F2 / 발송문구에 옵션 줄·코드 섞임 -> F3)은 기본값으로 처리하지 않고 멈추므로 함께 적음
-        msg .= "`n`n잘못된 줄은 무시하거나 기본값으로 처리했습니다 ('멈춥니다' 항목은 고칠 때까지 그 작업이 멈춤)."
-             . "`n고쳐 저장하면 다음 사용 때 반영됩니다. (전체 목록: logs 폴더 실행 로그)"   ;@실사용 대신: . "`n고쳐 저장하면 다음 사용 때 반영됩니다."
-    }
-    ; 확인창이 떠 있는 동안 F1~F4 시작 차단, Esc는 확인창 닫기로만 동작 (F2 계약번호 확인창과 같은 방식)
-    ;  - 위 조건 때문에 콜대기(소프트폰 창을 못 찾는 중은 예외)·재확인·추천 감시가 모두 꺼져 있을 때만 뜸 -> 자동 기록이 이 표시에 막혀 버려지는 일 없음
-    KeyQueueCancel("설정 확인창")   ; 7.7.0 선입력 (사용자 2026-10-27): 평소 흐름에 없는 창 -> 남은 키 취소
-    IsConfirming := true
-    try MsgBox(msg, missing ? "설정 파일 없음" : "설정 파일 형식 확인", "Icon! 0x40000")   ; 0x40000 = 항상 위 (다른 창 뒤로 숨지 않도록)
-    finally IsConfirming := false
+; ==========================================================
+; [설정 원본] 0.6.0 (사용자 2026-11-06 '설정 창 하나로 모든 설정 · 이제 설정.txt는 없는 파일 · 기본값은 실행 파일에')
+;  - 설정 = 스크립트 안 기본값(SettingsDefault) + 설정 창에서 고친 값(HK_config.ini) - HK_설정.txt는 어디서도 읽지 않음
+;  - HK_config.ini 구역 (고친 구역만 있음 - 없으면 기본값 / 설정 창 [저장]이 기본값과 같은 구역은 지움 -> 판을 올려 기본값을 바꾸면 안 고친 구역은 새 기본값):
+;     · [Product] 제품매핑 / [Symptom] 증상목록 / [History] 이력셋 : N=줄 수, 1=…, 2=… (줄마다 칸을 IniFieldsPack - 라이브러리 L7 / 'N' 키가 있으면 고친 구역)
+;       (제품매핑 칸: 제품군|검색단어|제품(중) 위치|제품(소) 위치 / 증상: 팝업 이름|검색어 / 이력셋: 제목|내용 - 단축키는 차례대로 F1~F12, 사용자 2026-11-06)
+;     · [Send] Title·Body (IniTextEncode) / [Option] 기본값과 다른 [옵션] 키만 '키=값' / [HUD] Alpha·ClickThrough·FontSize·WidthPct (+ X·Y 자리)
+;  - 원본 함수 SettingsSrc를 ConfigFile(라이브러리 L7)에 넘김 -> stamp = 설정 세대(SettingsGen, 설정 창 [저장] 때 +1) - 세션 저장으로 파일이 자주 바뀌어도 다시 읽지 않음
+;  - 쓰기는 모두 IniWrite·IniDelete(HudIniFile) - 실사용판 기계 검사가 받는 쓰기만 (배포본_만들기.ps1 ②)
+; ==========================================================
+SettingsSrc(section) {
+    global SettingsGen
+    if (section == "옵션")
+        return { text: SettingsOptionText(), stamp: SettingsGen }
+    return { text: SettingsCurrent(section), stamp: SettingsGen }   ; (0.6.0 전반 점검 A5: 늘 참이던 found를 뺌 - 라이브러리 L7이 더 보지 않음)
 }
 
-; ---------- [증상목록] ----------
-ParseSymptomList(text) {
-    parsed := [], warnings := []
-    lineNo := 0
-    Loop Parse, text, "`n", "`r" {
-        lineNo++
-        line := Trim(A_LoopField)
-        if (line == "" || SubStr(line, 1, 1) == "#" || SubStr(line, 1, 1) == ";")
-            continue
-        if (eqPos := InStr(line, "=")) {
-            dispName := Trim(SubStr(line, 1, eqPos - 1))
-            kw       := Trim(SubStr(line, eqPos + 1))
-            if (dispName != "")
-                parsed.Push({ name: dispName, keyword: (kw != "" ? kw : dispName) })
-            else
-                warnings.Push(lineNo "번째 줄: '=' 앞의 표시명이 비어 있어 무시했습니다")
-        } else {
-            parsed.Push({ name: line, keyword: line })
-        }
-    }
-    if (parsed.Length == 0)
-        warnings.Push("읽을 수 있는 증상이 없어 기존 목록을 그대로 사용합니다")
-    else if (parsed.Length > 11)
-        warnings.Push("증상이 " parsed.Length "개입니다. 팝업에는 F1~F11 (11개)까지만 표시됩니다")
-    return { data: parsed, warnings: warnings }
+; [구역 지금 값] 고친 값이 있으면 그 값, 없으면 기본값 (제품매핑·증상목록·이력셋 = 줄 배열, 발송문구 = { title, body }) - 설정 창이 열 때도 씀
+SettingsCurrent(section) {
+    v := SettingsSaved(section)
+    return IsObject(v) ? v : SettingsDefault(section)
 }
 
-ApplySymptomList(data) {
-    global SymptomList
-    if (data.Length == 0)
-        return false          ; 비어 있으면 기존(기본) 목록 유지 -> 다음 호출 때 다시 읽음
-    SymptomList := data
-    RefreshScreenLabels()   ; v7 - 오류 파일 라벨 목록에 증상 이름·키워드 (q_answers Q2)
-    return true
+; [구역 이름 -> ini 구역·칸 수] 줄 목록 구역만 (발송문구·옵션은 "")
+SettingsSecInfo(section) {
+    static info := Map("제품매핑", { ini: "Product", n: 4 }, "증상목록", { ini: "Symptom", n: 2 }, "이력셋", { ini: "History", n: 2 })
+    return info.Has(section) ? info[section] : ""
 }
 
-; ---------- [발송문구] ----------
-;  - [옵션 줄·코드 섞임 감지] 검토 지적 #16·#17 (2026-10-22)
-;    [발송문구]는 파일의 마지막 구역이라, 맨 아래에 덧붙인 내용이 구역 줄 없이 들어오면 모두 발송 본문이 됨
-;    · [옵션] 줄: '===== [옵션] =====' 줄이 빠지거나 틀린 채 맨 아래에 붙인 '팝업투명도 = 225' 같은 줄 (OptionLineKey - [옵션] 키로 시작하는 '키 = 값' 줄만)
-;    · 스크립트 코드: Ctrl+A 없이 코드를 설정 파일 끝에 덧붙인 경우 (SettingsCodeTrace - 코드에만 나오는 모양의 줄만 봐서 오탐을 줄임)
-;    -> 경고(확인창)를 내고 data.problem에 이유를 넣음 -> ApplySendMessage가 SendMsgProblem으로 옮기고 F3는 제목·내용 입력 전에 멈춤
-;    - 구역 안 모든 줄을 봄 ('#Requires'·'; ====' 줄은 주석 모양이라 본문에는 안 들어가지만 코드가 붙었다는 확실한 표시라 주석 건너뛰기보다 먼저 확인)
-;    - 제목·본문을 만드는 방법은 그대로 (F3를 멈추므로 섞인 문구가 쓰이지 않음 / 고쳐 저장하면 다시 읽어 풀림)
-;    - 경고에는 줄 번호(구역 안 몇 번째 줄 - 다른 구역 경고와 같은 기준)와 옵션 키 이름·코드 종류만 (줄 내용·값은 넣지 않음)
-ParseSendMessage(raw) {
-    mode := "", newTitle := "", newBody := "", isFirstBody := true
-    hasTitleHeader := false, hasBodyHeader := false
-    optLineCnt := 0, optLineFirst := "", codeLineFirst := "", secLineNo := 0   ; 섞임 감지 (검토 지적 #16·#17)
-    Loop Parse, raw, "`n", "`r" {
-        line := A_LoopField
-        trimmed := Trim(line)
-        secLineNo++
-        ; [섞임 감지] 코드 흔적(처음 1줄만 기록) / [옵션] 줄(개수 + 처음 줄) - 아래 제목·본문 처리와 상관없이 확인만
-        if (codeLineFirst == "" && (codeKind := SettingsCodeTrace(trimmed)) != "")
-            codeLineFirst := secLineNo "번째 줄(" codeKind ")"
-        else if ((optKey := OptionLineKey(trimmed)) != "") {
-            if (optLineCnt++ == 0)
-                optLineFirst := secLineNo "번째 줄 '" optKey "'"
-        }
-        if (SubStr(trimmed, 1, 1) == "#" || SubStr(trimmed, 1, 1) == ";")
-            continue
-        if (trimmed == "[제목]") {
-            mode := "title", hasTitleHeader := true
-            continue
-        }
-        if (trimmed == "[내용]") {
-            mode := "body", hasBodyHeader := true
-            isFirstBody := true
-            continue
-        }
-
-        if (mode == "title" && trimmed != "" && newTitle == "") {
-            newTitle := trimmed
-        } else if (mode == "body") {
-            if (isFirstBody) {
-                if (trimmed == "")
-                    continue
-                newBody := line
-                isFirstBody := false
-            } else {
-                newBody .= "`n" line
-            }
-        }
+; [고친 값] HK_config.ini에 그 구역이 있으면 값, 없으면 "" ('N'이 숫자가 아니면 없음으로 봄 - 기본값)
+SettingsSaved(section) {
+    global HudIniFile
+    static none := Chr(1)   ; '키 없음' 표시 (값에 나오지 않는 글자)
+    ;  - 0.6.0 점검 v60-a1·l5: 키 하나씩 읽음 (구역 통째 읽기는 구역 글이 약 6만 5천 자를 넘으면 빈 값 - 개발 PC 실측. 키 하나는 됨)
+    if (section == "발송문구") {
+        tt := SettingsIniKey("Send", "Title", none), bb := SettingsIniKey("Send", "Body", none)
+        if (tt == none && bb == none)
+            return ""
+        return { title: IniTextDecode((tt == none) ? "" : tt), body: IniTextDecode((bb == none) ? "" : bb) }
     }
-    warnings := []
-    ; [섞임 경고] 검토 지적 #16·#17 - 확인창은 구역마다 5건까지만 보이므로 이 둘을 먼저 넣음
-    problem := ""
-    ;  - v7 결정 c57 (2026-10-23 '긴 문구는 1~2줄로'): 섞임 경고를 한 문장씩으로 줄임 (판정·멈춤 동작은 같음)
-    if (optLineCnt) {
-        warnings.Push("[옵션] 줄 " optLineCnt "개가 섞여 있습니다 (처음: " optLineFirst "). '===== [옵션] =====' 줄과 함께 파일 맨 위로 옮겨 주세요. (고칠 때까지 F3는 멈춥니다)")
-        problem := "옵션 줄"
-    }
-    if (codeLineFirst != "") {
-        warnings.Push("스크립트 코드 줄이 섞여 있습니다 (처음: " codeLineFirst "). 덧붙은 코드를 지워 주세요. (고칠 때까지 F3는 멈춥니다)")
-        problem .= (problem != "" ? "·" : "") "스크립트 코드"
-    }
-    if (!hasTitleHeader || newTitle == "")
-        warnings.Push("[제목] 아래 제목이 없어 기존 제목을 사용합니다")
-    if (!hasBodyHeader || Trim(newBody, " `t`r`n") == "")
-        warnings.Push("[내용] 아래 본문이 없어 기존 본문을 사용합니다")
-    return { data: { title: newTitle, body: newBody, problem: problem }, warnings: warnings }
-}
-
-ApplySendMessage(d) {
-    global SendTitleText, SendContentText, SendMsgProblem
-    if (d.title != "")
-        SendTitleText := d.title
-    if (Trim(d.body, " `t`r`n") != "")
-        SendContentText := RTrim(d.body, "`r`n")
-    ; [섞임 표시] 검토 지적 #16·#17 - v7: 구역이 없을 때의 빈 값(Configs.Send의 emptyFn)도 problem: "" 을 가짐 (design_cfg 2.1) -> 한 줄로
-    SendMsgProblem := d.problem
-    return true
-}
-
-; [스크립트 코드 흔적인 줄인지] 검토 지적 #17 (2026-10-22) - ParseSendMessage가 [발송문구] 구역의 줄마다 부름 (줄은 앞뒤 공백을 지운 것)
-;  반환: 코드 종류 이름 (경고 문구용) / 아니면 ""
-;  - 오탐을 줄이려고 코드에만 나오는 모양만 봄 (한글 안내 문구·URL·전화번호 줄은 해당 없음):
-;    · '#Requires AutoHotkey' 줄 (코드 파일 첫 줄)
-;    · ';' 뒤에 '='만 20개 이상인 구분 주석 줄 (코드의 '; ======…' - [옵션] 안내의 ';  ===== [옵션] =====' 같은 짧은 줄은 해당 없음)
-;    · 'global 이름' 다음에 ':=' / ',' / 줄 끝 (전역 변수 선언 - 영문 소문자 global + 영문 이름일 때만)
-;    · 영문·숫자 키 이름(앞에 ~ * $ ! ^ + # < > 붙을 수 있음) 바로 뒤 '::' 로 시작하는 단축키 줄 (예: F1:: / $F8:: / ~*Esc::)
-SettingsCodeTrace(line) {
-    if (line == "")
+    info := SettingsSecInfo(section)
+    if !IsObject(info)
         return ""
-    c1 := SubStr(line, 1, 1)
-    if (c1 == "#" && RegExMatch(line, "i)^#Requires\s+AutoHotkey"))
-        return "#Requires AutoHotkey"
-    if (c1 == ";" && RegExMatch(line, "^;\s*={20,}\s*$"))
-        return "'; =====' 구분 주석"
-    if (c1 == "g" && RegExMatch(line, "^global\s+[A-Za-z_]\w*\s*(?::=|,|$)"))
-        return "global 선언"
-    if (InStr(line, "::") && RegExMatch(line, "^[~*$!^+#<>]*[A-Za-z0-9_]+(?:\s+&\s+[~*$]*[A-Za-z0-9_]+)?(?:\s+up)?::"))
-        return "단축키 줄"
+    n := SettingsIniKey(info.ini, "N", "")
+    if !RegExMatch(n, "^\d{1,4}$")
+        return ""
+    rows := []
+    Loop Integer(n) {
+        f := IniFieldsUnpack(SettingsIniKey(info.ini, A_Index, ""))
+        while (f.Length < info.n)
+            f.Push("")
+        rows.Push(f)
+    }
+    return rows
+}
+
+; [ini 키 하나] 값 글 그대로 (파일·구역·키가 없으면 def) - 0.6.0 점검 v60-a1
+SettingsIniKey(sec, key, def := "") {
+    global HudIniFile
+    v := def
+    try v := IniRead(HudIniFile, sec, key, def)
+    return v
+}
+
+; [ini 구역 통째] -> Map(키 -> 값 글 그대로) (파일·구역이 없으면 빈 Map)
+SettingsIniSection(sec) {
+    global HudIniFile
+    m := Map()
+    t := ""
+    try t := IniRead(HudIniFile, sec)
+    Loop Parse, t, "`n", "`r" {
+        if (p := InStr(A_LoopField, "="))
+            m[SubStr(A_LoopField, 1, p - 1)] := SubStr(A_LoopField, p + 1)
+    }
+    return m
+}
+
+; [옵션 글] [Option] 구역 -> ParseOptions가 읽는 '키 = 값' 줄 (값은 IniTextDecode)
+SettingsOptionText() {
+    s := ""
+    for k, v in SettingsIniSection("Option")
+        s .= k " = " IniTextDecode(v) "`n"
+    return s
+}
+
+; [기본값] 0.6.0 (사용자 2026-11-06 '기본값을 실행 파일에') - 개발 PC HK_설정.txt 내용 그대로 ('노트북' 줄 포함 / 발송문구 이름은 {상담사} - 상담사 이름 기본값은 빈칸)
+;  - 부를 때마다 새 배열 (받는 쪽이 고쳐도 기본값이 바뀌지 않게)
+SettingsDefault(section) {
+    switch section {
+        case "제품매핑":
+            rows := []
+            for line in StrSplit("
+            (
+            TV|TV|1|1
+            건조기|의류건조기|1|1
+            공기청정기|공기청정기|1|1
+            김치냉장고|김치냉장고|1|1
+            무선청소기|청소기|1|1
+            복합로봇청소기|청소기|1|2
+            상냉장|냉장고|2|1
+            스탠바이미|TV|1|7
+            안마의자|안마의자|1|1
+            얼음정수기냉장고|냉장고|2|3
+            워시타워(세탁기)|워시타워|1|1
+            전기레인지|전기레인지|1|1
+            정수기|정수기|1|1
+            통돌이|세탁기|1|2
+            광파오븐|광파오븐|1|1
+            스탠드에어컨(2in1)|에어컨|2|1
+            일반냉장고|냉장고|2|4
+            스타일러|스타일러|1|2
+            양문형|냉장고|2|1
+            벽걸이에어컨|에어컨|2|3
+            제습기|제습/가습기|1|1
+            가습기|제습/가습기|1|2
+            워시콤보|세탁기|1|1
+            바스에어시스템|환기시스템|1|1
+            세탁기(드럼스팀)|세탁기|1|1
+            스탠드에어컨(싱글)|에어컨|2|2
+            상업용스탠드에어컨|에어컨|1|3
+            워시타워컴팩트|워시타워|1|1
+            식기세척기|식기세척기|1|1
+            미니워시|세탁기|1|3
+            노트북|노트북|1|1
+            )", "`n", "`r")
+                rows.Push(StrSplit(line, "|"))
+            return rows
+        case "증상목록":
+            return [["계약 관련", "계약 관련"], ["결제 방법", "결제 방법"], ["케어십 해지", "케어십 해지"]
+                  , ["계약 해지/반환", "계약 해지/반환"], ["명의 변경/상이", "명의 변경"]]   ; (0.6.0 사용자 요청 2026-11-07 '증상에 유지 관리 지우자': 6개 -> 5개)
+        case "이력셋":
+            return [["[효성] {계약번호}", "[효성] {계약번호}"]
+                  , ["[효성] 납부정보 변경", "[효성] {계약번호}`n문의내용 : 납부정보 변경`n처리내용 : 변경 완료"]
+                  , ["[효성] 케어십 해지", "[효성] {계약번호}`n문의내용 : 케어십 해지`n처리내용 : 해지 완료"]
+                  , ["★[구독 미완료 양식] (해지)", "★[구독 미완료 양식]`n① 계약자와 관계 (본인 여부) : 본인`n② 계약정보 확인 여부 : Y`n③ 연락처 : 전1`n④ 계약유형 : 구독`n⑤ 업무유형 : 구독해지`n⑥ 문의내용 : {계약번호} /"]]
+        case "발송문구":
+            body := "
+            (
+            LG전자 고객센터 {상담사}입니다.
+
+            고객님, 어렵게 연락 주시고도 좋은 말씀해 주셔서 제가 상담을 잘 마칠 수 있었습니다. 어렵게 연결 되었던 만큼, 상담이 도움이 되었길 바랍니다.
+
+            언제든 연락 주시면 늘 최선을 다해 상담 하겠습니다. 언제나 기분 좋은 일들만 가득하시길 바라겠습니다. 감사합니다.
+
+            ※ 가전구독 결제 및 계약 정보 확인/변경은 LGE.COM 앱 또는 홈페이지에서 간편하게 이용하실 수 있습니다.
+            ▶ LG전자 가전구독 홈페이지 바로가기 ☞ https://www.lge.co.kr/care-solutions
+            ▶ ① 결제정보 변경 (로그인→마이페이지 [구독관리]→계약현황 하단 [납부방법 변경]) *계약자 명의 결제 수단만 변경가능 ② 멤버십포인트 요금 차감신청 (로그인→마이페이지 [구독관리]→계약현황 하단 [멤버십포인트]) ③ 정기방문/자가관리 일정 (로그인→마이페이지 [구독관리]→[방문일정/예약])
+            ▶ LG전자 고객센터: 1544-7777 (ARS `"구독`" 선택)
+            )"
+            return { title: "[LG전자] 고객님, 안녕하세요.", body: body }
+    }
     return ""
 }
 
-; ---------- [이력셋] ----------
-;  - v7 결정 c56 (2026-10-23): 알 수 없는 태그 경고(함수 3개·이력셋 순번)를 뺌 - 오타 태그는 붙인 칸에서 글자 그대로 보임
-;  - v7 결정 c68: 구역이 비었거나 키가 없을 때의 코드 안 옛 기본 이력셋을 뺌 (GetTemplate·ShowHistoryMenu)
-;  (v6: 옛 숫자 머리줄 [1]~[12] -> [F1]~[F12] 자동 변환은 뺌 - 설정 파일은 [F1] 형식만 사용, 숫자 머리줄은 '선택할 수 없는 단축키' 경고)
-ParseHistoryTemplates(fileText) {
+; ---------- [제품매핑] 줄 배열 -> Map(제품군 -> { mid, midIndex, subIndex }) ----------
+;  - 칸: 제품군 | 검색단어(비면 제품군) | 제품(중) 위치 | 제품(소) 위치 (1 이상의 숫자가 아니면 1)
+ProductRowsParse(rows) {
     result := Map(), warnings := []
-    currentKey := "", currentTitle := "", currentBody := "", isFirstBodyLine := true
-    lineNo := 0, orphanWarned := false
-    Loop Parse, fileText, "`n", "`r" {
-        lineNo++
-        line := A_LoopField
-        trimmed := Trim(line)
-        if (SubStr(trimmed, 1, 1) == "#" || SubStr(trimmed, 1, 1) == ";")   ; 주석 줄만 건너뜀 (빈 줄은 본문 줄바꿈)
-            continue
-        ; [F1] 같은 머리줄: 1~3자이고 한글이 없을 때만 (본문 안 [효성] 등 오인 방지)
-        if (SubStr(trimmed, 1, 1) == "[" && (closeIdx := InStr(trimmed, "]"))) {
-            keyPart := StrUpper(Trim(SubStr(trimmed, 2, closeIdx - 2)))
-            if (StrLen(keyPart) <= 3 && !RegExMatch(keyPart, "[\x{AC00}-\x{D7A3}]")) {
-                if (currentKey != "") {
-                    b := Trim(currentBody, "`r`n")
-                    result[currentKey] := { title: currentTitle, body: (b == "" ? currentTitle : b) }
-                }
-                if (result.Has(keyPart))
-                    warnings.Push(lineNo "번째 줄: [" keyPart "] 단축키가 중복되어 아래쪽 내용을 사용합니다")
-                if !RegExMatch(keyPart, "^F([1-9]|1[0-2])$")
-                    warnings.Push(lineNo "번째 줄: [" keyPart "] 는 팝업에서 선택할 수 없는 단축키입니다 (F1~F12만 가능)")
-                currentKey   := keyPart
-                currentTitle := Trim(SubStr(trimmed, closeIdx + 1))
-                if (currentTitle == "")
-                    currentTitle := "항목 " currentKey
-                currentBody := ""
-                isFirstBodyLine := true
-                continue
-            }
-        }
-        if (currentKey != "") {
-            if (isFirstBodyLine) {
-                currentBody := line
-                isFirstBodyLine := false
-            } else {
-                currentBody .= "`n" line
-            }
-        } else if (trimmed != "" && !orphanWarned) {
-            warnings.Push(lineNo "번째 줄: [F1] 같은 단축키 머리줄보다 앞에 있는 내용은 무시됩니다")
-            orphanWarned := true
-        }
-    }
-    if (currentKey != "") {
-        b := Trim(currentBody, "`r`n")
-        result[currentKey] := { title: currentTitle, body: (b == "" ? currentTitle : b) }
-    }
-    return { data: result, warnings: warnings }
-}
-
-ApplyHistoryTemplates(data) {
-    global HistoryTemplates
-    HistoryTemplates := data
-    return true
-}
-
-; ---------- [제품매핑] ----------
-ParseProductMap(text) {
-    result := Map(), warnings := []
-    lineNo := 0
-    Loop Parse, text, "`n", "`r" {
-        lineNo++
-        line := Trim(A_LoopField)
-        if (line == "" || SubStr(line, 1, 1) == "#" || SubStr(line, 1, 1) == ";")
-            continue
-
-        ; 헤더 컬럼 라인 스킵
-        if (InStr(line, "제품군") && InStr(line, "검색단어"))
-            continue
-
-        ; 탭 구분은 줄 끝 탭을 지우지 않은 줄로 나눔 (Trim이 끝 탭까지 지우면 마지막 칸(제품소위치)을 비운 줄의 열이 밀려
-        ;  제품중위치 값이 제품소위치로 읽히던 문제 방지 - 예: "상냉장<탭>냉장고<탭>2<탭>" = 제품중위치 2, 제품소위치 빈 칸(1))
-        if InStr(line, "`t")
-            parts := StrSplit(RTrim(LTrim(A_LoopField), " "), "`t")
-        else if InStr(line, "=")
-            parts := StrSplit(line, "=")
-        else if InStr(line, ",")
-            parts := StrSplit(line, ",")
-        else
-            parts := StrSplit(RegExReplace(line, "[\t\s]+", " "), " ")
-
-        k := Trim(parts[1])
+    for r in rows {
+        k := Trim(r.Length >= 1 ? r[1] : "")
         if (k == "") {
-            warnings.Push(lineNo "번째 줄: 제품군 이름이 비어 있어 무시했습니다")
+            warnings.Push(A_Index "번째 줄: 제품군 이름이 비어 있어 무시했습니다")
             continue
         }
-
-        midCat := (parts.Length >= 2 && Trim(parts[2]) != "") ? Trim(parts[2]) : k
-        midIdx := 1
-        subIdx := 1
-
-        ; 위치 열 읽기: 1 이상의 숫자가 아니면 1로 처리 + 경고 (빈 칸은 경고 없이 1)
-        PosCol(i, label) {
-            v := Trim(parts[i])
-            if (v != "" && !ToIndex(v, 0))
-                warnings.Push(lineNo "번째 줄(" k "): " label " '" v "'가 1 이상의 숫자가 아니어서 1로 처리합니다")
-            return ToIndex(v, 1)
-        }
-        if (parts.Length >= 4) {
-            ; 4열: 제품군, 검색단어, 제품중위치, 제품소위치
-            midIdx := PosCol(3, "제품중위치")
-            subIdx := PosCol(4, "제품소위치")
-        } else if (parts.Length == 3) {
-            ; 3열: 제품군, 검색단어, 제품소위치
-            subIdx := PosCol(3, "제품소위치")
-        }
-
+        mid := (r.Length >= 2 && Trim(r[2]) != "") ? Trim(r[2]) : k
         if (result.Has(k))
-            warnings.Push(lineNo "번째 줄: 제품군 '" k "'이(가) 중복되어 아래쪽 값을 사용합니다")
-        result[k] := { mid: midCat, midIndex: midIdx, subIndex: subIdx }
+            warnings.Push(A_Index "번째 줄: 제품군 '" k "'이(가) 중복되어 아래쪽 값을 사용합니다")
+        result[k] := { mid: mid, midIndex: ToIndex(r.Length >= 3 ? Trim(r[3]) : "", 1), subIndex: ToIndex(r.Length >= 4 ? Trim(r[4]) : "", 1) }
     }
-    if (result.Count == 0)   ; 문구 고침: 개선사항 9번 ② - 매핑이 0개면 F2가 세일즈포스 입력 전에 멈춤 (예전: '기본 정수기로 검색됩니다')
-        warnings.Push("읽을 수 있는 매핑이 없습니다 (고칠 때까지 F2는 세일즈포스 입력 전에 멈춥니다)")
+    if (result.Count == 0)   ; (개선사항 9번 ② - 매핑이 0개면 F2가 세일즈포스 입력 전에 멈춤)
+        warnings.Push("제품매핑이 비어 있습니다 (설정 창 제품매핑 탭에서 넣을 때까지 F2는 세일즈포스 입력 전에 멈춥니다)")
     return { data: result, warnings: warnings }
 }
 
@@ -5094,47 +4892,120 @@ ApplyProductMap(data) {
     return true
 }
 
-; ---------- [옵션] (선택 구역 - 없으면 경고 없이 기본값) ----------
-; 개선사항 2-3 (2026-10-22 사용자 요청: 추천대로) - 사용자가 바꿔 볼 만한 값만 HK_설정.txt [옵션] 구역의 '키 = 값' 줄로 조정
+; ---------- [증상목록] 줄 배열 -> [{ name, keyword }] (검색어가 비면 이름) / 비어 있으면 기본 목록 ----------
+SymptomRowsParse(rows) {
+    parsed := [], warnings := []
+    for r in rows {
+        name := Trim(r.Length >= 1 ? r[1] : ""), kw := Trim(r.Length >= 2 ? r[2] : "")
+        if (name == "") {
+            warnings.Push(A_Index "번째 줄: 팝업 이름이 비어 있어 무시했습니다")
+            continue
+        }
+        parsed.Push({ name: name, keyword: (kw != "" ? kw : name) })
+    }
+    if (parsed.Length == 0) {
+        warnings.Push("증상 목록이 비어 있어 기본 목록을 씁니다")
+        for r in SettingsDefault("증상목록")
+            parsed.Push({ name: r[1], keyword: r[2] })
+    } else if (parsed.Length > 11)
+        warnings.Push("증상이 " parsed.Length "개입니다. 팝업에는 F1~F11 (11개)까지만 표시됩니다")
+    return { data: parsed, warnings: warnings }
+}
+
+ApplySymptomList(data) {
+    global SymptomList
+    if (data.Length == 0)
+        return false          ; (SymptomRowsParse가 기본 목록으로 채우므로 오지 않음 - 그래도 기존 목록 유지)
+    SymptomList := data
+    RefreshScreenLabels()   ; v7 - 오류 파일 라벨 목록에 증상 이름·키워드 (q_answers Q2)
+    return true
+}
+
+; ---------- [이력셋] 줄 배열 -> Map("F1" -> { title, body }) - 단축키는 차례대로 F1~F12 (사용자 2026-11-06) ----------
+;  - 제목이 비면 '항목 F1' / 내용이 비면 제목 (예전과 같음) / 13번째부터는 넣지 않고 경고
+;  - v7 결정 c68: 이력셋이 없을 때의 코드 안 옛 기본 이력셋은 없음 (0.6.0: 기본 이력셋 4개는 SettingsDefault - 설정 창에서 모두 지우면 F4 팝업은 안내 한 줄)
+HistoryRowsParse(rows) {
+    result := Map(), warnings := []
+    for r in rows {
+        if (A_Index > 12) {
+            warnings.Push("이력셋이 " rows.Length "개입니다. F4 팝업에는 F1~F12 (12개)까지만 들어갑니다")
+            break
+        }
+        key := "F" A_Index
+        title := Trim(r.Length >= 1 ? r[1] : ""), body := Trim(r.Length >= 2 ? r[2] : "", "`r`n")
+        if (title == "")
+            title := "항목 " key
+        result[key] := { title: title, body: (body == "" ? title : body) }
+    }
+    return { data: result, warnings: warnings }
+}
+
+ApplyHistoryTemplates(data) {
+    global HistoryTemplates
+    HistoryTemplates := data
+    return true
+}
+
+; ---------- [발송문구] { title, body } -> 그대로 (비면 기본값 + 경고) ----------
+SendTextParse(d) {
+    warnings := []
+    title := Trim(d.HasOwnProp("title") ? d.title : ""), body := Trim(StrReplace(d.HasOwnProp("body") ? d.body : "", "`r`n", "`n"), "`n")
+    if (title == "") {
+        warnings.Push("발송문구 제목이 비어 있어 기본 제목을 씁니다")
+        title := SettingsDefault("발송문구").title
+    }
+    if (Trim(body, " `t`n") == "") {
+        warnings.Push("발송문구 내용이 비어 있어 기본 내용을 씁니다")
+        body := SettingsDefault("발송문구").body
+    }
+    return { data: { title: title, body: body }, warnings: warnings }
+}
+
+ApplySendMessage(d) {
+    global SendTitleText, SendContentText
+    SendTitleText := d.title
+    SendContentText := d.body
+    return true
+}
+
+; ---------- [옵션] ----------
+; 개선사항 2-3 (2026-10-22 사용자 요청: 추천대로) - 사용자가 바꿔 볼 만한 값 (0.6.0: 설정 창 화면·동작·발송문구 탭 - HK_config.ini [Option]에는 기본값과 다른 키만)
 ;  - 키 목록·기본값·범위는 OptionSpecs 한 곳 (기본값 = 예전 코드 값 그대로 / 전역 변수의 처음 값과 같게 둘 것)
 ;  - 서랍 판정 기준선·AI 추천 영역·위치 기준은 업무 PC 실측 안전 기준이라 옵션으로 빼지 않음 (잘못 바꾸면 엉뚱한 곳을 누르거나 매번 멈춤)
-;  - hud_config.ini는 합치지 않음 (스크립트가 자주 쓰는 상태 파일 - 로그 켜기/끄기만 [옵션] 줄이 있으면 우선)
-;  - 적용 시점 (파일을 다시 읽을 때 - 시작·작업 시작(BeginMacro)·팝업 띄울 때(PopupManager.Show)):
-;    팝업 투명도 = 다음 팝업부터 / HUD 투명도 = 바로 HUD에 / 추천 대기 = 다음 감시부터 / 기본 검색어 = 다음 F2부터
-;    / 로그 켜기·끄기 = 바로 / 로그 보관일 = 다음 정리(스크립트 시작·F12 새로고침) 때
-;    ※ '바로'는 다시 읽은 그때 바로라는 뜻 - 파일을 저장한 순간이 아님 (타이머로 감시하지 않고, F8로 HUD를 다시 켤 때(SetHudVisible)도 다시 읽지 않음)
-;      -> 저장 뒤 다음 F키 작업·팝업 때 바뀜 (머리말 [옵션] 설명도 이 기준으로 고침 - 검토 지적 #21 2026-10-22)
+;  - 적용: 설정 창 [저장] 때 바로 (ApplyOptions) - 팝업 투명도 = 다음 팝업부터 / 추천 대기 = 다음 감시부터 / 로그 켜기·끄기 = 바로
+;    / 로그 보관일 = 다음 정리(스크립트 시작·F12 새로고침) 때
 ;  - kind: "num" (정수, min~max 범위 - 밖이면 경고 후 기본값) / "text" (빈 값이면 기본) / "onoff" (켜기·끄기)
-;          / v7 "dec" (소수 - 소수점 '.' 아래 2자리까지, min~max) / v7 "name" (항목 이름 - 빈 값 = 그 단계 건너뜀, maxLen자까지)
-;    (범위 밖 숫자: 예전엔 범위 끝 값으로 맞춤 -> 개선사항 2-3 '값이 이상하면 기본값'대로 기본값 - 검토 지적 #22 2026-10-22)
-;  - v7 새 키 4개 (2026-10-23 사용자 답 - 결정 c1 '두고 설정할 수 있는 값을 더 넣음' / design_cfg 4.1):
-;    대기배율(WaitScale)·재확인초(StaleRecheckSec)·CSMS조회(CsmsLookupOn)·처리결과(F3ResultTarget) - 기본값 = 지금 동작
-;    (화면 요소 이름·좌표는 넣지 않음 - 설정 실수가 엉뚱한 클릭이 됨 / 예외: '처리결과'는 사용자 결정으로 넣는 항목 '이름' -
-;     F3가 목록에서 이 이름과 같은 항목이 정확히 1개일 때만 고르고, 없거나 여럿이면 누르지 않음)
+;          / v7 "dec" (소수 - 소수점 '.' 아래 2자리까지, min~max) / v7 "name" (항목 이름 - 빈 값 그대로, maxLen자까지)
+;  - v7 새 키 4개 (2026-10-23 사용자 답 - 결정 c1): 대기배율(WaitScale)·재확인초(StaleRecheckSec)·CSMS조회(CsmsLookupOn)·처리결과(F3ResultTarget)
+;    (예외: '처리결과'는 사용자 결정으로 넣는 항목 '이름' - F3가 목록에서 이 이름과 같은 항목이 정확히 1개일 때만 고르고, 없거나 여럿이면 누르지 않음)
+;  - 0.6.0 (사용자 2026-11-06): 'HUD투명도'·'HUD글자크기'를 뺌 (설정 창 화면 탭 값 하나 - [HUD] Alpha·FontSize) / '로그' 기본 켜기 (예전: 줄이 없으면 hud_config.ini [Debug] Log)
+;    / 새 키 '상담사'(발송문구 {상담사} - 기본 빈칸, 사용자가 처음에 넣음)·'납부방법줄'(F3 [F2]·[F4] 줄 - 예전 코드 고정 문구)
+;  - 0.6.0 사용자 요청 (2026-11-07 개발 PC 설정 창 확인 '기본 검색어 항목 삭제. 못 읽으면 오류 표시'): '기본검색어'를 뺌
+;    (HK_config.ini에 옛 키가 남아 있으면 ParseOptions가 '알 수 없는 옵션' 경고 로그 한 줄 - 조용히 넘기는 목록은 두지 않음, 0.6.0은 아직 넘기지 않은 판)
 OptionSpecs() {
     static specs := [
         { key: "팝업투명도", kind: "num",   def: 225,         min: 120, max: 255 },   ; PopupManager.Alpha
-        { key: "HUD투명도",  kind: "num",   def: 225,         min: 60,  max: 255 },   ; HudAlpha (7.6.0 H1 사용자 2026-10-27: 기본 170 -> 225, 팝업과 같음)
         { key: "추천대기초", kind: "num",   def: 20,          min: 5,   max: 120 },   ; RecommendWaitSec (초)
-        { key: "기본검색어", kind: "text",  def: "정수기" },                           ; DefaultSearchTerm
-        { key: "로그",       kind: "onoff", def: "" },   ;@실사용 빼기 - LogEnabled (줄이 없으면 hud_config.ini [Debug] Log)
+
+        { key: "로그",       kind: "onoff", def: true },   ;@실사용 빼기 - LogEnabled (0.6.0: 기본 켜기)
         { key: "로그보관일", kind: "num",   def: 14,          min: 1,   max: 365 },   ;@실사용 빼기 - LogKeepDays (일 - 실행 로그·오류 파일)
         { key: "대기배율",   kind: "dec",   def: 1.0,         min: 0.5, max: 3.0 },   ; WaitScale (v7 - 화면 준비 조건 대기 한도에 곱함)
         { key: "재확인초",   kind: "num",   def: 10,          min: 3,   max: 30 },    ; StaleRecheckSec (v7 - F1 직전 고객 화면 재확인, 초)
         { key: "CSMS조회",   kind: "onoff", def: true },                               ; CsmsLookupOn (v7 - F1 끝 CSMS 조회)
         { key: "처리결과",   kind: "name",  def: "기타_기타", maxLen: 30 },         ; F3ResultTarget (v7 - "" = F3 처리결과 단계 건너뜀)
-        { key: "단계기록",   kind: "onoff", def: true },   ;@실사용 빼기 - StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄, 점검 모드 ②)
-        { key: "같은키간격", kind: "num",   def: 150,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1 사용자 2026-10-30: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔 / 7.8.0: 500 -> 300 / 0.0.1: 300 -> 150)
-        { key: "HUD글자크기", kind: "num",  def: 14,          min: 8,   max: 24 } ]   ; HudFontSize (7.7.2 사용자 2026-11-02: 기본 14 - 예전 10, 너비·여백도 같은 비율 / 다음 HUD 만들 때(F12) 반영)
+        { key: "단계기록",   kind: "onoff", def: true },   ;@실사용 빼기 - StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄)
+        { key: "같은키간격", kind: "num",   def: 150,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔)
+        { key: "상담사",     kind: "name",  def: "",          maxLen: 20 },           ; AgentName (0.6.0 - 발송문구 {상담사})
+        { key: "납부방법줄", kind: "text",  def: "{제품군} 납부방법 변경 완료 하였습니다." } ]   ; PayLineText (0.6.0 - {제품군} = 제품군)
     return specs
 }
 
-; [옵션] 구역 읽기 -> { data: Map(키 -> 값), warnings }
-;  - '# '·';'로 시작하는 줄과 빈 줄은 무시 / 키는 띄어 쓰기·영문 대소문자를 무시 ('팝업 투명도'·'hud투명도'도 같은 키)
-;  - 모르는 키·'=' 없는 줄은 무시하고 경고 / 숫자가 아닌 값은 경고 후 기본값 / 범위 밖 숫자도 경고 후 기본값 (검토 지적 #22 2026-10-22 - 예전: 범위 끝 값)
-;  - '로그' 값이 켜기·끄기가 아니면 경고 후 그 줄이 없는 것처럼 (hud_config.ini 값)
+; [옵션] 글 읽기 -> { data: Map(키 -> 값), warnings }
+;  - 0.6.0: 글은 HK_config.ini [Option] (SettingsOptionText - 설정 창이 검사한 값만 씀 / 손으로 고친 값은 여기서 걸러짐)
+;  - '#'·';'로 시작하는 줄과 빈 줄은 무시 / 키는 띄어 쓰기·영문 대소문자를 무시 ('팝업 투명도'·'csms조회'도 같은 키)
+;  - 모르는 키·'=' 없는 줄은 무시하고 경고 / 숫자가 아닌 값·범위 밖 숫자는 경고 후 기본값 (검토 지적 #22 2026-10-22)
 ;    (실사용판 2026-11-02: 로그·로그보관일·단계기록 줄은 값 검사·경고 없이 무시 - 아래 넣기 줄, OptionSpecs에서도 빠짐)
-;  - 경고 문구의 값은 20자까지만 (설정 파일 글자 - 고객 정보 아님)
+;  - 경고 문구의 값은 20자까지만 (설정 글자 - 고객 정보 아님)
 ParseOptions(text) {
     data := Map(), warnings := []
     lookup := Map(), lookup.CaseSense := "Off"   ; 'hud투명도'처럼 영문 대소문자를 달리 써도 같은 키
@@ -5175,9 +5046,7 @@ ParseOptions(text) {
                 }
                 ; 자릿수가 아주 많은 수는 Integer()가 넘쳐 엉뚱한 값이 될 수 있어 부호 쪽 범위 밖으로 봄
                 n := (StrLen(LTrim(v, "+-")) > 9) ? ((SubStr(v, 1, 1) == "-") ? s.min - 1 : s.max + 1) : Integer(v)
-                ; 범위 밖이면 기본값 (검토 지적 #22 2026-10-22 - 문서 2-3 '값이 이상하면 기본값'대로 / 예전: 범위 끝 값으로 맞춤 - 예: 팝업투명도 50 -> 120)
-                ;  - 숫자가 아닌 값과 같은 처리 (기본값 + 경고) / 아주 큰 수(위 9자리 넘음)도 범위 밖이라 기본값
-                if (n < s.min || n > s.max) {
+                if (n < s.min || n > s.max) {   ; 범위 밖이면 기본값 (검토 지적 #22 2026-10-22)
                     warnings.Push(lineNo "번째 줄: " s.key " " Short(v) "은(는) 범위(" s.min "~" s.max ") 밖이라 기본값 " s.def "을(를) 씁니다")
                     n := s.def
                 }
@@ -5196,9 +5065,9 @@ ParseOptions(text) {
                 data[s.key] := n
             case "text":
                 data[s.key] := (v != "") ? v : s.def   ; 빈 값이면 기본값 (경고 없음)
-            case "name":    ; v7 새 종류 (처리결과): 빈 값 = 그 단계 건너뜀 / 줄이 없으면 기본값 (OptionValue) / 너무 길면 경고 후 기본값
+            case "name":    ; v7 새 종류 (처리결과·0.6.0 상담사): 빈 값 그대로 / 줄이 없으면 기본값 (OptionValue) / 너무 길면 경고 후 기본값
                 if (StrLen(v) > s.maxLen) {
-                    warnings.Push(lineNo "번째 줄: " s.key " 값이 " s.maxLen "자를 넘어 기본값 " s.def "을(를) 씁니다")
+                    warnings.Push(lineNo "번째 줄: " s.key " 값이 " s.maxLen "자를 넘어 기본값 " ((s.def != "") ? s.def : "(빈칸)") "을(를) 씁니다")
                     data[s.key] := s.def
                 } else
                     data[s.key] := v
@@ -5207,11 +5076,7 @@ ParseOptions(text) {
                     data[s.key] := true
                 else if RegExMatch(v, "i)^(끄기|끔|꺼짐|off|0|false)$")
                     data[s.key] := false
-                else if (s.def == "") {   ; '로그': 그 줄이 없는 것처럼 (hud_config.ini 값)
-                    warnings.Push(lineNo "번째 줄: " s.key " 값 '" Short(v) "'은(는) '켜기'·'끄기'가 아니어서 무시하고 hud_config.ini 설정을 따릅니다")
-                    if data.Has(s.key)
-                        data.Delete(s.key)
-                } else {                  ; v7 'CSMS조회' 등: 경고 후 기본값
+                else {
                     warnings.Push(lineNo "번째 줄: " s.key " 값 '" Short(v) "'은(는) '켜기'·'끄기'가 아니어서 기본값 " (s.def ? "켜기" : "끄기") "를 씁니다")
                     data[s.key] := s.def
                 }
@@ -5220,7 +5085,7 @@ ParseOptions(text) {
     return { data: data, warnings: warnings }
 }
 
-; [옵션] 값 하나: 구역에 있으면 그 값, 없으면 OptionSpecs의 기본값 ('로그'의 기본값 ""은 ApplyOptions가 hud_config.ini 값으로 처리)
+; [옵션] 값 하나: 있으면 그 값, 없으면 OptionSpecs의 기본값
 OptionValue(data, key) {
     if data.Has(key)
         return data[key]
@@ -5231,102 +5096,43 @@ OptionValue(data, key) {
     return ""
 }
 
-; [옵션 키 줄인지] 검토 지적 #16 (2026-10-22) - 한 줄이 [옵션] 키로 시작하는 '키 = 값' 줄이면 그 키 이름(OptionSpecs의 표기), 아니면 ""
-;  - 키 비교는 ParseOptions와 같은 기준 ('=' 앞 글자에서 띄어 쓰기를 지우고, 영문 대소문자 무시 - '팝업 투명도 = 225'·'hud투명도=170'도 해당)
-;  - '#'·';'로 시작하는 줄(주석 - 머리말 예시처럼 ;를 못 지운 줄 포함)·빈 줄·'=' 없는 줄은 해당 없음 (그런 줄은 어느 구역에서도 쓰이지 않음)
-;  - 쓰는 곳: ParseSendMessage(발송문구에 섞인 옵션 줄) / StrayOptionLinesNote([옵션] 구역 줄 없이 옵션 줄만 있음)
-OptionLineKey(line) {
-    line := Trim(line)
-    if (line == "" || SubStr(line, 1, 1) == "#" || SubStr(line, 1, 1) == ";")
-        return ""
-    if !(eqPos := InStr(line, "="))
-        return ""
-    k := RegExReplace(Trim(SubStr(line, 1, eqPos - 1)), "\s+")
-    if (k == "")
-        return ""
-    for s in OptionSpecs() {
-        if (s.key = k)   ; '=' 비교는 영문 대소문자 무시 (ParseOptions의 lookup.CaseSense "Off"와 같음)
-            return s.key
-    }
-    return ""
-}
-
-; [구역 줄 없이 옵션 줄만 있음 경고] 검토 지적 #16 (2026-10-22) - ConfigFile.Load가 [옵션] 구역을 못 찾았을 때만 부름 (파일이 바뀌었을 때만 - 평소 0ms)
-;  반환: 경고 문구 1건 / 옵션 키 줄이 없으면 ""
-;  - 구역 표시 줄 판정은 ExtractSettingsSection과 같은 정규식 (첫 구역 줄 앞인지 뒤인지 나누려고)
-;  - 첫 구역 줄 뒤에 있으면: 다른 구역(대개 발송문구 본문 - 그쪽은 ParseSendMessage가 따로 경고하고 F3를 멈춤)에 들어감
-;  - 모두 첫 구역 줄 앞에 있으면: 어느 구역에도 들어가지 않고 무시됨 (머리말 안내대로 맨 위에 붙였는데 구역 줄만 틀린 경우)
-;  - 어느 쪽이든 옵션은 기본값으로 동작 (데이터 처리는 그대로 - 경고만) / 문구에는 첫 키 이름과 줄 수만 (값은 넣지 않음)
-StrayOptionLinesNote(fileText) {
-    seenSection := false, inSecCnt := 0, topCnt := 0, firstKey := ""
-    Loop Parse, fileText, "`n", "`r" {
-        if !InStr(A_LoopField, "=")   ; 빠른 거르기 ('='가 없는 줄은 구역 줄도 옵션 줄도 아님)
-            continue
-        if RegExMatch(A_LoopField, "^\s*=====\s*\[(.+?)\]\s*=====\s*$") {
-            seenSection := true
-            continue
-        }
-        if ((k := OptionLineKey(A_LoopField)) == "")
-            continue
-        if (firstKey == "")
-            firstKey := k
-        if (seenSection)
-            inSecCnt++
-        else
-            topCnt++
-    }
-    total := inSecCnt + topCnt
-    if (!total)
-        return ""
-    ; v7 결정 c57 (2026-10-23 '긴 문구는 1~2줄로'): 문구를 짧게 (판정은 같음)
-    return "'===== [옵션] =====' 줄이 없어 옵션 줄(" firstKey " 등 " total "줄)이 " (inSecCnt ? "다른 구역에 들어갔습니다" : "적용되지 않았습니다")
-         . ". 옵션은 기본값으로 동작합니다. 옵션 줄 바로 위(파일 맨 위)에 그 구역 줄을 넣어 주세요."
-}
-
-; [옵션] 적용 (ConfigFile.Load가 [옵션] 구역을 다시 읽을 때마다 - 구역이 없으면 빈 Map = 모두 기본값)
-;  - 값이 바뀌었을 때만 실행 로그 1줄 'CFG  [옵션] 적용: …' (처음 읽을 때 구역이 없거나 비어 있으면 기록 생략 - 평소 시작 로그를 늘리지 않음)
-;  - 로그를 끄는 경우: 적용 줄을 먼저 남기고 끔 / 켜는 경우: 켠 뒤 남김
-;    단, 처음 적용(스크립트 시작·F12 새로고침·비상 중지 뒤 새로고침)에서 끄는 경우는 적용 줄도 남기지 않음 (검토 지적 #20 2026-10-22)
-;    (예전: 시작할 때 아직 hud_config.ini 값(기본 켜기)이라 '[옵션] 적용 … 로그 끄기' 줄을 쓴 뒤 꺼서, 끄기로 둬도 날마다 로그 파일이 생김)
-;  - v7 새 키 4개: 전역에 넣기만 함 (대기배율 = 다음 조건 대기부터 / 재확인초 = 다음 재확인부터 / CSMS조회 = 다음 F1부터 / 처리결과 = 다음 F3부터)
+; [옵션] 적용 (ConfigFile.Load가 [옵션]을 다시 읽을 때마다 - 시작·설정 창 [저장] 뒤 / 없는 키 = 기본값)
+;  - 값이 바뀌었을 때만 실행 로그 1줄 'CFG  [옵션] 적용: …' (처음 읽을 때 고친 키가 없으면 기록 생략 - 평소 시작 로그를 늘리지 않음)
+;  - 로그를 끄는 경우: 적용 줄을 먼저 남기고 끔 / 켜는 경우: 켠 뒤 남김 / 처음 적용에서 끄는 경우는 적용 줄도 남기지 않음 (검토 지적 #20 2026-10-22)
+;  - 상담사 이름은 로그에 글자 수만 (0.6.0)
 ApplyOptions(data) {
-    global HudAlpha, HudGui, DefaultSearchTerm, RecommendWaitSec, LogEnabled, LogEnabledIni, LogKeepDays   ;@실사용 대신: global HudAlpha, HudGui, DefaultSearchTerm, RecommendWaitSec
-    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, HudFontSize, HudAlphaUser, HudFontUser
+    global RecommendWaitSec, LogEnabled, LogKeepDays   ;@실사용 대신: global RecommendWaitSec
+    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, OptCurrent, AgentName, PayLineText
     static lastSummary := ""   ;@실사용 빼기
+    OptCurrent := data                  ; 0.6.0 설정 창이 열 때 칸 값으로 씀
     popupA := OptionValue(data, "팝업투명도")
-    hudA   := OptionValue(data, "HUD투명도")
     recSec := OptionValue(data, "추천대기초")
-    term   := OptionValue(data, "기본검색어")
+
     keep   := OptionValue(data, "로그보관일")   ;@실사용 빼기
-    logOn  := data.Has("로그") ? data["로그"] : LogEnabledIni   ;@실사용 빼기 - '로그' 줄이 없으면 hud_config.ini [Debug] Log 값 (예전처럼)
+    logOn  := OptionValue(data, "로그")   ;@실사용 빼기 - 0.6.0: 기본 켜기 (예전: 줄이 없으면 hud_config.ini [Debug] Log)
 
     PopupManager.Alpha := popupA        ; 다음 팝업부터 (지금 떠 있는 팝업은 그대로 - Show가 띄울 때 적용)
-    ; 0.1.0 (사용자 2026-11-02): HUD 설정 창에서 고른 투명도(HudAlphaUser - hud_config.ini)가 있으면 그 값 ([옵션] HUD투명도는 쓰지 않음 - 요약 줄에 '안 씀')
-    useA := HudAlphaPick(hudA, HudAlphaUser)
-    if (useA != HudAlpha) {
-        HudAlpha := useA
-        if (HudGui != "")               ; HUD에 바로 (숨겨져 있어도 값만 바뀜 - 다시 보일 때 SetHudVisible이 이 값으로)
-            try WinSetTransparent(HudAlpha, HudGui)
-    }
     RecommendWaitSec  := recSec         ; 다음 감시부터 (StartRecommendWatcher가 RecommendWatchMaxMs로 옮김)
-    DefaultSearchTerm := term           ; 다음 F2부터 (GetProductInfo)
+
     LogKeepDays       := keep   ;@실사용 빼기 - 다음 정리 때 (스크립트 시작 시 CleanupOldLogs)
-    WaitScale         := OptionValue(data, "대기배율")   ; v7 - 다음 조건 대기부터 (작업 시작 BeginMacro에서 다시 읽음)
+    WaitScale         := OptionValue(data, "대기배율")   ; v7 - 다음 조건 대기부터
     StaleRecheckSec   := OptionValue(data, "재확인초")   ; v7 - 다음 재확인부터
     CsmsLookupOn      := OptionValue(data, "CSMS조회")   ; v7 - 다음 F1부터
     F3ResultTarget    := OptionValue(data, "처리결과")   ; v7 - 다음 F3부터 ("" = 처리결과 단계 건너뜀)
-    ; (실사용판 2026-11-02: [옵션] 로그·로그보관일·단계기록 줄은 읽어도 무시 - 경고 없음 / 단계기록은 늘 끔 = 라이브러리 조건 대기의 'WAIT' 줄 계산도 안 함)
+    ; (실사용판 2026-11-02: 로그·로그보관일·단계기록은 없음 / 단계기록은 늘 끔 = 라이브러리 조건 대기의 'WAIT' 줄 계산도 안 함)
     StepLogOn         := OptionValue(data, "단계기록")   ;@실사용 대신: StepLogOn := false   ; 사용자 요청 2026-10-24 - 다음 조건 대기부터 (라이브러리 WaitUntil의 'WAIT' 줄)
     KeyQ.dupMs        := OptionValue(data, "같은키간격") ; 7.7.1 - 다음 F키 누름부터 (KeyQueueDup)
-    HudFontSize       := OptionValue(data, "HUD글자크기") ; 7.7.2 - 다음 HUD 만들 때부터 (F12 새로고침 - CreateHudGui, 지금 HUD는 그대로) / 0.3.0 HUD 설정 창 값(HudFontUser)이 있으면 그 값이 우선
-    RefreshScreenLabels()               ; v7 - 오류 파일 라벨 목록에 처리결과·기본검색어 이름 (q_answers Q2)
+    AgentName         := OptionValue(data, "상담사")     ; 0.6.0 - 다음 F3부터 (BuildSendContentText)
+    PayLineText       := OptionValue(data, "납부방법줄") ; 0.6.0 - 다음 F3부터 (SendPayLine)
+    RefreshScreenLabels()               ; v7 - 오류 파일 라벨 목록에 처리결과 이름 (q_answers Q2)
 
     ;@실사용 빼기 시작 - 실사용판: '[옵션] 적용' 로그 줄·로그 켜기/끄기
-    summary := "팝업투명도 " popupA " · HUD투명도 " hudA (HudAlphaUser ? "(안 씀 - HUD 설정 창 값 " HudAlphaUser ")" : "") " · 추천대기초 " recSec " · 기본검색어 " term
-             . " · 로그 " (logOn ? "켜기" : "끄기") (data.Has("로그") ? "" : "(hud_config)") " · 로그보관일 " keep
+    summary := "팝업투명도 " popupA " · 추천대기초 " recSec
+             . " · 로그 " (logOn ? "켜기" : "끄기") " · 로그보관일 " keep
              . " · 대기배율 " WaitScale " · 재확인초 " StaleRecheckSec " · CSMS조회 " (CsmsLookupOn ? "켜기" : "끄기")
              . " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
-             . " · 같은키간격 " KeyQ.dupMs " · HUD글자크기 " HudFontSize (HudFontUser ? "(안 씀 - HUD 설정 창 값 " HudFontUser ")" : "")   ; 0.3.0 투명도와 같은 표기
+             . " · 같은키간격 " KeyQ.dupMs " · 상담사 " ((AgentName != "") ? StrLen(AgentName) "자" : "(빈칸)")
+             . " · 납부방법줄 " (data.Has("납부방법줄") ? "고침" : "기본")
     first   := (lastSummary == "")      ; 이번이 처음 적용인지 (갱신 전에 잡아 둠 - 검토 지적 #20)
     changed := (summary != lastSummary) && (!first || data.Count > 0)
     lastSummary := summary
@@ -5339,16 +5145,175 @@ ApplyOptions(data) {
     return true
 }
 
-; [옵션 다시 읽기] 개선사항 2-3 - 시작·작업 시작(BeginMacro)·팝업 띄울 때(PopupManager.Show) 호출
-;  - 파일이 바뀌지 않았으면 0ms (ConfigFile 스탬프) / 시작 초기화 전(Configs 미등록)이면 아무것도 안 함
-;  - 읽다가 오류가 나도 작업 시작·팝업은 막지 않음 (로그만 - 옵션은 직전 값 그대로)
-LoadOptions() {
-    global Configs
-    if (!IsObject(Configs) || !Configs.HasOwnProp("Option"))
-        return
-    try Configs.Option.Load()
-    catch Any as e
-        try Log("CFG  [옵션] 읽기 오류: " e.Message)
+; ==========================================================
+; [옛 상태 파일 옮기기] 0.6.0 (사용자 2026-11-06 'hud_config.ini를 config.ini 하나로') - 시작 때 1번
+;  - HK_config.ini가 없고 hud_config.ini가 있으면 [HUD]·[Session]·[Stop] 구역을 통째로 옮겨 담음 (HUD 모양·위치·창 등록·상담 기억값·비상 중지 기록)
+;    + 전체판: [Debug] Log=0 -> [Option] 로그=끄기 / 옛 [Search]·[SubLists]는 옮기지 않음 (읽는 곳 없음)
+;  - 옛 파일은 지우지 않음 (실사용판은 파일을 지울 수 없음 · 되돌리기용) / 새로 까는 PC에는 옛 파일이 없어 아무것도 안 함
+;  - 반환: 로그에 남길 한 줄 (옮긴 것이 없으면 "") - 시작 코드가 '스크립트 시작' 줄 뒤에 남김 (로그 끄기를 읽기 전에 로그 파일을 만들지 않게)
+; ==========================================================
+SettingsMoveOldIni() {
+    global HudIniFile, OldHudIniFile
+    if (FileExist(HudIniFile) || !FileExist(OldHudIniFile))
+        return ""
+    moved := "", failed := ""
+    for sec in ["HUD", "Session", "Stop"] {
+        t := ""
+        try t := IniRead(OldHudIniFile, sec)
+        if (Trim(t, " `t`r`n") == "")
+            continue
+        try {
+            IniWrite(t, HudIniFile, sec)
+            moved .= (moved != "" ? "·" : "") sec
+        } catch
+            failed .= (failed != "" ? "·" : "") sec   ; 0.6.0 점검 v60-a4: 실패한 구역은 로그 줄에 이름만 (다시 시도는 하지 않음)
+    }
+    ;@실사용 빼기 시작 - [Debug] 실행 로그 끄기 (실사용판은 로그가 없음)
+    dbg := ""
+    try dbg := IniRead(OldHudIniFile, "Debug", "Log", "")
+    if (Trim(dbg) == "0") {
+        try {
+            IniWrite("끄기", HudIniFile, "Option", "로그")
+            moved .= (moved != "" ? "·" : "") "Debug"
+        } catch
+            failed .= (failed != "" ? "·" : "") "Debug"   ; 확인 점검 z60-f3
+    }
+    ;@실사용 빼기 끝
+    if (moved == "" && failed == "")
+        return ""
+    return "hud_config.ini -> HK_config.ini 옮겨 담음 (" ((moved != "") ? moved : "없음") ")" ((failed != "") ? " · 옮기지 못함 (" failed ")" : "") " - 옛 파일은 그대로 둠"
+}
+
+; ==========================================================
+; [설정 저장 계획] 0.6.0 - 설정 창 값(state) -> 쓸 일 목록 (순수 함수 - 시험 t12)
+;  - state: { opt: Map(옵션 키 -> 값), hud: { alpha, font, pct, ct }, rows: Map(구역 -> 줄 배열), send: { title, body } }
+;    (opt에 없는 키는 건드리지 않음이 아니라 '기본값' - [Option]은 통째로 다시 씀 / 실사용판은 로그 키 3개가 없음)
+;  - 일: { what: 로그·안내 이름, sec: ini 구역, pairs: 통째로 쓸 글 } / { what, sec, del: true } (구역 지움 = 기본값) / { what, sec, key, val } (키 하나 - val "" = 지움)
+;  - 기본값과 같은 구역·키는 지움 (고친 것만 남김 - 사용자 2026-11-06 '고친 구역만 저장')
+; ==========================================================
+SettingsPlan(state) {
+    global HudAlphaDef, HudFontSize
+    ops := []
+    pairs := ""
+    for s in OptionSpecs() {
+        if !state.opt.Has(s.key)
+            continue
+        v := state.opt[s.key]
+        if OptSameAsDef(v, s)
+            continue
+        pairs .= (pairs != "" ? "`n" : "") s.key "=" IniTextEncode(OptOutText(v, s))
+    }
+    ops.Push((pairs == "") ? { what: "옵션", sec: "Option", del: true } : { what: "옵션", sec: "Option", pairs: pairs })
+    for sec in ["제품매핑", "증상목록", "이력셋"] {
+        info := SettingsSecInfo(sec)
+        p := SettingsRowsPairs(state.rows[sec], info.n)
+        ops.Push((p == SettingsRowsPairs(SettingsDefault(sec), info.n)) ? { what: sec, sec: info.ini, del: true } : { what: sec, sec: info.ini, pairs: p })
+    }
+    d := SettingsDefault("발송문구")
+    t := Trim(SettingsSendNorm(state.send.title)), b := SettingsSendNorm(state.send.body)   ; (제목은 앞뒤 빈칸도 지움 - 한 줄)
+    ops.Push((t == d.title && b == d.body) ? { what: "발송문구", sec: "Send", del: true } : { what: "발송문구", sec: "Send", pairs: "Title=" IniTextEncode(t) "`nBody=" IniTextEncode(b) })
+    h := state.hud
+    ops.Push({ what: "HUD", sec: "HUD", key: "Alpha",        val: (h.alpha == HudAlphaDef) ? "" : String(h.alpha) })
+    ops.Push({ what: "HUD", sec: "HUD", key: "FontSize",     val: (h.font == HudFontSize) ? "" : String(h.font) })
+    ops.Push({ what: "HUD", sec: "HUD", key: "WidthPct",     val: (h.pct == 100) ? "" : String(h.pct) })
+    ops.Push({ what: "HUD", sec: "HUD", key: "ClickThrough", val: h.ct ? "1" : "" })
+    return ops
+}
+
+; [줄 목록 -> 구역 글] 'N=줄 수' + '1=칸|칸…' (칸은 앞뒤 빈칸을 지움 - 이력셋 내용(2번째 칸)은 앞뒤 줄바꿈만) / 비교에도 씀
+SettingsRowsPairs(rows, n) {
+    s := "N=" rows.Length
+    for r in rows {
+        f := []
+        Loop n {
+            v := (A_Index <= r.Length) ? String(r[A_Index]) : ""
+            v := StrReplace(v, "`r`n", "`n")
+            f.Push((n == 2 && A_Index == 2) ? Trim(v, "`n") : Trim(v))
+        }
+        s .= "`n" A_Index "=" IniFieldsPack(f)
+    }
+    return s
+}
+
+; [발송문구 글 맞추기] 줄바꿈은 LF 하나 / 앞뒤 줄바꿈 지움 (제목은 앞뒤 빈칸도)
+SettingsSendNorm(s) => Trim(StrReplace(String(s), "`r`n", "`n"), "`n")
+
+; [옵션 값이 기본값과 같은지] (설정 창 칸 글 -> 기본값 비교: 숫자는 숫자로 / 켜기·끄기는 참·거짓 / 글은 앞뒤 빈칸 지움 - 'text' 빈 값 = 기본값)
+OptSameAsDef(v, s) {
+    switch s.kind {
+        case "num":   return (RegExMatch(Trim(v), "^\d+$") && Integer(Trim(v)) == s.def) ? true : false
+        case "dec":   return (RegExMatch(Trim(v), "^\d+(\.\d+)?$") && Abs(Float(Trim(v)) - s.def) < 0.0001) ? true : false
+        case "onoff": return ((v ? true : false) == (s.def ? true : false))
+        case "text":  return (Trim(v) == "" || Trim(v) == s.def)
+        default:      return (Trim(v) == s.def)
+    }
+}
+
+; [옵션 값 -> 저장 글] 켜기·끄기는 '켜기'/'끄기', 숫자는 앞뒤 빈칸·앞자리 0 정리, 글은 앞뒤 빈칸 지움
+OptOutText(v, s) {
+    switch s.kind {
+        case "onoff": return v ? "켜기" : "끄기"
+        case "num":   return RegExMatch(Trim(v), "^\d+$") ? String(Integer(Trim(v))) : Trim(v)
+        default:      return Trim(v)
+    }
+}
+
+; [설정 쓰기] 0.6.0 - SettingsPlan의 일을 차례로 HK_config.ini에 (IniWrite·IniDelete만) -> 쓴 뒤 다시 읽어 맞는지 확인
+;  - 반환: 맞지 않은 일의 이름 배열 (빈 배열 = 모두 됨) / 실패해도 다음 일은 계속 (파일에 들어간 만큼은 다시 읽어 적용 - 파일이 기준)
+SettingsWrite(ops) {
+    global HudIniFile
+    bad := []
+    for op in ops {
+        ;  - 0.6.0 점검 v60-x1: 지우기는 파일이 있을 때만 (없는 파일에 IniDelete = 0바이트 파일 -> 뒤 IniWrite가 UTF-16이 아닌 ANSI로 써 한글 밖 글자가 '?'가 됨)
+        try {
+            if op.HasOwnProp("key") {
+                if (op.val == "") {
+                    if FileExist(HudIniFile)
+                        IniDelete(HudIniFile, op.sec, op.key)
+                } else
+                    IniWrite(op.val, HudIniFile, op.sec, op.key)
+            } else if op.HasOwnProp("del") {
+                if FileExist(HudIniFile)
+                    IniDelete(HudIniFile, op.sec)
+            } else
+                IniWrite(op.pairs, HudIniFile, op.sec)
+        }
+        if (!SettingsOpDone(op) && !SettingsHas(bad, op.what))
+            bad.Push(op.what)
+    }
+    return bad
+}
+
+; [일이 파일에 맞게 들어갔는지] 키 하나 = 그 값(지움이면 없음) / 구역 지움 = 그 구역 표시 키 없음 / 구역 쓰기 = 쓴 키마다 같은 값
+;  - 0.6.0 점검 v60-a1: 키 하나씩 읽음 (구역 통째 읽기는 큰 구역에서 빈 값 - 저장이 됐는데 '저장 못 함'으로 보이던 길) / [Option]은 작아 구역 읽기
+SettingsOpDone(op) {
+    static none := Chr(1)
+    if op.HasOwnProp("key") {
+        v := SettingsIniKey(op.sec, op.key, none)
+        return (op.val == "") ? (v == none) : (v == op.val)
+    }
+    if op.HasOwnProp("del") {
+        if (op.sec == "Option")
+            return (SettingsIniSection("Option").Count == 0)
+        for k in ((op.sec == "Send") ? ["Title", "Body"] : ["N"])
+            if (SettingsIniKey(op.sec, k, none) != none)
+                return false
+        return true
+    }
+    Loop Parse, op.pairs, "`n" {
+        if !(p := InStr(A_LoopField, "="))
+            continue
+        if (SettingsIniKey(op.sec, SubStr(A_LoopField, 1, p - 1), none) !== SubStr(A_LoopField, p + 1))
+            return false
+    }
+    return true
+}
+
+SettingsHas(arr, v) {
+    for x in arr
+        if (x == v)
+            return true
+    return false
 }
 
 ; 템플릿 본문의 치환 태그를 현재 세션 값으로 변환
@@ -5374,20 +5339,20 @@ ApplyTemplateVars(body) {
 ;  - v7 결정 c68 (2026-10-23): [이력셋]에 그 키가 없을 때 쓰던 코드 안 옛 기본 이력셋(Switch 5줄)을 뺌 -> 붙일 글 없음 (팝업에도 그 줄이 없음)
 GetTemplate(key) {
     global HistoryTemplates
-    Configs.History.Load()   ; 파일 변경 시에만 재파싱 (미변경 시 0ms)
     keyStr := StrUpper(String(key))
     return HistoryTemplates.Has(keyStr) ? ApplyTemplateVars(HistoryTemplates[keyStr].body) : ""
 }
 
 GetProductInfo(rawName) {
-    global ProductMap, DefaultSearchTerm
+    global ProductMap
     rawName := Trim(rawName)
     if (rawName != "" && ProductMap.Has(rawName))
         return ProductMap[rawName]
     ; 매핑에 없는 제품군: CSMS 표 칸·클립보드의 임의 문구일 수 있으므로 unmapped 표시 (로그에는 원문을 남기지 않음)
-    ;  - 제품군이 비었으면 기본 검색어 (기본 '정수기' - [옵션] 기본검색어, 개선사항 2-3) - unmapped 거짓 (D4 멈춤 대상 아님)
     ;  - v7 D4 (2026-10-23): unmapped면 F2가 세일즈포스를 건드리기 전에 멈춤 (F2 쪽 판정 - design_review B12)
-    return { mid: (rawName != "" ? rawName : DefaultSearchTerm), midIndex: 1, subIndex: 1, unmapped: (rawName != "") }
+    ;  - 0.6.0 사용자 요청 (2026-11-07): 빈 제품군도 unmapped (예전: 기본 검색어 '정수기' - [옵션] 기본검색어를 뺌)
+    ;    -> F2는 그 전에 '제품군 못 읽음'으로 멈추므로 여기까지 오지 않음 / 혹시 오면 D4 멈춤 (빈 검색어로 서랍을 검색하지 않게 - 안전망)
+    return { mid: rawName, midIndex: 1, subIndex: 1, unmapped: true }
 }
 
 ; (v7 결정 c64·D4 2026-10-23: 제품매핑 이름·위치값 안내 함수 2개와 로그용 제품군 표기 함수를 뺌 - 쓰는 곳 없음
@@ -5397,7 +5362,7 @@ GetProductInfo(rawName) {
 ;  - v7 결정 c63 두기 (안전장치 #63·#127)
 ;  - [제품매핑]에 없고(GetProductInfo의 unmapped) 숫자·공백·하이픈·점·슬래시·콜론만으로 된 값이면 true (예: 20261022 / 2026-10-22 / 010-1234-5678 / 12:30)
 ;  - 매핑에 있는 이름이면 숫자 모양이어도 false (설정에 적힌 제품군) / 빈 값·매핑에 없는 글자는 false (지금처럼 이름 그대로 검색)
-;  - 화면·전역 상태를 바꾸지 않음 (ProductMap만 읽음 - 호출부가 먼저 Configs.Product.Load()) -> 화면 없는 시험으로 확인
+;  - 화면·전역 상태를 바꾸지 않음 (ProductMap만 읽음 - 시작·설정 창 [저장] 때 읽어 둔 값) -> 화면 없는 시험으로 확인
 ;  - [숫자 모양 넓힘] 검토 지적 #29 (2026-10-22) - 쉼표 금액(32,900 / 1,234,000)·퍼센트(12%)·원 표시(₩32,900 / ￦32,900)·전각 숫자(２０２６１０２２)도
 ;    숫자 모양으로 봄 (예전 정규식은 이 값들을 '제품군'으로 보고 틀린 계약번호 입력 + 약 10초 헛대기 뒤 멈췄음)
 ;    · 더한 글자: 쉼표(,) / 퍼센트(%) / 원 기호 두 가지(₩ U+20A9, ￦ U+FFE6 - 통화 서식 칸을 복사하면 붙음) / 전각 숫자(０-９)
@@ -5432,7 +5397,7 @@ class PopupManager {
     static BusyCount  := 0       ; 팝업에서 고른 작업이 실행 중인 수 (HandleKey가 fn을 실행하는 동안 1 이상)
     static ActionKey  := ""      ; 그 작업을 고른 키 (예: "F12" - 작업 중 그 키의 자동 반복이 전역 F12(비상 중지)로 가지 않도록)
     static Alpha      := 225     ; 팝업 불투명도 (0 = 완전 투명 ~ 255 = 불투명 / 225 ≈ 88%, 뒤 화면이 살짝 비침 - HUD도 7.6.0부터 225, 예전 170) - 더 비치게 하려면 숫자를 낮춤
-                                 ;  (HK_설정.txt [옵션] 팝업투명도로 바꿀 수 있음 (120~255) - ApplyOptions가 이 값을 바꾸고 다음 팝업부터 적용, 개선사항 2-3)
+                                 ;  (설정 창 화면 탭 팝업 투명도로 바꿀 수 있음 (120~255) - ApplyOptions가 이 값을 바꾸고 다음 팝업부터 적용, 개선사항 2-3)
 
     static IsOpen => (this.ActiveId != "" && this.ActiveGui != "")
     ; 팝업에서 고른 작업이 실행 중인지 (팝업은 이미 닫혔지만 그 작업이 창 활성화 등으로 매크로 시작(BeginMacro) 전인 구간 포함)
@@ -5453,12 +5418,9 @@ class PopupManager {
         ;    그 창이 정리되지 않고 화면에 남던 문제 방지 - 새 팝업이 떠 있으면 타이머는 기다림)
         prevCancel := this.IsOpen ? this.OnCancel : ""
         this.Close()
+        ; (0.6.0 전반 점검 A1: 팝업마다 [옵션]을 다시 읽던 일을 뺌 - 팝업투명도는 설정 창 [저장] 때 바로 바뀜)
 
-        ; [옵션 다시 읽기] 개선사항 2-3 (2026-10-22 사용자 요청: 추천대로) - [옵션] 팝업투명도를 바꿔 저장했으면 이번 팝업부터 그 값으로
-        ;  (파일이 바뀌지 않았으면 0ms / 형식 경고 확인창은 팝업이 닫힌 뒤 - ShowConfigNotice)
-        LoadOptions()
-
-        width      := config.HasOwnProp("width")      ? config.width      : 380
+        width     := config.HasOwnProp("width")      ? config.width      : 380
         title      := config.HasOwnProp("title")      ? config.title      : "Menu"
         header     := config.HasOwnProp("header")     ? config.header     : ""
         noActivate := config.HasOwnProp("noActivate") ? config.noActivate : true
@@ -5500,23 +5462,14 @@ class PopupManager {
                     curY += row.gap
                     continue
                 }
-                if (row.HasOwnProp("section")) {
-                    g.SetFont("s10 bold c4FC3F7", "Malgun Gothic")
-                    g.Add("Text", "x15 y" curY " w" (width - 30) " Center", row.section)
-                    g.SetFont("s10 norm cWhite", "Malgun Gothic")
-                    curY += (row.HasOwnProp("stepY") ? row.stepY : 26)
-                    continue
-                }
-
+                ; (0.6.0 전반 점검 B7: 아무 줄도 넘기지 않던 'section'(가운데 제목 줄)·'indent'(들여쓰기) 옵션을 뺌 - 들여쓰기는 늘 20)
                 fontOpt := row.HasOwnProp("fontOpt") ? row.fontOpt : "s10 norm"
                 color   := row.HasOwnProp("color")   ? row.color   : "White"
-                indent  := row.HasOwnProp("indent")  ? row.indent  : 20
                 align   := row.HasOwnProp("align")   ? (" " row.align) : ""
                 stepY   := row.HasOwnProp("stepY")   ? row.stepY   : 28
-                ctrlW   := width - indent - 20
 
                 g.SetFont(fontOpt " c" color, "Malgun Gothic")
-                g.Add("Text", "x" indent " y" curY " w" ctrlW align, row.text)
+                g.Add("Text", "x20 y" curY " w" (width - 40) align, row.text)
                 g.SetFont("s10 norm cWhite", "Malgun Gothic")
                 curY += stepY
 
@@ -5632,9 +5585,7 @@ ShowHistoryMenu() {
     ;  (추천 선택 뒤 저절로 여는 이력셋 팝업에서는 이미 꺼져 있어 아무 일 없음 / 나중에 뜬 추천 창은 F2로 메뉴를 열 수 있음)
     StopRecommendWatcher()
 
-    Configs.History.Load()   ; 파일 변경 시에만 재파싱 (미변경 시 0ms)
-
-    PrevHwnd := ActiveWorkWin()  ; 이력셋 붙여넣기 대상 작업 창 (0.1.0: HUD 설정 창이 앞이면 그 창을 열 때 앞에 있던 창)
+    PrevHwnd := ActiveWorkWin()  ; 이력셋 붙여넣기 대상 작업 창 (지금 앞 창 - 0.6.0)
 
     contract := CurrentContractNo   != "" ? CurrentContractNo   : "(계약번호)"
     product  := CurrentProductGroup != "" ? CurrentProductGroup : "(제품군)"
@@ -5656,7 +5607,7 @@ ShowHistoryMenu() {
         rows.Push({ key: k, text: "[" k "]  " FormatTitle(HistoryTemplates[k].title), action: BindAction(PasteHistoryTemplateKey, k) })
     }
     if (!rows.Length)   ; 7.6.0: 이력셋이 없으면 키 없는 안내 한 줄 (고를 수 있는 줄 없음 - Esc로 닫기)
-        rows.Push({ text: "설정에 이력셋이 없습니다 (HK_설정.txt [이력셋] 구역)", fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 })
+        rows.Push({ text: "이력셋이 없습니다 (물결(~) 메뉴 [F9] 설정 창 이력셋 탭)", fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 })
 
     PopupManager.Show({
         id: "history",
@@ -5679,7 +5630,7 @@ PasteHistoryTemplateKey(keyStr) {
 ; [물결 키 메뉴] 7.6.0 (사용자 2026-10-27) - ` 키(Shift 없이)로 여는 상담 값 붙여넣기 메뉴 (예전 F4 팝업의 변수 줄·변수삭제 줄을 옮기고 늘림)
 ;  - 줄: [F1] 인입 이름 [F2] 전화번호 [F3] CSMS 이름 [F4] 계약자 전화번호 [F5] 생년월일 [F6] 계약번호 [F7] 주소 [F8] 변수삭제 (TildeMenuItems)
 ;    (사용자 2026-10-27 최종 순서 / 0.0.1 사용자 2026-11-02: [F4] 계약자 전화번호(CSMS '휴대폰번호' - CurrentCsmsPhone)를 넣고 그 뒤를 한 칸씩 뒤로 - 변수삭제 F7 -> F8)
-;    / 0.1.0 (사용자 2026-11-02): 맨 아래 [F9] ⚙ HUD 설정 (HUD 설정 창 - TildeMenuRows)
+;    / 0.1.0 (사용자 2026-11-02): 맨 아래 [F9] ⚙ 설정 (0.6.0 통합 설정 창 - TildeMenuRows)
 ;  - 고르면 지금 커서 칸에 바로 붙이고 원래 클립보드를 되돌림 = 예전 F4 변수 줄과 같은 동작·같은 확인 (VarPick -> PasteToWorkWindow)
 ;    (붙일 작업 창 = 메뉴를 열 때 앞에 있던 창 PrevHwnd / 메뉴는 포커스를 가져가지 않음)
 ;  - 빈 값 줄은 회색이고 키가 없음 (고를 수 없음) / [F8] 변수삭제 = F3 팝업 [F3]·[F4] 보내기 뒤와 같은 변수삭제 (ResetSessionVariables)
@@ -5695,7 +5646,7 @@ ShowTildeMenu() {
     global PrevHwnd, IsMacroRunning, IsConfirming
     if (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
         return
-    PrevHwnd := ActiveWorkWin()  ; 붙여넣을 작업 창 (F4 이력셋 팝업과 같은 전역 - PasteToWorkWindow가 씀 / 0.1.0: HUD 설정 창이 앞이면 그 창을 열 때 앞에 있던 창)
+    PrevHwnd := ActiveWorkWin()  ; 붙여넣을 작업 창 (F4 이력셋 팝업과 같은 전역 - PasteToWorkWindow가 씀 - 지금 앞 창, 0.6.0)
     PopupManager.Show({
         id: "tilde",
         title: "상담 값 붙여넣기",
@@ -5719,8 +5670,8 @@ TildeMenuItems() {
 ;  - 값 미리보기는 한 줄로 18자까지 (FitOneLine - 팝업 줄이 두 줄로 접혀 아래 줄과 겹치지 않게, 너비 400 기준 짐작)
 ;    / '&'는 '&&' (팝업 글 칸이 '&'를 밑줄 표시로 먹음 - 증상 팝업 안내 행과 같음)
 ;  - 맨 아래 [F8] 변수삭제 (늘 고를 수 있음 - 0.0.1 전에는 [F7])
-;  - 그 아래 [F9] ⚙ HUD 설정 (0.1.0 사용자 2026-11-02 - 늘 고를 수 있음): HUD 우클릭과 같은 설정 창 (HUD 클릭 통과를 켜면 HUD를 누를 수 없어 키보드로 여는 길)
-;    · 메뉴가 닫히고 고른 작업 표시(PopupManager.Busy)가 풀린 뒤 엶 (SetTimer 30ms 한 번 - HandleKey가 메뉴를 닫고 이 동작을 부르는 동안은 Busy라 HudSettingsOpen이 '작업 중'으로 봄 / -1이 아니라 30ms: 타이머가 HandleKey 끝(finally)보다 먼저 끼어들 틈을 없앰 - 개발 결정)
+;  - 그 아래 [F9] ⚙ 설정 (0.1.0 사용자 2026-11-02 - 늘 고를 수 있음 / 0.6.0 통합 설정 창 화면 탭): HUD 우클릭과 같은 설정 창 (HUD 클릭 통과를 켜면 HUD를 누를 수 없어 키보드로 여는 길)
+;    · 메뉴가 닫히고 고른 작업 표시(PopupManager.Busy)가 풀린 뒤 엶 (SetTimer 30ms 한 번 - HandleKey가 메뉴를 닫고 이 동작을 부르는 동안은 Busy라 SettingsOpen이 '작업 중'으로 봄 / -1이 아니라 30ms: 타이머가 HandleKey 끝(finally)보다 먼저 끼어들 틈을 없앰 - 개발 결정)
 ;    · 고른 F9를 계속 누르면 HandleKey 끝이 'q'로 표시 -> 자동 반복은 누름 묶음(#HotIf KeyHeldQIdle - F9 포함)이 버림 (설정 창에 가지 않음)
 TildeMenuRows() {
     rows := []
@@ -5734,7 +5685,7 @@ TildeMenuRows() {
     }
     rows.Push({ gap: 6 })
     rows.Push({ key: "F8", text: "[F8]  🧹 변수삭제 (전체 초기화)", color: "FF8A80", stepY: 28, action: BindAction(VarPick, "reset") })
-    rows.Push({ key: "F9", text: "[F9]  ⚙ HUD 설정 (투명도·클릭 통과)", color: "90CAF9", stepY: 28, action: (*) => SetTimer(HudSettingsFromMenu, -30) })   ; 0.1.0
+    rows.Push({ key: "F9", text: "[F9]  ⚙ 설정 (HUD·문구·제품매핑 등)", color: "90CAF9", stepY: 28, action: (*) => SetTimer(SettingsFromMenu, -30) })   ; 0.1.0
     return rows
 }
 
@@ -5774,13 +5725,13 @@ SessionVarLabel(which) {
 VarPick(which) {
     if (which == "reset") {
         ResetSessionVariables()
-        Tip("🧹 [변수] 모두 삭제", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 2개)
+        Tip("✅ [변수] 모두 삭제", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 2개)
         WaitSelectKeysUpAbsorb("변수삭제")
         return
     }
     text := SessionVarText(which)
     if (text == "") {
-        Tip("⚠️ [변수] 값 없음", 1500)
+        Tip("⚠️ [변수] 값 없음", 1500, , false)
         WaitSelectKeysUpAbsorb("빈 변수 안내")
         return
     }
@@ -5809,7 +5760,7 @@ WaitSelectKeysUpAbsorb(name) {
 ;  - [F1]·[F2]는 기존처럼 입력만 (보내기는 직접)
 ; ==========================================================
 ShowSendOptionMenu() {
-    global CurrentProductGroup
+    global CurrentProductGroup, AgentName
 
     prod := Trim(CurrentProductGroup)
     ; [첫 회색 행 한 줄 유지] 개선사항 2번 검증 의견 1) (2026-10-22 사용자 요청: 추천대로) - 제품군이 길면 잘라 '…'을 붙임
@@ -5818,7 +5769,8 @@ ShowSendOptionMenu() {
     ;  - 화면 미리보기만 자름 - 실제 발송 문구는 BuildSendContentText가 CurrentProductGroup 원래 값(자르지 않음)으로 만듦
     ;  - [& 표시] 검토 지적 #1 (2026-10-22): 팝업 글 칸(Text)은 '&'를 단축키 밑줄 표시로 먹어 'R&D'가 'RD'로 보임 -> 화면 미리보기만 '&&'로 바꿈
     ;    (자른 뒤에 바꾸므로 글자 수·폭 계산은 그대로 / 실제 발송 문구는 그대로)
-    prodPreview := (prod != "" ? StrReplace(FitOneLine(prod, 7), "&", "&&") " " : "") "납부방법 변경 완료 하였습니다."
+    ;  - 0.6.0 (사용자 2026-11-06 '납부방법 줄 문구를 고칠 수 있게'): 줄 글은 [옵션] 납부방법줄 ({제품군} 자리 - SendPayLine) / 고친 글이 길어도 한 줄로 26자까지
+    prodPreview := StrReplace(FitOneLine(StrReplace(SendPayLine(FitOneLine(prod, 7)), "{상담사}", AgentName), 26), "&", "&&")   ; (점검 v60-l7: 납부 줄의 {상담사}도 이름으로 - 실제 본문과 같게)
 
     PopupManager.Show({
         id: "sendopt",
@@ -5847,8 +5799,6 @@ ShowSendOptionMenu() {
 ; ==========================================================
 ShowSymptomMenu() {
     global SymptomList, Step3Context
-
-    Configs.Symptom.Load()   ; 설정 구역 변경 시에만 재파싱 (미변경 시 0ms)
 
     ; [1부 결과 안내 행] 개선사항 2번 (2026-10-22 사용자 요청: 추천대로) - 키 없는 행이라 F키 배정·선택 동작은 그대로
     rows := SymptomMenuInfoRows(Step3Context)
@@ -5932,7 +5882,7 @@ SymptomMenuInfoRows(ctx) {
 
 ; 증상 고름 -> F2 2부
 ;  - v7 결정 c71·w79 (2026-10-23): 다른 작업 중이면 미뤘다가 0.3초마다 다시 열던 길(타이머 함수)을 뺌 -> 안내만 하고 끝 (F2 다시)
-;    · 사실상 닿지 않는 길 (팝업이 열린 동안 통화 감시·설정 확인창이 양보하고, 작업 중 F키는 선입력이 먼저 받아 줄에 담음)
+;    · 사실상 닿지 않는 길 (팝업이 열린 동안 통화 감시가 양보하고, 작업 중 F키는 선입력이 먼저 받아 줄에 담음)
 ;    · 이때 다른 작업이 클립보드를 쓰는 중일 수 있어 F2 클립보드 백업은 여기서 되돌리지 않음 -> 1부 결과(Step3Context)와 함께 남겨 두면
 ;      다음 F2가 시작할 때 되돌림 (ProcessStep3_Salesforce '잔여 팝업 정리' - 이 순서를 지킬 것)
 ;    · 멈춤 도우미(StopMacro)는 부르지 않음: 지금 도는 작업은 '다른 작업'이라 EndMacro를 부르면 그 작업의 실행 표시가 풀림
@@ -5944,7 +5894,7 @@ SelectSymptom(num) {
     ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: '1부 결과 있음' 확인을 뺌 - 2부(ProcessStep3_Part2_Symptom) 맨 앞이 같은 확인을 함)
     if (IsMacroRunning || IsConfirming) {
         Log("F2   증상 고른 순간 다른 작업 중 -> 2부 시작 안 함 (F2 다시)")
-        Tip("⚠️ [F2] 다른 작업 중 - 끝난 뒤 F2 다시", 3000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+        Tip("⚠️ [F2] 다른 작업 중 - 끝난 뒤 F2 다시", 3000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return
     }
     ProcessStep3_Part2_Symptom(SymptomList[num])
@@ -6086,23 +6036,55 @@ NotepadBodyFocused(hwnd) {
 ; [실시간 미니 HUD] 드래그 가능한 반투명 플로팅 위젯 (위치 자동 기억 / 포커스를 가져가지 않음)
 ;  - 7.6.0 (사용자 2026-10-27): 늘 펼친 3줄 (접는 방식 아님) - 줄마다 라벨 칸(인입·CSMS·주소)과 값 칸 (HudRows·HudLayout)
 ;    · 너비는 정해 둠(HudWidth 440 - 예전과 같음) / 값이 길면(주로 주소) 값 칸 안에서 줄을 바꾸고 HUD 높이가 늘었다 줄었다 함 (왼쪽 위 자리는 그대로)
-;    · 0.3.0: 너비 = 글자 크기 비율 x 값 칸 너비 배율(HUD 설정 창 - HudDims) / 모든 줄이 칸 단위로 줄을 바꿈 (HudLayout·HudFlow)
+;    · 0.3.0: 너비 = 글자 크기 비율 x 값 칸 너비 배율(설정 창 화면 탭 - HudDims) / 모든 줄이 칸 단위로 줄을 바꿈 (HudLayout·HudFlow)
 ;    · 라벨 칸 너비가 고정이라 값이 줄을 바꿔도 값 칸 왼쪽이 맞음
 ;    · 끌어 옮긴 자리 기억은 그대로 (WM_EXITSIZEMOVE -> SaveHudPosition)
 ;  - 0.1.0 (사용자 2026-11-02 'HUD에서 칸을 누르면 그 칸 내용을 클립보드로 · 투명도 슬라이드 · 클릭이 되게/안 되게 단추'):
 ;    · 누름: 누른 채 끌기 거리(보통 4px)를 넘게 움직이면 지금처럼 HUD를 옮기고, 움직이지 않고 떼면 그 칸 글을 클립보드에 + 툴팁 '📋 전화번호 복사'
 ;      (HUD 창 메시지로 판정 OnHudLButtonDown·OnHudMouseMove·OnHudLButtonUp -> HudClickCell / 칸 = 값 칸에서 ' | '로 나뉜 한 조각 - HudRows의 cells, 자리는 HudLayout이 HudCellMap에)
-;      / 툴팁은 2번 툴팁 (HudTip - 콜대기·작업 진행 안내를 지우지 않게)
+;      / 툴팁은 2번 툴팁 (HudTip - 콜대기·작업 진행 안내를 지우지 않게) -> 0.6.0: HUD가 보이면 HUD 맨 아래 상태 줄 (HudStatus…)
 ;      / 라벨(인입·CSMS·주소·선입력)·'선입력' 줄·빈 칸('-')·작업 중은 복사 안 함 (HudCopyPlan)
-;    · 우클릭: 작은 'HUD 설정' 창 (투명도 슬라이더·클릭 통과 단추·[닫기] - HudSettingsOpen) / 물결(~) 메뉴 [F9]로도 엶
-;    · 기억: 슬라이더 투명도·클릭 통과는 hud_config.ini [HUD] Alpha·ClickThrough (HUD 위치처럼 - F12·다시 켜도 그대로, 투명도는 [옵션] HUD투명도보다 우선)
+;    · 우클릭: 설정 창 화면 탭 (0.6.0 - 예전 작은 'HUD 설정' 창 / [파트 5-1] SettingsOpen) / 물결(~) 메뉴 [F9]로도 엶
+;  - 0.6.0 (사용자 선택 2026-11-07): 디자인 A(색·굵기·여백 줄임 - UiCol) · 맨 아래 상태 줄(툴팁 대신 - [HUD 상태 줄] 머리 주석) · F7 = HUD 끄기·켜기(HudUserToggle - F8 일시정지와 나눔)
+;    · 기억: 슬라이더 투명도·클릭 통과는 HK_config.ini [HUD] Alpha·ClickThrough (0.6.0 설정 창 [저장] 때) (HUD 위치처럼 - F12·다시 켜도 그대로 / 0.6.0: 예전 [옵션] HUD투명도는 뺌)
 ; ==========================================================
+
+; [화면 색 이름] 0.6.0 UI/UX (사용자 선택 2026-11-07) - 이번에 넣은 표시의 색을 한곳에 (모양 디자인이 바뀌면 여기만 고침 - 그 밖의 예전 색은 그대로 각 자리에)
+class UiCol {
+    static HudClickBar  := "9575CD"   ; H3 클릭 통과가 켜져 있으면 HUD 왼쪽 끝 3px 띠 (HUD에서 쓰지 않던 보라)
+    static HudPrevLabel := "FFD54F"   ; H1 '인입' 줄이 앞 고객이면 이름표 '이전' (선입력 줄 이름표와 같은 노랑)
+    static HudPrevValue := "7A8089"   ; H1 앞 고객 인입 줄 값 (빈 값 회색과 같음 - 디자인 A: 예전 777777)
+    ; 디자인 A (사용자 선택 2026-11-07 'HUD 디자인 A + 여백 줄임') - 뜻·너비·투명도·클릭 통과·+Border는 그대로, 색·굵기만
+    static HudBg        := "16181B"   ; HUD 바탕 (예전 141414 - 살짝 푸른 중립)
+    static HudLabel     := "86A9C1"   ; 줄 이름표 '인입'·'CSMS'·'주소' (보통 굵기·작은 글자 - 예전 4FC3F7 굵게) / '선입력'·'이전' 노랑 이름표는 그대로 굵게
+    static HudSep       := "5F656E"   ; 칸 사이 ' | ' (보통 굵기 - 장식선 정도)
+    static HudEmpty     := "7A8089"   ; 빈 값 '-' (그 줄에 값이 있어도 - 사용자 승인 2026-11-07, 7.6.0 H3 '값 있으면 흰색' 규칙을 바꿈) · 줄 전체가 빈 회색 (예전 777777)
+    static HudNameRed   := "FF6B6B"   ; 본인확인 이름 빨강 (예전 FF5252 - 사용자 승인 2026-11-07, 조금 밝게) / 노랑 FFD740·초록 69F0AE는 HudRows 그대로
+    ; 상태 줄 (0.6.0 사용자 선택 2026-11-07 '툴팁 -> HUD 상태 줄') - HUD 맨 아래 한 줄 (HudStatusDraw)
+    static StLine       := "2C3137"   ; 상태 줄 위 1px 선
+    static StText       := "E6E8EB"   ; 상태 줄 글
+    static StDim        := "8A9099"   ; '마지막 결과 흐리게' 글·시각
+    static StCall       := "80CBC4"   ; 📞 기호
+    static StRun        := "4FC3F7"   ; 🚀 기호
+    static StWarn       := "FFD740"   ; ⚠️ 기호 + 그 줄 [작업] (굵게)
+    static StOk         := "69F0AE"   ; ✅·📋 기호
+    static StEnd        := "9E9E9E"   ; ❌ 기호
+    static StInfo       := "90A4AE"   ; ℹ️ 기호 (그 밖 기호도)
+    static SetHint      := "555555"   ; S10 설정 창 회색 안내 글 (예전 777777 - 흰 바탕 대비 약 7.5:1, 계산)
+    static SetErr       := "D32F2F"   ; S1 설정 창 아래 줄 '저장 안 함 n건' 빨간 글
+    static SetRegOk     := "2E7D32"   ; S8 창 등록 탭 '✓ 등록됨' 진한 초록
+    static SetRegNo     := "D32F2F"   ; S8 창 등록 탭 '✗ 미등록' 빨강
+    ; 설정 창 디자인 A (사용자 선택 2026-11-07) - 밝은 창 그대로, 꾸밈만
+    static SetChip      := "EEF1F4"   ; 슬라이더 값 숫자 칩 바탕
+    static SetAccent    := "0277BD"   ; 안내 글 왼쪽 3px 띠 (꾸밈에만 - 글색으로 쓰지 않음: 회색 창 바탕 위 대비 4.2:1)
+}
+
 CreateHudGui() {
-    global HudGui, HudIniFile, HudAlpha, HudWidth, HudFontSize, HudFontNow, HudAlphaUser, HudClickThrough, HudFontUser, HudWidthPct
+    global HudGui, HudIniFile, HudAlpha, HudWidth, HudFontSize, HudFontNow, HudAlphaUser, HudClickThrough, HudFontUser, HudWidthPct, HudClickBar, HudOff, HudHiddenByUser
     if (HudGui != "")
         return
-    ; 7.7.2 (사용자 2026-11-02): 글자 크기([옵션] HUD글자크기, 기본 14)에 맞춰 너비도 같은 비율로 (글자 10일 때 440 - 예전 크기)
-    ; 0.3.0: HUD 설정 창에서 고른 글자 크기(HudFontUser)가 있으면 그 값 / 너비는 값 칸 너비 배율(HudWidthPct)까지 (HudDims)
+    ; 7.7.2 (사용자 2026-11-02): 글자 크기(기본 14)에 맞춰 너비도 같은 비율로 (글자 10일 때 440 - 예전 크기)
+    ; 0.3.0: 설정 창에서 고른 글자 크기(HudFontUser)가 있으면 그 값 / 너비는 값 칸 너비 배율(HudWidthPct)까지 (HudDims)
     HudFontNow := HudAlphaPick(HudFontSize, HudFontUser)   ; (저장 값이 있으면 그 값 - 투명도와 같은 고르기)
     HudWidth   := HudDims(HudFontNow, HudWidthPct).width
 
@@ -6111,14 +6093,17 @@ CreateHudGui() {
     ; 7.6.0 H1 (사용자 2026-10-27): +Border 얇은 테두리 (팝업과 같음 - 밝은 화면 위에서도 HUD 가장자리가 보이게)
     ;  - 테두리가 있어 창 바깥 크기 = 안쪽 + 테두리: Show의 w·h는 안쪽 크기, 높이를 바꿀 때는 HudSetClientSize로 안쪽 크기를 맞춤 (Gui.Move는 바깥 크기라 안쪽이 줄어듦)
     HudGui := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Owner +E0x08000000", "CounselingHUD")
-    HudGui.BackColor := "141414"
+    HudGui.BackColor := UiCol.HudBg   ; 0.6.0 디자인 A: 16181B (예전 141414)
+    ; 0.6.0 UI/UX H3 (사용자 선택 2026-11-07): 클릭 통과가 켜져 있으면 보이는 왼쪽 끝 3px 세로 띠 (줄 글 칸은 x = padX(8 이상)부터라 겹치지 않음)
+    ;  - 보임·숨김은 HudApplyClickThrough / 높이는 HUD 높이가 바뀔 때마다 UpdateHud·아래 처음 높이 / 글 칸이라 누름은 HUD 창으로 감 (SS_NOTIFY 없음)
+    HudClickBar := HudGui.Add("Text", "x0 y0 w3 h10 Background" UiCol.HudClickBar " Hidden")
 
     ; 드래그 이동(WM_LBUTTONDOWN) & 드래그 완료 시 위치 자동 저장(WM_EXITSIZEMOVE)
     ;  - 0.1.0: 누름은 바로 끌지 않고 메시지로 판정 (끌면 옮김·그냥 떼면 칸 복사 - OnHudLButtonDown 머리 주석)
     ;    · 누름(0x0201)·두 번 누르기의 둘째 누름(WM_LBUTTONDBLCLK 0x0203 - 같은 처리)·뗌(0x0202)·마우스를 놓침(WM_CAPTURECHANGED 0x0215)
     ;      / 움직임(WM_MOUSEMOVE 0x0200)은 누르는 동안만 받음 (OnHudLButtonDown이 켜고 HudPressEnd가 끔)
     ;    (짐작: AHK Gui 창 종류는 두 번 누르기 메시지를 받는 종류(CS_DBLCLKS)라 빠른 둘째 누름은 0x0201 대신 0x0203으로 옴 - 받지 않으면 둘째 누름으로 끌거나 복사할 수 없음)
-    ;  - 0.1.0: 우클릭을 뗌(WM_RBUTTONUP) -> HUD 설정 창 (OnHudRButtonUp)
+    ;  - 0.1.0: 우클릭을 뗌(WM_RBUTTONUP) -> 설정 창 화면 탭 (OnHudRButtonUp - 0.6.0)
     OnMessage(0x0201, OnHudLButtonDown)
     OnMessage(0x0203, OnHudLButtonDown)
     OnMessage(0x0202, OnHudLButtonUp)
@@ -6134,6 +6119,7 @@ CreateHudGui() {
     try hudH := HudLayout()
     catch Any as e
         try Log("HUD  줄 만들기 오류: " e.Message)
+    try HudClickBar.Move(0, 0, 3, hudH)   ; 0.6.0 H3: 띠 높이 = HUD 안쪽 높이
     hudPxW := Round(hudW * A_ScreenDPI / 96)   ; 실제 표시 너비 (창 크기는 배율만큼 커짐, 배율 100%면 440 - 기본 자리 계산용 / 7.7.2: 높이는 화면 확인에 안 씀)
     posX := A_ScreenWidth - hudPxW - 145 ; 기본 위치: 화면 우측 상단 윈도우 버튼 왼쪽
     posY := 0                            ; 기본 위치: 화면 최상단 밀착
@@ -6168,14 +6154,16 @@ CreateHudGui() {
         }
     }
 
-    HudGui.Show("x" posX " y" posY " w" hudW " h" hudH " NoActivate")
-    WinSetTransparent(HudAlpha, HudGui)   ; 반투명 다크 글래스 효과 (기본 225 - 7.6.0 H1, 예전 170 / [옵션] HUD투명도, 개선사항 2-3 / 0.1.0 HUD 설정 창 값이 우선)
+    ; 0.6.0 F7: 사용자가 끈 채(HudOff - HK_config.ini [HUD] Off)면 만들기만 하고 숨김 (자리·크기는 그대로 정함 - F7로 켜면 보임)
+    HudGui.Show("x" posX " y" posY " w" hudW " h" hudH (HudOff ? " Hide" : " NoActivate"))
+    HudHiddenByUser := HudOff
+    WinSetTransparent(HudAlpha, HudGui)   ; 반투명 다크 글래스 효과 (기본 225 - 7.6.0 H1, 예전 170 / 0.6.0 설정 창 화면 탭 값이 있으면 그 값 - HudLoadLook)
     ; (7.6.0: 예전 끝의 UpdateHud는 뺌 - 위 HudLayout이 이미 지금 값을 넣음)
     ; 0.1.0: 저장된 클릭 통과 적용 (반투명(layered) 창이라 WS_EX_TRANSPARENT만 더하면 눌러도 뒤 창이 눌림) + 설정 창 값을 쓰면 로그 한 줄
     HudApplyClickThrough()
     if (HudAlphaUser || HudClickThrough || HudFontUser || HudWidthPct != 100)
-        try Log("HUD  설정 창 값: 투명도 " (HudAlphaUser ? HudAlphaUser : "[옵션] " HudAlpha) " · 클릭 통과 " (HudClickThrough ? "켬" : "끔")
-            . " · 글자 " (HudFontUser ? HudFontUser : "[옵션] " HudFontNow) " · 너비 " HudWidthPct "%")   ; 0.3.0 글자·너비
+        try Log("HUD  설정 창 값: 투명도 " (HudAlphaUser ? HudAlphaUser : "기본 " HudAlpha) " · 클릭 통과 " (HudClickThrough ? "켬" : "끔")
+            . " · 글자 " (HudFontUser ? HudFontUser : "기본 " HudFontNow) " · 너비 " HudWidthPct "%")   ; 0.3.0 글자·너비
 }
 
 ; [HUD 누름] 0.1.0 (사용자 2026-11-02) - 누름·움직임·뗌을 HUD 창 메시지로 판정 (예전: 누르는 순간 바로 끌기 시작)
@@ -6216,7 +6204,7 @@ OnHudLButtonDown(wParam, lParam, msg, hwnd) {
             side := HudEdgeAt(p[1], ccw, HudEdgeZone(HudFontNow, A_ScreenDPI / 96))
         }
         if (side != "" && !HudEdgeCan()) {
-            HudTip("⏳ 작업 중 - HUD 너비는 끝난 뒤 다시", 1500)
+            HudTip("⚠️ 작업 중 - HUD 너비는 끝난 뒤 다시", 1500)
             return
         }
     }
@@ -6378,12 +6366,12 @@ HudPressEnd() {
 ;  - 누름: 지금 누름 판정(OnHudLButtonDown - SetCapture·움직임·뗌·50ms 보조)과 한 길 - 누른 자리가 가장자리면 'edge' 모드 (HudPress.edge 'L'·'R')
 ;    · 오른쪽: 오른쪽 끝만 움직임 (왼쪽 자리 그대로) / 왼쪽: 왼쪽 끝만 움직임 (오른쪽 끝 그대로 - 창 x를 함께 옮김, 모니터 작업 영역 왼쪽까지)
 ;    · 가운데를 누르면 지금처럼 끌어 옮기기·누르고 떼면 칸 복사 / 클릭 통과를 켜면 누를 수 없음 (그대로)
-;    · 개발 결정 (조정자 추천): 작업 중(F1~F4·확인창·팝업 고른 작업 시작·F키 넣는 중)에는 가장자리 누름을 받지 않음 - 툴팁 '⏳ 작업 중 - HUD 너비는 끝난 뒤 다시'
+;    · 개발 결정 (조정자 추천): 작업 중(F1~F4·확인창·팝업 고른 작업 시작·F키 넣는 중)에는 가장자리 누름을 받지 않음 - 안내 '⚠️ 작업 중 - HUD 너비는 끝난 뒤 다시'(0.6.0 - 상태 줄)
 ;      (작업이 HUD를 다시 그리는 것과 부딪히지 않게 - 칸 복사가 작업 중 안 되는 것과 같은 뜻 / 옮기기·복사도 안 함)
 ;  - 너비 = 값 칸 너비 배율 (설정 창 'HUD 너비'와 같은 HudWidthPct) - 끈 거리(논리 px)만큼 값 칸 너비를 늘리거나 줄여 70~200% 5 단위로 맞춤 (HudEdgePct)
 ;    / HUD가 있는 모니터 작업 영역 너비까지만 (HudScreenMaxPct - 설정 창 settings-2와 같은 함수)
 ;  - 끄는 동안: 5% 단위가 바뀔 때만 다시 배치 (HudApplySize - 줄바꿈·높이·깜빡임 막기 그대로, 로그 없이) + 2번 툴팁 'HUD 너비 n%'
-;  - 놓으면 (HudEdgeDone): 바뀌었으면 WidthPct 저장(투명도와 같은 규칙 - HudAlphaShouldSave, 누를 때 값과 비교)·HUD 자리 저장(왼쪽을 끌면 x가 바뀜)
+;  - 놓으면 (HudEdgeDone): 바뀌었으면 WidthPct 저장(누를 때 값과 비교)·HUD 자리 저장(왼쪽을 끌면 x가 바뀜)
 ;    ·설정 창이 열려 있으면 그 슬라이더·숫자도 맞춤 · 로그 'HUD  너비 끌어 바꿈 n%' 한 줄 (숫자만 - 고객 정보 없음)
 ;  - 0.3.0 점검 (wj7oyvy18): edge-1 '숨음' 판정은 F8 숨김 표시(HudHiddenByUser)로·끄는 동안 WM_SETREDRAW 안 씀·걸음(HudEdgeStep) 중 온 뗌·잡기 잃음은 걸음 끝에서 끝냄(저장은 x 옮긴 뒤)
 ;    / edge-2 왼쪽은 x와 크기를 한 번에(HudSetClientSize·HudEdgeAnchor)·끄는 동안 화면 안으로 옮기지 않음 / edge-3 왼쪽 한도 = 누를 때 오른쪽 끝 - 그 모니터 작업 영역 왼쪽
@@ -6405,7 +6393,7 @@ HudEdgeAt(x, cw, zone) => (cw <= zone * 2) ? "" : (x >= 0 && x < zone) ? "L" : (
 ; [너비를 끌어 바꿀 수 있는지] 클릭 통과 끔 + 작업 중 아님 (칸 복사와 같은 '작업 중' 판정 - HudClickCell)
 HudEdgeCan() {
     global IsMacroRunning, IsConfirming, HudClickThrough
-    return !(HudClickThrough || IsMacroRunning || IsConfirming || PopupManager.Busy || KeyQ.starting > 0)
+    return !(HudClickThrough || IsMacroRunning || IsConfirming || PopupManager.Busy || KeyQ.starting > 0 || SetWin.gui != "")   ; 0.6.0: 설정 창이 열려 있으면 끌지 않음 (화면 탭 너비 슬라이더와 어긋나지 않게)
 }
 
 ; [커서 모양] WM_SETCURSOR - HUD 안쪽(HTCLIENT 1)이고 가장자리 위이고 바꿀 수 있으면 ↔ (그 밖은 넘김 - 보통 화살표)
@@ -6472,7 +6460,7 @@ HudEdgeDrag() {
                     HudApplySize(HudFontNow, pct, true)
                 finally
                     HudEdgeAnchor := 0
-                HudTip("HUD 너비 " pct "%", 1500)
+                HudTip("ℹ️ HUD 너비 " pct "%", 1500)
             }
         }
     } finally {
@@ -6482,38 +6470,53 @@ HudEdgeDrag() {
         HudPressEnd()
 }
 
-; [너비 끌기 끝] 누를 때 배율(pct0)과 다르면: WidthPct 저장(HudAlphaShouldSave 규칙)·HUD 자리 저장·설정 창 슬라이더·숫자 맞춤·로그 한 줄 (같으면 아무것도 안 함)
+; [너비 끌기 끝] 누를 때 배율(pct0)과 다르면: WidthPct 저장(0.6.0: 100%면 지움 = 기본값 - 설정 창 [저장]과 같은 규칙)·HUD 자리 저장·로그 한 줄 (같으면 아무것도 안 함)
 HudEdgeDone(pct0) {
-    global HudWidthPct, HudWidthUser, HudIniFile, HudSetPctSl, HudSetPctNum
+    global HudWidthPct, HudWidthUser, HudIniFile
     if (!pct0 || HudWidthPct == pct0)
         return
-    if HudAlphaShouldSave(HudWidthPct, HudWidthUser, pct0) {
-        try {
+    try {
+        if (HudWidthPct == 100) {
+            if FileExist(HudIniFile)   ; 0.6.0 점검 v60-x1
+                IniDelete(HudIniFile, "HUD", "WidthPct")
+        } else
             IniWrite(HudWidthPct, HudIniFile, "HUD", "WidthPct")
-            HudWidthUser := HudWidthPct
-        } catch {
-            NoteWriteFail("HUD 너비")
-        }
+        HudWidthUser := (HudWidthPct == 100) ? 0 : HudWidthPct
+    } catch {
+        NoteWriteFail("HUD 너비")
     }
     SaveHudPosition()
-    if IsObject(HudSetPctSl)
-        try HudSetPctSl.Value := HudWidthPct
-    if IsObject(HudSetPctNum)
-        try HudSetPctNum.Value := HudWidthPct "%"
     try Log("HUD  너비 끌어 바꿈 " HudWidthPct "%")
 }
 
 ; [HUD 툴팁] 0.1.0 점검 press-2 - HUD 칸 복사·설정 창 안내는 2번 툴팁 + 그 번호만 지우는 따로 숨김 타이머
 ;  - 1번 툴팁(Tip)을 쓰면 콜대기·재확인·작업 진행 안내(시간 0 = 계속 보임)가 지워져서 / 위치는 1번처럼 마우스 옆
+;  - 0.6.0 상태 줄 (사용자 선택 2026-11-07): HUD가 보이면 2번 툴팁 대신 상태 줄 (src "hud" - TipSeq를 올리지 않음) -> ms 뒤 바탕 안내 또는 '마지막 결과 흐리게'
+;    (그 사이 Tip이 상태 줄을 덮었으면 HudTipHide는 상태 줄을 건드리지 않음) / 설정 창 안의 안내는 설정 창 아래 안내 줄 (SettingsNote)
 HudTip(msg, ms := 1500) {
-    ToolTip(msg, , , 2)
+    if HudStatusOn() {
+        ToolTip(, , , 2)
+        HudStatusShow(msg, "hud")
+    } else
+        ToolTip(msg, , , 2)
     SetTimer(HudTipHide, -ms)
 }
-HudTipHide() => ToolTip(, , , 2)
+;  - 0.6.0 점검 A3: 덮인 짧은 안내(Tip)의 시간이 남았으면 그 안내를 다시 보임 (남은 시간 뒤 HideTip 타이머가 끝을 맡음)
+HudTipHide() {
+    ToolTip(, , , 2)
+    if (HudStat.src != "hud" || !HudStatusOn())
+        return
+    if (TipBg.tipUntil && A_TickCount < TipBg.tipUntil) {
+        HudStatusShow(TipBg.tipText, "tip")
+        return
+    }
+    if !TipBgShow()
+        HudStatusRest()
+}
 
 ; [HUD 칸 누름 -> 복사] 0.1.0 - 누른 자리(x·y - HUD 안쪽 논리 px)의 칸 글을 클립보드에 (판정은 HudCellHit·HudCopyPlan - 순수 함수)
 ;  - 작업 중(F1~F4 등 IsMacroRunning·확인창 IsConfirming·팝업에서 고른 작업 시작 중 PopupManager.Busy·F키를 넣는 중 KeyQ.starting)이면 넣지 않음
-;    (작업이 클립보드를 백업·사용하는 중이라 - 툴팁 '⏳ 작업 중 - 복사 안 함')
+;    (작업이 클립보드를 백업·사용하는 중이라 - 툴팁 '⚠️ 작업 중 - 복사 안 함')
 ;  - 넣기는 이 스크립트 관례 (빈 값 -> 값 -> ClipWait 1초, 다른 프로그램이 클립보드를 잡으면 대입이 오류라 try) / 못 넣으면 툴팁 '⚠️ 복사 못 함'
 ;  - 로그 'HUD  칸 복사 (전화번호 · 11자)' (칸 이름·글자 수만 - 고객 값 없음) / 툴팁은 2번 (HudTip)
 ;  - 0.1.0 점검 press-1: F2 1부가 끝나 증상 선택을 기다리는 중(Step3Context.chromeHwnd)이면 F2 클립보드 백업도 복사한 값으로 바꿈
@@ -6573,7 +6576,7 @@ HudCellHit(map, x, y) {
 }
 
 ; [HUD 칸 복사 판정] 0.1.0 - 칸 자리 표·누른 칸(HudCellHit)·작업 중인지 -> { text: 넣을 글("" = 안 넣음), tip: 툴팁("" = 없음), name: 칸 이름, log: 남길 로그("" = 없음) } (순수 함수 - t4 10절)
-;  - 칸 아님 -> 아무것도 안 함 / 작업 중 -> '⏳ 작업 중 - 복사 안 함' / 칸을 알 수 없음 -> '⚠️ 칸을 알 수 없음 - 복사 안 함'
+;  - 칸 아님 -> 아무것도 안 함 / 작업 중 -> '⚠️ 작업 중 - 복사 안 함' / 칸을 알 수 없음 -> '⚠️ 칸을 알 수 없음 - 복사 안 함'
 ;  - 값이 빈 칸(HUD에 '-' - 복사 값 "") -> '⚠️ 인입 이름 비어 있음 - 복사 안 함' (개발 결정: 눌린 것을 알 수 있게 짧은 툴팁)
 ;  - 그 밖 -> 칸의 복사 값 + '📋 전화번호 복사' (로그 '칸 복사'는 넣은 뒤 HudClickCell이 남김)
 HudCopyPlan(map, hit, busy) {
@@ -6581,27 +6584,37 @@ HudCopyPlan(map, hit, busy) {
         return { text: "", tip: "", name: "", log: "" }
     label := map[hit.r].label
     if (busy)
-        return { text: "", tip: "⏳ 작업 중 - 복사 안 함", name: "", log: "HUD  작업 중이라 칸 복사 안 함 (" label " 줄)" }
+        return { text: "", tip: "⚠️ 작업 중 - 복사 안 함", name: "", log: "HUD  작업 중이라 칸 복사 안 함 (" label " 줄)" }
     if (hit.c < 0)
         return { text: "", tip: "⚠️ 칸을 알 수 없음 - 복사 안 함", name: "", log: "HUD  누른 칸을 알 수 없음 (" label " 줄)" }
     cell := map[hit.r].cells[hit.c]
     if (cell.copy == "")
         return { text: "", tip: "⚠️ " cell.name " 비어 있음 - 복사 안 함", name: cell.name, log: "" }
-    return { text: cell.copy, tip: "📋 " cell.name " 복사", name: cell.name, log: "" }
+    prev := map[hit.r].HasOwnProp("prev") && map[hit.r].prev   ; 0.6.0 UI/UX H1: 앞 고객 인입 줄 -> 복사는 그대로, 툴팁 '📋 이전 고객 전화번호 복사'
+    return { text: cell.copy, tip: "📋 " (prev ? "이전 고객 " : "") cell.name " 복사", name: cell.name, log: "" }
 }
 
-; [HUD 우클릭] 0.1.0 - HUD를 우클릭해 떼면 HUD 설정 창 (다른 창의 우클릭은 그대로 넘김)
+; [HUD 우클릭] 0.1.0 - HUD를 우클릭해 떼면 설정 창 화면 탭 (0.6.0 - 예전 작은 HUD 설정 창) (다른 창의 우클릭은 그대로 넘김)
 OnHudRButtonUp(wParam, lParam, msg, hwnd) {
     global HudGui
     if (HudGui == "" || hwnd != HudGui.Hwnd)
         return
-    HudSettingsOpen("우클릭")
+    SettingsOpen("우클릭", 1)   ; 0.6.0 통합 설정 창 화면 탭
 }
 
+;  - 0.6.0 확인 점검 z60-f1·r1: 설정 창이 열린 동안 손으로 끌어 놓은 자리는 [취소]가 되돌릴 자리(SetWin.hud0 x·y)로 삼음
+;    ([취소]는 미리 보기(HudKeepOnScreen)가 옮긴 자리만 되돌림 - 손으로 옮긴 자리는 0.5.0처럼 남음)
 OnHudExitSizeMove(wParam, lParam, msg, hwnd) {
     global HudGui
-    if (HudGui != "" && hwnd == HudGui.Hwnd)
-        SaveHudPosition()
+    if (HudGui == "" || hwnd != HudGui.Hwnd)
+        return
+    SaveHudPosition()
+    if (SetWin.gui != "" && IsObject(SetWin.hud0)) {
+        try {
+            WinGetPos(&x, &y, , , HudGui.Hwnd)
+            SetWin.hud0.x := x, SetWin.hud0.y := y
+        }
+    }
 }
 
 SaveHudPosition() {
@@ -6636,7 +6649,7 @@ HudPosOnScreen(x, y) {
 ;    · 선입력 키 단축키 스레드가 작업 스레드의 HudLayout 도중에 끼어들 수 있음 -> 그리는 몇 ms 동안만 끼어들기를 막고, 부른 스레드의 원래 값으로 되돌림
 ;      (되돌리지 않으면 작업 스레드 전체가 Critical이 되어 Esc 비상 중지가 끼어들지 못함)
 UpdateHud() {
-    global HudGui, HudWidth
+    global HudGui, HudWidth, HudClickBar
     if (HudGui == "")
         return
     prevCrit := A_IsCritical
@@ -6644,6 +6657,7 @@ UpdateHud() {
     try {
         h := HudLayout()
         HudSetClientSize(HudWidth, h)
+        try HudClickBar.Move(0, 0, 3, h)   ; 0.6.0 UI/UX H3: 클릭 통과 띠도 HUD 높이에 맞춤 (줄바꿈·글자 크기로 높이가 바뀜 - 검증 의견)
     } catch Any as e {
         try Log("HUD  줄 그리기 오류: " e.Message)
     } finally {
@@ -6666,7 +6680,7 @@ HudSetClientSize(w, h) {
         WinMove(, , nw, nh, HudGui.Hwnd)
 }
 
-; [HUD 줄 글] 7.6.0 (사용자 2026-10-27) - 전역 값 -> HUD 줄 배열 [{ label, text, filled[, labelColor, parts] }] (순수 함수 - 화면 없이 시험, t4 10절)
+; [HUD 줄 글] 7.6.0 (사용자 2026-10-27) - 전역 값 -> HUD 줄 배열 [{ label, text, filled[, labelColor, cells] }] (순수 함수 - 화면 없이 시험, t4 10절)
 ;  - 줄 1 '인입': 이름 | 전화번호 | 인입유형('ARS 구분') - F1 고객정보 기록 때 채워짐
 ;  - 줄 2 'CSMS': CSMS 이름 | 계약자 / CSMS 이름 | 휴대폰번호 | 실사용자 - F1 CSMS 결과 (0.4.0: 맨 끝 ' | 1985-01-01'·' | 123-45-67890' - 생년월일·사업자번호, HudBirthView)
 ;    · 0.0.1 (사용자 2026-11-02): 계약번호·제품군(괄호)을 HUD에서 뺌 (값·F2·물결 메뉴·붙여넣기는 그대로 - 보이는 것만)
@@ -6674,22 +6688,22 @@ HudSetClientSize(w, h) {
 ;    · 개발 결정: 실사용자인데 번호를 못 읽었으면 '이름 | - | 실사용자' / 종류를 모르면(빈 값) '이름 | -' (예전처럼 이름 | 종류 두 칸)
 ;  - 줄 3 '주소': 실사용자 주소 (F1 CSMS 결과) - 길면 HUD가 값 칸 안에서 줄을 바꿈 (HudLayout)
 ;  - 빈 값은 '-' / 칸 사이는 ' | ' / 값 안 줄바꿈·탭·빈칸 여럿은 빈칸 하나 (OneLineText)
-;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 하늘색 4FC3F7)
-;  - parts(선택 - 0.0.1): 줄 안 색 조각 [{ t, color? }] - 이어 붙이면 text와 똑같음 / color 없는 조각은 줄 기본색(흰색·회색) / 색 조각이 없는 줄은 parts 없음 (HudPartsRow)
-;    · 0.3.0: 그리기는 칸(cells)의 color로 (HudLayout - 칸 단위 줄바꿈) / parts는 같은 색을 줄 글로 보이는 요약 (t4 색 시험이 봄)
+;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 UiCol.HudLabel - 0.6.0 디자인 A, 예전 하늘색 4FC3F7) · labelBold(선택): 굵은 이름표 (노랑 '선입력'·'이전')
+;  - 색: 칸(cells)의 color (0.3.0부터 HudLayout이 칸 색으로 그림 - 칸 단위 줄바꿈) / color 없는 칸은 줄 기본색(흰색·회색)
+;    · (0.6.0 전반 점검 B5: 0.0.1의 줄 색 조각 parts·HudPartsRow를 뺌 - 시험만 읽었음 / 줄 글 text = 칸 글을 ' | '로 이은 것, HudCellsJoin)
 ;  - 줄 4 '선입력' (7.7.0 사용자 2026-10-27 - HUD 점검 H12): 남은 선입력 키가 있을 때만 'F1 → F4 → F3' (라벨 노랑 FFD54F - 추천 메뉴 [F4] 줄과 같은 색)
 ;    · 다 쓰거나 취소되면 줄이 사라지고 HUD가 원래 높이로 (라벨 '선입력' 폭: 맑은 고딕 10 굵게 39px < 라벨 칸 44px - 개발 PC GDI 잼 2026-10-27)
 ;  - HUD 개선 (사용자 선택 2026-10-27 - 보이는 것만, 붙이는 값은 그대로):
 ;    · H6: 인입 줄 전화번호만 하이픈으로 보임 (HudPhone - 물결 메뉴 [F2] 미리보기·붙이는 값은 숫자만 그대로) / 0.0.1 CSMS 줄 휴대폰번호도
 ;    · H7: ARS 본인확인 고객(CurrentArsVerified)이면 인입 줄 이름 뒤 '(확인)' (7.8.0 점검 gap3: 이름을 못 읽었으면 '(확인)'만)
-;    · H3: filled = 그 줄에 값이 하나라도 있는지 (모든 칸 '-'면 false -> HudLayout이 값 칸 글을 회색 777777로 - 색 조각은 제 색 그대로)
+;    · H3: filled = 그 줄에 값이 하나라도 있는지 (모든 칸 '-'면 false -> HudLayout이 값 칸 글을 회색으로 - 색 있는 칸은 제 색 그대로 / 0.6.0 디자인 A: 회색 UiCol.HudEmpty 7A8089, 줄에 값이 있어도 '-' 칸은 회색 - HudEmptyGray)
 ;  - 색 글자 (0.0.1 사용자 2026-11-02 '다를 때만 주황' -> 0.2.2 사용자 2026-11-06 아래 표로 바뀜 - 굵기·글꼴은 줄 그대로, 색만):
 ;    · 0.2.2 사용자 요청 2026-11-06: 'CSMS 이름이 인입 이름과 같고 인입이 빨간색인 경우 CSMS도 빨간색으로 표시해 줘'
 ;      + '주황은 빨강과 차이가 적어 시인성 좋게' + '확인 안 됨 + 같음을 둘 다 초록으로'
 ;      (본인확인 + 이름 다름의 CSMS 색은 사용자가 답하지 않아 노랑으로 정함 - 조정자 추천, 견본: 바탕 141414·라벨 4FC3F7·값 흰색)
 ;    · 표 (인입 이름 부분 = '홍길동(확인)' 또는 '(확인)' - '(확인)'도 이름과 같은 색 / CSMS 줄 이름):
-;        본인확인(CurrentArsVerified) + 두 이름 같음  -> 인입 빨강 FF5252 · CSMS 빨강 FF5252
-;        본인확인 + 두 이름 다름                      -> 인입 빨강 FF5252 · CSMS 노랑 FFD740 (0.0.1~0.2.1 주황 FFA726)
+;        본인확인(CurrentArsVerified) + 두 이름 같음  -> 인입 빨강 · CSMS 빨강 (빨강 = UiCol.HudNameRed FF6B6B - 0.6.0 디자인 A, 예전 FF5252)
+;        본인확인 + 두 이름 다름                      -> 인입 빨강 · CSMS 노랑 FFD740 (0.0.1~0.2.1 주황 FFA726)
 ;        본인확인 아님 + 두 이름 같음                 -> 인입 초록 69F0AE · CSMS 초록 69F0AE
 ;        본인확인 아님 + 두 이름 다름                 -> 인입 기본색(흰색) · CSMS 노랑 FFD740
 ;        한쪽 이름이 빔(CSMS 조회 전·결과 없음 등)    -> 같음/다름 판정 없음: 인입은 본인확인이면 빨강 아니면 기본색 · CSMS 기본색
@@ -6697,14 +6711,18 @@ HudSetClientSize(w, h) {
 ;    · 그 밖(전화번호·' | '·인입유형·계약자·실사용자·주소 줄 등)은 지금 색 규칙 그대로 / 0.3.0: 칸을 넘으면 칸 단위로 줄바꿈 (색 그대로 - HudLayout·HudFlow)
 ;    · 0.0.1 때 '같으면 녹색'을 뺀 까닭(평소 대부분 줄이 녹색이라 눈에 안 띔·빨강과 녹색을 함께 쓰면 색각이 약한 사람이 구별하기 어려움 - 사용자 2026-11-02)은
 ;      0.2.2에서 사용자가 다시 정함 ('확인 안 됨 + 같음을 둘 다 초록으로' - 본인확인 + 같음은 빨강이라 빨강·초록이 한 줄에 함께 나오지는 않음)
-;  - cells (0.1.0 사용자 2026-11-02 - 칸을 누르면 클립보드로): 줄의 칸 [{ t: 보이는 글, copy: 넣을 글, name: 칸 이름 }] - t를 ' | '로 이으면 text와 똑같음
+;  - cells (0.1.0 사용자 2026-11-02 - 칸을 누르면 클립보드로): 줄의 칸 [{ t: 보이는 글, copy: 넣을 글, name: 칸 이름[, color] }] - t를 ' | '로 이은 것이 text (HudCellsJoin)
 ;    · 인입 줄: 인입 이름('(확인)'을 뺀 이름만) · 전화번호(숫자만 - 물결 메뉴 [F2]와 같은 값) · 인입유형
 ;    · CSMS 줄: CSMS 이름 · (실사용자면) 계약자 전화번호(숫자만 - [F4]와 같은 값) · CSMS 구분(계약자/실사용자) / 주소 줄: 주소 하나 (보이는 그대로 - 한 줄로 고른 값)
 ;    · 빈 값('-')은 copy가 "" (HudCopyPlan이 복사하지 않음) / '선입력' 줄은 cells 없음 (복사 안 함)
+;  - 0.6.0 UI/UX H1 (사용자 선택 2026-11-07): '인입' 줄이 앞 고객 값이면(HudInPrev - F1이 새 고객을 읽는 동안·그 전에 멈춘 뒤) 이름표 '이전'(노랑 UiCol.HudPrevLabel)
+;    + 값·' | '를 모두 회색(UiCol.HudPrevValue - 위 이름 색 표보다 먼저) + row.prev (HudCopyPlan 복사 툴팁에 '이전 고객') / 값이 하나도 없으면 '인입' 그대로
+;    · 예: '이전  홍길동 | 010-1234-5678 | 렌탈해지' (모두 회색) / 복사 값은 그대로
 HudRows() {
     global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, CurrentArsVerified
-    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate
-    static red := "FF5252", yellow := "FFD740", green := "69F0AE"   ; 0.2.2 (위 표 - 주황 FFA726은 노랑으로 바뀜)
+    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, HudInPrev
+    static yellow := "FFD740", green := "69F0AE"   ; 0.2.2 (위 표 - 주황 FFA726은 노랑으로 바뀜)
+    red := UiCol.HudNameRed                          ; 0.6.0 디자인 A (사용자 승인 2026-11-07): 빨강 FF5252 -> FF6B6B (조금 밝게 - 위 표의 빨강)
     name := OneLineText(CurrentCustomerName)
     ; 7.8.0 점검 gap3: 이름을 못 읽었어도 ARS 본인확인이면 '(확인)'만 (7.7.x까지는 업무.txt 첫 줄에 '(확인)'만이라도 적었음)
     nameShown := (name != "") ? name (CurrentArsVerified ? "(확인)" : "") : (CurrentArsVerified ? "(확인)" : "-")
@@ -6715,50 +6733,53 @@ HudRows() {
     namesSame := HudNamesSame(CurrentCustomerName, CurrentCsmsName), namesDiffer := HudNamesDiffer(CurrentCustomerName, CurrentCsmsName)   ; 둘 다 비지 않았을 때만 참
     inColor := CurrentArsVerified ? red : namesSame ? green : ""                                  ; 0.2.2 인입 이름 부분
     csmsColor := namesDiffer ? yellow : namesSame ? (CurrentArsVerified ? red : green) : ""        ; 0.2.2 CSMS 이름
-    r := HudPartsRow("인입", [{ t: nameShown, color: inColor }
-            , { t: " | " phoneT " | " typeT }]
-        , HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType))
-    r.cells := [{ t: nameShown, copy: name, name: "인입 이름", color: inColor }                  ; '(확인)'을 뺀 이름만 / color: 0.3.0 그리기 (HudLayout이 칸 색으로 그림 - parts와 같은 색)
+    r := { label: "인입", filled: HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType) }
+    r.cells := [{ t: nameShown, copy: name, name: "인입 이름", color: inColor }                  ; '(확인)'을 뺀 이름만 / color: 0.3.0 그리기 (HudLayout이 칸 색으로 그림)
               , { t: phoneT, copy: OneLineText(CurrentPhoneNumber), name: "전화번호" }           ; 숫자만 (물결 메뉴 [F2]와 같은 값 - 보이는 하이픈 없이)
               , { t: typeT, copy: OneLineText(CurrentArsType), name: "인입유형" }]
+    r.text := HudCellsJoin(r.cells)
+    if (HudInPrev && r.filled) {   ; 0.6.0 H1: 앞 고객 인입 줄 (값이 있을 때만)
+        r.label := "이전", r.labelColor := UiCol.HudPrevLabel, r.labelBold := true, r.valColor := UiCol.HudPrevValue, r.prev := true   ; (디자인 A: 노랑 이름표는 굵게 그대로)
+        for c in r.cells
+            c.color := UiCol.HudPrevValue
+    }
+    HudEmptyGray(r.cells)
     rows.Push(r)
-    bv := HudBirthView(CurrentBirthDate)   ; 0.4.0 CSMS 줄 맨 끝 생년월일·사업자번호 (없으면 0 - 조각 없음)
-    r := HudPartsRow("CSMS", [{ t: csmsT, color: csmsColor }
-            , { t: ((kind == "실사용자") ? " | " cPhoneT : "") " | " kindT (bv ? " | " bv.t : "") }]
-        , HudAnyVal(CurrentCsmsName, CurrentCsmsKind))   ; (번호는 종류가 '실사용자'일 때만 보이므로 종류로 셈)
+    bv := HudBirthView(CurrentBirthDate)   ; 0.4.0 CSMS 줄 맨 끝 생년월일·사업자번호 (없으면 0 - 칸 없음)
+    r := { label: "CSMS", filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind) }   ; (번호는 종류가 '실사용자'일 때만 보이므로 종류로 셈)
     r.cells := [{ t: csmsT, copy: OneLineText(CurrentCsmsName), name: "CSMS 이름", color: csmsColor }]
     if (kind == "실사용자")
         r.cells.Push({ t: cPhoneT, copy: OneLineText(CurrentCsmsPhone), name: "계약자 전화번호" })   ; 숫자만 (물결 메뉴 [F4]와 같은 값)
     r.cells.Push({ t: kindT, copy: kind, name: "CSMS 구분" })
     if (bv)
         r.cells.Push({ t: bv.t, copy: bv.copy, name: bv.name })   ; 0.4.0 숫자만 복사 ('📋 생년월일 복사'·'📋 사업자번호 복사')
+    r.text := HudCellsJoin(r.cells)
+    HudEmptyGray(r.cells)
     rows.Push(r)
-    rows.Push({ label: "주소", text: addrT, filled: HudAnyVal(CurrentCsmsAddr), cells: [{ t: addrT, copy: OneLineText(CurrentCsmsAddr), name: "주소" }] })
-    if (KeyQ.list.Length)   ; 7.7.0 선입력: 남은 키가 있을 때만 (0.1.0: 칸 없음 - 누르면 복사 안 함)
-        rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F" })
+    r := { label: "주소", text: addrT, filled: HudAnyVal(CurrentCsmsAddr), cells: [{ t: addrT, copy: OneLineText(CurrentCsmsAddr), name: "주소" }] }
+    HudEmptyGray(r.cells)
+    rows.Push(r)
+    if (KeyQ.list.Length)   ; 7.7.0 선입력: 남은 키가 있을 때만 (0.1.0: 칸 없음 - 누르면 복사 안 함) / 0.6.0 디자인 A: 노랑 이름표는 굵게 그대로 (labelBold)
+        rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F", labelBold: true })
     return rows
 }
 
-; [HUD 색 조각 줄] 0.0.1 - 조각 [{ t, color? }]를 이어 줄 하나로 { label, text, filled[, parts] } (순수 함수 - t4 10절)
-;  - color가 비거나 없는 조각은 줄 기본색 / 이웃한 같은 색 조각은 하나로 합침 (글 칸 수를 줄임)
-;  - 색 있는 조각이 하나도 없으면 parts를 넣지 않음 (HudLayout이 예전처럼 값 칸 하나에 그림)
-HudPartsRow(label, pieces, filled) {
-    text := "", parts := [], colored := false
-    for p in pieces {
-        c := p.HasOwnProp("color") ? p.color : ""
-        text .= p.t
-        if (c != "")
-            colored := true
-        last := parts.Length ? parts[parts.Length] : 0
-        if (last && (last.HasOwnProp("color") ? last.color : "") == c)
-            last.t .= p.t
-        else
-            parts.Push((c != "") ? { t: p.t, color: c } : { t: p.t })
-    }
-    row := { label: label, text: text, filled: filled }
-    if (colored)
-        row.parts := parts
-    return row
+; [빈 값 회색] 0.6.0 디자인 A (사용자 승인 2026-11-07 - 7.6.0 H3 '값이 하나라도 있으면 흰색' 규칙을 바꿈): 보이는 글이 '-'인 칸은 그 줄에 값이 있어도 회색 UiCol.HudEmpty
+;  - 색이 이미 정해진 칸(앞 고객 '이전' 줄 회색)은 그대로 / 복사 값은 그대로 ("" - 누르면 '비어 있음')
+HudEmptyGray(cells) {
+    for c in cells
+        if (c.t == "-" && (!c.HasOwnProp("color") || c.color == ""))
+            c.color := UiCol.HudEmpty
+}
+
+; [HUD 칸 글 잇기] 칸 [{ t, … }]의 보이는 글을 ' | '로 이음 = 줄 글 text (순수 함수 - t4 10절)
+;  - 0.6.0 전반 점검 B5 (사용자 2026-11-07 '추천대로'): 예전 HudPartsRow(색 조각 parts + text)를 뺌 - 0.3.0부터 그리기는 칸(cells) 색으로 하고 parts는 시험만 읽었음
+;    (인입·CSMS 줄의 글·색을 조각과 칸에 두 번 적던 것을 칸 한 벌로 - 줄 글 text는 너비를 못 잴 때의 대비 길·HudText 시험이 씀)
+HudCellsJoin(cells) {
+    s := ""
+    for c in cells
+        s .= ((A_Index > 1) ? " | " : "") c.t
+    return s
 }
 
 ; [HUD 이름 다름] 0.0.1 - 두 이름이 모두 비지 않았고 다른지 (한 줄로 고른 뒤 빈칸을 모두 지우고 비교 - 개발 결정, 순수 함수) - CSMS 이름 노랑 (0.2.2 - 예전 주황)
@@ -6829,15 +6850,16 @@ HudPhone(p) {
 ; [한 줄 글] 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로, 앞뒤 빈칸 지움 (7.6.0 - HUD 칸·CSMS 이름·주소 저장)
 OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
 
-; [HUD 줄 배치] 7.6.0 (사용자 2026-10-27) - HudRows의 줄마다 라벨 칸(왼쪽, 하늘색 굵게 - 7.7.0 '선입력' 줄은 노랑)·값 칸(오른쪽, 흰색 굵게, 왼쪽 맞춤)을 놓음
+; [HUD 줄 배치] 7.6.0 (사용자 2026-10-27) - HudRows의 줄마다 라벨 칸(왼쪽 - 0.6.0 디자인 A: 작은 글자·보통 굵기 86A9C1·세로 가운데 / '선입력'·'이전'은 노랑 굵게)·값 칸(오른쪽, 흰색 굵게, 왼쪽 맞춤)을 놓음
+;  - 0.6.0 상태 줄: 맨 아래에 상태 줄 (HudStatusDraw - 반환 높이에 더함)
 ;  - 반환: HUD 전체 높이 (논리 px) / 글 칸은 줄 수만큼 처음 한 번 만들고(HudRowCtrls) 다음부터는 글·자리만 바꿈 / 줄이 줄면 남는 칸은 숨김
 ;  - 글 칸은 '&'를 그대로 보임 (SS_NOPREFIX 0x80) / 글 칸에 SS_NOTIFY가 없어 클릭은 HUD 창으로 감 (끌어 옮기기 그대로)
-;  - 자리(논리 px - 화면 배율 100% 기준, Gui가 배율만큼 키움): HudDims (글자 10일 때 위아래 여백 6 · 라벨 칸 x10 너비 44 · 값 칸 x58 너비 372 · 줄 사이 3)
-;    · 7.7.2: 글자 크기 HudFontNow에 맞춰 같은 비율 / 0.3.0: 값 칸 너비만 HUD 설정 창 너비 배율(HudWidthPct)을 곱함
+;  - 자리(논리 px - 화면 배율 100% 기준, Gui가 배율만큼 키움): HudDims (0.6.0 여백 줄임: 글자 14일 때 위아래 여백 6 · 라벨 칸 x10 너비 48 · 값 칸 x64 너비 542 · 줄 사이 4 / 아래 상태 줄)
+;    · 7.7.2: 글자 크기 HudFontNow에 맞춰 같은 비율 / 0.3.0: 값 칸 너비만 설정 창 화면 탭 너비 배율(HudWidthPct)을 곱함
 ;  - 0.3.0 (사용자 2026-11-06 '줄였을 때 줄바꿈도 자동으로' · '이름이 아주 긴 외국인 - 필요하면 자동 줄바꿈' · '높이는 글자 크기에 맞춰 자동으로'):
 ;    · 모든 줄을 칸(HudRows cells - 이름·전화번호·인입유형/종류·주소) 단위 조각으로 값 칸 안에 흘려 놓음 (HudFlow - 넘치면 칸 단위로 다음 줄, 칸 하나가
 ;      값 칸보다 길면 그 칸 안에서 띄어쓰기·글자 단위로 나눔) -> 조각마다 글 칸 하나 (HudRowCtrls [5], 줄을 바꾸지 않는 칸 0x8C)
-;    · 색: 칸의 color (HudRows 0.2.2 표 - 이름 칸) / 없으면 줄 기본색 (값 있음 흰색 / 줄 전체가 비면 회색 777777 - H3) / ' | '는 늘 기본색
+;    · 색: 칸의 color (HudRows 0.2.2 표 - 이름 칸) / 없으면 줄 기본색 (값 있음 흰색 / 줄 전체가 비면 회색 - H3) / 0.6.0 디자인 A: ' | '는 늘 UiCol.HudSep 보통 굵기, 이름표는 작은 글자·보통 굵기 86A9C1 (노랑 이름표는 굵게)
 ;      -> 0.0.1~0.2.2의 '색 글자 줄이 칸을 넘으면 그 줄만 한 칸 기본색으로'(HudNoFitLogText)는 뺌 (줄바꿈으로 - 색 그대로)
 ;    · 줄 높이 lineH = 글꼴로 잰 한 줄 높이 (HudTextH '-' - 글자 크기를 바꾸면 따라 바뀜) / 그 줄 높이 = 줄 수 x lineH / 라벨은 첫 줄 높이에 맞춤
 ;    · 줄 수가 바뀌어 2줄 이상이 된 때만 로그 'HUD  줄바꿈 (인입 줄 2줄)' (줄 이름·줄 수만 - 고객 값 없음, HudWrapLogText)
@@ -6853,26 +6875,31 @@ HudLayout() {
     padX := d.padX, padY := d.padY, labW := d.labW, gap := d.gap, valX := d.valX, valW := d.valW
     rows := HudRows()
     while (HudRowCtrls.Length < rows.Length) {   ; 줄 글 칸을 줄 수만큼 처음 한 번 만듦 (자리는 아래에서 정함)
-        HudGui.SetFont("s" HudFontNow " bold c4FC3F7", "Malgun Gothic")
-        lab := HudGui.Add("Text", "x" padX " y" padY " w" labW " +0x80")
+        ; 0.6.0 디자인 A: 이름표는 작은 글자(labPt)·보통 굵기·회청색 + 세로 가운데 (SS_CENTERIMAGE 0x200 - 한 줄 높이 lineH 안)
+        HudGui.SetFont("s" d.labPt " norm c" UiCol.HudLabel, "Malgun Gothic")
+        lab := HudGui.Add("Text", "x" padX " y" padY " w" labW " +0x280")
         HudGui.SetFont("s" HudFontNow " bold cWhite", "Malgun Gothic")
         val := HudGui.Add("Text", "x" valX " y" padY " w" valW " +0x80")
-        HudRowCtrls.Push([lab, val, "White", "4FC3F7", [], []])   ; [3] 값 칸 글색 (7.6.0 H3 - 흰색으로 만듦) / [4] 라벨 글색 (7.7.0 - 하늘색으로 만듦)
-                                                                  ; [5] 조각 글 칸들 / [6] 그 글색들 (0.0.1 - 필요할 때 만듦, 0.3.0 모든 줄)
+        HudRowCtrls.Push([lab, val, "White", UiCol.HudLabel, [], [], false, []])   ; [3] 값 칸 글색 (7.6.0 H3 - 흰색으로 만듦) / [4] 라벨 글색 (7.7.0)
+                                                                                 ; [5] 조각 글 칸들 / [6] 그 글색들 (0.0.1 - 필요할 때 만듦, 0.3.0 모든 줄)
+                                                                                 ; [7] 라벨 굵게인지 / [8] 조각마다 굵게인지 (0.6.0 디자인 A must_fix - 다시 쓰는 칸이 색과 굵기를 함께 기억)
     }
     y := padY
     for i, row in rows {
-        lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2], pcs := HudRowCtrls[i][5], pcols := HudRowCtrls[i][6]
+        lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2], pcs := HudRowCtrls[i][5], pcols := HudRowCtrls[i][6], pbold := HudRowCtrls[i][8]
         lineH := HudTextH(val, "-", valW)
-        ; 7.7.0 (사용자 2026-10-27): 줄마다 라벨 글색 (row.labelColor - 없으면 하늘색 4FC3F7 / '선입력' 줄은 노랑) - 색이 바뀔 때만 글꼴을 다시 정함
-        wantLab := row.HasOwnProp("labelColor") ? row.labelColor : "4FC3F7"
-        if (HudRowCtrls[i][4] != wantLab) {
-            lab.SetFont("c" wantLab)
-            HudRowCtrls[i][4] := wantLab
+        ; 7.7.0 (사용자 2026-10-27): 줄마다 라벨 글색 (row.labelColor - 없으면 기본 이름표 색 / '선입력' 줄은 노랑) - 색·굵기가 바뀔 때만 글꼴을 다시 정함
+        ;  - 0.6.0 디자인 A: 기본 이름표 86A9C1 보통 굵기 / 노랑 이름표('선입력'·'이전' - row.labelBold)는 지금처럼 굵게, 같은 크기 (경고 뜻 - 사용자 선택)
+        wantLab := row.HasOwnProp("labelColor") ? row.labelColor : UiCol.HudLabel
+        wantLabBold := row.HasOwnProp("labelBold") && row.labelBold
+        if (HudRowCtrls[i][4] != wantLab || HudRowCtrls[i][7] != wantLabBold) {
+            lab.SetFont((wantLabBold ? "bold" : "norm") " c" wantLab)
+            HudRowCtrls[i][4] := wantLab, HudRowCtrls[i][7] := wantLabBold
         }
         lab.Value := row.label
-        ; 7.6.0 H3 (사용자 2026-10-27): 값이 하나도 없는 줄(모든 칸 '-')은 값 칸 글을 회색 777777, 하나라도 있으면 흰색 (색만 - 굵기·크기는 그대로)
-        want := (!row.HasOwnProp("filled") || row.filled) ? "White" : "777777"
+        ; 7.6.0 H3 (사용자 2026-10-27): 값이 하나도 없는 줄(모든 칸 '-')은 값 칸 글을 회색, 하나라도 있으면 흰색 (색만 - 굵기·크기는 그대로)
+        ;  - 0.6.0 UI/UX H1: row.valColor가 있으면 그 색 (앞 고객 '이전' 줄) / 0.6.0 디자인 A: 회색 777777 -> UiCol.HudEmpty 7A8089 (빈 칸 '-'는 HudRows가 칸마다 회색)
+        want := row.HasOwnProp("valColor") ? row.valColor : (!row.HasOwnProp("filled") || row.filled) ? "White" : UiCol.HudEmpty
         cells := row.HasOwnProp("cells") ? row.cells : []
         flow := HudFlow(HudRowUnits(row), valW, HudTextW.Bind(val))
         if ((logText := HudWrapLogText(row.label, flow.lines, wrapLogged, flow.ok)) != "")   ; (점검 layout-1: 너비 못 잼도 한 줄)
@@ -6882,13 +6909,16 @@ HudLayout() {
             while (pcs.Length < segs.Length) {   ; 이 줄에 조각 칸이 모자라면 만듦 (처음 한 번 - 다음부터 다시 씀)
                 HudGui.SetFont("s" HudFontNow " bold cWhite", "Malgun Gothic")
                 pcs.Push(HudGui.Add("Text", "x" valX " y" y " w" valW " +0x8C Hidden"))
-                pcols.Push("White")
+                pcols.Push("White"), pbold.Push(true)
             }
             for k, sg in segs {
-                c := (sg.color != "") ? sg.color : want
-                if (pcols[k] != c) {
-                    pcs[k].SetFont("c" c)
-                    pcols[k] := c
+                ; 0.6.0 디자인 A: 칸 사이 ' | '는 UiCol.HudSep 보통 굵기 / 칸 글은 칸 색(없으면 줄 기본색) 굵게 - 색·굵기 둘 다 기억해 바뀔 때만 SetFont (must_fix)
+                isSep := (sg.HasOwnProp("sep") && sg.sep > 0)
+                c := isSep ? UiCol.HudSep : (sg.color != "") ? sg.color : want
+                b := !isSep
+                if (pcols[k] != c || pbold[k] != b) {
+                    pcs[k].SetFont((b ? "bold" : "norm") " c" c)
+                    pcols[k] := c, pbold[k] := b
                 }
                 lineEnd := (k == segs.Length || segs[k + 1].line != sg.line)   ; 그 줄 마지막 조각은 값 칸 끝까지 (잰 너비 반올림으로 끝 글자가 잘리지 않게)
                 pcs[k].Value := sg.t
@@ -6912,7 +6942,8 @@ HudLayout() {
         lab.Move(padX, y, labW, lineH)
         lab.Visible := true
         cellMap.Push({ label: row.label, top: y, bottom: y + h, valX: valX, valW: valW, cells: cells
-            , rects: HudCellRects(flow, valW, lineH, cells.Length, h) })   ; 0.1.0 칸 자리 (0.3.0 조각 자리)
+            , rects: HudCellRects(flow, valW, lineH, cells.Length, h)   ; 0.1.0 칸 자리 (0.3.0 조각 자리)
+            , prev: row.HasOwnProp("prev") && row.prev })            ; 0.6.0 H1: 앞 고객 줄 (복사 툴팁에 '이전 고객')
         heights.Push(h)
         y += h + gap
     }
@@ -6923,28 +6954,322 @@ HudLayout() {
         for pc in c[5]
             pc.Visible := false
     }
-    return HudTotalH(HudFontNow, heights)   ; (= y - gap + padY)
+    ; 0.6.0 상태 줄 (사용자 선택 2026-11-07): 줄들 아래(= y - gap + padY)에 상태 줄을 놓고 그 높이를 더함 (HudStatusDraw - 상태 줄은 칸 자리 표에 없어 눌러도 복사 안 함)
+    ;  - 0.6.0 점검 C4: 상태 줄 그리기 오류는 여기서 잡아 HUD 줄은 그대로 (상태 줄 높이 0 - 이 실행 동안 툴팁 길, HudStatusBroken)
+    stTop := HudTotalH(HudFontNow, heights), stH := 0
+    if !HudStat.broken {
+        try stH := HudStatusDraw(stTop)
+        catch Any as e
+            HudStatusFallback(e)   ; (점검 F3: 그때 보이던 안내도 툴팁으로 대신)
+    }
+    return HudTotalH(HudFontNow, heights, stH)
 }
 
-; [HUD 크기] 0.3.0 - 글자 크기(font)·값 칸 너비 배율(pct %) -> 자리 { padX, padY, labW, gap, valX, valW, width, lineH } (논리 px - 순수 함수, t4)
-;  - 7.7.2 비율 그대로 (글자 10일 때 여백 6·라벨 칸 x10 너비 44·값 칸 x58·전체 440) / 값 칸 너비만 배율 (100% = 7.7.2 너비 - 글자를 바꿔도 배율 유지)
-;  - lineH = 한 줄 높이 어림값 (18 x 글자 비율 - 글꼴로 못 잴 때 HudTextH가 쓰는 값과 같음) / 높이는 글자 크기로만 (너비 배율은 높이를 바꾸지 않음)
+; [HUD 크기] 0.3.0 - 글자 크기(font)·값 칸 너비 배율(pct %) -> 자리 { padX, padY, labW, gap, valX, valW, width, lineH, labPt, stPadT, stPadB, stGap } (논리 px - 순수 함수, t4)
+;  - 전체 너비는 7.7.2 규칙 그대로 (글자 10일 때 440 - 글자 비율) / 값 칸 너비만 배율 (100% = 7.7.2 너비 - 글자를 바꿔도 배율 유지)
+;  - 0.6.0 디자인 A + 여백 줄임 (사용자 선택 2026-11-07): 글자 14 기준 양옆 14 -> 10 · 위아래 8 -> 6 · 이름표 칸 62 -> 48 · 이름표~값 6 · 줄 사이 4 (모두 글자 비율)
+;    · 이름표 글자 labPt = Min(글자, Max(9, Round(글자 x 0.8))) 보통 굵기 (글자 8이면 8 - 9보다 작게는 안 줄임, 값 글자보다 크지 않음)
+;    · 이름표 칸은 '선입력'(굵게 - 가장 긴 이름표)이 안 잘리게 Max(글자 비율, 4 x labPt + 4) (개발 PC GDI 잼 2026-11-07: 맑은 고딕 굵게 '선입력' = 8pt 33·9pt 36·11pt 45·19pt 75px
+;      -> 4 x labPt + 1~3 / 글자 8~13·15~17·22에서 비율보다 넓어짐 - 시험 t4가 글자 8~24 모두 잰 너비와 비교)
+;    · 그 너비만큼 값 칸이 넓어짐 (전체 너비는 그대로)
+;  - 상태 줄 (0.6.0 사용자 선택 '툴팁 -> HUD 상태 줄'): 위 여백 stPadT 3 · 아래 stPadB 4 · 기호·[작업]·글 사이 stGap 6 (글자 14 기준 - 글자 비율, 아래 한도 2·3·4)
+;  - lineH = 한 줄 높이 어림값 (18 x 글자/10 - 글꼴로 못 잴 때 HudTextH가 쓰는 값과 같음) / 높이는 글자 크기로만 (너비 배율은 높이를 바꾸지 않음)
 HudDims(font, pct) {
-    f := font / 10
-    padX := Round(10 * f), padY := Round(6 * f), labW := Round(44 * f), gap := Round(3 * f)
-    valX := padX + labW + Round(4 * f)
-    valW := Round((Round(440 * f) - valX - padX) * pct / 100)
-    return { padX: padX, padY: padY, labW: labW, gap: gap, valX: valX, valW: valW, width: valX + valW + padX, lineH: Round(18 * f) }
+    f := font / 14
+    labPt := Min(font, Max(9, Round(font * 0.8)))
+    padX := Round(10 * f), padY := Round(6 * f), labW := Max(Round(48 * f), 4 * labPt + 4), gap := Round(4 * f)
+    valX := padX + labW + Round(6 * f)
+    valW := Round((Round(440 * font / 10) - valX - padX) * pct / 100)
+    return { padX: padX, padY: padY, labW: labW, gap: gap, valX: valX, valW: valW, width: valX + valW + padX, lineH: Round(18 * font / 10)
+           , labPt: labPt, stPadT: Max(2, Round(3 * f)), stPadB: Max(3, Round(4 * f)), stGap: Max(4, Round(6 * f)) }
 }
 
-; [HUD 전체 높이] 0.3.0 - 글자 크기·줄마다 높이(줄 수 x 한 줄 높이) -> HUD 전체 높이 = 위아래 여백 + 줄 높이 합 + 줄 사이 (논리 px - 순수 함수, t4 / HudLayout 반환)
+; [HUD 전체 높이] 0.3.0 - 글자 크기·줄마다 높이(줄 수 x 한 줄 높이)·상태 줄 높이 -> HUD 전체 높이 = 위아래 여백 + 줄 높이 합 + 줄 사이 + 상태 줄 (논리 px - 순수 함수, t4 / HudLayout 반환)
 ;  - 글자 크기가 바뀌면 여백·줄 사이·한 줄 높이가 함께 바뀜 (너비 배율은 높이에 안 들어감 - 줄바꿈으로 줄 수가 늘 때만 높아짐)
-HudTotalH(font, heights) {
+;  - 0.6.0 상태 줄: statusH = 맨 아래 상태 줄 높이 (위 선 1 + 위 여백 + 줄 수 x 상태 줄 한 줄 높이 + 아래 여백 - HudStatusH / 0 = 상태 줄 없음)
+HudTotalH(font, heights, statusH := 0) {
     d := HudDims(font, 100)
-    h := d.padY * 2
+    h := d.padY * 2 + statusH
     for i, rh in heights
         h += rh + ((i > 1) ? d.gap : 0)
     return h
+}
+
+; [상태 줄 높이] 0.6.0 - 글자 크기·상태 줄 줄 수(1~3 - 사용자 선택 C3)·한 줄 높이 -> 위 선 1 + 위 여백 + 줄 수 x 한 줄 높이 + 아래 여백 (논리 px - 순수 함수, t4)
+HudStatusH(font, lines, lineH) {
+    d := HudDims(font, 100)
+    return 1 + d.stPadT + lines * lineH + d.stPadB
+}
+
+; ==========================================================
+; [HUD 상태 줄] 0.6.0 (사용자 선택 2026-11-07 '툴팁 -> HUD 상태 줄' - 비교 그림 hud_status.html)
+;  - HUD 맨 아래 한 줄: 위 1px 선(UiCol.StLine) + '기호 [작업] 글' (글자는 이름표와 같은 크기 labPt·보통 굵기·글 UiCol.StText, 위아래 여백 3·4 - 글자 14 기준 비율)
+;    · 기호 색 (HudStatusSymColor): 📞 StCall · 🚀 StRun · ⚠️ StWarn (그 줄 [작업]도 같은 색 굵게) · ✅·📋 StOk · ❌ StEnd · ℹ️·그 밖 StInfo
+;  - 무엇을 보이나 (HudStat.src):
+;    · "tip" Tip(글, ms > 0) - ms 동안 / "bg" 바탕 안내 Tip(글, 0) - 작업 진행·콜대기·재확인 (TipBgShow) / "hud" HUD 칸 복사 등 짧은 안내 (HudTip)
+;    · "rest" 짧은 안내가 끝났는데 바탕 안내가 없음 -> 마지막 결과(✅·⚠️·❌로 시작한 짧은 Tip - 진행 '🚀 … 중'은 아님)를 흐린 색 StDim + 오른쪽 그 시각 'HH:mm'
+;    · "" 아직 결과가 없음 (빈 줄 - 높이는 그대로)
+;  - Tip·TipBgShow·HideTip·TipHideNow·HudTip이 HUD가 보이면(HudStatusOn) 툴팁 대신 여기 / 안 보이면(F8 일시정지·F7 끔·HUD 없음) 예전처럼 툴팁
+;  - 긴 글은 HUD 줄바꿈 규칙(HudSplitText - 띄어쓰기에서, 긴 낱말은 글자 단위)으로 2줄까지, 2줄을 넘을 때만 3줄까지 (사용자 선택 C3 - 넘으면 끝 '…')
+;    · 0.6.0 점검 A4: 두 줄 안내(로그 끔·실사용판 멈춤 '이유`n할 일')는 둘째 줄을 할 일 머리부터 - 줄마다 따로 넘치면 '…' (HudStatusParts body2·HudFitEll)
+;  - 0.6.0 점검 C4: 그리기가 한 번이라도 오류면 그 실행 동안은 툴팁 길 (HudStat.broken - HudStatusBroken, 그 안내는 바로 툴팁으로 대신 보임)
+;  - 글만 바뀌면 상태 줄 칸만 다시 그림 (HudStatusShow - HUD 줄은 다시 재지 않음, 깜빡임·Critical 시간) / 줄 수(1~3)가 바뀌면 HUD 높이만 바꿈 (커지면 화면 안으로 - HudKeepOnScreen)
+;  - 상태 줄은 칸 자리 표(HudCellMap)에 없어 눌러도 복사하지 않음 (끌어 옮기기·가장자리 너비는 HUD 그대로) / 클릭 통과·투명도는 HUD 창이라 함께
+;  - 글은 툴팁과 같음 (툴팁 규칙 - 고객 정보 없음) / 로그에 남기지 않음 (그리기 오류만 로그 한 줄)
+;  - 짐작: 기호(이모지)는 글 칸(GDI)이 글꼴 대체로 한 색 글리프로 그림 - 툴팁과 같은 방식 (업무 PC 사진으로 확인)
+; ==========================================================
+class HudStat {
+    static ctl      := ""      ; 글 칸 { line, sym, head, body, body2, body3, time } (HudStatusDraw가 처음 한 번 만듦)
+    static fonts    := Map()   ; 글 칸 Hwnd -> 지금 글꼴 '크기|굵게|색' (바뀔 때만 SetFont)
+    static text     := ""      ; 지금 보이는 글 (받은 그대로 - HudStatusParts가 한 줄로)
+    static src      := ""      ; "tip" · "bg" · "hud" · "rest" · "" (위 머리 주석)
+    static last     := ""      ; 마지막 결과 글 (HudStatusRemember - 작업 결과만: Tip 넷째 인자 거짓은 기억 안 함, StopMacro 안내창 길·비상 중지 시작 안내도 기억)
+    static lastTime := ""      ; 그 시각 'HH:mm'
+    static y        := 0       ; 상태 줄 위 y (논리 px - HudLayout이 정함)
+    static h        := 0       ; 상태 줄 높이 (논리 px)
+    static broken   := false   ; 0.6.0 점검 C4: 그리기가 한 번 오류남 -> 이 실행 동안은 툴팁 길 (F12·다시 켜면 다시 해 봄)
+}
+
+; [상태 줄을 쓸 수 있음] HUD가 있고 숨지 않음 (F8 일시정지·F7 끔이면 HudHiddenByUser 참) + 그리기 오류가 없었음 / 읽다 오류(시험처럼 전역이 없음)면 false - 툴팁 길
+HudStatusOn() {
+    global HudGui, HudHiddenByUser
+    try return (HudGui != "" && !HudHiddenByUser && !HudStat.broken)
+    return false
+}
+
+; [상태 줄에 보이기] 글·출처 -> 상태 줄 칸만 다시 그림 (그리는 몇 ms 동안 Critical - UpdateHud와 같은 까닭, 부른 스레드 값으로 되돌림)
+;  - 0.6.0 점검 C4: 그리다 오류면 이 실행 동안 상태 줄을 끄고(HudStatusBroken) 이 안내는 예전처럼 툴팁으로 대신 보임 (짧은·바탕 안내 = 1번 / HUD 안내 = 2번)
+;    (안내가 화면에 전혀 안 나오는 일 막기 - 실사용판은 로그도 없음)
+HudStatusShow(text, src) {
+    HudStat.text := text, HudStat.src := src
+    prevCrit := A_IsCritical
+    Critical
+    try {
+        HudStatusDraw()
+    } catch Any as e {
+        HudStatusFallback(e)
+    } finally {
+        Critical(prevCrit)
+    }
+}
+
+; [상태 줄 고장 - 툴팁으로 대신] 0.6.0 점검 C4·F3 - 고장 표시(HudStatusBroken) + 그때 상태 줄에 보이려던 글(HudStat.text)을 출처대로 툴팁으로 (짧은·바탕 안내 = 1번 / HUD 안내 = 2번 / 흐린 결과·빈 줄은 안 띄움)
+;  - HudStatusShow(글만 다시 그림)·HudLayout(줄 전체 다시 그림) 두 곳의 catch 공통
+HudStatusFallback(e) {
+    HudStatusBroken(e)
+    t := HudStat.text, src := HudStat.src
+    if (t == "")
+        return
+    if (src == "tip" || src == "bg")
+        ToolTip(t)
+    else if (src == "hud")
+        ToolTip(t, , , 2)
+}
+
+; [상태 줄 고장] 0.6.0 점검 C4 - 그리기 오류 한 번이면 이 실행 동안 상태 줄을 쓰지 않음 (HudStatusOn 거짓 -> 툴팁 길) + 상태 줄 칸 숨김 + 로그 한 줄 (오류 문구만)
+;  - HUD 줄(HudLayout)은 상태 줄 높이 없이 그대로 그림 / 다음 UpdateHud에 HUD 높이가 상태 줄만큼 줄어듦
+HudStatusBroken(e) {
+    if HudStat.broken
+        return
+    HudStat.broken := true
+    try Log("HUD  상태 줄 그리기 오류: " e.Message " -> 이번 실행은 툴팁으로")
+    try {
+        for k in ["line", "sym", "head", "body", "body2", "body3", "time"]
+            HudStat.ctl.%k%.Visible := false
+    }
+}
+
+; [쉬는 상태 줄] 마지막 결과(작업 결과만 - 사용자 선택 C7) 흐리게 + 시각 (없으면 빈 줄) - HideTip·HudTipHide·TipHideNow·TipBgEndRun·HUD가 다시 보일 때
+HudStatusRest() => HudStatusShow(HudStat.last, (HudStat.last != "") ? "rest" : "")
+
+; [HUD가 다시 보임] F7 켬·F8 다시 켜기 - 바탕 안내가 맞으면 그것, 아니면 마지막 결과 흐리게 (숨은 동안 툴팁으로 띄운 것은 지움)
+HudStatusRefresh() {
+    if !HudStatusOn()
+        return
+    if !TipBgShow() {
+        ToolTip()
+        HudStatusRest()
+    }
+}
+
+; [마지막 결과 기억] Tip(글, ms > 0, , mem 참)·StopMacro(안내창·새로고침 길 - 점검 A1)·비상 중지 뒤 시작 안내(점검 F2)가 부름 - 결과 글이면 그 글과 지금 시각 (HUD가 안 보여도 - 다시 보이면 흐리게)
+HudStatusRemember(text) {
+    if HudStatusIsResult(text)
+        HudStat.last := text, HudStat.lastTime := FormatTime(, "HH:mm")
+}
+
+; [결과 글인지] ✅ 완료 · ⚠️ 멈춤·할 일 · ❌ 취소로 시작하면 true (진행 🚀·콜대기 📞·알림 ℹ️·복사 📋는 아님 - 순수 함수, t4)
+HudStatusIsResult(text) {
+    s := HudStatusParts(text).sym
+    return (s == "✅" || s == "⚠️" || s == "⚠" || s == "❌")
+}
+
+; [상태 줄 글 나누기] 글 -> { sym: 맨 앞 기호, head: 그 뒤 '[작업]', body: 첫 줄 나머지, body2: 둘째 줄부터(없으면 "") } (순수 함수, t4)
+;  - 0.6.0 점검 A4: 줄바꿈이 든 두 줄 안내(로그 끔·실사용판 멈춤 '이유`n할 일')는 둘째 줄을 할 일 머리부터 (툴팁 두 줄과 같은 꼴 - HudStatusFlow가 줄마다 따로 '…')
+;    · 셋째 줄부터는 둘째 줄 뒤에 ' · '로 이음 / 빈 줄은 뺌
+HudStatusParts(text) {
+    t := "", t2 := ""
+    for ln in StrSplit(StrReplace(String(text), "`r", ""), "`n")
+        if ((ln := OneLineText(ln)) != "") {
+            if (t == "")
+                t := ln
+            else
+                t2 .= ((t2 != "") ? " · " : "") ln
+        }
+    sym := "", head := ""
+    for s in ["⚠️", "ℹ️", "✅", "⚠", "🚀", "📞", "❌", "ℹ", "📋"]
+        if (SubStr(t, 1, StrLen(s)) == s) {
+            sym := s, t := LTrim(SubStr(t, StrLen(s) + 1))
+            break
+        }
+    if RegExMatch(t, "^\[[^\]\s][^\]]{0,15}\]", &m)
+        head := m[0], t := LTrim(SubStr(t, StrLen(head) + 1))
+    return { sym: sym, head: head, body: t, body2: t2 }
+}
+
+; [기호 색] (순수 함수 - t4)
+HudStatusSymColor(sym) {
+    switch sym {
+        case "📞": return UiCol.StCall
+        case "🚀": return UiCol.StRun
+        case "⚠️", "⚠": return UiCol.StWarn
+        case "✅", "📋": return UiCol.StOk
+        case "❌": return UiCol.StEnd
+    }
+    return UiCol.StInfo
+}
+
+; [흐린 기호 색] 기호 색을 HUD 바탕과 7:3으로 섞음 ('마지막 결과 흐리게' - 비교 그림의 기호 흐림 70%, 순수 함수 - t4)
+HudDimColor(c, bg := "") {
+    bg := (bg != "") ? bg : UiCol.HudBg
+    out := ""
+    Loop 3 {
+        a := Integer("0x" SubStr(c, A_Index * 2 - 1, 2)), b := Integer("0x" SubStr(bg, A_Index * 2 - 1, 2))
+        out .= Format("{:02X}", Round(a * 0.7 + b * 0.3))
+    }
+    return out
+}
+
+; [상태 줄 배치] 기호·[작업] 너비, 글, 시각 너비, 쓸 너비 W, 사이 gap, 글 너비 재기 measure, 할 일 body2 -> { headX, bodyX, timeX, right, l1, l2, l3, lines, ok } (상태 줄 왼쪽에서 논리 px - 순수 함수, t4)
+;  - 한 줄: 기호 · [작업] · 글 (시각은 오른쪽 끝 - 흐린 마지막 결과일 때만) / 글이 남은 자리보다 길면 HudSplitText로 나눠 다음 줄은 글 자리(bodyX)부터 줄 끝까지
+;  - 0.6.0 사용자 선택 (2026-11-07 상태 줄 점검 뒤 C3 '필요할 때만 3줄'): 2줄을 넘을 때만 3줄까지 (그때 HUD가 한 줄 더 높아짐) - 3줄도 넘으면 끝 '…' (HudWrapN)
+;  - 0.6.0 점검 A4: body2(두 줄 안내의 할 일 - HudStatusParts)가 있으면 할 일은 새 줄 머리부터 - 할 일이 먼저 살아남음:
+;    · 할 일이 한 줄 넘음 -> 이유 1줄(넘치면 '…') + 할 일 2줄까지(넘치면 '…')
+;    · 할 일이 한 줄 안 -> 이유 2줄까지(넘치면 '…') + 할 일 1줄
+;  - 글 너비를 못 재면(0) 줄마다 통째 (글 칸이 남은 자리에서 자름 - ok 거짓)
+HudStatusFlow(symW, headW, body, timeW, W, gap, measure, body2 := "") {
+    x := (symW > 0) ? symW + gap : 0
+    headX := x
+    x += (headW > 0) ? headW + gap : 0
+    bodyX := x
+    right := W - ((timeW > 0) ? timeW + gap : 0)
+    ok := !((body != "" && measure(body) <= 0) || (body2 != "" && measure(body2) <= 0))
+    if (body2 != "") {
+        b2 := HudWrapN(body2, W - bodyX, W - bodyX, 2, measure)
+        if (b2.Length >= 2)
+            ls := [HudFitEll(body, right - bodyX, measure), b2[1], b2[2]]
+        else {
+            ls := (body != "") ? HudWrapN(body, right - bodyX, W - bodyX, 2, measure) : [""]
+            ls.Push(b2[1])
+        }
+    } else
+        ls := (body != "") ? HudWrapN(body, right - bodyX, W - bodyX, 3, measure) : [""]
+    return { headX: headX, bodyX: bodyX, timeX: W - timeW, right: right, l1: ls[1], l2: (ls.Length >= 2) ? ls[2] : "", l3: (ls.Length >= 3) ? ls[3] : "", lines: ls.Length, ok: ok }
+}
+
+; [n줄까지 나누기] 글 t를 첫 줄 너비 w1·다음 줄 너비 wN으로 n줄까지 (띄어쓰기에서 - HudSplitText, 넘치면 마지막 줄 끝 '…' - HudFitEll) -> 줄 배열 (순수 함수 - t4)
+HudWrapN(t, w1, wN, n, measure) {
+    out := [], rest := t
+    while (rest != "" && out.Length < n) {
+        w := out.Length ? wN : w1
+        if (measure(rest) <= w || measure(rest) <= 0 || out.Length == n - 1) {
+            out.Push(HudFitEll(rest, w, measure))
+            break
+        }
+        piece := HudSplitText(rest, w, measure)[1]
+        out.Push(piece)
+        rest := LTrim(SubStr(rest, StrLen(piece) + 1))
+    }
+    return out.Length ? out : [""]
+}
+; [한 줄에 맞춰 자르기] 글 t가 너비 w보다 길면 들어가는 데까지 + '…' (HudSplitText - 띄어쓰기에서, 긴 낱말은 글자 단위) / 못 재면(0) 그대로 (순수 함수 - t4)
+HudFitEll(t, w, measure) {
+    if (t == "" || measure(t) <= w || measure(t) <= 0)
+        return t
+    return HudSplitText(t, Max(1, w - measure("…")), measure)[1] "…"
+}
+
+; [상태 줄 글꼴] 바뀔 때만 SetFont (크기·굵기·색 - HudStat.fonts에 기억)
+HudStatFont(ctl, pt, bold, color) {
+    key := pt "|" (bold ? 1 : 0) "|" color
+    if (HudStat.fonts.Has(ctl.Hwnd) && HudStat.fonts[ctl.Hwnd] == key)
+        return
+    ctl.SetFont("s" pt (bold ? " bold" : " norm") " c" color, "Malgun Gothic")
+    HudStat.fonts[ctl.Hwnd] := key
+}
+
+; [상태 줄 그리기] top: 상태 줄 위 y (HudLayout이 넘김 - 그때는 자리만 정하고 높이를 돌려줌, HUD 크기는 UpdateHud가)
+;  - top이 빈 값이면 지금 자리(HudStat.y)에 다시 그리고, 줄 수가 바뀌어 높이가 달라지면 HUD 높이만 맞춤 (줄은 다시 재지 않음)
+;  - 반환: 상태 줄 높이 (논리 px) / HUD가 없으면 0
+HudStatusDraw(top := "") {
+    global HudGui, HudFontNow, HudWidthPct, HudWidth, HudClickBar
+    if (HudGui == "")
+        return 0
+    d := HudDims(HudFontNow, HudWidthPct)
+    if !IsObject(HudStat.ctl) {   ; 처음 한 번 만듦 (줄을 바꾸지 않는 글 칸 0x8C / 시각은 세로 가운데 0x28C - 작은 글자)
+        HudGui.SetFont("s" d.labPt " norm c" UiCol.StText, "Malgun Gothic")
+        ctl := { line: HudGui.Add("Text", "x0 y0 w1 h1 Background" UiCol.StLine) }
+        for k in ["sym", "head", "body", "body2", "body3"]   ; (body3: 0.6.0 C3 셋째 줄)
+            ctl.%k% := HudGui.Add("Text", "x0 y0 w1 h1 +0x8C Hidden")
+        ctl.time := HudGui.Add("Text", "x0 y0 w1 h1 +0x28C Hidden")
+        HudStat.ctl := ctl, HudStat.fonts := Map()
+    }
+    c := HudStat.ctl
+    p := HudStatusParts(HudStat.text)
+    faded := (HudStat.src == "rest")
+    warn := (!faded && (p.sym == "⚠️" || p.sym == "⚠"))
+    symC := HudStatusSymColor(p.sym)
+    HudStatFont(c.sym, d.labPt, warn, faded ? HudDimColor(symC) : symC)
+    HudStatFont(c.head, d.labPt, warn, faded ? UiCol.StDim : warn ? UiCol.StWarn : UiCol.StText)
+    for k in ["body", "body2", "body3"]
+        HudStatFont(c.%k%, d.labPt, false, faded ? UiCol.StDim : UiCol.StText)
+    HudStatFont(c.time, Max(8, d.labPt - 1), false, UiCol.StDim)
+    timeT := (faded && HudStat.lastTime != "") ? HudStat.lastTime : ""
+    c.sym.Value := p.sym, c.head.Value := p.head, c.time.Value := timeT
+    symW := (p.sym != "") ? HudTextW(c.sym, p.sym) : 0
+    headW := (p.head != "") ? HudTextW(c.head, p.head) : 0
+    timeW := (timeT != "") ? HudTextW(c.time, timeT) : 0
+    W := HudWidth - d.padX * 2
+    fl := HudStatusFlow(symW, headW, p.body, timeW, W, d.stGap, HudTextW.Bind(c.body), p.body2)
+    lineH := HudTextH(c.body, "-", W)
+    newH := HudStatusH(HudFontNow, fl.lines, lineH)
+    y0 := (top != "") ? top : HudStat.y
+    yT := y0 + 1 + d.stPadT, x0 := d.padX
+    c.line.Move(0, y0, HudWidth, 1)
+    c.sym.Move(x0, yT, Max(1, symW), lineH), c.sym.Visible := (symW > 0)
+    c.head.Move(x0 + fl.headX, yT, Max(1, headW), lineH), c.head.Visible := (headW > 0)
+    c.body.Value := fl.l1
+    c.body.Move(x0 + fl.bodyX, yT, Max(1, fl.right - fl.bodyX), lineH), c.body.Visible := (fl.l1 != "")   ; (0.6.0 점검 A5: 2줄이어도 시각 칸 앞까지 - 글 칸 바탕이 시각을 덮지 않게)
+    c.body2.Value := fl.l2
+    c.body2.Move(x0 + fl.bodyX, yT + lineH, Max(1, W - fl.bodyX), lineH), c.body2.Visible := (fl.l2 != "")
+    c.body3.Value := fl.l3
+    c.body3.Move(x0 + fl.bodyX, yT + 2 * lineH, Max(1, W - fl.bodyX), lineH), c.body3.Visible := (fl.l3 != "")
+    c.time.Move(x0 + fl.timeX, yT, Max(1, timeW), lineH), c.time.Visible := (timeW > 0)
+    if (top != "") {
+        HudStat.y := top, HudStat.h := newH
+        return newH
+    }
+    if (newH != HudStat.h) {   ; 줄 수(1~3)가 바뀜 -> HUD 높이만 (줄은 다시 재지 않음 / 커질 때만 화면 안 확인 - 끝이 모니터 밖일 때만 옮기고 자리 저장)
+        oldH := HudStat.h, HudStat.h := newH
+        total := HudStat.y + newH
+        ow := 0, oh := 0
+        try WinGetPos(, , &ow, &oh, HudGui.Hwnd)
+        HudSetClientSize(HudWidth, total)
+        try HudClickBar.Move(0, 0, 3, total)
+        if (newH > oldH)
+            HudKeepOnScreen(ow, oh)
+    }
+    return newH
 }
 
 ; [HUD 줄 -> 칸 조각] 0.3.0 - HudRows의 줄 하나 -> HudFlow 칸 [{ t, color, cell }] (순수 함수 - t4)
@@ -7129,255 +7454,69 @@ HudTextW(ctrl, text) {
 ; [HUD 표시 / 숨김] F8 일시정지와 함께 바뀜 (기존 F7 HUD 토글을 F8에 합침 - 2026-10-21 사용자 요청)
 ;  - 일시정지 = HUD 숨김 / 가동 = HUD 표시 -> HUD가 보이는지로 자동화 상태를 알 수 있음
 ;  - 숨길 때 현재 위치 저장 / 다시 보일 때 최신 상담 정보로 갱신 (안내 문구는 F8이 표시)
+;  - 0.6.0 F7 (사용자 2026-11-07 'HUD 끄기·켜기는 F7로'): F8과 F7을 나눔 - F8은 HudPaused만, F7은 HudOff만 바꾸고 보임은 HudVisibleApply 한 곳에서
+;    (F8 다시 켜기가 F7로 끈 HUD를 보이게 하지 않음 / 끈 HUD는 누르기·끌기도 안 됨 - HudHiddenByUser)
 SetHudVisible(show) {
-    global HudGui, HudAlpha, HudHiddenByUser
+    global HudPaused
+    HudPaused := !show
+    HudVisibleApply()
+}
+
+; [HUD 보임 맞추기] 0.6.0 - 보임 = F8 일시정지 아님(HudPaused 거짓) + F7로 끄지 않음(HudOff 거짓)
+;  - HudHiddenByUser = 지금 숨음 (누름·끌기·가장자리·상태 줄 판정 - 0.3.0 점검 edge-1의 'F8 숨김 표시'에 F7 끔을 더함)
+;  - 보일 때: 투명도·클릭 통과·줄 다시 그림 + 상태 줄을 바탕 안내 또는 마지막 결과로 (숨은 동안 띄운 툴팁은 지움 - HudStatusRefresh)
+;  - 숨길 때: 보이던 HUD면 자리 저장 (이미 숨었으면 그대로)
+HudVisibleApply() {
+    global HudGui, HudAlpha, HudHiddenByUser, HudPaused, HudOff
+    want := (!HudPaused && !HudOff)
     if (HudGui == "") {
-        if (show)
+        if (want)
             CreateHudGui()
-    } else if (show) {
+        return
+    }
+    if (want) {
         HudHiddenByUser := false   ; 0.3.0 점검 edge-1
         HudGui.Show("NoActivate")
-        WinSetTransparent(HudAlpha, HudGui)   ; 기본 225 (7.6.0 H1) - [옵션] HUD투명도 (개선사항 2-3) / 0.1.0 HUD 설정 창 값이 우선
+        WinSetTransparent(HudAlpha, HudGui)   ; 기본 225 (7.6.0 H1) / 설정 창 화면 탭 값 (0.6.0)
         HudApplyClickThrough()                ; 0.1.0 저장된 클릭 통과 (숨긴 동안 설정 창에서 바꿨어도 맞춤)
         UpdateHud()
+        HudStatusRefresh()                    ; 0.6.0 상태 줄
     } else {
-        SaveHudPosition()
+        if !HudHiddenByUser
+            SaveHudPosition()
         HudHiddenByUser := true    ; 0.3.0 점검 edge-1
         HudGui.Hide()
     }
 }
 
-; ==========================================================
-; [HUD 설정 창] 0.1.0 (사용자 2026-11-02 'HUD 투명도를 조절할 수 있는 슬라이드 · HUD가 클릭이 되도록/안 되도록 설정하는 버튼')
-;  - 여는 길: HUD 우클릭 (OnHudRButtonUp) / 물결(~) 메뉴 [F9] (클릭 통과를 켜면 HUD를 누를 수 없어서 - HudSettingsFromMenu)
-;  - 창: 제목줄 있는 작은 창 'HUD 설정' (늘 위, HUD 바로 아래 - 모자라면 위, 화면 안 / HudSetPos)
-;    · 투명도 슬라이더 60~255 ([옵션] HUD투명도와 같은 범위) + 지금 값 숫자 - 끄는 동안 바로 HUD 투명도가 바뀜 (HudSetSlide)
-;    · '클릭 통과' 단추 (글자에 지금 상태 - HudClickThroughLabel, 누른 뒤 포커스는 [닫기] - Enter = 닫기) / [닫기] (Enter·Esc·창 X도 닫음)
-;    · 개발 결정: 제목줄 있는 보통 창 (uia_test의 HK 팝업 판정 IsV6PopupStyle(테두리만·제목줄 없음·도구 창)에 걸리지 않게 - F9·F10을 막지 않음)
-;  - 0.3.0 (사용자 2026-11-06 'HUD 크기 조절이나 글자 크기 변경' - 선택 'HUD 설정 창 슬라이더' + '글자 + HUD 너비 따로' / '높이는 글자 크기에 맞춰 자동으로'):
-;    · '글자 크기' 슬라이더 8~24 ([옵션] HUD글자크기와 같은 범위) + 숫자 / 'HUD 너비' 슬라이더 = 값 칸 너비 배율 70~200% (5 단위로 맞춤 - HudSnapPct) + 숫자
-;      (100% = 그 글자 크기의 7.7.2 너비 - 글자를 바꿔도 배율 유지 / 높이 슬라이더는 없음 - 줄 높이·HUD 높이는 글자 크기로 늘고 줆, 너비 슬라이더는 가로만)
-;    · 적용: 끌기를 놓을 때·키·휠 - 마지막 움직임 0.15초 뒤 한 번 (HudSetLookSoon -> HudSetLookApply, 끄는 동안은 숫자만 - 깜빡임 없게)
-;      -> HudApplySize: 모든 글 칸 글꼴을 새 크기로·다시 그림(왼쪽 위 그대로) -> 커진 쪽 끝이 모든 모니터 밖으로 나갔을 때만 그 모니터 안으로 (HudGrowInside - 점검 settings-4)
-;      / 0.3.0 점검 settings-2: HUD 너비가 HUD가 있는 모니터 작업 영역보다 넓어지면 그 안에 드는 가장 큰 5 단위 배율로 낮춤 (HudMaxPct - 슬라이더·숫자·저장도, 툴팁 '화면 너비까지만')
-;      / 점검 settings-1: 크기를 바꾼 뒤 설정 창이 HUD와 겹치면 HUD 바로 아래(모자라면 위)로 다시 옮김 (HudSetFollowHud)
-;      / 점검 gap-5 (짐작): 글꼴을 바꾸고 다시 그리는 동안 HUD 그리기를 멈췄다가(WM_SETREDRAW) 끝난 뒤 한 번에 그림 - 옛 자리에 새 크기 글이 잠깐 잘려 보이지 않게
-;      / 사용자 결정 2026-11-06 (점검 gap-3 '그대로 둠'): F1 결과 등 작업 중 HUD가 높아져 화면 아래로 넘쳐도 옮기지 않음 (설정 창에서 크기를 바꿀 때만 위 규칙)
-;    · [기본값]: 글자 = [옵션] HUD글자크기(없으면 14), 너비 100% + 저장 값(FontSize·WidthPct)을 지움
-;    · 기억: hud_config.ini [HUD] FontSize · WidthPct (투명도 Alpha와 같은 규칙 - 바뀐 때만, HudAlphaShouldSave) / 저장 글자 크기가 [옵션] HUD글자크기보다 우선
-;      (옵션 적용 로그 'HUD글자크기 14(안 씀 - HUD 설정 창 값 18)') / 잘못된 값은 무시하고 기본 (HudSavedNum)
-;  - 기억: hud_config.ini [HUD] Alpha · ClickThrough(단추를 누를 때)
-;    · Alpha는 끌기를 놓을 때·키·휠·창을 닫을 때 저장 - 단, 저장 값이 없으면 연 때의 투명도와 다를 때만 새로 만듦 (HudAlphaShouldSave - 0.1.0 점검 gap-2:
-;      예전엔 슬라이더를 누르기만 해도 [옵션] 값이 저장되어 그 뒤 [옵션] HUD투명도가 말없이 무시됨)
-;    · 저장된 Alpha가 있으면 [옵션] HUD투명도보다 우선 (HudLoadLook·ApplyOptions - HK_설정.txt는 건드리지 않음)
-;      / [옵션] 값으로 돌아가려면 HK.ahk 옆 hud_config.ini [HUD]의 'Alpha=' 줄을 지우고 F12
-;  - 열지 않는 때: 작업 중(F1~F4 등·확인창·팝업에서 고른 작업 시작 중·F키를 넣는 중·남은 선입력 키) - 툴팁 '⏳ 작업 중 - 끝난 뒤 다시'
-;    (창이 앞으로 나오면 작업의 커서 칸 확인이 멈추므로) / 선택 팝업이 떠 있음 - '⚠️ 팝업이 떠 있음 - 닫은 뒤 다시' (0.1.0 점검 settings-3)
-;    · 이 확인은 '이미 열림 -> 앞으로'보다 먼저 (점검 settings-1 - 작업 중에 설정 창을 앞으로 가져오지 않게)
-;  - 메인 개발 결정 (0.1.0 점검 settings-1~5): 설정 창이 앞에 남아 다른 동작을 막지 않게
-;    · 설정 창이 앞 창이 아니게 되면(다른 창을 누름 - WM_ACTIVATE 비활성) 저절로 닫힘 (OnHudSetActivate - HUD·팝업은 포커스를 가져가지 않아 눌러도 그대로)
-;    · 설정 창이 앞인 채 F1~F4(직접·선입력)·팝업 키·물결 메뉴·F4 이력셋을 누르면 먼저 설정 창을 닫고(앞에 있던 창을 되돌림) 진행
-;      (KeyDispatch·KeyGlobalAction·ActiveWorkWin -> HudSettingsCloseIfFront) -> 붙여 넣을 창(PrevHwnd)은 늘 진짜 앞 창
-;    · Esc: 설정 창이 앞이면 설정 창 닫기만 (전역 ~*Esc의 콜대기·재확인 취소·창 등록 안내 끄기와 팝업 Esc는 건너뜀 - 작업 중 비상 중지는 그대로)
-;  - 앞 창: 열 때 앞에 있던 창을 기억해 닫을 때 다시 앞으로 (설정 창이 아직 앞이고·작업 중이 아니고·그 창이 있을 때만 - HudSetRestoreTarget)
-;  - F8 일시정지 동안: HUD가 숨고 물결 키도 꺼져 열 수 없음 / 이미 열린 창에서 바꾸면 값만 저장되고 숨은 HUD에 적용 (다시 보일 때 SetHudVisible이 또 맞춤)
-;  - 툴팁은 2번 툴팁 (HudTip - 콜대기·작업 진행 안내를 지우지 않게)
-; ==========================================================
-HudSettingsOpen(from := "") {
-    global HudGui, HudSetGui, HudSetPrevHwnd, HudSetNum, HudSetBtn, HudSetCloseBtn, HudSetOpenAlpha, HudAlpha, HudClickThrough, IsMacroRunning, IsConfirming
-    global HudFontNow, HudWidthPct, HudSetOpenFont, HudSetOpenPct, HudSetFontSl, HudSetPctSl, HudSetFontNum, HudSetPctNum
-    if (IsMacroRunning || IsConfirming || PopupManager.Busy || KeyQ.starting > 0 || KeyQ.list.Length) {
-        HudTip("⏳ 작업 중 - 끝난 뒤 다시", 1500)
+; [F7 HUD 끄기·켜기] 0.6.0 (사용자 2026-11-07 'HUD 끄고 켜는 것은 F7로') - 자동화는 그대로 돌고 HUD만 숨김·보임
+;  - 받는 때: 평소만 (#HotIf HudF7Idle - 작업 중·선입력으로 담는 때는 *F7이 지금처럼 담음 / 팝업이 열리면 팝업 7번 / 누른 채 자동 반복은 KeyHeldQIdle이 버림)
+;    · 예전 평소 F7은 크롬으로 가 캐럿 브라우징 확인창을 띄웠음 -> 이제 HK가 받음 / F8 일시정지 중에는 단축키가 꺼져 예전처럼 크롬으로 감
+;  - 끈 상태는 HK_config.ini [HUD] Off=1 (켜면 지움 - F12·다시 켜도 그대로) / 로그 'HUD  F7 끔·켬' / 안내 'ℹ️ HUD 꺼짐 (F7: 켜기)'·'ℹ️ HUD 켜짐 (F7: 끄기)'
+;  - 누른 채 자동 반복: 받은 누름을 뗄 때까지 'q'로 기억 (KeyQueueHeld - 자동 반복은 KeyHeldQIdle 묶음이 버리고, 뗌은 KeyHeldQ 뗌 묶음이 지움)
+HudF7Idle() => (!KeyQueueCapturing() && !PopupManager.IsOpen && !KeyHeldQ("F7"))
+
+;  - 0.6.0 점검 A6: '같은 키 짧게 두 번' 막기(KeyQueueDup - [옵션] 같은키간격, F1~F11·F8과 같은 규칙)도 따름 - 둘째 F7은 버림 (HUD가 깜빡 꺼졌다 켜지지 않게)
+HudUserToggle() {
+    global HudOff, HudIniFile
+    if KeyQueueDup("F7") {   ; (단축키 스레드 맨 앞 - 누른 때 KeyPressTick)
+        Log("KEY  같은 키 짧게 두 번 - 둘째 F7 버림")
+        KeyQueueHeld("F7", "q")
         return
     }
-    if (PopupManager.IsOpen) {
-        HudTip("⚠️ 팝업이 떠 있음 - 닫은 뒤 다시", 1500)
-        return
-    }
-    if (HudSetGui != "") {   ; 이미 열림 -> 앞으로
-        try WinActivate("ahk_id " HudSetGui.Hwnd)
-        return
-    }
-    HudSetPrevHwnd := WinActive("A")
-    HudSetOpenAlpha := HudAlpha
-    HudSetOpenFont := HudFontNow, HudSetOpenPct := HudWidthPct   ; 0.3.0
-    g := Gui("+AlwaysOnTop +ToolWindow -MinimizeBox -MaximizeBox", "HUD 설정")
-    g.OnEvent("Close", HudSettingsCloseEvt)
-    g.OnEvent("Escape", HudSettingsCloseEvt)
-    g.SetFont("s10", "Malgun Gothic")
-    g.Add("Text", "x12 y10 w270", "HUD 투명도 (낮을수록 많이 비침)")
-    sl := g.Add("Slider", "x6 y32 w230 h30 Range60-255 AltSubmit NoTicks Line5 Page20", HudAlpha)
-    sl.OnEvent("Change", HudSetSlide)
-    HudSetNum := g.Add("Text", "x240 y38 w42 Right", HudAlpha)
-    ; 0.3.0 글자 크기·너비 (위 머리 주석 0.3.0)
-    g.Add("Text", "x12 y70 w270", "글자 크기 (8~24 - 높이는 글자에 맞춰 바뀜)")
-    HudSetFontSl := g.Add("Slider", "x6 y92 w230 h30 Range8-24 AltSubmit NoTicks Line1 Page2", HudFontNow)
-    HudSetFontSl.OnEvent("Change", HudSetFontSlide)
-    HudSetFontNum := g.Add("Text", "x240 y98 w42 Right", HudFontNow)
-    g.Add("Text", "x12 y130 w270", "HUD 너비 (값 칸 70~200%)")
-    HudSetPctSl := g.Add("Slider", "x6 y152 w230 h30 Range70-200 AltSubmit NoTicks Line5 Page10", HudWidthPct)
-    HudSetPctSl.OnEvent("Change", HudSetPctSlide)
-    HudSetPctNum := g.Add("Text", "x240 y158 w42 Right", HudWidthPct "%")
-    rb := g.Add("Button", "x12 y190 w270 h28", "기본값 (글자 [옵션] 값 · 너비 100%)")
-    rb.OnEvent("Click", HudSetResetSize)
-    HudSetBtn := g.Add("Button", "x12 y230 w270 h30", HudClickThroughLabel(HudClickThrough))
-    HudSetBtn.OnEvent("Click", HudSetToggleClickThrough)
-    g.SetFont("s9 c777777", "Malgun Gothic")
-    g.Add("Text", "x12 y266 w270", "클릭 통과를 켜면 HUD를 눌러도 뒤 창이 눌립니다.`n끄기·이 창 다시 열기: 물결(~) 메뉴 [F9]")
-    g.SetFont("s10 cDefault", "Malgun Gothic")
-    HudSetCloseBtn := g.Add("Button", "x202 y306 w80 h28 Default", "닫기")
-    HudSetCloseBtn.OnEvent("Click", HudSettingsCloseEvt)
-    HudSetGui := g
-    OnMessage(0x0006, OnHudSetActivate)   ; 설정 창이 앞 창이 아니게 되면 저절로 닫힘 (같은 함수는 여러 번 걸어도 하나)
-    ; 자리: HUD 바로 아래 (HUD가 있는 모니터 작업 영역 안 - 실제 px) / HUD 자리를 못 읽으면 화면 가운데
-    g.Show("Hide")
-    pos := ""
+    KeyQueueHeld("F7", "q")
+    HudOff := !HudOff
     try {
-        WinGetPos(&gx, &gy, &gw, &gh, g.Hwnd)
-        WinGetPos(&hx, &hy, &hw, &hh, HudGui.Hwnd)
-        mon := HudMonitorWorkArea(hx + 20, hy + 10)
-        pos := HudSetPos(hx, hy, hh, gw, gh, mon[1], mon[2], mon[3], mon[4])
-    }
-    g.Show(IsObject(pos) ? "x" pos[1] " y" pos[2] : "")
-    try Log("HUD  설정 창 엶 (" from ")")
-}
-
-; [물결 메뉴 [F9]] 0.1.0 - 메뉴가 닫히고 고른 작업 표시가 풀린 뒤 설정 창 (TildeMenuRows가 SetTimer 30ms 한 번으로 부름)
-HudSettingsFromMenu() => HudSettingsOpen("물결 메뉴")
-
-; [설정 창이 앞인지] 0.1.0 - 설정 창이 열려 있고 앞 창이면 true (Esc·F키 입구가 봄)
-HudSettingsFront() {
-    global HudSetGui
-    return (HudSetGui != "" && WinActive("ahk_id " HudSetGui.Hwnd)) ? true : false
-}
-
-; [설정 창이 앞이면 먼저 닫기] 0.1.0 점검 settings-2·4·5 - F키 입구(KeyDispatch·KeyGlobalAction)·ActiveWorkWin이 부름
-;  - 반환: 다시 앞으로 가져온 창 (없으면 0 - 설정 창이 앞이 아니었음·앞 창이 없어짐)
-HudSettingsCloseIfFront() => HudSettingsFront() ? HudSettingsClose() : 0
-
-; [설정 창 닫기] 0.1.0 - [닫기]·Enter·Esc·창 X·저절로 닫힘·F키 입구 / 투명도 저장(HudSaveAlpha 규칙) / 앞에 있던 창을 다시 앞으로 (HudSetRestoreTarget)
-;  - 반환: 다시 앞으로 가져온 창 (없으면 0) / 창을 없애기 전에 HudSetGui를 비움 (없앨 때 오는 WM_ACTIVATE 비활성이 다시 닫으러 오지 않게)
-HudSettingsClose(*) {
-    global HudSetGui, HudSetPrevHwnd, HudSetNum, HudSetBtn, HudSetCloseBtn, IsMacroRunning, IsConfirming
-    global HudSetFontSl, HudSetPctSl, HudSetFontNum, HudSetPctNum
-    if (HudSetGui == "")
-        return 0
-    g := HudSetGui
-    wasFront := WinActive("ahk_id " g.Hwnd) ? true : false
-    HudSaveAlpha()
-    SetTimer(HudSetLookApply, 0)   ; 0.3.0: 남은 적용(마지막 움직임 0.15초 뒤)이 있으면 지금 한 번 - 슬라이더 값을 읽은 뒤 창을 없앰
-    HudSetLookApply()
-    HudSetGui := "", HudSetNum := "", HudSetBtn := "", HudSetCloseBtn := "", HudSetFontSl := "", HudSetPctSl := "", HudSetFontNum := "", HudSetPctNum := ""
-    try g.Destroy()
-    prev := HudSetPrevHwnd, HudSetPrevHwnd := 0
-    back := HudSetRestoreTarget(wasFront, prev, prev && WinExist("ahk_id " prev), IsMacroRunning || IsConfirming)
-    if (back)
-        try WinActivate("ahk_id " back)
-    return back
-}
-
-; [설정 창 닫기 - 창 이벤트] 0.1.0 - [닫기]·Esc·창 X가 부름 / 1을 돌려줌 (Close 이벤트의 '창 숨기기'를 하지 않음 - 창은 이미 없앰, HudSettingsClose의 창 번호를 돌려주지 않게)
-HudSettingsCloseEvt(*) {
-    HudSettingsClose()
-    return 1
-}
-
-; [닫을 때 되돌릴 창] 0.1.0 -설정 창이 앞이었고(wasFront)·기억한 창(prev)이 있고·작업 중이 아니면 prev, 아니면 0 (순수 함수 - t4 10-2절)
-HudSetRestoreTarget(wasFront, prev, prevExists, busy) => (wasFront && prev && prevExists && !busy) ? prev : 0
-
-; [설정 창 앞 창 바뀜] 0.1.0 점검 (메인 개발 결정) - 설정 창이 비활성이 되면(WM_ACTIVATE wParam 아래 16비트 0 = WA_INACTIVE) 저절로 닫음
-;  - 메시지 처리 안에서 창을 없애지 않고 10ms 뒤 한 번 (그때도 앞 창이 아니면 닫음 - 그사이 다시 앞으로 왔으면 그대로)
-OnHudSetActivate(wParam, lParam, msg, hwnd) {
-    global HudSetGui
-    if (HudSetGui == "" || hwnd != HudSetGui.Hwnd || !HudSetDeactivated(wParam))
-        return
-    SetTimer(HudSettingsAutoClose, -10)
-}
-HudSettingsAutoClose() {
-    global HudSetGui
-    if (HudSetGui != "" && !WinActive("ahk_id " HudSetGui.Hwnd))
-        HudSettingsClose()
-}
-
-; [비활성인지] 0.1.0 - WM_ACTIVATE wParam -> 비활성(WA_INACTIVE 0)이면 true (순수 함수 - t4 10-2절, 위 16비트는 최소화 표시라 뺌)
-HudSetDeactivated(wParam) => ((wParam & 0xFFFF) == 0)
-
-; [슬라이더 움직임] 0.1.0 - 끄는 동안(AltSubmit - info 5)에도 바로 HUD 투명도를 바꾸고 숫자를 고침 / 끌기를 놓음(4·8)·키·휠이면 저장 (끄는 동안은 저장 안 함)
-HudSetSlide(ctrl, info) {
-    global HudAlpha, HudGui, HudSetNum
-    v := ctrl.Value
-    if (v != HudAlpha) {
-        HudAlpha := v
-        if (HudGui != "")
-            try WinSetTransparent(HudAlpha, HudGui.Hwnd)   ; 순수 HWND - F8로 숨긴 HUD에도 (다시 보일 때 SetHudVisible이 같은 값)
-    }
-    try HudSetNum.Value := v
-    if (info != 5)
-        HudSaveAlpha()
-}
-
-; [투명도 저장] 0.1.0 - 지금 HudAlpha를 hud_config.ini [HUD] Alpha에 (HudAlphaShouldSave일 때만) -> 이 값이 [옵션] HUD투명도보다 우선 (HudAlphaUser)
-HudSaveAlpha() {
-    global HudAlpha, HudAlphaUser, HudIniFile, HudSetOpenAlpha
-    if !HudAlphaShouldSave(HudAlpha, HudAlphaUser, HudSetOpenAlpha)
-        return
-    try {
-        IniWrite(HudAlpha, HudIniFile, "HUD", "Alpha")
-        HudAlphaUser := HudAlpha
-        try Log("HUD  투명도 저장 " HudAlpha " (HUD 설정 창 - [옵션] HUD투명도보다 우선)")
+        if (HudOff)
+            IniWrite(1, HudIniFile, "HUD", "Off")
+        else if FileExist(HudIniFile)   ; (0.6.0 점검 v60-x1: 없는 파일에 IniDelete = 0바이트 파일)
+            IniDelete(HudIniFile, "HUD", "Off")
     } catch {
-        NoteWriteFail("HUD 투명도")
+        NoteWriteFail("HUD 끄기")
     }
-}
-
-; [투명도를 저장할지] 0.1.0 점검 gap-2 - 지금 값(cur)·저장 값(user, 0 = 없음)·설정 창을 연 때의 값(openA) -> true면 저장 (순수 함수 - t4 10-2절)
-;  - 저장 값과 같으면 안 씀 / 저장 값이 있으면 다를 때마다 맞춤 (연 때 값으로 되돌려도 저장 - 보이는 값과 저장 값이 어긋나지 않게)
-;  - 저장 값이 없으면 연 때 값([옵션] HUD투명도)과 다를 때만 새로 만듦 (슬라이더를 누르기만 했으면 저장 값을 만들지 않음)
-HudAlphaShouldSave(cur, user, openA) => ((cur != user) && (user != 0 || cur != openA)) ? true : false
-
-; [글자 크기 슬라이더] 0.3.0 - 끄는 동안(info 5)은 숫자만 / 놓음·키·휠이면 0.15초 뒤 적용 (HudSetLookSoon - 깜빡임 없게 마지막 움직임 뒤 한 번)
-HudSetFontSlide(ctrl, info) {
-    global HudSetFontNum
-    try HudSetFontNum.Value := ctrl.Value
-    if (info != 5)
-        HudSetLookSoon()
-}
-
-; [너비 슬라이더] 0.3.0 - 값은 5 단위로 맞춤 (HudSnapPct - 놓을 때 슬라이더도 그 자리로) / 끄는 동안은 숫자만
-HudSetPctSlide(ctrl, info) {
-    global HudSetPctNum
-    v := HudSnapPct(ctrl.Value)
-    try HudSetPctNum.Value := v "%"
-    if (info != 5) {
-        if (ctrl.Value != v)
-            try ctrl.Value := v
-        HudSetLookSoon()
-    }
-}
-
-; [크기 적용 예약] 0.3.0 - 마지막 움직임 0.15초 뒤 한 번 (다시 부르면 시각을 늦춤)
-HudSetLookSoon() => SetTimer(HudSetLookApply, -150)
-
-; [크기 적용] 0.3.0 - 설정 창 슬라이더 값으로 HUD 크기를 바꾸고(HudApplySize) 저장 (HudSaveSize) / 창이 없으면 아무것도 안 함
-HudSetLookApply() {
-    global HudSetGui, HudSetFontSl, HudSetPctSl
-    if (HudSetGui == "" || !IsObject(HudSetFontSl) || !IsObject(HudSetPctSl))
-        return
-    font := 0, pct := 0
-    try font := HudSetFontSl.Value, pct := HudSnapPct(HudSetPctSl.Value)
-    if (font < 8 || font > 24 || !pct)
-        return
-    ; 0.3.0 점검 settings-2: HUD가 있는 모니터 작업 영역 너비 안에 드는 가장 큰 5 단위 배율까지만 (넘으면 낮추고 슬라이더·숫자에도 - 저장은 낮춘 값)
-    maxPct := HudScreenMaxPct(font)
-    if (maxPct && pct > maxPct) {
-        pct := maxPct
-        try HudSetPctSl.Value := pct
-        try HudSetPctNum.Value := pct "%"
-        HudTip("HUD 너비는 화면 너비까지만 (" pct "%)", 2000)
-        try Log("HUD  너비 화면 너비까지만 -> " pct "%")
-    }
-    HudApplySize(font, pct)
-    HudSaveSize()
+    HudVisibleApply()
+    try Log("HUD  F7 " (HudOff ? "끔" : "켬"))
+    Tip(HudOff ? "ℹ️ HUD 꺼짐 (F7: 켜기)" : "ℹ️ HUD 켜짐 (F7: 끄기)", 1500)
 }
 
 ; [화면에 드는 가장 큰 너비 배율] 0.3.0 점검 settings-2 - HUD가 있는 모니터 작업 영역 너비(논리 px로 바꿈 - 테두리 몫 4 뺌) -> HudMaxPct / HUD가 없거나 못 읽으면 0 (한도 없음)
@@ -7430,11 +7569,12 @@ HudApplySize(font, pct, quiet := false) {   ; quiet: 0.3.0 가장자리 끌기 -
         prevCrit := A_IsCritical
         Critical
         try {
+            labPt := HudDims(font, pct).labPt   ; 0.6.0 디자인 A: 이름표는 작은 글자 (굵기는 칸마다 기억한 것 - [7]·[8], must_fix)
             for c in HudRowCtrls {
-                c[1].SetFont("s" font " bold c" c[4], "Malgun Gothic")
+                c[1].SetFont("s" labPt (c[7] ? " bold" : " norm") " c" c[4], "Malgun Gothic")
                 c[2].SetFont("s" font " bold c" c[3], "Malgun Gothic")
                 for k, pc in c[5]
-                    pc.SetFont("s" font " bold c" c[6][k], "Malgun Gothic")
+                    pc.SetFont("s" font (c[8][k] ? " bold" : " norm") " c" c[6][k], "Malgun Gothic")
             }
         } catch Any as e {
             try Log("HUD  글꼴 바꾸기 오류: " e.Message)
@@ -7455,27 +7595,7 @@ HudApplySize(font, pct, quiet := false) {   ; quiet: 0.3.0 가장자리 끌기 -
                 try DllCall("RedrawWindow", "Ptr", HudGui.Hwnd, "Ptr", 0, "Ptr", 0, "UInt", 0x185)   ; RDW_INVALIDATE 0x1 | RDW_ERASE 0x4 | RDW_ALLCHILDREN 0x80 | RDW_UPDATENOW 0x100
         }
     }
-    HudSetFollowHud()
 }
-; [설정 창이 HUD를 가리지 않게] 0.3.0 점검 settings-1 - 크기를 바꾼 뒤 설정 창이 열려 있고 HUD와 겹치면 HUD 바로 아래(모자라면 위)로 다시 옮김 (HudSetPos - 열 때와 같은 규칙)
-HudSetFollowHud() {
-    global HudGui, HudSetGui
-    if (HudGui == "" || HudSetGui == "")
-        return
-    try {
-        WinGetPos(&gx, &gy, &gw, &gh, HudSetGui.Hwnd)
-        WinGetPos(&hx, &hy, &hw, &hh, HudGui.Hwnd)
-        if !HudRectsOverlap(gx, gy, gw, gh, hx, hy, hw, hh)
-            return
-        mon := HudMonitorWorkArea(hx + 20, hy + 10)
-        pos := HudSetPos(hx, hy, hh, gw, gh, mon[1], mon[2], mon[3], mon[4])
-        WinMove(pos[1], pos[2], , , HudSetGui.Hwnd)
-    }
-}
-
-; [두 사각형이 겹치는지] 0.3.0 점검 settings-1 - (x, y, w, h) 두 개 (순수 함수 - t4)
-HudRectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) => (ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah)
-
 ; [커진 HUD를 화면 안으로] 0.3.0 (점검 settings-4) - 크기를 바꾼 뒤, 커진 쪽(오른쪽·아래) 끝이 모든 모니터 밖으로 나갔을 때만 왼쪽 위 점이 있는 모니터 안으로 옮기고 자리 저장
 ;  - 줄어들 때·끝이 다른 모니터 위에 있을 때(두 모니터에 걸침)·작업 표시줄 위에 겹쳐 둔 때는 옮기지 않음 (왼쪽 위 그대로 - 실제 px, WinGetPos 기준)
 ;  - oldW·oldH: 바꾸기 전 바깥 크기 (HudApplySize) / 끝 점 판정 = MonitorFromPoint (어느 모니터에도 없음)
@@ -7524,87 +7644,15 @@ HudMonitorArea(x, y) {
 ; [너비 배율 맞춤] 0.3.0 - 슬라이더 값 -> 5 단위·70~200 (순수 함수 - t4)
 HudSnapPct(v) => Max(70, Min(200, Round(v / 5) * 5))
 
-; [크기 저장] 0.3.0 - 지금 글자 크기·너비 배율을 hud_config.ini [HUD] FontSize·WidthPct에 (투명도와 같은 규칙 - HudAlphaShouldSave: 바뀐 때만,
-;  저장 값이 없으면 연 때 값과 다를 때만) -> 저장 글자 크기가 [옵션] HUD글자크기보다 우선 (HudFontUser)
-HudSaveSize() {
-    global HudFontNow, HudWidthPct, HudFontUser, HudWidthUser, HudSetOpenFont, HudSetOpenPct, HudIniFile
-    if HudAlphaShouldSave(HudFontNow, HudFontUser, HudSetOpenFont) {
-        try {
-            IniWrite(HudFontNow, HudIniFile, "HUD", "FontSize")
-            HudFontUser := HudFontNow
-            try Log("HUD  글자 크기 저장 " HudFontNow " (HUD 설정 창 - [옵션] HUD글자크기보다 우선)")
-        } catch {
-            NoteWriteFail("HUD 글자 크기")
-        }
-    }
-    if HudAlphaShouldSave(HudWidthPct, HudWidthUser, HudSetOpenPct) {
-        try {
-            IniWrite(HudWidthPct, HudIniFile, "HUD", "WidthPct")
-            HudWidthUser := HudWidthPct
-            try Log("HUD  너비 저장 " HudWidthPct "%")
-        } catch {
-            NoteWriteFail("HUD 너비")
-        }
-    }
-}
-
-; [크기 기본값] 0.3.0 - 글자 = [옵션] HUD글자크기(HudFontSize - 없으면 14), 너비 100% + 저장 값 지움 / 슬라이더·숫자도 맞춤 / 포커스는 [닫기]
-HudSetResetSize(*) {
-    global HudFontSize, HudFontUser, HudWidthUser, HudIniFile, HudSetFontSl, HudSetPctSl, HudSetFontNum, HudSetPctNum, HudSetCloseBtn, HudSetOpenFont, HudSetOpenPct
-    SetTimer(HudSetLookApply, 0)
-    try IniDelete(HudIniFile, "HUD", "FontSize")
-    try IniDelete(HudIniFile, "HUD", "WidthPct")
-    left := ""                                              ; 0.3.0 점검 settings-5: 지운 뒤 다시 읽어 남았으면 알림 (F12 뒤 옛 크기가 되살아나지 않게)
-    try left := IniRead(HudIniFile, "HUD", "FontSize", "") IniRead(HudIniFile, "HUD", "WidthPct", "")
-    if (left != "") {
-        NoteWriteFail("HUD 크기 기본값")
-        try Log("HUD  크기 저장 값 지우지 못함 (hud_config.ini)")
-    }
-    HudFontUser := 0, HudWidthUser := 0
-    HudSetOpenFont := HudFontSize, HudSetOpenPct := 100   ; 닫을 때 다시 저장하지 않게 (저장 값 없음 + 연 때 값과 같음)
-    try HudSetFontSl.Value := HudFontSize, HudSetPctSl.Value := 100
-    try HudSetFontNum.Value := HudFontSize, HudSetPctNum.Value := "100%"
-    HudApplySize(HudFontSize, 100)
-    try Log("HUD  크기 기본값 (글자 " HudFontSize " · 너비 100% - 저장 값 지움)")
-    try HudSetCloseBtn.Focus()
-}
-
-; [클릭 통과 단추] 0.1.0 - 켜기/끄기 + HUD에 바로 + 저장 (hud_config.ini [HUD] ClickThrough) / 켜면 툴팁으로 끄는 길 안내
-;  - 0.1.0 점검 settings-6: 누른 뒤 포커스를 [닫기]로 (Enter가 클릭 통과를 다시 바꾸지 않고 창을 닫게)
-HudSetToggleClickThrough(*) {
-    global HudClickThrough, HudSetBtn, HudSetCloseBtn, HudIniFile
-    HudClickThrough := !HudClickThrough
-    HudApplyClickThrough()
-    try HudSetBtn.Text := HudClickThroughLabel(HudClickThrough)
-    try HudSetCloseBtn.Focus()
-    try IniWrite(HudClickThrough ? "1" : "0", HudIniFile, "HUD", "ClickThrough")
-    catch
-        NoteWriteFail("HUD 클릭 통과")
-    try Log("HUD  클릭 통과 " (HudClickThrough ? "켬" : "끔"))
-    HudTip(HudClickThrough ? "HUD 클릭 통과 켬 - 끄려면 물결(~) 메뉴 [F9]" : "HUD 클릭 통과 끔", HudClickThrough ? 3000 : 1500)
-}
-
 ; [클릭 통과 적용] 0.1.0 - HUD 창에 WS_EX_TRANSPARENT(0x20)를 더하거나 뺌 (HUD는 이미 반투명(layered) 창이라 이것만으로 누름이 뒤 창으로 감)
 ;  - 순수 HWND로 불러 F8로 숨긴 HUD에도 / CreateHudGui·SetHudVisible(보일 때)·단추에서 부름
+;  - 0.6.0 UI/UX H3 (사용자 선택 2026-11-07): 켜져 있으면 HUD 왼쪽 끝 3px 보라 띠를 보임 (UiCol.HudClickBar - 켜 둔 것을 잊고 칸을 눌러 뒤 크롬이 눌리지 않게)
 HudApplyClickThrough() {
-    global HudGui, HudClickThrough
+    global HudGui, HudClickThrough, HudClickBar
     if (HudGui == "")
         return
     try WinSetExStyle(HudClickThrough ? "+0x20" : "-0x20", HudGui.Hwnd)
-}
-
-; [클릭 통과 단추 글] 0.1.0 - 지금 상태 + 누르면 할 일 (순수 함수 - t4 10-2절)
-HudClickThroughLabel(on) => on ? "클릭 통과: 켜짐  (누르면 끔)" : "클릭 통과: 꺼짐  (누르면 켬)"
-
-; [설정 창 자리] 0.1.0 - HUD 자리(hx, hy)·높이(hh)·설정 창 크기(w, h)·HUD가 있는 모니터 작업 영역(l, t, r, b) -> [x, y] (순수 함수 - t4 10-2절, 실제 px)
-;  - HUD 바로 아래(8px 띄움, 왼쪽 맞춤) / 아래가 모자라면 HUD 바로 위 / 그래도 작업 영역을 넘으면 안으로 밀어 넣음
-HudSetPos(hx, hy, hh, w, h, l, t, r, b) {
-    x := hx, y := hy + hh + 8
-    if (y + h > b)
-        y := hy - h - 8
-    x := Max(l, Min(x, r - w))
-    y := Max(t, Min(y, b - h))
-    return [x, y]
+    try HudClickBar.Visible := HudClickThrough ? true : false
 }
 
 ; [점이 있는 모니터 작업 영역] 0.1.0 - [l, t, r, b] (어느 모니터에도 없으면 주 모니터 - 실제 px, WinGetPos와 같은 기준)
@@ -7620,27 +7668,45 @@ HudMonitorWorkArea(x, y) {
     return [l, t, r, b]
 }
 
-; [HUD 설정 창 값 읽기] 0.1.0 - 시작 때 1번 (F12 포함, [옵션] 적용 전) - hud_config.ini [HUD] Alpha·ClickThrough (0.3.0 FontSize·WidthPct)
-;  - Alpha가 60~255 정수면 HudAlphaUser = 그 값 + HudAlpha도 그 값 (아니면 0 - [옵션] HUD투명도를 씀) / ClickThrough '1'이면 켬 (기본 꺼짐)
-HudLoadLook() {
-    global HudIniFile, HudAlphaUser, HudClickThrough, HudAlpha, HudFontUser, HudWidthUser, HudWidthPct
+; [HUD 모양 값 읽기] 0.1.0 - HK_config.ini [HUD] Alpha·ClickThrough (0.3.0 FontSize·WidthPct) - 0.6.0: 설정 창 화면 탭이 [저장] 때 씀 (기본값과 같으면 지움)
+;  - apply 거짓 (시작 때 1번 - F12 포함, HUD 만들기 전): 값만 넣음 (투명도 HudAlpha·너비 배율 HudWidthPct - 글자는 CreateHudGui가 HudFontUser로)
+;  - apply 참 (0.6.0 설정 창 [저장] 뒤): 지금 HUD에 바로 (투명도·글자·너비 HudApplySize·클릭 통과)
+;  - Alpha가 60~255 정수면 HudAlphaUser = 그 값 (아니면 0 - 기본 225) / ClickThrough '1'이면 켬 (기본 꺼짐) / 잘못된 값은 무시하고 기본
+HudLoadLook(apply := false) {
+    global HudIniFile, HudAlphaUser, HudClickThrough, HudAlpha, HudAlphaDef, HudFontUser, HudFontSize, HudWidthUser, HudWidthPct, HudGui, HudOff
     a := "", ct := "0", fs := "", wp := ""
     try a := IniRead(HudIniFile, "HUD", "Alpha", "")
     try ct := IniRead(HudIniFile, "HUD", "ClickThrough", "0")
     try fs := IniRead(HudIniFile, "HUD", "FontSize", "")   ; 0.3.0
     try wp := IniRead(HudIniFile, "HUD", "WidthPct", "")
+    if (!apply) {   ; 0.6.0 F7: 끈 HUD는 시작 때만 읽음 ('1'이면 꺼진 채 시작 - 설정 창 [저장]은 이 값을 건드리지 않음)
+        off := "0"
+        try off := IniRead(HudIniFile, "HUD", "Off", "0")
+        HudOff := (Trim(off) == "1")
+    }
     HudAlphaUser := HudSavedAlphaValue(a)
     HudClickThrough := (Trim(ct) == "1")
-    if (HudAlphaUser)
-        HudAlpha := HudAlphaUser
-    HudFontUser := HudSavedNum(fs, 8, 24)                      ; 0.3.0: 8~24 정수 (아니면 0 - [옵션] HUD글자크기)
+    HudFontUser := HudSavedNum(fs, 8, 24)                      ; 0.3.0: 8~24 정수 (아니면 0 - 기본 14)
     HudWidthUser := HudSavedNum(wp, 70, 200)                   ; 0.3.0: 70~200 정수 (아니면 0 - 100%)
     if (HudWidthUser)
-        HudWidthUser := HudSnapPct(HudWidthUser)              ; 점검 gap-4: 5 단위로 맞춰 읽음 (손으로 고친 73 -> 75 - 설정 창을 열고 닫기만 해도 바뀌어 저장되지 않게)
-    HudWidthPct := HudWidthUser ? HudWidthUser : 100
+        HudWidthUser := HudSnapPct(HudWidthUser)              ; 점검 gap-4: 5 단위로 맞춰 읽음 (손으로 고친 73 -> 75)
+    alpha := HudAlphaPick(HudAlphaDef, HudAlphaUser)
+    pct := HudWidthUser ? HudWidthUser : 100
+    if (!apply) {
+        HudAlpha := alpha
+        HudWidthPct := pct
+        return
+    }
+    if (HudAlpha != alpha) {
+        HudAlpha := alpha
+        if (HudGui != "")
+            try WinSetTransparent(HudAlpha, HudGui.Hwnd)
+    }
+    HudApplySize(HudAlphaPick(HudFontSize, HudFontUser), pct)
+    HudApplyClickThrough()
 }
 
-; [저장된 숫자 값] 0.3.0 - hud_config.ini 글 -> lo~hi 정수면 그 값, 아니면 0 (빈 값·글자·범위 밖 - 순수 함수, t4)
+; [저장된 숫자 값] 0.3.0 - HK_config.ini [HUD] 글 -> lo~hi 정수면 그 값, 아니면 0 (빈 값·글자·범위 밖 - 순수 함수, t4)
 HudSavedNum(s, lo, hi) {
     s := Trim(String(s))
     if !RegExMatch(s, "^\d{1,3}$")
@@ -7649,7 +7715,7 @@ HudSavedNum(s, lo, hi) {
     return (n >= lo && n <= hi) ? n : 0
 }
 
-; [저장된 투명도 값] 0.1.0 - hud_config.ini 글 -> 60~255 정수면 그 값, 아니면 0 (빈 값·글자·범위 밖 - 순수 함수, t4 10-2절)
+; [저장된 투명도 값] 0.1.0 - HK_config.ini [HUD] 글 -> 60~255 정수면 그 값, 아니면 0 (빈 값·글자·범위 밖 - 순수 함수, t4 10-2절)
 HudSavedAlphaValue(s) {
     s := Trim(String(s))
     if !RegExMatch(s, "^\d{1,3}$")
@@ -7658,16 +7724,1245 @@ HudSavedAlphaValue(s) {
     return (n >= 60 && n <= 255) ? n : 0
 }
 
-; [쓸 HUD 투명도] 0.1.0 - HUD 설정 창 값(userA, 0 = 없음)이 있으면 그 값, 없으면 [옵션] HUD투명도(optA) (순수 함수 - ApplyOptions, t1·t4)
+; [쓸 값 고르기] 0.1.0 - 설정 창 값(userA, 0 = 없음)이 있으면 그 값, 없으면 기본값(optA) (순수 함수 - 투명도·글자 크기, t4 / 0.6.0: 예전 [옵션] HUD투명도·HUD글자크기 자리)
 HudAlphaPick(optA, userA) => userA ? userA : optA
 
-; [지금 작업 창] 0.1.0 - F4 이력셋·물결 메뉴가 붙여 넣을 창 (PrevHwnd)
-;  - 0.1.0 점검 settings-4·5: HUD 설정 창이 앞이면 먼저 닫고(앞에 있던 창을 되돌림) 그 창 / 아니면 지금 앞 창 (WinActive("A"))
-;    (예전 안: 설정 창을 열어 둔 채 기억한 창을 돌려줌 -> 그 창이 낡았거나 없어졌을 때 엉뚱한 창·0이 되던 길을 없앰)
-ActiveWorkWin() {
-    back := HudSettingsCloseIfFront()
-    return back ? back : WinActive("A")
+; [지금 작업 창] 0.1.0 - F4 이력셋·물결 메뉴가 붙여 넣을 창 (PrevHwnd) = 지금 앞 창
+;  - 0.6.0: 예전(0.1.0 점검 settings-4·5) '작은 HUD 설정 창이 앞이면 닫고 그 전 창'을 뺌 - 통합 설정 창이 앞이면 F4·물결 키가 작업하지 않음 (SettingsKeyBlocked·#HotIf)
+ActiveWorkWin() => WinActive("A")
+
+; ##########################################################
+; ## [파트 5-1] 통합 설정 창 (0.6.0 - 사용자 2026-11-06 '설정 창 하나로 모든 설정')
+; ##########################################################
+; ==========================================================
+; [설정 창] 탭 7개: 화면·동작·제품매핑·증상·이력셋·발송문구·창 등록 (사용자 2026-11-06)
+;  - 여는 길: HUD 우클릭·물결(~) 메뉴 [F9] (예전 작은 'HUD 설정' 창 자리 - 사용자 Q4) -> 화면 탭
+;  - 창: 제목줄 있는 보통 창 'HK 설정' (늘 위 아님 - uia_test 팝업 판정에 안 걸림) / 크기 880x558 (논리 px - 0.6.0 여백 줄임, 예전 880x622 / 배율 150%면 1320x837, 1920x1080 작업 영역 안 - 계산, 짐작)
+;    · HUD가 있는 모니터 작업 영역 가운데 / 영역보다 크면 왼쪽 위
+;  - 아래 줄: [이 탭 기본값으로](창 등록 탭에서는 끔 - 칸만 바꿈, [저장]해야 남음) · [저장] · [취소] / 기본 단추 없음 (Enter로 저장되지 않게)
+;    · Esc·창 X = [취소] (바꾼 것이 있으면 '저장하지 않고 닫을까요?')
+;  - 화면 탭 HUD 슬라이더는 움직이면 HUD에 바로 보임 (사용자 Q4 '미리 보기') - [저장]해야 남고 [취소]면 연 때 모양으로 되돌림
+;  - 긴 문구(이력셋·발송문구)는 왼쪽 목록 + 오른쪽 펼쳐 고치기 (사용자 2026-11-06) / 제품매핑·증상은 표 + 아래 칸
+;  - [저장]: 모든 칸 검사(SettingsCheck - 틀리면 확인창에 '탭·이유' + 그 탭으로, 저장 안 함) -> 저장 계획(SettingsPlan - 기본값과 같은 것은 지움)
+;    -> HK_config.ini에 쓰고 다시 읽어 확인(SettingsWrite) -> 설정 세대 +1 -> 바로 적용(다시 켜지 않음) -> 닫기 / 쓰기 실패면 확인창, 창은 그대로
+;  - 작업 중: 열기는 막음(작업·확인창·팝업·선입력 - '⚠️ 작업 중 - 끝난 뒤 다시') / 열린 채 작업이 시작되면 [저장]은 '⚠️ 작업 중 - 끝난 뒤 저장' 안내만
+;  - 설정 창이 앞일 때 F1~F4·Shift+F1·Shift+F2: 작업하지 않고 툴팁 (사용자 Q5 - SettingsKeyBlocked) / 물결 키는 글자로 들어감 (#HotIf) / Esc = 창의 [취소]
+;  - 개발 결정: 다른 창을 눌러도 저절로 닫히지 않음 (글을 고치다 사라지지 않게 - 예전 작은 창은 저절로 닫힘) / 열려 있는 동안 HUD 가장자리 끌기는 막음 (HudEdgeCan)
+;  - 실사용판: 동작 탭 고급의 로그·로그 보관일·단계 기록 칸이 없음 (표시 주석)
+;  - 툴팁은 2번 툴팁 (HudTip - 콜대기·작업 진행 안내를 지우지 않게) -> 0.6.0 상태 줄: 창 안 짧은 안내는 아래 안내 줄(SettingsNote - 회색, S1 빨간 줄 자리)
+;  - 0.6.0 디자인 A + 여백 줄임 (사용자 선택 2026-11-07): 이름표 굵게 + 회색 꼬리 · 값 칩 · 구분선 · 안내 띠 · [저장] 굵게 · 단추 h30 · 표 Explorer 테마 / 창 880x558
+; ==========================================================
+class SetWin {
+    static gui     := ""      ; 설정 창 (열려 있을 때만)
+    static c       := Map()   ; 칸 이름 -> 컨트롤 ('tab' · 'alpha' · 'o_옵션키' 등)
+    static le      := Map()   ; 표 편집 (제품매핑·증상목록) -> { sec, lv, eds, n, max }
+    static hist    := []      ; 이력셋 탭 값 [[제목, 내용], …] (차례 = F1~)
+    static histSel := 0       ; 이력셋 탭 고른 줄
+    static send    := ""      ; 발송문구 탭 값 { title, body, pay }
+    static sendSel := 1       ; 발송문구 탭 고른 줄 (1 제목 / 2 내용 / 3 납부방법 변경 줄)
+    static adv     := []      ; 동작 탭 고급 칸 (펼침·접힘)
+    static advOn   := false
+    static filling := false   ; 칸을 코드로 채우는 중 (바뀜 이벤트 무시)
+    static prev    := 0       ; 열 때 앞에 있던 창 (닫을 때 다시 앞으로)
+    static open    := ""      ; 연 때 값의 표시 글 (SettingsSig - 바뀐 것이 있는지)
+    static hud0    := ""      ; 연 때 HUD 모양 { alpha, font, pct } ([취소] 때 되돌림)
+    static reg     := ""      ; [다시 등록] 기다림 { kind, tick }
+    static errText := ""      ; 0.6.0 S1 아래 안내 줄의 '저장 안 함 n건' 빨간 글 (다시 [저장]할 때까지 - 짧은 안내(SettingsNote)가 끝나면 이 글로 돌아감)
+    static lineCol := ""      ; 아래 안내 줄 지금 글색 (바뀔 때만 SetFont)
 }
+
+SettingsFromMenu() => SettingsOpen("물결 메뉴", 1)   ; 물결 메뉴 [F9] (TildeMenuRows가 SetTimer 30ms 한 번으로 부름 - 메뉴가 닫히고 고른 작업 표시가 풀린 뒤)
+
+; [설정 창 열기] from: 로그용 여는 길 / tab: 처음 보일 탭 (1 화면)
+SettingsOpen(from := "", tab := 1) {
+    global IsMacroRunning, IsConfirming, HudAlpha, HudFontNow, HudWidthPct, HudGui, ScriptVersion
+    if (IsConfirming) {   ; 0.6.0 확인 점검 z60-r4: 안내창·확인창이 막고 있으면 그렇게 알림 (막는 조건은 그대로)
+        HudTip("⚠️ 안내창·확인창이 떠 있음 - 닫은 뒤 열기", 2000)
+        return
+    }
+    if (IsMacroRunning || PopupManager.Busy || KeyQ.starting > 0 || KeyQ.list.Length) {   ; (0.6.0 전반 점검 B10: 늘 거짓이던 IsConfirming을 뺌 - 바로 위에서 돌아감)
+        HudTip("⚠️ 작업 중 - 끝난 뒤 다시", 1500)
+        return
+    }
+    if (PopupManager.IsOpen) {
+        HudTip("⚠️ 팝업이 떠 있음 - 닫은 뒤 다시", 1500)
+        return
+    }
+    if (SetWin.gui != "") {   ; 이미 열림 -> 그 탭으로 앞으로
+        try SetWin.c["tab"].Value := tab
+        SettingsTabChanged()
+        try WinActivate("ahk_id " SetWin.gui.Hwnd)
+        return
+    }
+    SetWin.prev := WinActive("A")
+    SetWin.hud0 := SettingsHudNow()
+    st := SettingsStateNow()
+    g := Gui("-MinimizeBox -MaximizeBox", "HK 설정 (v" ScriptVersion ")")
+    SetWin.gui := g, SetWin.c := Map(), SetWin.le := Map(), SetWin.adv := [], SetWin.advOn := false, SetWin.reg := ""
+    SetWin.filling := true
+    try {
+        SettingsBuild(g, st, tab)
+    } catch Any as e {   ; 만들다 오류 -> 창을 없애고 전역 오류 처리로 (반쯤 만든 창이 남지 않게)
+        SetWin.filling := false, SetWin.gui := ""
+        try g.Destroy()
+        throw e
+    }
+    SetWin.filling := false
+    SetWin.open := SettingsSig(SettingsCollect())
+    ; 자리: HUD가 있는 모니터 작업 영역 가운데 (HUD 자리를 못 읽으면 주 모니터)
+    g.Show("Hide w880 h558")   ; (0.6.0 여백 줄임: 예전 h622)
+    pos := ""
+    try {
+        WinGetPos(, , &gw, &gh, g.Hwnd)
+        mon := ""
+        if (HudGui != "") {
+            WinGetPos(&hx, &hy, , , HudGui.Hwnd)
+            mon := HudMonitorWorkArea(hx + 20, hy + 10)
+        } else {
+            MonitorGetWorkArea(MonitorGetPrimary(), &l, &t, &r, &b)
+            mon := [l, t, r, b]
+        }
+        pos := SettingsWinPos(gw, gh, mon[1], mon[2], mon[3], mon[4])
+    }
+    g.Show(IsObject(pos) ? "x" pos[1] " y" pos[2] : "")
+    try Log("SET  설정 창 엶 (" from ")")
+}
+
+; [지금 HUD 모양] 투명도·글자·너비 + 자리 x·y (HUD가 없거나 못 읽으면 "") - [취소] 때 되돌릴 값 (0.6.0 점검 v60-x3: 자리도)
+SettingsHudNow() {
+    global HudAlpha, HudFontNow, HudWidthPct, HudGui
+    x := "", y := ""
+    if (HudGui != "")
+        try WinGetPos(&x, &y, , , HudGui.Hwnd)
+    return { alpha: HudAlpha, font: HudFontNow, pct: HudWidthPct, x: x, y: y }
+}
+
+; [창 자리] 크기(w, h)·작업 영역(l, t, r, b) -> [x, y] 가운데 (영역보다 크면 왼쪽·위 - 순수 함수, t12)
+SettingsWinPos(w, h, l, t, r, b) => [l + Max(0, (r - l - w) // 2), t + Max(0, (b - t - h) // 2)]
+
+; [지금 값] 설정 창이 열 때 칸에 넣을 값 (지금 적용된 [옵션]·HUD 모양 + 고친 값 또는 기본값)
+SettingsStateNow() {
+    global OptCurrent, HudAlpha, HudFontNow, HudWidthPct, HudClickThrough
+    opt := Map()
+    for s in OptionSpecs()   ; (0.6.0 점검 v60-g1: 소수(대기배율)는 칸 글로 - Float 1.1이 '1.1000000000000001'로 보여 검사에 걸리던 것)
+        opt[s.key] := (s.kind == "dec") ? SettingsDecText(OptionValue(OptCurrent, s.key)) : OptionValue(OptCurrent, s.key)
+    rows := Map()
+    for sec in ["제품매핑", "증상목록", "이력셋"]
+        rows[sec] := SettingsCurrent(sec)
+    return { opt: opt, hud: { alpha: HudAlpha, font: HudFontNow, pct: HudWidthPct, ct: HudClickThrough }, rows: rows, send: SettingsCurrent("발송문구") }
+}
+
+; [소수 -> 칸 글] 0.6.0 점검 v60-g1 - 소수 둘째 자리까지 + 끝의 0·점을 지움 (1.0 -> '1' / 1.1 -> '1.1' / 1.25 -> '1.25' - 순수 함수, t12)
+SettingsDecText(v) {
+    try return RTrim(RegExReplace(Format("{:.2f}", v), "0+$"), ".")
+    return String(v)
+}
+
+; [창 만들기] 칸을 만들고 st 값으로 채움 (SetWin.filling 동안 - 바뀜 이벤트 무시)
+SettingsBuild(g, st, tab) {
+    c := SetWin.c
+    g.OnEvent("Close", SettingsCancelEvt)
+    g.OnEvent("Escape", SettingsCancelEvt)
+    g.SetFont("s10", "Malgun Gothic")
+    ; 0.6.0 여백 줄임 (사용자 선택 2026-11-07): 탭 h566 -> h504 (창 안쪽 880x622 -> 880x558 - 약 10%, 칸 사이 리듬·탭 안 여백·구역 간격 + 긴 목록·긴 글 칸 높이)
+    c["tab"] := tb := g.Add("Tab3", "x8 y8 w864 h504", ["화면", "동작", "제품매핑", "증상", "이력셋", "발송문구", "창 등록"])
+    tb.OnEvent("Change", SettingsTabChanged)
+    ; [안내 글] 회색 작은 글 (0.6.0 UI/UX S10: 색을 조금 진하게 - UiCol.SetHint, 예전 777777)
+    ;  - 0.6.0 디자인 A: 왼쪽 3px 띠 UiCol.SetAccent (꾸밈 - 글은 띠 오른쪽 12px부터) / bar 거짓 = 띠 없음 (개수 글 등)
+    Hint(x, y, w, h, text, bar := true) {
+        if (bar) {
+            g.Add("Text", "x" x " y" y " w3 h" h " Background" UiCol.SetAccent)
+            x += 12, w -= 12
+        }
+        g.SetFont("s9 c" UiCol.SetHint)
+        ctl := g.Add("Text", "x" x " y" y " w" w " h" h, text)
+        g.SetFont("s10 norm cDefault")
+        return ctl
+    }
+    ; [이름표] 0.6.0 디자인 A: 이름 굵게 + 같은 줄 8px 뒤 작은 회색 꼬리(범위·설명 - S9 글에서 괄호만 뺌, 새 말 없음) -> [이름 칸, 꼬리 칸] (꼬리는 너비 tailW를 꼭 줌)
+    Lab(x, y, name, tail := "", tailW := 600) {
+        g.SetFont("s10 bold")
+        a := g.Add("Text", "x" x " y" y, name)
+        g.SetFont("s10 norm")
+        if (tail == "")
+            return [a]
+        g.SetFont("s9 c" UiCol.SetHint)
+        b := g.Add("Text", "x+8 yp+2 w" tailW, tail)
+        g.SetFont("s10 norm cDefault")
+        return [a, b]
+    }
+    ; [값 칩] 0.6.0 디자인 A: 슬라이더 값 굵은 숫자 칩 (바탕 UiCol.SetChip · 가운데·세로 가운데 0x200 - w160: S9 ③ '225 (진하기 88%)'가 들어가게)
+    Chip(y, text) {
+        g.SetFont("s11 bold")
+        ctl := g.Add("Text", "x552 y" y " w160 h26 Center +0x200 Background" UiCol.SetChip, text)
+        g.SetFont("s10 norm")
+        return ctl
+    }
+    ; [구분선] 0.6.0 디자인 A: 구역 사이 식각선 (SS_ETCHEDHORZ 0x10)
+    Line(y) => g.Add("Text", "x28 y" y " w820 h2 0x10")
+    Num(key, x, y, lo, hi) {   ; 숫자 칸 + 위아래 단추 ([옵션] 숫자 키 - 0x80 = 천 단위 쉼표 없음 / 값은 [저장]·[취소] 때 읽음 - 0.6.0 전반 점검 B8: 아무 일도 안 하던 Change 이벤트 SettingsDirty를 뺌)
+        v := st.opt[key]
+        c["o_" key] := g.Add("Edit", "x" x " y" y " w90 Number", v)
+        c["u_" key] := g.Add("UpDown", "Range" lo "-" hi " 0x80", RegExMatch(String(v), "^\d+$") ? Integer(v) : lo)
+        return c["o_" key]
+    }
+    Adv(ctrl) => (SetWin.adv.Push(ctrl), ctrl.Visible := false, ctrl)   ; 고급 칸 (처음엔 접힘)
+    AdvAll(arr) {   ; 이름표 [이름, 꼬리]를 모두 고급 칸으로
+        for ctl in arr
+            Adv(ctl)
+    }
+
+    ; ---------- 1 화면 ----------
+    ;  - 0.6.0 디자인 A: 이름표 굵게 + 회색 꼬리 · 슬라이더 w520 · 값 칩 · 구분선 · 안내 띠 / 리듬 64 -> 56 (여백 줄임)
+    tb.UseTab(1)
+    Lab(28, 40, "HUD 투명도", "60~255 - 낮을수록 많이 비침", 500)
+    c["alpha"] := g.Add("Slider", "x22 y60 w520 h30 Range60-255 AltSubmit NoTicks Line5 Page20", st.hud.alpha)
+    c["alpha"].OnEvent("Change", SettingsAlphaSlide)
+    c["alphaN"] := Chip(62, SettingsAlphaText(st.hud.alpha))   ; 0.6.0 UI/UX S9 ③: 숫자 옆 '진하기 n%'
+    Lab(28, 96, "HUD 글자 크기", "8~24 - HUD 높이는 글자에 맞춰 바뀜", 500)
+    c["font"] := g.Add("Slider", "x22 y116 w520 h30 Range8-24 AltSubmit NoTicks Line1 Page2", st.hud.font)
+    c["font"].OnEvent("Change", SettingsFontSlide)
+    c["fontN"] := Chip(118, st.hud.font)
+    Lab(28, 152, "HUD 너비", "글자 칸 폭 70~200% - 넓히면 줄이 덜 바뀜", 500)   ; 0.6.0 UI/UX S9 ① (예전 '값 칸 70~200% - 5씩')
+    c["pct"] := g.Add("Slider", "x22 y172 w520 h30 Range70-200 AltSubmit NoTicks Line5 Page10", st.hud.pct)
+    c["pct"].OnEvent("Change", SettingsPctSlide)
+    c["pctN"] := Chip(174, st.hud.pct "%")
+    ; 0.6.0 UI/UX S9 ⑤: 켜면 칸 복사·옮기기·우클릭도 안 됨을 함께 (끄는 길·보라 띠(H3)는 아래 안내 글에) / 디자인 A: 이름만 굵게, 설명은 아래 줄 회색
+    g.SetFont("s10 bold")
+    c["ct"] := g.Add("Checkbox", "x28 y210 w400", "HUD 클릭 통과")
+    g.SetFont("s9 norm c" UiCol.SetHint)
+    g.Add("Text", "x48 y232 w780", "켜면 HUD가 마우스를 받지 않음 - 칸 복사·옮기기·우클릭도 안 됨")
+    g.SetFont("s10 norm cDefault")
+    c["ct"].Value := st.hud.ct ? 1 : 0
+    Line(258)
+    Lab(28, 268, "선택 팝업 투명도", "F2 증상·F3 발송·F4 이력셋 팝업 - 120~255", 500)
+    c["o_팝업투명도"] := g.Add("Slider", "x22 y288 w520 h30 Range120-255 AltSubmit NoTicks Line5 Page20", st.opt["팝업투명도"])
+    c["o_팝업투명도"].OnEvent("Change", SettingsPopupSlide)
+    c["popupN"] := Chip(290, SettingsAlphaText(st.opt["팝업투명도"]))   ; (S9 ③ - HUD 투명도와 같은 꼴)
+    ; 0.6.0 UI/UX H8 (사용자 선택 2026-11-07): HUD 조작법 한 줄 + 클릭 통과 띠(H3)·끄는 길
+    Hint(28, 330, 820, 74, "HUD 투명도·글자·너비는 움직이면 HUD에 바로 보입니다. [저장]을 눌러야 남고, [취소]면 처음 모양으로 돌아갑니다. 팝업 투명도는 다음 팝업부터 바뀝니다."
+        . "`nHUD 조작: 칸을 누르면 그 값 복사 · 가운데를 끌면 자리 · 양쪽 끝을 끌면 너비 · 우클릭하면 이 창"
+        . "`n클릭 통과를 켜면 HUD 왼쪽 끝에 보라 띠가 보입니다 (끄기·이 창 열기: 물결(~) 메뉴 [F9])")
+
+    ; ---------- 2 동작 ----------
+    ;  - 0.6.0 디자인 A·여백 줄임: 이름표 굵게 + 회색 꼬리 (S9 글 그대로 - 괄호만 뺌) / 리듬 58 -> 56 / 고급 단추 앞 구분선
+    tb.UseTab(2)
+    Lab(28, 40, "상담사 이름", "발송문구의 {상담사} 자리 - 비어 있으면 F3가 입력 전에 멈춤, 20자까지", 700)
+    c["o_상담사"] := g.Add("Edit", "x28 y60 w240 Limit20", st.opt["상담사"])
+    ; (0.6.0 사용자 요청 2026-11-07: '기본 검색어' 글·칸을 빼고 아래 칸들을 위로 당김)
+    Lab(28, 96, "F3 처리결과", "F3 팝업 [F3]·[F4]가 고르는 처리결과 항목 이름 - 비우면 그 단계 건너뜀, 30자까지", 700)
+    c["o_처리결과"] := g.Add("Edit", "x28 y116 w240 Limit30", st.opt["처리결과"])
+    c["o_CSMS조회"] := g.Add("Checkbox", "x28 y152 w600", "F1 끝에 CSMS 전화번호 조회")
+    c["o_CSMS조회"].Value := st.opt["CSMS조회"] ? 1 : 0
+    Lab(28, 184, "상담 결과 추천 창 기다림", "초, 5~120", 180)
+    Num("추천대기초", 28, 204, 5, 120)
+    Lab(430, 184, "같은 F키 두 번 막기", "0~2000 - 1000 = 1초, 0 = 끔", 260)   ; 0.6.0 UI/UX S9 ② (예전 'ms' 낱말)
+    Num("같은키간격", 430, 204, 0, 2000)
+    Line(242)
+    c["advBtn"] := g.Add("Button", "x28 y252 w220 h30", "▸ 고급 설정 펼치기")
+    c["advBtn"].OnEvent("Click", SettingsAdvToggle)
+    AdvAll(Lab(28, 294, "대기 배율", "0.5~3.0 - 느린 PC는 1.5처럼 크게", 300))
+    Adv(c["o_대기배율"] := g.Add("Edit", "x28 y314 w90", st.opt["대기배율"]))
+    AdvAll(Lab(28, 350, "F1 직전 고객 재확인", "초, 3~30", 200))
+    Adv(Num("재확인초", 28, 370, 3, 30)), Adv(c["u_재확인초"])
+    ;@실사용 빼기 시작 - 실사용판: 실행 로그·단계 기록 칸 없음
+    Adv(c["o_로그"] := g.Add("Checkbox", "x430 y294 w420", "실행 로그 남기기 (logs 폴더)"))
+    c["o_로그"].Value := st.opt["로그"] ? 1 : 0
+    AdvAll(Lab(430, 326, "로그 보관일", "1~365일", 200))
+    Adv(Num("로그보관일", 430, 346, 1, 365)), Adv(c["u_로그보관일"])
+    Adv(c["o_단계기록"] := g.Add("Checkbox", "x430 y382 w420", "단계 기록 (작업 중 화면 대기 WAIT 줄)"))
+    c["o_단계기록"].Value := st.opt["단계기록"] ? 1 : 0
+    ;@실사용 빼기 끝
+
+    ; ---------- 3 제품매핑 / 4 증상 (표 + 아래 칸) ----------
+    tb.UseTab(3)
+    ; 0.6.0 UI/UX S2: 맨 앞에 보이기만 하는 번호 열 '#' (1, 2 …) / 증상은 'F키' 열 (F1, F2 …) - 데이터 열은 그 뒤 (SettingsListBuild 머리)
+    ; 0.6.0 UI/UX S9 ④: 검색단어 뜻·예시 (F2가 서랍 제품 검색 칸에 넣는 글 - SendText(prodInfo.mid), 비면 제품군 이름 - ProductRowsParse)
+    SettingsListBuild(g, "제품매핑", ["제품군", "검색단어", "제품(중) 위치", "제품(소) 위치"], [250, 250, 130, 130], st.rows["제품매핑"], 300)
+    Hint(22, 462, 836, 46, "줄을 고르면 아래 칸에서 고칩니다. 제품군 = CSMS 계약 목록의 제품군 이름 / 검색단어 = F2가 제품 검색 칸에 넣는 글 (예: 무선청소기 → 청소기, 비면 제품군 이름)"
+        . "`n위치 = 검색 결과 제품(중)·(소) 목록에서 몇 번째(1부터)")
+    tb.UseTab(4)
+    SettingsListBuild(g, "증상목록", ["팝업 이름", "검색어 (접수증상(소) 검색)"], [375, 375], st.rows["증상목록"], 11)
+    Hint(22, 462, 836, 46, "F2 증상 선택 팝업에 위에서부터 F1~F11로 나옵니다 (11개까지 - 맨 앞 열이 그 키). 검색어가 비면 팝업 이름으로 검색합니다.")
+
+    ; ---------- 5 이력셋 (목록 + 펼쳐 고치기) ----------
+    ;  - 0.6.0 여백 줄임: 목록 h436 -> h372 · 내용 칸 h362 -> h322 (단추·한 줄 칸·글자 크기는 그대로 - 단추 h28 -> h30은 디자인 A)
+    tb.UseTab(5)
+    c["h_lv"] := lv := g.Add("ListView", "x22 y40 w260 h372 -Multi NoSortHdr", ["단축키 · 제목"])
+    lv.ModifyCol(1, 236)
+    lv.OnEvent("ItemSelect", SettingsHistSelect)
+    lv.OnEvent("DoubleClick", (*) => SettingsFocusEdit(SetWin.c["h_body"]))   ; 0.6.0 UI/UX S12: 두 번 누르면 내용 칸으로 (제안대로 이력셋은 내용 칸)
+    Lab(296, 40, "제목", "F4 팝업에 보이는 이름", 400)
+    c["h_title"] := g.Add("Edit", "x296 y60 w562")
+    c["h_title"].OnEvent("Change", SettingsHistEdit.Bind(1))
+    Lab(296, 92, "내용", "F4에서 고르면 붙여 넣는 글", 400)
+    c["h_body"] := g.Add("Edit", "x296 y112 w562 h322 Multi VScroll")
+    c["h_body"].OnEvent("Change", SettingsHistEdit.Bind(2))
+    g.Add("Button", "x22 y418 w126 h30", "새 항목").OnEvent("Click", SettingsHistAdd)
+    g.Add("Button", "x156 y418 w126 h30", "지우기").OnEvent("Click", SettingsHistDel)
+    g.Add("Button", "x22 y452 w126 h30", "▲ 위로").OnEvent("Click", SettingsHistMove.Bind(-1))
+    g.Add("Button", "x156 y452 w126 h30", "▼ 아래로").OnEvent("Click", SettingsHistMove.Bind(1))
+    c["h_cnt"] := Hint(22, 488, 260, 18, "", false)   ; 0.6.0 UI/UX S2 ②: 'n개 / 최대 12개' (SettingsHistShow가 채움 - 띠 없음)
+    Hint(296, 442, 562, 66, "{계약번호} {제품군} {고객명}/{이름} {전화번호}/{인입번호} = 지금 상담 값으로 바뀜 · {엔터} = 줄바꿈`n단축키는 목록 차례대로 F1~F12 (12개까지 - 위로·아래로 옮기면 단축키도 바뀜)")
+    SetWin.hist := st.rows["이력셋"], SetWin.histSel := 1
+    SettingsHistFill()
+
+    ; ---------- 6 발송문구 (목록 + 펼쳐 고치기) ----------
+    ;  - 0.6.0 여백 줄임: 고칠 칸 h480 -> h448
+    tb.UseTab(6)
+    c["s_lv"] := slv := g.Add("ListView", "x22 y40 w260 h120 -Multi NoSortHdr -Hdr", ["항목"])
+    slv.ModifyCol(1, 236)
+    for t in ["제목", "내용", "납부방법 변경 줄"]
+        slv.Add(, t)
+    slv.OnEvent("ItemSelect", SettingsSendSelect)
+    slv.OnEvent("DoubleClick", (*) => SettingsFocusEdit(SetWin.c["s_edit"]))   ; 0.6.0 UI/UX S12: 두 번 누르면 고칠 칸으로
+    c["s_label"] := g.Add("Text", "x296 y40 w560", "")
+    c["s_edit"] := g.Add("Edit", "x296 y60 w562 h448 Multi VScroll")
+    c["s_edit"].OnEvent("Change", SettingsSendEdit)
+    Hint(22, 172, 260, 336, "{상담사} = 동작 탭의 상담사 이름`n`n납부방법 변경 줄: F3 팝업 [F2]·[F4]가 본문 첫 줄 뒤에 넣는 한 줄`n{제품군} = 계약 제품군 (비면 빠짐)`n`n제목·납부방법 변경 줄은 한 줄로 씁니다.")
+    SetWin.send := { title: st.send.title, body: st.send.body, pay: st.opt["납부방법줄"] }, SetWin.sendSel := 1
+    SettingsSendShow()
+
+    ; ---------- 7 창 등록 ----------
+    tb.UseTab(7)
+    Lab(28, 44, "메인 상담창", "세일즈포스", 300)
+    c["r_main"] := g.Add("Text", "x28 y66 w600", "")   ; 0.6.0 UI/UX S8 ④: '✓ 등록됨' 초록 / '✗ 미등록' 빨강 (SettingsRegShow)
+    g.Add("Button", "x660 y52 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("main"))
+    Lab(28, 112, "소프트폰")
+    c["r_soft"] := g.Add("Text", "x28 y134 w600", "")
+    g.Add("Button", "x660 y120 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("softphone"))
+    Hint(28, 180, 820, 40, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q)")
+    SettingsRegShow()
+
+    ; ---------- 아래 줄 ----------
+    ;  - 0.6.0 디자인 A: 단추 h30 · [저장] 굵게 · [저장]·[취소] w96 사이 8 / [이 탭 기본값으로] w170
+    ;  - 안내 줄 c["err"] (x186~664 - 단추와 겹치지 않음): S1 '⚠ 저장 안 함 n건: …' 빨간 글(다시 [저장]할 때까지) + 0.6.0 상태 줄 설정 창 안내(회색, 몇 초 - SettingsNote)
+    tb.UseTab()
+    c["def"] := g.Add("Button", "x8 y520 w170 h30", "이 탭 기본값으로")
+    c["def"].OnEvent("Click", SettingsTabDefault)
+    g.SetFont("s9 c" UiCol.SetErr)
+    c["err"] := g.Add("Text", "x186 y527 w478 h20 +0x408C", "")   ; (0.6.0 점검 B2: 한 줄·넘치면 끝 '…'(SS_LEFTNOWORDWRAP 0xC + SS_ENDELLIPSIS 0x4000) · '&' 그대로(SS_NOPREFIX 0x80))
+    g.SetFont("s10 norm cDefault")
+    SetWin.errText := "", SetWin.lineCol := UiCol.SetErr
+    ; 0.6.0 UI/UX S7 일부 (사용자 선택 2026-11-07): 'Alt+S'로도 저장 (Windows 단추 단축 글자 &S - 새 단축키가 아님)
+    g.SetFont("s10 bold")
+    g.Add("Button", "x672 y520 w96 h30", "저장(&S)").OnEvent("Click", SettingsSave)
+    g.SetFont("s10 norm")
+    g.Add("Button", "x776 y520 w96 h30", "취소").OnEvent("Click", SettingsCancelEvt)
+    ; 0.6.0 디자인 A: 표·목록 4개(제품매핑·증상·이력셋·발송문구)에 Explorer 테마 (고른 줄 연한 파랑·마우스 올린 줄 표시 - 격자선 그대로)
+    for k in ["h_lv", "s_lv"]
+        try DllCall("uxtheme\SetWindowTheme", "Ptr", c[k].Hwnd, "Str", "Explorer", "Ptr", 0)
+    for sec, le in SetWin.le
+        try DllCall("uxtheme\SetWindowTheme", "Ptr", le.lv.Hwnd, "Str", "Explorer", "Ptr", 0)
+    tb.Value := tab
+    SettingsTabChanged()
+}
+
+; [표 + 아래 칸 만들기] 제품매핑·증상목록 - 줄을 고르면 아래 칸에, 칸을 고치면 그 줄에 바로 / [새 줄]·[지우기]·[▲]·[▼]
+;  - 0.6.0 UI/UX S2 (사용자 선택 2026-11-07): 표 맨 앞에 보이기만 하는 열 (제품매핑 '#' 1, 2 … / 증상 'F키' F1, F2 … - SettingsLvKey)
+;    -> 데이터 칸 k(1~n)는 표의 k+1번째 열 (아래 Lv 함수 여섯 곳이 모두 +1 - SettingsLvFill·Show·Change·Add·Move·Rows / 시험 t12 12절 왕복)
+;    · 번호 열은 넣기·지우기·옮기기 뒤 다시 매김 (SettingsLvRenum) / 저장 값에는 들어가지 않음 (SettingsLvRows는 2번째 열부터)
+;    · 버튼 줄 오른쪽 회색 글: 제품매핑 '고른 줄 n / 전체 m' · 증상 'n개 / 최대 11개' (SettingsCountText - SettingsLvShow가 고칠 때마다)
+;    · 한도에 닿아도 [새 줄]은 끄지 않음 - 누르면 지금 툴팁 (검증 반대 의견: 끄면 그 툴팁을 볼 수 없음)
+;  - 0.6.0 UI/UX S12: 표를 두 번 누르면 첫 편집 칸으로 (SettingsFocusEdit)
+SettingsListBuild(g, sec, cols, widths, rows, maxN) {
+    n := cols.Length
+    hdr := [(sec == "증상목록") ? "F키" : "#"]   ; S2 번호 열 머리 + 데이터 열 머리
+    for col in cols
+        hdr.Push(col)
+    lv := g.Add("ListView", "x22 y40 w836 h334 -Multi Grid NoSortHdr", hdr)   ; (0.6.0 여백 줄임: y44 h380 -> y40 h334 - 아래 칸·단추·안내 자리는 SettingsBuild 머리 주석)
+    lv.ModifyCol(1, 50)   ; 번호 열 (S2)
+    for w in widths
+        lv.ModifyCol(A_Index + 1, w)
+    le := { sec: sec, lv: lv, eds: [], n: n, max: maxN, cnt: "" }
+    SetWin.le[sec] := le
+    lv.OnEvent("ItemSelect", SettingsLvSelect.Bind(sec))
+    lv.OnEvent("DoubleClick", (*) => SettingsFocusEdit(le.eds[1]))   ; S12
+    x := 22
+    for col in cols {
+        i := A_Index
+        isPos := (n == 4 && i >= 3)   ; 제품(중)·제품(소) 위치 = 숫자 칸
+        w := isPos ? 100 : (n == 4 ? 250 : 400)
+        g.Add("Text", "x" x " y380 w" (w + (isPos ? 20 : 10)), col)   ; (0.6.0 배치 시험: 이름 칸이 다음 칸과 겹치지 않게 - 예전 w + 20)
+        ed := g.Add("Edit", "x" x " y398 w" w (isPos ? " Number" : ""))
+        if (isPos)
+            g.Add("UpDown", "Range1-99 0x80", 1)
+        ed.OnEvent("Change", SettingsLvChange.Bind(sec, i))
+        le.eds.Push(ed)
+        x += w + (isPos ? 30 : 10)
+    }
+    g.Add("Button", "x22 y428 w100 h30", "새 줄").OnEvent("Click", SettingsLvAdd.Bind(sec))   ; (0.6.0 디자인 A: 단추 h28 -> h30)
+    g.Add("Button", "x128 y428 w100 h30", "지우기").OnEvent("Click", SettingsLvDel.Bind(sec))
+    g.Add("Button", "x234 y428 w100 h30", "▲ 위로").OnEvent("Click", SettingsLvMove.Bind(sec, -1))
+    g.Add("Button", "x340 y428 w100 h30", "▼ 아래로").OnEvent("Click", SettingsLvMove.Bind(sec, 1))
+    g.SetFont("s9 c" UiCol.SetHint)   ; S2 ②: 개수 글 (안내 글과 같은 회색)
+    le.cnt := g.Add("Text", "x458 y434 w400 h20 Right", "")
+    g.SetFont("s10 norm cDefault")
+    SettingsLvFill(le, rows)
+}
+
+; [번호 열 글] 0.6.0 UI/UX S2 - 증상은 'F1'…(단축키 = 목록 차례, 사용자 Q6) / 제품매핑은 '1'… (검사 오류 'n번째 줄'과 같은 번호 - 순수 함수, t12)
+SettingsLvKey(sec, i) => (sec == "증상목록") ? "F" i : String(i)
+
+; [개수 글] 0.6.0 UI/UX S2 - sel: 고른 줄(0 = 없음) / total: 전체 줄 / max: 한도 (순수 함수 - t12)
+;  - 증상목록·이력셋: 'n개 / 최대 k개' / 제품매핑: '고른 줄 n / 전체 m' (고른 줄 없으면 '전체 m줄')
+SettingsCountText(sec, sel, total, max) {
+    if (sec == "증상목록" || sec == "이력셋")
+        return total "개 / 최대 " max "개"
+    return sel ? "고른 줄 " sel " / 전체 " total : "전체 " total "줄"
+}
+
+; [번호 열 다시 매김] 넣기·지우기 뒤 (옮기기는 데이터 칸만 바꿔 번호가 그대로)
+SettingsLvRenum(le) {
+    Loop le.lv.GetCount()
+        le.lv.Modify(A_Index, "Col1", SettingsLvKey(le.sec, A_Index))
+}
+
+; [표 채우기] 줄 배열 -> 표 (첫 줄 고름) - 0.6.0 S2: 맨 앞 번호 열 + 데이터 칸
+SettingsLvFill(le, rows) {
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        le.lv.Delete()
+        for r in rows {
+            f := [SettingsLvKey(le.sec, A_Index)]
+            Loop le.n
+                f.Push((A_Index <= r.Length) ? String(r[A_Index]) : "")
+            le.lv.Add(, f*)
+        }
+        if (le.lv.GetCount())
+            le.lv.Modify(1, "Select Focus Vis")
+    } finally SetWin.filling := was
+    SettingsLvShow(le)
+}
+
+; [고른 줄 -> 아래 칸] (고른 줄이 없으면 칸을 비우고 끔) - 0.6.0 S2: 데이터 칸 k = 표 k+1번째 열 / 개수 글도 여기서
+SettingsLvShow(le) {
+    row := le.lv.GetNext(0)
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        for ed in le.eds {
+            ed.Value := row ? le.lv.GetText(row, A_Index + 1) : ""
+            ed.Enabled := row ? true : false
+        }
+        if (le.HasOwnProp("cnt") && IsObject(le.cnt))
+            le.cnt.Value := SettingsCountText(le.sec, row, le.lv.GetCount(), le.max)
+    } finally SetWin.filling := was
+}
+
+;  - 0.6.0 점검 v60-g3: 선택이 풀릴 때(표 빈 곳을 누름)도 부름 -> 고른 줄이 없으면 아래 칸을 비우고 끔 (고친 글이 어느 줄에도 안 들어가는 길 막기)
+SettingsLvSelect(sec, lv, item, selected) {
+    if (SetWin.filling || !SetWin.le.Has(sec))
+        return
+    SettingsLvShow(SetWin.le[sec])
+}
+
+; [아래 칸 고침 -> 그 줄에 바로] col: 데이터 칸 번호 (표 열은 col+1 - S2)
+SettingsLvChange(sec, col, ctrl, *) {
+    if (SetWin.filling || !SetWin.le.Has(sec))
+        return
+    le := SetWin.le[sec]
+    if (row := le.lv.GetNext(0))
+        le.lv.Modify(row, "Col" (col + 1), ctrl.Value)
+}
+
+SettingsLvAdd(sec, *) {
+    le := SetWin.le[sec]
+    if (le.lv.GetCount() >= le.max) {
+        SettingsNote((sec == "증상목록") ? "⚠️ 증상은 11개까지 (F1~F11)" : "⚠️ 더 넣을 수 없음 (" le.max "줄까지)", 2000)
+        return
+    }
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        key := SettingsLvKey(sec, le.lv.GetCount() + 1)   ; S2: 맨 끝 줄 번호
+        row := (le.n == 4) ? le.lv.Add(, key, "", "", "1", "1") : le.lv.Add(, key, "", "")
+        le.lv.Modify(0, "-Select")
+        le.lv.Modify(row, "Select Focus Vis")
+    } finally SetWin.filling := was
+    SettingsLvShow(le)
+    try le.eds[1].Focus()
+}
+
+; [지우기] 0.6.0 UI/UX S4 (사용자 선택 2026-11-07): 고른 줄에 글이 있으면 설정 창 위 확인창으로 묻고 지움 (기본 단추 '아니요')
+;  - 빈 새 줄(이름·검색 칸이 모두 빔 - 위치 숫자 칸은 보지 않음, SettingsRowBlank)은 묻지 않고 지움
+SettingsLvDel(sec, *) {
+    le := SetWin.le[sec]
+    if !(row := le.lv.GetNext(0))
+        return
+    vals := []
+    Loop le.n
+        vals.Push(le.lv.GetText(row, A_Index + 1))
+    if !SettingsRowBlank(vals, le.n) {
+        nm := FitOneLine(vals[1], 20)
+        where := (sec == "증상목록") ? "[증상] F" row " 줄" : "[제품매핑] " row "번째 줄"
+        if (SettingsMsg(where ((nm != "") ? " '" nm "'" : "") "을(를) 지울까요?`n([저장]하기 전이면 창의 [취소]로 연 때 값으로 돌아갈 수 있습니다)", "YesNo Icon? Default2") != "Yes")
+            return
+    }
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        le.lv.Delete(row)
+        SettingsLvRenum(le)   ; S2: 아래 줄 번호가 한 칸씩 당겨짐
+        if (n := le.lv.GetCount())
+            le.lv.Modify(Min(row, n), "Select Focus Vis")
+    } finally SetWin.filling := was
+    SettingsLvShow(le)
+}
+
+; [빈 줄인지] 0.6.0 UI/UX S4 - 데이터 칸 vals 가운데 글 칸(제품매핑은 1·2번째 - 3·4번째 위치 숫자는 새 줄 기본 '1'이라 보지 않음)이 모두 비면 true (순수 함수 - t12)
+SettingsRowBlank(vals, n) {
+    for v in vals {
+        if (n == 4 && A_Index >= 3)
+            continue
+        if (Trim(String(v)) != "")
+            return false
+    }
+    return true
+}
+
+; [줄 옮기기] d: -1 위로 / 1 아래로 (데이터 칸만 바꿈 - 맨 앞 번호 열은 자리 번호 그대로, S2)
+SettingsLvMove(sec, d, *) {
+    le := SetWin.le[sec]
+    if !(row := le.lv.GetNext(0))
+        return
+    to := row + d
+    if (to < 1 || to > le.lv.GetCount())
+        return
+    a := [], b := []
+    Loop le.n
+        a.Push(le.lv.GetText(row, A_Index + 1)), b.Push(le.lv.GetText(to, A_Index + 1))
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        Loop le.n
+            le.lv.Modify(row, "Col" (A_Index + 1), b[A_Index]), le.lv.Modify(to, "Col" (A_Index + 1), a[A_Index])
+        le.lv.Modify(0, "-Select")
+        le.lv.Modify(to, "Select Focus Vis")
+    } finally SetWin.filling := was
+    SettingsLvShow(le)
+}
+
+; [표 -> 줄 배열] 데이터 칸만 (표 2번째 열부터 - 맨 앞 번호 열은 빼고, S2)
+SettingsLvRows(le) {
+    rows := []
+    Loop le.lv.GetCount() {
+        i := A_Index, r := []
+        Loop le.n
+            r.Push(le.lv.GetText(i, A_Index + 1))
+        rows.Push(r)
+    }
+    return rows
+}
+
+; [편집 칸으로] 0.6.0 UI/UX S12·S1 - 칸에 커서 (selAll: 글 전체 선택 EM_SETSEL 0,-1 - 새 항목 제목·검사 오류 칸) / 꺼진 칸·없는 칸은 조용히 넘김
+SettingsFocusEdit(ctl, selAll := false) {
+    try {
+        if !ctl.Enabled
+            return
+        ctl.Focus()
+        if (selAll)
+            SendMessage(0x00B1, 0, -1, ctl)   ; EM_SETSEL
+    }
+}
+
+; ---------- 이력셋 탭 ----------
+; (0.6.0 전반 점검 G10: SettingsOneLine을 빼고 라이브러리 FitOneLine(s, n)을 바로 씀 - 줄바꿈·탭 정리가 같아 결과 글도 같음)
+
+; [목록 다시 그림] '[F1] 제목' 줄 + 고른 줄 내용
+SettingsHistFill() {
+    lv := SetWin.c["h_lv"]
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        lv.Delete()
+        for r in SetWin.hist
+            lv.Add(, "[F" A_Index "] " FitOneLine(r[1], 40))
+    } finally SetWin.filling := was
+    n := SetWin.hist.Length
+    SetWin.histSel := n ? Min(Max(SetWin.histSel, 1), n) : 0
+    SettingsHistShow()
+}
+
+SettingsHistShow() {
+    c := SetWin.c, i := SetWin.histSel
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        if (i) {
+            c["h_lv"].Modify(0, "-Select")
+            c["h_lv"].Modify(i, "Select Focus Vis")
+        }
+        c["h_title"].Value := i ? SetWin.hist[i][1] : ""
+        c["h_body"].Value := i ? SetWin.hist[i][2] : ""
+        c["h_title"].Enabled := c["h_body"].Enabled := i ? true : false
+        if c.Has("h_cnt")   ; 0.6.0 UI/UX S2 ②: 'n개 / 최대 12개'
+            c["h_cnt"].Value := SettingsCountText("이력셋", i, SetWin.hist.Length, 12)
+    } finally SetWin.filling := was
+}
+
+SettingsHistSelect(lv, item, selected) {
+    if (SetWin.filling || !selected)
+        return
+    SetWin.histSel := item
+    SettingsHistShow()
+}
+
+; [제목·내용 고침] which: 1 제목 / 2 내용 -> 그 항목에 바로 (제목은 목록 줄 글도)
+SettingsHistEdit(which, ctrl, *) {
+    if (SetWin.filling || !(i := SetWin.histSel))
+        return
+    SetWin.hist[i][which] := ctrl.Value
+    if (which == 1)
+        SetWin.c["h_lv"].Modify(i, , "[F" i "] " FitOneLine(ctrl.Value, 40))
+}
+
+SettingsHistAdd(*) {
+    if (SetWin.hist.Length >= 12) {
+        SettingsNote("⚠️ 이력셋은 12개까지 (F1~F12)", 2000)
+        return
+    }
+    SetWin.hist.Push(["새 이력셋", ""])
+    SetWin.histSel := SetWin.hist.Length
+    SettingsHistFill()
+    SettingsFocusEdit(SetWin.c["h_title"], true)   ; 0.6.0 UI/UX S12: 제목 '새 이력셋'을 전체 선택 (바로 치면 바뀜 - 예전엔 글이 덧붙음)
+}
+
+; [지우기] 0.6.0 UI/UX S4 (사용자 선택 2026-11-07): 빈 새 항목(제목 빔·'새 이력셋' + 내용 빔)이 아니면 확인창으로 묻고 지움 (기본 단추 '아니요')
+SettingsHistDel(*) {
+    if !(i := SetWin.histSel)
+        return
+    r := SetWin.hist[i], t := Trim(r[1])
+    if !((t == "" || t == "새 이력셋") && Trim(r[2], " `t`r`n") == "") {
+        if (SettingsMsg("[F" i "] " ((t != "") ? FitOneLine(t, 20) : "(제목 없음)") "을(를) 지울까요?`n([저장]하기 전이면 창의 [취소]로 연 때 값으로 돌아갈 수 있습니다)", "YesNo Icon? Default2") != "Yes")
+            return
+    }
+    SetWin.hist.RemoveAt(i)
+    SettingsHistFill()
+}
+
+SettingsHistMove(d, *) {
+    i := SetWin.histSel, to := i + d
+    if (!i || to < 1 || to > SetWin.hist.Length)
+        return
+    t := SetWin.hist[i], SetWin.hist[i] := SetWin.hist[to], SetWin.hist[to] := t
+    SetWin.histSel := to
+    SettingsHistFill()
+}
+
+; ---------- 발송문구 탭 ----------
+SettingsSendShow() {
+    static labels := ["제목 (발송업무 '제목' 칸 - 한 줄)", "내용 (발송업무 '내용' 칸)", "납부방법 변경 줄 (F3 팝업 [F2]·[F4] - 본문 첫 줄 뒤에 들어가는 한 줄)"]
+    c := SetWin.c, i := SetWin.sendSel
+    was := SetWin.filling
+    SetWin.filling := true
+    try {
+        c["s_lv"].Modify(0, "-Select")
+        c["s_lv"].Modify(i, "Select Focus")
+        c["s_label"].Value := labels[i]
+        c["s_edit"].Value := (i == 1) ? SetWin.send.title : (i == 2) ? SetWin.send.body : SetWin.send.pay
+    } finally SetWin.filling := was
+}
+
+SettingsSendSelect(lv, item, selected) {
+    if (SetWin.filling || !selected)
+        return
+    SetWin.sendSel := item
+    SettingsSendShow()
+}
+
+SettingsSendEdit(ctrl, *) {
+    if SetWin.filling
+        return
+    switch SetWin.sendSel {
+        case 1: SetWin.send.title := ctrl.Value
+        case 2: SetWin.send.body := ctrl.Value
+        case 3: SetWin.send.pay := ctrl.Value
+    }
+}
+
+; ---------- 화면 탭 미리 보기 ----------
+; [투명도 슬라이더] 움직이는 동안에도 바로 HUD 투명도 (저장은 [저장] 때)
+SettingsAlphaSlide(ctrl, info) {
+    global HudAlpha, HudGui
+    v := ctrl.Value
+    try SetWin.c["alphaN"].Value := SettingsAlphaText(v)   ; (0.6.0 S9 ③ '진하기 n%')
+    if (v != HudAlpha) {
+        HudAlpha := v
+        if (HudGui != "")
+            try WinSetTransparent(HudAlpha, HudGui.Hwnd)   ; 순수 HWND - F8로 숨긴 HUD에도 (다시 보일 때 SetHudVisible이 같은 값)
+    }
+}
+
+; [글자 크기·너비 슬라이더] 끄는 동안(info 5)은 숫자만 / 놓음·키·휠이면 마지막 움직임 0.15초 뒤 한 번 적용 (깜빡임 없게 - 0.3.0과 같음)
+SettingsFontSlide(ctrl, info) {
+    try SetWin.c["fontN"].Value := ctrl.Value
+    if (info != 5)
+        SetTimer(SettingsLookApply, -150)
+}
+
+SettingsPctSlide(ctrl, info) {
+    v := HudSnapPct(ctrl.Value)
+    try SetWin.c["pctN"].Value := v "%"
+    if (info != 5) {
+        if (ctrl.Value != v)
+            try ctrl.Value := v
+        SetTimer(SettingsLookApply, -150)
+    }
+}
+
+SettingsPopupSlide(ctrl, info) {
+    try SetWin.c["popupN"].Value := SettingsAlphaText(ctrl.Value)
+}
+
+; [HUD 크기 미리 보기] 슬라이더 값으로 HUD 크기를 바꿈 (HudApplySize - 저장은 [저장] 때)
+;  - 0.3.0 점검 settings-2: HUD가 있는 모니터 작업 영역 너비 안에 드는 가장 큰 5 단위 배율까지만 (넘으면 낮추고 슬라이더·숫자에도)
+SettingsLookApply() {
+    if (SetWin.gui == "")
+        return
+    font := 0, pct := 0
+    try font := SetWin.c["font"].Value, pct := HudSnapPct(SetWin.c["pct"].Value)
+    if (font < 8 || font > 24 || !pct)
+        return
+    maxPct := HudScreenMaxPct(font)
+    if (maxPct && pct > maxPct) {
+        pct := maxPct
+        try SetWin.c["pct"].Value := pct
+        try SetWin.c["pctN"].Value := pct "%"
+        SettingsNote("⚠️ HUD 너비는 화면 너비까지만 (" pct "%)", 2000)
+        try Log("HUD  너비 화면 너비까지만 -> " pct "%")
+    }
+    HudApplySize(font, pct)
+}
+
+; [고급 펼치기·접기] 동작 탭
+SettingsAdvToggle(*) {
+    SetWin.advOn := !SetWin.advOn
+    for ctl in SetWin.adv
+        try ctl.Visible := SetWin.advOn
+    try SetWin.c["advBtn"].Text := SetWin.advOn ? "▾ 고급 설정 접기" : "▸ 고급 설정 펼치기"
+}
+
+; [탭 바뀜] 창 등록 탭이면 [이 탭 기본값으로]를 끄고 등록 상태를 새로
+SettingsTabChanged(*) {
+    if (SetWin.gui == "")
+        return
+    t := 0
+    try t := SetWin.c["tab"].Value
+    try SetWin.c["def"].Enabled := (t != 7)
+    if (t == 7)
+        SettingsRegShow()
+}
+
+SettingsTabName(t) {
+    static names := ["화면", "동작", "제품매핑", "증상", "이력셋", "발송문구", "창 등록"]
+    return (t >= 1 && t <= names.Length) ? names[t] : ""
+}
+
+; [이 탭 기본값으로] 지금 탭의 칸만 기본값으로 (파일은 [저장] 때 - 기본값과 같은 구역은 그때 지움)
+;  - 0.6.0 UI/UX S4 (사용자 선택 2026-11-07): 바꾸기 전에 설정 창 위 확인창으로 묻기 (기본 단추 '아니요' - 직접 쓴 이력셋 글 등을 한 번에 잃지 않게)
+SettingsTabDefault(*) {
+    global HudAlphaDef, HudFontSize
+    c := SetWin.c
+    t := c["tab"].Value
+    if (t == 7)
+        return
+    if (SettingsMsg("[" SettingsTabName(t) "] 탭을 기본값으로 바꿀까요?`n지금 칸의 값이 기본값으로 바뀝니다 ([저장]하기 전이면 창의 [취소]로 연 때 값으로 돌아갈 수 있습니다)", "YesNo Icon? Default2") != "Yes")
+        return
+    SetWin.filling := true
+    try {
+        switch t {
+            case 1:
+                c["alpha"].Value := HudAlphaDef, c["alphaN"].Value := SettingsAlphaText(HudAlphaDef)
+                c["font"].Value := HudFontSize, c["fontN"].Value := HudFontSize
+                c["pct"].Value := 100, c["pctN"].Value := "100%"
+                c["ct"].Value := 0
+                SettingsSetOpt("팝업투명도")
+                c["popupN"].Value := SettingsAlphaText(c["o_팝업투명도"].Value)
+            case 2:
+                for s in OptionSpecs()   ; 0.6.0 점검 v60-g5 (사용자 2026-11-06 '상담사 이름은 남김'): 상담사 칸은 건드리지 않음
+                    if (SettingsOptTab(s.key) == 2 && s.key != "상담사")
+                        SettingsSetOpt(s.key)
+            case 3:
+                SettingsLvFill(SetWin.le["제품매핑"], SettingsDefault("제품매핑"))
+            case 4:
+                SettingsLvFill(SetWin.le["증상목록"], SettingsDefault("증상목록"))
+            case 5:
+                SetWin.hist := SettingsDefault("이력셋"), SetWin.histSel := 1
+                SettingsHistFill()
+            case 6:
+                d := SettingsDefault("발송문구")
+                SetWin.send := { title: d.title, body: d.body, pay: OptionValue(Map(), "납부방법줄") }
+                SettingsSendShow()
+        }
+    } finally SetWin.filling := false
+    if (t == 1) {   ; 미리 보기도 기본 모양으로
+        SettingsAlphaSlide(c["alpha"], 4)
+        SettingsLookApply()
+    }
+    SettingsNote("ℹ️ [" SettingsTabName(t) "] 탭을 기본값으로 - [저장]해야 남음", 2500)
+}
+
+; [투명도 숫자 글] 0.6.0 UI/UX S9 ③ - 60~255 숫자 옆에 진하기 % (alpha / 255 - 225 -> '225 (진하기 88%)', 순수 함수 - t12)
+SettingsAlphaText(v) {
+    try return v " (진하기 " Round(Integer(v) / 255 * 100) "%)"
+    return String(v)
+}
+
+; [옵션 칸 하나를 기본값으로] (칸이 없는 키 - 실사용판 로그 칸 등 - 는 건너뜀)
+SettingsSetOpt(key) {
+    c := SetWin.c
+    if !c.Has("o_" key)
+        return
+    v := OptionValue(Map(), key)
+    for s in OptionSpecs()
+        if (s.key == key)
+            v := (s.kind == "onoff") ? (v ? 1 : 0) : (s.kind == "dec") ? SettingsDecText(v) : v
+    c["o_" key].Value := v
+}
+
+; [고급 칸인지] 0.6.0 점검 v60-g1 - 동작 탭 [▸ 고급]에 접혀 있는 키 (검사에 걸리면 [저장]이 고급을 펼침)
+SettingsOptAdv(key) => (key == "대기배율" || key == "재확인초" || key == "로그보관일" || key == "로그" || key == "단계기록")
+
+; [옵션 키 -> 탭] 팝업투명도 = 화면 / 납부방법줄 = 발송문구 / 나머지 = 동작
+SettingsOptTab(key) => (key == "팝업투명도") ? 1 : (key == "납부방법줄") ? 6 : 2
+
+; [옵션 키 -> 화면 이름] (검사 확인창용)
+SettingsOptName(key) {
+    switch key {
+        case "팝업투명도": return "선택 팝업 투명도"
+        case "추천대기초": return "추천 창 기다림"
+
+        case "로그보관일": return "로그 보관일"   ;@실사용 빼기
+        case "대기배율":   return "대기 배율"
+        case "재확인초":   return "직전 고객 재확인"
+        case "처리결과":   return "F3 처리결과"
+        case "같은키간격": return "같은 F키 두 번 막기 간격"
+        case "상담사":     return "상담사 이름"
+        case "납부방법줄": return "납부방법 변경 줄"
+    }
+    return key
+}
+
+; ---------- 창 등록 탭 ----------
+SettingsRegShow() {
+    global TargetChromeHwnd, SoftphoneChromeHwnd
+    if (SetWin.gui == "")
+        return
+    for k, h in Map("r_main", TargetChromeHwnd, "r_soft", SoftphoneChromeHwnd) {
+        txt := SettingsRegText(h)
+        try {
+            SetWin.c[k].SetFont("c" ((SubStr(txt, 1, 1) == "✓") ? UiCol.SetRegOk : UiCol.SetRegNo))   ; 0.6.0 UI/UX S8 ④: 색과 기호를 함께 (색약도 구분)
+            SetWin.c[k].Value := txt
+        }
+    }
+}
+
+; [등록 상태 글] 등록됨 + 창 제목 앞 30자 / 미등록 (화면에만 - 로그에 남기지 않음)
+;  - 0.6.0 UI/UX S8 ④ (사용자 선택 2026-11-07): '✓ 등록됨 - 제목' / '✗ 미등록 - [다시 등록]을 눌러 주세요' (글자색은 SettingsRegShow - 초록·빨강)
+SettingsRegText(hwnd) {
+    if !(hwnd && WinExist("ahk_id " hwnd))
+        return "✗ 미등록 - [다시 등록]을 눌러 주세요"
+    title := ""
+    try title := WinGetTitle("ahk_id " hwnd)
+    return "✓ 등록됨 - " FitOneLine(title, 30)
+}
+
+; [다시 등록] 30초 안에 크롬 창을 누르면 그 창을 그 역할로 등록 (RegisterLockedWindow - 바로 저장)
+;  - 0.6.0 점검 v60-x4 (사용자 2026-11-06 '직접 누른 창만'): 작업·팝업이 끝난 직후 앞에 있던 창(HK가 앞으로 가져온 창)은 '이미 본 창'으로 건너뜀
+;    (앞 창이 다른 창으로 바뀌면 풀림 - 그 뒤 다시 누르면 받음) / 다른 역할로 이미 등록된 창이면 등록하지 않고 툴팁
+SettingsRegStart(kind) {
+    SetWin.reg := { kind: kind, tick: A_TickCount, busy: false, skip: 0 }
+    SettingsNote("ℹ️ 등록할 크롬 창을 누르세요 (30초)", 3000)
+    SetTimer(SettingsRegTick, 250)
+}
+
+SettingsRegTick() {
+    global IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd
+    r := SetWin.reg
+    if (!IsObject(r) || SetWin.gui == "") {
+        SetTimer(SettingsRegTick, 0)
+        SetWin.reg := ""
+        return
+    }
+    if (A_TickCount - r.tick > 30000) {
+        SetTimer(SettingsRegTick, 0)
+        SetWin.reg := ""
+        SettingsNote("❌ 등록 안 함 (30초 지남)", 2000)
+        return
+    }
+    if (IsMacroRunning || IsConfirming || PopupManager.IsOpen) {
+        r.busy := true
+        return
+    }
+    act := WinActive("A")
+    if (r.busy) {   ; 작업·팝업이 막 끝남 -> 지금 앞 창은 HK가 앞으로 가져온 창일 수 있음 (직접 누른 창이 아님)
+        r.busy := false, r.skip := act
+        return
+    }
+    if (r.skip && act != r.skip)
+        r.skip := 0
+    hwnd := WinActive("ahk_group SfBrowser")
+    if (!hwnd || hwnd == SetWin.gui.Hwnd || hwnd == r.skip)
+        return
+    other := (r.kind == "main") ? SoftphoneChromeHwnd : TargetChromeHwnd
+    if (other && hwnd == other) {   ; 다른 역할로 이미 등록된 창 -> 등록하지 않음 (그 역할이 지워지지 않게)
+        r.skip := hwnd
+        SettingsNote("⚠️ 이 창은 이미 " ((r.kind == "main") ? "소프트폰" : "메인 상담창") "으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q", 2500)   ; (확인 점검 z60-r3: 두 창 역할이 서로 바뀐 때 고치는 길)
+        return
+    }
+    SetTimer(SettingsRegTick, 0)
+    SetWin.reg := ""
+    RegisterLockedWindow(hwnd, r.kind)   ; 툴팁 '등록 완료' + 상태 저장 (Alt+Q와 같음)
+    try Log("SET  설정 창 다시 등록 (" ((r.kind == "main") ? "메인 상담창" : "소프트폰") ")")
+    SettingsRegShow()
+}
+
+; ---------- 값 모으기·검사·저장·닫기 ----------
+; [칸 값 모으기] -> state (SettingsPlan·SettingsCheck가 받는 모양)
+SettingsCollect() {
+    c := SetWin.c
+    opt := Map()
+    for s in OptionSpecs() {
+        if (s.key == "납부방법줄") {
+            opt[s.key] := SetWin.send.pay
+            continue
+        }
+        if !c.Has("o_" s.key)
+            continue
+        v := c["o_" s.key].Value
+        opt[s.key] := (s.kind == "onoff") ? (v ? true : false) : v
+    }
+    rows := Map()
+    rows["제품매핑"] := SettingsLvRows(SetWin.le["제품매핑"])
+    rows["증상목록"] := SettingsLvRows(SetWin.le["증상목록"])
+    h := []
+    for r in SetWin.hist
+        h.Push([r[1], r[2]])
+    rows["이력셋"] := h
+    return { opt: opt, hud: { alpha: c["alpha"].Value, font: c["font"].Value, pct: HudSnapPct(c["pct"].Value), ct: c["ct"].Value ? true : false }
+           , rows: rows, send: { title: SetWin.send.title, body: SetWin.send.body } }
+}
+
+; [값 표시 글] 저장 계획을 글 하나로 (연 때와 같은지 비교 - 바뀐 것이 있으면 [취소] 때 물음)
+SettingsSig(st) {
+    s := ""
+    for op in SettingsPlan(st)
+        s .= op.sec "|" (op.HasOwnProp("key") ? op.key "=" op.val : op.HasOwnProp("del") ? "-" : op.pairs) "`n"
+    return s
+}
+
+; [검사] state -> 틀린 것 [{ tab, msg, adv, at }] (빈 배열 = 저장해도 됨 - 순수 함수, t12)
+;  - 0.6.0 UI/UX S1 (사용자 선택 2026-11-07): at = 고칠 칸 (0 = 탭만) - { kind: 'opt', key } 옵션 칸 / { kind: 'row', sec, row, col } 표 줄·아래 칸 / { kind: 'hist', i } 이력셋 제목 / { kind: 'send', i } 발송 항목 (1 제목·2 내용·3 납부 줄) -> SettingsGoErr가 그 칸으로
+;  - 숫자 범위·소수·글자 수·한 줄 / 제품매핑 1줄 이상·제품군 빈칸·같은 이름·위치 1~99 / 증상 1~11개·이름 빈칸 / 이력셋 12개까지·제목 빈칸
+;    / 발송 제목·내용 빈칸·제목 한 줄 / 저장 줄 하나 3만 자까지
+SettingsCheck(st) {
+    static tabOf := Map("Option", 2, "Product", 3, "Symptom", 4, "History", 5, "Send", 6)
+    errs := []
+    F(r, k) => (k <= r.Length) ? String(r[k]) : ""
+    E(tab, msg, adv := false, at := 0) => errs.Push({ tab: tab, msg: msg, adv: adv, at: at })   ; adv: 동작 탭 고급 칸 (0.6.0 점검 v60-g1 - [저장]이 고급을 펼침) / at: 0.6.0 S1 고칠 칸
+    for s in OptionSpecs() {
+        if !st.opt.Has(s.key)
+            continue
+        v := st.opt[s.key], tab := SettingsOptTab(s.key), nm := SettingsOptName(s.key), adv := SettingsOptAdv(s.key)
+        at := (s.key == "납부방법줄") ? { kind: "send", i: 3 } : { kind: "opt", key: s.key }   ; 0.6.0 S1 (납부방법 변경 줄은 발송문구 탭 3번째 항목)
+        t := Trim(String(v))
+        switch s.kind {
+            case "num":
+                if (!RegExMatch(t, "^\d{1,6}$") || Integer(t) < s.min || Integer(t) > s.max)
+                    E(tab, nm " - " s.min "~" s.max " 사이 숫자로", adv, at)
+            case "dec":
+                if (!RegExMatch(t, "^\d{1,2}(\.\d{1,2})?$") || Float(t) < s.min || Float(t) > s.max)
+                    E(tab, nm " - " s.min "~" s.max " 사이 숫자로 (예: 1.5)", adv, at)
+            case "name":
+                if (StrLen(t) > s.maxLen)
+                    E(tab, nm " - " s.maxLen "자까지", adv, at)
+        }
+        if (s.kind != "onoff" && RegExMatch(String(v), "[\r\n]"))
+            E(tab, nm " - 한 줄로", adv, at)
+    }
+    p := st.rows["제품매핑"]
+    if (p.Length == 0)
+        E(3, "제품매핑이 비어 있음 - 한 줄 이상 (비면 F2가 멈춤)")
+    seen := Map(), i := 0
+    for r in p {
+        i++
+        n := Trim(F(r, 1))
+        if (n == "") {
+            E(3, i "번째 줄 - 제품군이 비어 있음", , { kind: "row", sec: "제품매핑", row: i, col: 1 })
+            continue
+        }
+        if seen.Has(n)
+            E(3, i "번째 줄 - 제품군 '" FitOneLine(n, 20) "'이(가) " seen[n] "번째 줄과 같음", , { kind: "row", sec: "제품매핑", row: i, col: 1 })
+        else
+            seen[n] := i
+        for k in [3, 4]
+            if (!RegExMatch(Trim(F(r, k)), "^\d{1,2}$") || Integer(Trim(F(r, k))) < 1)
+                E(3, i "번째 줄 - " ((k == 3) ? "제품(중)" : "제품(소)") " 위치는 1~99 숫자로", , { kind: "row", sec: "제품매핑", row: i, col: k })
+    }
+    sy := st.rows["증상목록"]
+    if (sy.Length == 0)
+        E(4, "증상이 비어 있음 - 한 줄 이상")
+    else if (sy.Length > 11)
+        E(4, "증상은 11개까지 (F1~F11)")
+    i := 0
+    for r in sy {
+        i++
+        if (Trim(F(r, 1)) == "")
+            E(4, i "번째 줄 - 팝업 이름이 비어 있음", , { kind: "row", sec: "증상목록", row: i, col: 1 })
+    }
+    h := st.rows["이력셋"]
+    if (h.Length > 12)
+        E(5, "이력셋은 12개까지 (F1~F12)")
+    i := 0
+    for r in h {
+        i++
+        if (Trim(F(r, 1)) == "")
+            E(5, "[F" i "] 제목이 비어 있음", , { kind: "hist", i: i })
+    }
+    if (Trim(st.send.title) == "")
+        E(6, "제목이 비어 있음", , { kind: "send", i: 1 })
+    else if RegExMatch(st.send.title, "[\r\n]")
+        E(6, "제목은 한 줄로", , { kind: "send", i: 1 })
+    if (Trim(st.send.body, " `t`r`n") == "")
+        E(6, "내용이 비어 있음", , { kind: "send", i: 2 })
+    if (!errs.Length) {   ; 저장 줄 길이 (값 하나 3만 자까지 - ini 읽기 한도 아래로, 짐작)
+        for op in SettingsPlan(st) {
+            if !op.HasOwnProp("pairs")
+                continue
+            Loop Parse, op.pairs, "`n"
+                if (StrLen(A_LoopField) > 30000) {
+                    E(tabOf.Has(op.sec) ? tabOf[op.sec] : 2, op.what " - 글이 너무 김 (한 항목 3만 자까지)")
+                    break
+                }
+        }
+    }
+    return errs
+}
+
+; [확인창] 설정 창 위에 (그동안 IsConfirming - F키 작업 막음)
+;  - 0.6.0 점검 v60-g4: 끝나면 IsConfirming을 들어올 때 값으로 (다른 확인창(F2 계약번호 등)이 떠 있는 중이면 그대로 참 - 거짓으로 내려 그 창의 Esc가 비상 중지가 되던 길 막기)
+SettingsMsg(msg, opt := "") {
+    global IsConfirming
+    was := IsConfirming
+    IsConfirming := true
+    try r := MsgBox(msg, "HK 설정", opt ((SetWin.gui != "") ? " Owner" SetWin.gui.Hwnd : ""))
+    finally IsConfirming := was
+    return IsSet(r) ? r : ""
+}
+
+; [저장] 검사 -> 저장 계획 -> 쓰고 확인 -> 바로 적용 -> 닫기 (위 머리 주석)
+SettingsSave(*) {
+    global IsMacroRunning, IsConfirming, SettingsGen, Configs, HudAlpha, HudFontNow, HudWidthPct
+    if (SetWin.gui == "")
+        return
+    if (IsConfirming) {   ; 0.6.0 확인 점검 z60-r4: 안내창(F3 상담사 이름 등)·확인창이 막고 있으면 그렇게 알림 (막는 조건은 그대로)
+        SettingsNote("⚠️ 안내창·확인창이 떠 있음 - 닫은 뒤 저장", 2000)
+        return
+    }
+    if (IsMacroRunning || PopupManager.Busy || KeyQ.starting > 0 || KeyQ.list.Length) {   ; (0.6.0 점검 v60-g2: 남은 선입력 키도 - 여는 때와 같은 조건 / 전반 점검 B10: 늘 거짓이던 IsConfirming을 뺌 - 바로 위에서 돌아감)
+        SettingsNote("⚠️ 작업 중 - 끝난 뒤 저장", 1500)
+        return
+    }
+    if (PopupManager.IsOpen) {   ; 0.6.0 점검 v60-g2: 증상·이력셋 팝업이 떠 있는 동안 목록을 바꾸면 팝업에 보인 줄과 다른 증상·글이 들어감 -> 닫은 뒤 (창·고친 값 그대로)
+        SettingsNote("⚠️ 팝업이 떠 있음 - 닫은 뒤 저장", 1500)
+        return
+    }
+    SetTimer(SettingsLookApply, 0)   ; 남은 미리 보기(마지막 움직임 0.15초 뒤)를 지금
+    SettingsLookApply()
+    st := SettingsCollect()
+    errs := SettingsCheck(st)
+    if (errs.Length) {
+        msg := "저장하지 않았습니다. 아래를 고친 뒤 다시 [저장]을 눌러 주세요.`n"
+        for e in errs {
+            if (A_Index > 6) {
+                msg .= "`n - 외 " (errs.Length - 6) "건"
+                break
+            }
+            msg .= "`n - [" SettingsTabName(e.tab) "] " e.msg
+        }
+        try SetWin.c["tab"].Value := errs[1].tab
+        SettingsTabChanged()
+        for e in errs   ; 0.6.0 점검 v60-g1: 틀린 칸이 접힌 고급 칸이면 펼침 (틀린 칸이 보이게)
+            if (e.adv && !SetWin.advOn) {
+                SettingsAdvToggle()
+                break
+            }
+        SetTimer(SettingsNoteEnd, 0)                       ; (0.6.0 상태 줄: 남은 짧은 안내는 끝냄)
+        SetWin.errText := SettingsErrLine(errs)            ; 0.6.0 UI/UX S1 ③: 확인창을 닫아도 아래 줄에 남김 (다시 [저장]할 때까지)
+        SettingsLineSet(SetWin.errText, true)
+        try Log("SET  설정 저장 안 함 - 검사 " errs.Length "건")
+        SettingsMsg(msg, "Icon!")
+        SettingsGoErr(errs[1])   ; 0.6.0 UI/UX S1 ②: 확인창을 닫은 뒤 첫 오류의 줄·칸으로 커서
+        return
+    }
+    SetTimer(SettingsNoteEnd, 0)
+    SetWin.errText := ""                ; S1 ③: 검사를 통과함 -> 빨간 줄 지움
+    SettingsLineSet("", true)
+    ops := SettingsPlan(st)
+    bad := SettingsWrite(ops)
+    ; 바로 적용 (파일이 기준 - 쓴 만큼): 설정 세대 +1 -> 다섯 구역 다시 읽음 / HUD 모양은 [HUD] 값으로 (미리 본 모양과 같음)
+    SettingsGen += 1
+    for cfg in [Configs.Option, Configs.Product, Configs.History, Configs.Symptom, Configs.Send]
+        try cfg.Load()
+    HudLoadLook(true)
+    mine := ""
+    for op in ops
+        if ((op.HasOwnProp("pairs") || (op.HasOwnProp("key") && op.val != "")) && !InStr("·" mine "·", "·" op.what "·"))
+            mine .= (mine != "" ? "·" : "") op.what
+    try Log("SET  설정 저장 (고친 값: " ((mine != "") ? mine : "없음 - 모두 기본값") ")" (bad.Length ? " - 쓰기 실패: " SettingsJoin(bad) : ""))
+    if (bad.Length) {
+        SetWin.hud0 := SettingsHudNow()   ; [취소]가 파일에 들어간 모양으로 되돌리게
+        SetWin.open := SettingsSig(SettingsStateNow())
+        SettingsMsg("HK_config.ini에 저장하지 못한 것이 있습니다: " SettingsJoin(bad) "`n`n파일이 읽기 전용이거나 보안 프로그램이 막는지 확인해 주세요.`n창에 고친 값은 그대로 있습니다.", "Iconx")
+        return
+    }
+    SettingsClose(false)
+    HudTip("✅ 설정 저장 - 바로 반영", 1500)
+}
+
+SettingsJoin(arr) {
+    s := ""
+    for x in arr
+        s .= (A_Index > 1 ? "·" : "") x
+    return s
+}
+
+; [설정 창 안내 줄] 0.6.0 상태 줄 (사용자 선택 2026-11-07): 설정 창이 열려 있으면 짧은 안내를 아래 안내 줄(c["err"] - S1 빨간 줄과 같은 자리)에 회색으로 ms 동안
+;  - 예: '⚠️ 증상은 11개까지 (F1~F11)'·'ℹ️ 등록할 크롬 창을 누르세요 (30초)'·'⚠️ 작업 중 - 끝난 뒤 저장' (예전 2번 툴팁 HudTip)
+;  - ms가 지나면 S1 '저장 안 함 n건' 빨간 글(SetWin.errText - 다시 [저장]할 때까지)로, 없으면 빈 글 / 설정 창이 닫혀 있으면 HudTip (HUD 상태 줄·툴팁)
+;  - 0.6.0 사용자 선택 (2026-11-07 상태 줄 점검 뒤 A2·B1 '가려지면 HUD에'): 설정 창이 앞이 아니면(크롬이 덮음 - [다시 등록] 중 등) HudTip (HUD 상태 줄 - HUD가 숨었으면 툴팁)
+;    (저장·슬라이더·F키 막기·새 줄 한도·[다시 등록] 시작은 설정 창이 앞일 때라 그대로 안내 줄 / [다시 등록] 중 '이미 등록됨'·'30초 지남'이 HUD로)
+SettingsNote(msg, ms := 2000) {
+    if (SetWin.gui == "" || !SetWin.c.Has("err") || !SettingsWinFront()) {
+        HudTip(msg, ms)
+        return
+    }
+    SettingsLineSet(msg, false)
+    SetTimer(SettingsNoteEnd, -ms)
+}
+SettingsNoteEnd() {
+    if (SetWin.gui == "" || !SetWin.c.Has("err"))
+        return
+    SettingsLineSet(SetWin.errText, true)
+}
+
+; [아래 안내 줄 글] isErr: 빨강(UiCol.SetErr - S1 저장 안 함) / 거짓: 회색(UiCol.SetHint - 안내) - 글색은 바뀔 때만 SetFont
+SettingsLineSet(text, isErr) {
+    try {
+        ctl := SetWin.c["err"], col := isErr ? UiCol.SetErr : UiCol.SetHint
+        if (SetWin.lineCol != col) {
+            ctl.SetFont("c" col)
+            SetWin.lineCol := col
+        }
+        ctl.Value := text
+    }
+}
+
+; [저장 안 함 줄] 0.6.0 UI/UX S1 ③ - 검사 결과 -> 아래 줄 빨간 글 '⚠ 저장 안 함 n건: [탭] 첫 오류' (한 줄 56자까지 - 순수 함수, t12)
+SettingsErrLine(errs) => errs.Length ? FitOneLine("⚠ 저장 안 함 " errs.Length "건: [" SettingsTabName(errs[1].tab) "] " errs[1].msg, 56) : ""
+
+; [오류 칸으로] 0.6.0 UI/UX S1 ② (사용자 선택 2026-11-07) - 검사 오류 하나(e.at - SettingsCheck)의 탭·줄·칸으로 커서를 옮김 (값은 바꾸지 않음)
+;  - 옵션 칸: 그 칸 글 전체 선택 / 표: 그 줄을 골라 아래 칸 / 이력셋: 그 항목 제목 / 발송문구: 그 항목 칸 / at이 없으면 탭만 (SettingsSave가 이미 바꿈)
+SettingsGoErr(e) {
+    if (SetWin.gui == "" || !IsObject(e) || !e.HasOwnProp("at") || !IsObject(e.at))
+        return
+    c := SetWin.c, at := e.at
+    try {
+        switch at.kind {
+            case "opt":
+                if c.Has("o_" at.key)
+                    SettingsFocusEdit(c["o_" at.key], true)
+            case "row":
+                le := SetWin.le[at.sec]
+                if (at.row < 1 || at.row > le.lv.GetCount())
+                    return
+                was := SetWin.filling
+                SetWin.filling := true
+                try {
+                    le.lv.Modify(0, "-Select")
+                    le.lv.Modify(at.row, "Select Focus Vis")
+                } finally SetWin.filling := was
+                SettingsLvShow(le)
+                SettingsFocusEdit(le.eds[at.col], true)
+            case "hist":
+                if (at.i < 1 || at.i > SetWin.hist.Length)
+                    return
+                SetWin.histSel := at.i
+                SettingsHistShow()
+                SettingsFocusEdit(c["h_title"], true)
+            case "send":
+                SetWin.sendSel := at.i
+                SettingsSendShow()
+                SettingsFocusEdit(c["s_edit"])
+        }
+    }
+}
+
+; [취소] 바꾼 것이 있으면 묻고, 닫으면 HUD 모양을 연 때로 되돌림 / 창 이벤트(X·Esc·[취소])는 1을 돌려줌 (창 숨기기를 하지 않음 - 닫을지는 여기서 정함)
+SettingsCancelEvt(*) {
+    SettingsCancel()
+    return 1
+}
+
+SettingsCancel() {
+    if (SetWin.gui == "")
+        return
+    if (SettingsSig(SettingsCollect()) != SetWin.open) {
+        if (SettingsMsg("바꾼 것을 저장하지 않고 닫을까요?", "YesNo Icon? Default2") != "Yes")
+            return
+    }
+    SettingsClose(true)
+}
+
+; [닫기] revert: HUD 모양(투명도·글자·너비)을 연 때로 / 앞에 있던 창을 다시 앞으로 (설정 창이 앞이었고·작업 중이 아니고·그 창이 있을 때)
+SettingsClose(revert := false) {
+    global HudAlpha, HudGui, IsMacroRunning, IsConfirming
+    if (SetWin.gui == "")
+        return
+    SetTimer(SettingsLookApply, 0)
+    SetTimer(SettingsRegTick, 0)
+    SetTimer(SettingsNoteEnd, 0)   ; 0.6.0 상태 줄: 설정 창 안내 줄 타이머
+    g := SetWin.gui
+    if (revert && IsObject(h := SetWin.hud0)) {
+        if (HudAlpha != h.alpha) {
+            HudAlpha := h.alpha
+            if (HudGui != "")
+                try WinSetTransparent(HudAlpha, HudGui.Hwnd)
+        }
+        HudApplySize(h.font, h.pct)
+        ; 0.6.0 점검 v60-x3: 미리 보기 중 화면 안으로 옮겨진 HUD 자리도 연 때로 (HudKeepOnScreen이 이미 저장했으므로 되돌린 자리를 다시 저장)
+        if (HudGui != "" && h.x != "") {
+            try {
+                WinGetPos(&cx, &cy, , , HudGui.Hwnd)
+                if (cx != h.x || cy != h.y) {
+                    WinMove(h.x, h.y, , , HudGui.Hwnd)
+                    SaveHudPosition()
+                }
+            }
+        }
+    }
+    wasFront := WinActive("ahk_id " g.Hwnd) ? true : false
+    SetWin.gui := "", SetWin.c := Map(), SetWin.le := Map(), SetWin.adv := [], SetWin.reg := "", SetWin.hist := [], SetWin.send := ""
+    try g.Destroy()
+    prev := SetWin.prev, SetWin.prev := 0
+    if (wasFront && prev && WinExist("ahk_id " prev) && !(IsMacroRunning || IsConfirming))
+        try WinActivate("ahk_id " prev)
+    try Log("SET  설정 창 닫음" (revert ? " (저장 안 함)" : ""))
+}
+
+; [설정 창이 앞인지] F키 입구·물결 키 #HotIf·Esc가 봄
+SettingsWinFront() => (SetWin.gui != "" && WinActive("ahk_id " SetWin.gui.Hwnd)) ? true : false
+
+; [설정 창이 앞이면 작업 안 함] 사용자 Q5 (2026-11-06) - 툴팁만 띄우고 true (F1~F4·Shift+F1·Shift+F2 입구가 부름)
+SettingsKeyBlocked(name) {
+    if !SettingsWinFront()
+        return false
+    SettingsNote("⚠️ 설정 창이 앞에 있음 - 닫거나 다른 창을 누른 뒤 " name, 2000)
+    return true
+}
+
 
 ; ##########################################################
 ; ## [파트 6] F1 흐름: 소프트폰 업무예약/콜대기 -> 통화 감지 -> 고객정보 추출 -> HUD·CSMS 조회 (7.8.0: 업무.txt 기록 뺌)
@@ -7729,7 +9024,7 @@ ProcessFirstChromeData() {
         }
         ; [바로 보이는 안내] 2026-10-22 사용자 보고 - F1을 누르고 툴팁이 늦게 뜸 -> 누르자마자 진행 안내 (5초 뒤 저절로 사라짐)
         ;  (v7: 소프트폰 창 확인 뒤로 옮겨 등록 안내창 앞에 '누르는 중' 툴팁이 잠깐 뜨지 않게)
-        Tip("⏳ [F1] 업무예약·콜대기 누르는 중...", 5000)
+        Tip("🚀 [F1] 업무예약·콜대기 누르는 중...", 5000)
         Sleep(-1)   ; 7.7.1 F1 점검 call1: 툴팁을 바로 그리게 메시지를 한 번 처리 (바로 뒤 크롬 전체 읽기 동안 안 그려져 F1을 또 누르기 쉬움 - F2와 같은 방식, 짐작)
         ; [이전 고객 화면 기준] 콜대기를 누르기 '전'에 상담 창에 보이는 인입번호를 기억 (창 활성화·키 입력 없이 읽기만)
         ;  - 콜대기 전이라 새 통화가 배정되지 않은 화면 -> 통화 연결 때 화면 번호가 이 값 그대로면 아직 이전 고객
@@ -7804,7 +9099,7 @@ ShiftF1Read() {
         how := "콜대기 감시 멈춤"
     }
     ; 0.2.0 점검 gap-2·key-4: 알림 줄은 작업 시작 뒤(이번 작업 로그·오류 파일에 남게) / 수동 멈춤 할 일은 'Shift+F1을 다시' (F1은 업무예약·콜대기를 누름)
-    ExtractCustomerInfo(false, false, 0, 0, false, "Shift+F1", "F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (" how ")")
+    ExtractCustomerInfo(false, false, 0, 0, "Shift+F1", "F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (" how ")")
 }
 
 ; ==========================================================
@@ -7829,41 +9124,38 @@ ShiftF1Read() {
 ;  - 작업 이름 'F1 CSMS 결과 읽기 (Shift+F1)' (MacroShortName 'Shift+F1') / 로그는 고정 낱말·글자 수·개수만 (이름·번호·주소 글자 없음)
 ; ==========================================================
 ShiftF1CsmsRead(h) {
-    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, IsMacroRunning
+    global CurrentCsmsName, CurrentCsmsAddr, CurrentCsmsPhone, IsMacroRunning   ; (로그 글자 수용 - 넣기는 CsmsSetInfo, 0.6.0 C3)
     BeginMacro("F1 CSMS 결과 읽기 (Shift+F1)")
     runResult := ""
     try {
         Log("F1   Shift+F1 -> CSMS 탭이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)")
         SetStep("CSMS 결과 읽기")
-        ; 0.5.0 점검 r50-g3: 처음 읽기도 CsmsSearchPhone Settled처럼 - 하단 '고객 통합 관리' 탭이 보이고 선택 상태가 0(다른 탭) 또는 1(+ 번호 칸)일 때까지 (3초 x 대기배율)
+        ; 0.5.0 점검 r50-g3: 처음 읽기도 CsmsSearchPhone처럼(0.6.0 C3부터 같은 도우미 CsmsMainTabReady) - 하단 '고객 통합 관리' 탭이 보이고 선택 상태가 0(다른 탭) 또는 1(+ 번호 칸)일 때까지 (3초 x 대기배율)
         ;  / 끝내 못 가리면 결과를 읽지 않고 툴팁 '고객 통합 관리 탭에서 Shift+F1' + 로그(탭 찾음·선택·번호 칸 숫자) - 값은 바꾸지 않음 (예전: 한 번 읽어 바로 판정 -> 청약 화면을 읽어 '결과 없음')
-        s := 0, tabbed := false   ; tabbed: 점검 z50-f4 (탭을 돌렸으면 결과 기다림 한도 3초 x 대기배율)
-        Settled(x) => (x.tab && (x.tabSel == 0 || (x.tabSel == 1 && x.input)))
-        if !WaitUntil(() => Settled(s := FlowScan.ScanCsmsPhoneSearch(h)), WaitMs(3000), 100) {
+        ; 0.5.0 점검 v50-g2 (사용자 결정 2026-11-06 '돌아가서 읽기' - 0.5.0 B2의 '탭을 바꾸지 않음'을 바꿈): 하단 '고객 통합 관리' 탭이 있는데 골라져 있지 않으면
+        ;  (구독 청약 내역조회 화면 등) 그 탭을 눌러 돌아가 골라짐을 확인한 뒤 지금처럼 읽음 / 못 돌아가면 툴팁 '고객 통합 관리 탭에서 Shift+F1' - 값은 바꾸지 않음
+        ;  - 점검 r50-n7·d2: 돌아간 뒤 기다림은 CsmsSearchPhone처럼 번호 칸('입력하세요.')까지 (탭 선택이 먼저 바뀌고 칸이 늦게 보이면 번호·종류를 빈 값으로 읽지 않게)
+        ;  - 0.6.0 전반 점검 C3: 기다림·누르기·다시 기다림은 CsmsSearchPhone과 같은 도우미 CsmsMainTabReady (창 제목 확인 없이 - 동작 같음)
+        ;  - tabbed: 점검 z50-f4 (탭을 돌렸으면 결과 기다림 한도 3초 x 대기배율)
+        tr := CsmsMainTabReady(h, "F1   Shift+F1 CSMS")
+        s := tr.s, tabbed := tr.tabbed
+        if (tr.stage == "click")   ; 누르기 실패는 SafeClick 멈춤 길이 이미 정리함
+            return
+        if (tr.stage == "settle") {
             if (!IsMacroRunning)
                 return
             Log("F1   Shift+F1 CSMS 하단 탭 상태를 못 가림 (탭 찾음 " (s.tab ? 1 : 0) " · 선택 " s.tabSel " · 번호 칸 " (s.input ? 1 : 0) ") - 값 그대로")
-            Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)
+            Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)   ; (점검 F1: 작업 결과 - '완료(…)'로 끝남, 마지막 결과로 기억)
             runResult := "완료(CSMS 하단 탭 못 가림)"
             return
         }
-        ; 0.5.0 점검 v50-g2 (사용자 결정 2026-11-06 '돌아가서 읽기' - 0.5.0 B2의 '탭을 바꾸지 않음'을 바꿈): 하단 '고객 통합 관리' 탭이 있는데 골라져 있지 않으면
-        ;  (구독 청약 내역조회 화면 등) 그 탭을 눌러 돌아가 골라짐을 확인한 뒤 지금처럼 읽음 / 못 돌아가면 툴팁 '고객 통합 관리 탭에서 Shift+F1' - 값은 바꾸지 않음
-        ;  - 점검 r50-n7·d2: 돌아간 뒤 기다림은 CsmsSearchPhone Switched처럼 번호 칸('입력하세요.')까지 (탭 선택이 먼저 바뀌고 칸이 늦게 보이면 번호·종류를 빈 값으로 읽지 않게)
-        if (s.tabSel == 0) {
-            Log("F1   Shift+F1 CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름")
-            if !SafeClick(s.tab, 50)
+        if (tr.stage == "switch") {
+            if (!IsMacroRunning)
                 return
-            s2 := 0
-            if !WaitUntil(() => ((s2 := FlowScan.ScanCsmsPhoneSearch(h)).tab && s2.tabSel == 1 && s2.input), WaitMs(3000), 100) {
-                if (!IsMacroRunning)
-                    return
-                Log("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - 값 그대로")
-                Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)
-                runResult := "완료(고객 통합 관리 탭 못 돌아감)"
-                return
-            }
-            s := s2, tabbed := true
+            Log("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - 값 그대로")
+            Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)   ; (점검 F1: 작업 결과 - '완료(…)'로 끝남, 마지막 결과로 기억)
+            runResult := "완료(고객 통합 관리 탭 못 돌아감)"
+            return
         }
         phone := ""
         if (IsObject(s.input) && s.input.HasOwnProp("ref"))
@@ -7880,16 +9172,12 @@ ShiftF1CsmsRead(h) {
             return
         }
         kind := ShiftF1CsmsKind(mode, res)
-        CurrentBirthDate := res.birth
-        CurrentCsmsName := OneLineText(res.name), CurrentCsmsKind := kind, CurrentCsmsAddr := OneLineText(res.addr)
-        CurrentCsmsPhone := RegExReplace(res.custPhone, "\D")
-        UpdateHud()
-        SaveSessionState()
+        CsmsSetInfo(res.birth, res.name, kind, res.addr, res.custPhone)   ; 0.6.0 전반 점검 C3: F1 CSMS 결과와 같은 도우미 (HUD·상태 파일까지)
         Log("F1   Shift+F1 CSMS 결과 읽음 (" kind (res.rowOnly ? " - 번호로 못 가려 계약자로 봄" : " 조회") " · 연락처 종류 " ((mode != "") ? mode : "모름") " · 번호 칸 " StrLen(phone) "자리"
             . " · 고객 줄 " res.custRowN "개 · 이름 " StrLen(CurrentCsmsName) "자 · 생년월일 " StrLen(res.birth) "자 · 주소 " StrLen(CurrentCsmsAddr) "자 · 휴대폰 " StrLen(CurrentCsmsPhone) "자"
             . (res.addrDelSkip ? " · 주소 해지·만기 " res.addrDelSkip "줄 건너뜀" : "") (w.stable ? "" : " · 안정 확인 못 함 - 마지막 읽기")
             . (res.multiNoPick ? " · 고객 여러 명 - 고른 줄 못 가림 (이름·생년월일 빈 값)" : "") ")")   ; 0.5.0 점검 A1
-        Tip("✅ [Shift+F1] CSMS " kind " 읽음" (res.multiNoPick ? " · 고객 여러 명 - 이름 확인" : ""), res.multiNoPick ? 4000 : 2500)
+        Tip((res.multiNoPick ? "⚠️" : "✅") " [Shift+F1] CSMS " kind " 읽음" (res.multiNoPick ? " · 고객 여러 명 - 이름 확인" : ""), res.multiNoPick ? 4000 : 2500)
         runResult := "완료"
     } finally {
         EndMacro(runResult)   ; 멈춤 도우미(Esc 등)가 이미 끝냈으면 아무것도 안 함
@@ -7937,7 +9225,6 @@ IsSoftphoneInCall(softHwnd, &status := "") {
 ; F1 재입력: 즉시 수동 추출 / Esc 두 번(0.5초 안): 대기 취소 (한 번이면 안내만 - 개선사항 2-2, c7 두기)
 ;  - 소프트폰에서 대기를 직접 취소(상태 글자 '대기' -> '후처리')해도 감시를 끝냄 (2026-10-22 사용자 요청 - CallWaitCancelStep)
 ;  - 소프트폰 창을 못 찾아도 감시를 끝내지 않음 (#84 단순안): 경고 4초 툴팁 1번 + 로그 1번 뒤 0.2초 주기 그대로 창만 다시 찾다가, 찾으면 감시를 이어 감
-;    · 못 찾는 동안에는 설정 안내 확인창(ShowConfigNotice)을 미루지 않음 (검토 지적 #7·#41 - 통화 감지가 없어 미룰 이유가 없음)
 ;  - v7 (2026-10-23): c83 감시 주기 자동 조절(스캔 시간 2배·1분 뒤 500ms)을 뺌 -> 늘 0.2초 / c85 다시 찾은 창이 바뀌었는지 안내를 뺌
 ;    / c82 '대기' 확인·5초 확인 못 함 기록 줄을 뺌
 ;  - notice: 콜대기 안내 대신 띄울 한 줄 (7.4.0 툴팁 간소화 - 예전에는 콜대기 안내 앞에 덧붙여 두 줄 / 계속 떠 있음)
@@ -7952,7 +9239,7 @@ StartSoftphoneCallWatcher(notice := "") {
     ; 소프트폰에서 직접 대기 취소 감지도 새로 시작 ('대기'를 이번 콜대기에서 다시 봐야 취소를 셈)
     CallWaitSawWait := false, CallWaitAfterCnt := 0
     SetTimer(WatchSoftphoneCall, 200)   ; c83: 늘 0.2초
-    Tip((notice != "") ? notice : CallWaitTipText(), 0)
+    Tip((notice != "") ? notice : CallWaitTipText(), 0, "wait")   ; 0.6.0 T1: 콜대기 바탕 안내 (짧은 툴팁이 끝나면 되살아남)
 }
 
 StopSoftphoneCallWatcher() {
@@ -7963,6 +9250,7 @@ StopSoftphoneCallWatcher() {
     ; 감시가 끝나면 Esc 1번 기억·소프트폰 못 찾음 상태·직접 대기 취소 감지도 비움 (다음 콜대기에 남지 않도록)
     CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
     CallWaitSawWait := false, CallWaitAfterCnt := 0
+    TipBg.wait := ""   ; 0.6.0 UI/UX T1: 콜대기 바탕 안내를 비움 (뒤 짧은 툴팁이 끝나도 되살리지 않음)
 }
 
 ; [소프트폰에서 직접 대기 취소 판정] 2026-10-22 사용자 요청 - 사용자가 소프트폰에서 대기를 직접 취소하면(상태 글자 '대기' -> '후처리') 콜대기 감시도 끝냄
@@ -7984,7 +9272,7 @@ CallWaitCancelStep(sawWait, afterCnt, status) {
 ;  - 7.4.0 점검 tips-4 (사용자 2026-10-27): missed = 콜대기 단추를 못 누름 - 같은 조작 안내를 붙인 경고 한 줄 (계속 떠 있는 툴팁이 F1·Esc 뜻을 늘 보여 주게)
 CallWaitTipText(missed := false) => (missed ? "⚠️ [F1] 콜대기 못 누름·감시 중" : "📞 [F1] 콜대기 중") " (F1: 기록 / Esc 두 번: 취소)"
 ; [콜대기 중 Esc 한 번 뒤 안내] 7.4.0 점검 sweep-1 - 0.5초 안 두 번째 Esc만 취소(IsEscDoublePress)이고, F1 안내도 빠지지 않게
-CallWaitEscOnceText() => "ℹ️ [F1] Esc 빠르게(0.5초 안) 한 번 더 = 콜대기 취소 / F1: 기록"
+CallWaitEscOnceText() => "ℹ️ [F1] 0.5초 안에 Esc 한 번 더 = 콜대기 취소"   ; (0.6.0 T7: 'F1: 기록'은 2초 뒤 되살아나는 콜대기 안내에)
 
 ; [콜대기 중 Esc] 개선사항 2-2 (2026-10-22 사용자 요청: 추천대로 - 안 A) - ~*Esc 단축키에서 콜대기 중(매크로 진행 중·확인창 아님)일 때만 부름
 ;  - 0.5초 안에 누른 두 번째 Esc면 대기 취소 (감시 중지 + 취소 안내) -> true 반환
@@ -7993,7 +9281,9 @@ CallWaitEscOnceText() => "ℹ️ [F1] Esc 빠르게(0.5초 안) 한 번 더 = �
 ;    · 7.4.0 점검 sweep-1: '빠르게(0.5초 안)'와 'F1: 기록'을 함께 (CallWaitEscOnceText - 툴팁대로 1~2초 뒤 누르면 취소되지 않으므로)
 ;  - [Q1 답 (나) 2026-10-23] 미뤄 둔 통화 기록이 있으면(CallDeferPending) 취소하지 않고 안내만 (Esc 두 번째여도)
 ;    · v7 결정 c94로 Esc 키 반복 구분을 뺐으므로, 선택 팝업을 Esc를 길게 눌러 닫을 때 키 반복이 'Esc 두 번'이 되어
-;      미뤄 둔 통화 기록(c86 두기 - 핵심 기능)이 사라지던 위험을 막음 / 그 통화는 팝업·확인창이 닫히면 감시가 기록함
+;      미뤄 둔 통화 기록(#96·c96 - 핵심 기능)이 사라지던 위험을 막음 / 그 통화는 팝업·확인창이 닫힌 뒤 아직 통화중이면 감시가 기록함
+;    · 0.6.0 H1-3: 미룬 통화가 끝났으면 창이 닫힌 다음 감시 주기에 미룬 표시를 지우고 기록 없이 콜대기 끝 (WatchSoftphoneCall) -> 미룬 표시가 남아 Esc가 계속 막히지 않음
+;      (창이 열린 채 통화가 이미 끝난 사이에 누른 Esc는 이 안내 '(창을 닫으면 기록)'가 잠깐 맞지 않음 - 창이 닫히면 바로 '콜대기 끝' 안내로 바뀜)
 ;  - now: 누른 시각(A_TickCount) - 시험에서 시각을 직접 넘길 수 있도록 인자로 받음
 CallWaitEsc(now) {
     global CallWaitEscTick, CallDeferPending, CallWaitSoftWarn
@@ -8010,7 +9300,7 @@ CallWaitEsc(now) {
         return true
     }
     CallWaitEscTick := now
-    Tip(CallWaitEscOnceText(), 0)   ; 계속 떠 있음 (콜대기가 끝난 것처럼 보이지 않게)
+    Tip(CallWaitEscOnceText(), 2000)   ; 0.6.0 UI/UX T7 (사용자 선택 2026-11-07): 2초 뒤 콜대기 바탕 안내(처음 띄운 글 - 못 누름 경고 꼴 포함)로 되돌아감 (예전: 0초 - 0.5초가 지난 '한 번 더 = 취소'가 통화가 올 때까지 남음)
     return false
 }
 
@@ -8028,8 +9318,8 @@ WatchSoftphoneCall() {
         return
     }
     ; 다른 자동화 진행 중이면 다음 주기에 재확인
-    ;  - F2 계약번호 확인창(시간제한 없음)이 떠 있는 동안의 통화 연결은 별도 타이머 ConfirmCallScanTick이 기억해 둠
-    ;    (이 감시 틱은 스캔 도중 F2에 끊기면 F2가 끝날 때까지 다시 돌지 못해, 여기서 확인창 동안 스캔하는 방식은 일부 경우 동작하지 않음 - v6 검증에서 재현)
+    ;  - (0.6.0 사용자 선택 H1-3: F2 계약번호 확인창 동안 통화 연결을 따로 기억하던 타이머 ConfirmCallScanTick을 뺌 - F2가 끝난 뒤 아직 통화중이면 아래에서 기록,
+    ;     그 사이 끝났으면 '후처리'로 콜대기 끝)
     if (IsMacroRunning)
         return
 
@@ -8050,7 +9340,7 @@ WatchSoftphoneCall() {
             CallWaitSoftMissing := true
             CallWaitAfterCnt := 0   ; 직접 대기 취소: 못 찾는 틈이 끼면 '후처리' 연속 횟수를 처음부터 (다시 찾은 뒤 연달아 2번이어야 끝)
             Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시는 계속")
-            Tip("⚠️ [F1] 소프트폰 창 없음 - 감시는 계속", 4000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+            Tip("⚠️ [F1] 소프트폰 창 없음 - 감시는 계속", 4000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
             CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick, CallWaitSoftWarn.seq := TipSeq   ; 경고 순번 (Tip 뒤)
         }
         return
@@ -8066,7 +9356,7 @@ WatchSoftphoneCall() {
             CallWaitSoftWarn.tick := 0                  ; 다른 안내·다른 작업·미룬 통화 -> 되돌리지 않음
         else if (!IsConfirming && !PopupManager.IsOpen) {
             CallWaitSoftWarn.tick := 0
-            Tip(CallWaitTipText(), 0)
+            Tip(CallWaitTipText(), 0, "wait")
         }                                               ; 확인창·팝업 중 -> 기록을 두고 다음 틱에 다시
     }
     softStatus := ""
@@ -8093,30 +9383,31 @@ WatchSoftphoneCall() {
         ExtractCustomerInfo(true, true)   ; 자동 감지: 화면이 직전 고객이면 백그라운드 재확인 허용
         return
     }
-    ; [미룬 통화가 그 사이 끝남] c86 두기 - 기록을 미루는 동안 연결됐다가 끝난 통화 -> 위 상태가 모두 끝나면 지금 화면 기준으로 1회 기록
-    ;  (기록하지 않고 콜대기만 이어 가면 그 통화가 조용히 빠짐 / 상담 화면에는 보통 그 고객이 아직 남아 있음)
-    ;  - 빠른 모드라 화면이 직전 고객 번호면 기록하지 않고 안내 / 통화가 끝났으므로 백그라운드 재확인은 하지 않음(fromWatcher = false)
-    ;  - callEnded: 기록하지 못했을 때 'F1을 다시 누르라'고 안내하지 않음 (통화가 끝나 F1은 기록 대신 콜대기를 누르므로)
-    ;  - 판정 불가(-1, 스캔 실패)는 '통화 끝'으로 보지 않음
+    ; [미룬 통화가 그 사이 끝남] 0.6.0 사용자 선택 H1-3 (2026-11-07 '추천대로'): 예전(c86) 지금 화면 기준 1회 기록을 뺌 -> 기록 없이 콜대기 끝
+    ;  - 열린 창이 모두 닫혔고(busy 아님) 소프트폰이 통화중이 아님(0 - 판정 불가 -1은 기다림)이면 미룬 통화 표시를 지우고 콜대기 감시를 끝냄
+    ;    (그 통화 고객정보는 사용자가 Shift+F1로 직접 - 상담 화면에 보통 그 고객이 남아 있음 / HUD는 비어 있음)
+    ;  - 고친 부분 점검 A1·B1·C1 (2026-11-07): 처음에는 아래 '후처리' 판정에만 맡겼는데, 이번 콜대기에서 '대기'를 못 본 채(CallWaitSawWait 거짓) 연결된 통화이거나
+    ;    감시가 쉬는 사이 상태가 '대기'로 돌아가면 '후처리' 2번을 못 봐 콜대기가 끝나지 않고, CallDeferPending이 남아 Esc 두 번도 막혔음 -> 이 갈래를 둠
+    ;  - 한 번 더 확인 (옛 c86 갈래와 같은 조건): 이 틱이 스캔 도중 다른 작업(F2 등)에 끊겼다가 돌아온 경우 위 inCall은 그 작업 전의 오래된 값일 수 있음
+    ;    (그 사이 다시 연결돼 통화중이면 다음 주기에 일반 기록 / 그 사이 작업·창이 생기면 다음 주기에)
+    ;  - 기록 미루기 자체(#96 - 팝업·확인창이 열려 있으면 기록하지 않고, 닫힌 뒤 아직 통화중이면 기록)는 위 그대로
     if (CallDeferPending && inCall == 0 && !busy) {
-        ; 한 번 더 확인: 이 틱이 스캔 도중 다른 작업(F2 등)에 끊겼다가 돌아온 경우 위 inCall은 그 작업 전의 오래된 값일 수 있음
-        ;  (그 사이 연결돼 아직 통화중이면 다음 주기에 일반 기록으로)
         if (IsSoftphoneInCall(softHwnd) != 0 || !IsWaitingCall
             || IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
             return
+        CallDeferPending := false
         StopSoftphoneCallWatcher()
-        Log("F1   미뤘던 통화가 그 사이 끝남 -> 지금 화면 기준으로 고객정보 1회 기록")
-        ExtractCustomerInfo(true, false, 0, 0, true)
+        Tip("❌ [F1] 콜대기 끝 (미룬 통화가 끝남 - 기록 안 함)", 3000)
+        Log("F1   미룬 통화가 끝남 -> 기록 없이 콜대기 끝")
         return
     }
     ; [소프트폰에서 직접 대기 취소] 2026-10-22 사용자 요청 - 상태 글자가 '대기'였다가 '후처리'로 돌아가면(연달아 2번) 콜대기 감시를 끝냄
-    ;  - 기록을 미룬 통화가 있으면(CallDeferPending) 판정하지 않음: 미룬 통화가 끝나도 '후처리'가 되므로, 위 1회 기록이 먼저
+    ;  - 0.6.0 H1-3: 기록을 미룬 통화가 있어도(CallDeferPending) 판정함 - 열린 창이 아직 있는 동안 미룬 통화가 끝나 '후처리'가 보이면 여기서 끝남
+    ;    (예전: 판정하지 않고 위 1회 기록이 먼저 - 그 기록을 뺌 / 창이 닫힌 뒤에는 위 갈래가 먼저 끝냄)
     ;  - 클릭·키 입력 없음 (감시만 끝냄 - Esc 두 번 취소와 같음) / 선택 팝업·확인창이 열려 있어도 감시만 끝내므로 판정함
     ;  - 알아 둘 점: 다른 작업(F2 등) 중이라 감시가 쉬는 사이 통화가 연결됐다가 끝나 '후처리'가 된 경우도 같은 모양이라 감시가 끝남
     ;  - 판정 불가(-1, 스캔 실패)는 상태 글자가 ""라 '후처리' 연속 횟수를 처음부터 다시 셈 (CallWaitCancelStep)
     ;  - (c85로 창 바뀜 확인을 뺐으므로, 못 찾는 틈 없이 소프트폰 창이 바뀐 경우 앞 창에서 본 '대기' 뒤 새 창의 '후처리' 2번으로 끝날 수 있음 - 원자료 #85 받아들인 동작)
-    if (CallDeferPending)
-        return
     r := CallWaitCancelStep(CallWaitSawWait, CallWaitAfterCnt, softStatus)
     CallWaitSawWait := r.sawWait, CallWaitAfterCnt := r.afterCnt
     if (r.stop) {
@@ -8129,25 +9420,8 @@ WatchSoftphoneCall() {
     }
 }
 
-; [확인창 대기 중 통화 연결 기억] F2 계약번호 확인창이 떠 있는 동안(콜대기 중일 때만, 300ms 주기) 소프트폰 통화 상태만 읽어
-;  통화가 연결되면 CallDeferPending을 켜 둠 -> 확인창·F2가 끝나면 WatchSoftphoneCall이 기록 (그때도 통화중이면 일반 기록, 끝났으면 1회 기록)
-;  - WatchSoftphoneCall과 다른 타이머 함수라, 감시 틱이 스캔 도중 F2에 끊겨 묻혀 있어도 동작 (c86 두기)
-;  - 읽기만 함 (클릭·키 입력 없음) / 확인창이 닫히면(F2가 SetTimer로 끔) 또는 콜대기가 끝나면 멈춤
-;  - v7 결정 c83: 스캔 시간에 맞춰 주기를 다시 맞추던 것을 뺌 -> F2가 켠 300ms 그대로
-ConfirmCallScanTick() {
-    global IsWaitingCall, IsConfirming, CallDeferPending
-    if (!IsWaitingCall || !IsConfirming) {
-        SetTimer(ConfirmCallScanTick, 0)
-        return
-    }
-    if (CallDeferPending)                   ; 이미 기억함
-        return
-    softHwnd := GetSoftphoneChromeHwnd()
-    if (softHwnd && IsSoftphoneInCall(softHwnd) == 1 && IsWaitingCall && IsConfirming) {
-        CallDeferPending := true
-        Log("F1   통화 연결 감지 - F2 확인창이 떠 있어 고객정보 기록을 미룸")
-    }
-}
+; (0.6.0 사용자 선택 H1-3 - 2026-11-07: F2 계약번호 확인창이 떠 있는 동안 통화 연결만 기억하던 ConfirmCallScanTick(300ms 타이머 - c86)을 뺌
+;  - 그 사이 끝난 통화를 1회 기록하려고 둔 것 / 확인창·F2가 끝난 뒤 아직 통화중이면 콜대기 감시가 지금처럼 기록, 끝났으면 '후처리'로 콜대기 끝 - 원문은 git 0.5.0)
 
 ; ==========================================================
 ; [F1 보조] 통화 연결 감지 후 화면이 아직 직전 고객이거나 인입번호가 아직 안 보일 때 백그라운드 재확인 (c87 두기)
@@ -8160,14 +9434,14 @@ ConfirmCallScanTick() {
 ;    / 끝 안내를 멈춤 도우미로 (기록 없이 끝나는 것도 '멈춤' - 로그 STOP 줄 + 오류 파일, 작업 없는 타이머라 이름은 'F1 직전 고객 화면 재확인')
 ; ==========================================================
 ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내는 한 줄 - 직전 고객 번호(예전 shownPhone 인자)를 보이지 않음
-;    · 7.4.0 점검 sweep-2: 화면이 직전 고객 번호(samePhone)면 '⏳ [F1] 같은 번호 - F1: 다시 기록 / Esc: 취소' (F1이 화면의 그 고객을 다시 기록함을 알게)
-;      / 번호가 아직 안 보임(noPhone)만 '⏳ [F1] 새 번호 기다림 약 N초 (F1: 기록 / Esc: 취소)'
+;    · 7.4.0 점검 sweep-2: 화면이 직전 고객 번호(samePhone)면 '📞 [F1] 화면이 직전 고객 번호 (F1: 다시 기록 / Esc: 취소)'(0.6.0 - 예전 '⏳ [F1] 같은 번호 …') (F1이 화면의 그 고객을 다시 기록함을 알게)
+;      / 번호가 아직 안 보임(noPhone)만 '📞 [F1] 새 번호 기다림 약 N초 (F1: 기록 / Esc: 취소)'(0.6.0 기호 ⏳ -> 📞)
 StartStalePhoneRecheck(targetHwnd, kind := "samePhone") {
     global StaleRecheck, StaleRecheckSec
     sec := StaleRecheckSec   ; [옵션] 재확인초 (기본 10, 3~30)
     StaleRecheck := { active: true, hwnd: targetHwnd, startTick: A_TickCount, checks: 0, kind: kind, sec: sec }
     SetTimer(StalePhoneRecheckTick, 500)
-    Tip((kind == "noPhone") ? "⏳ [F1] 새 번호 기다림 약 " sec "초 (F1: 기록 / Esc: 취소)" : "⏳ [F1] 같은 번호 - F1: 다시 기록 / Esc: 취소", 0)
+    Tip((kind == "noPhone") ? "📞 [F1] 새 번호 기다림 약 " sec "초 (F1: 기록 / Esc: 취소)" : "📞 [F1] 화면이 직전 고객 번호 (F1: 다시 기록 / Esc: 취소)", 0, "recheck")   ; (0.6.0 T1 재확인 바탕 안내 / 기호 ⏳ -> 📞)
 }
 
 ; [재확인 끝낼지] #87 + [옵션] 재확인초 - sec초가 지나고 sec x 1.2회 이상 확인했거나, sec x 3초가 지나면 끝
@@ -8188,6 +9462,7 @@ StopStalePhoneRecheck() {
     global StaleRecheck
     SetTimer(StalePhoneRecheckTick, 0)
     StaleRecheck.active := false
+    TipBg.recheck := ""   ; 0.6.0 UI/UX T1: 재확인 바탕 안내를 비움
 }
 
 StalePhoneRecheckTick() {
@@ -8238,7 +9513,7 @@ StalePhoneRecheckTick() {
         return
     if (!WinExist("ahk_id " rc.hwnd) || !softHwnd || inCall != 1) {
         StopStalePhoneRecheck()
-        Tip("ℹ️ [F1] 통화 끝 - 재확인 멈춤", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+        Tip("❌ [F1] 통화 끝 - 기록 안 함 (재확인 끝)", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.6.0 점검 C11: 콜대기 쪽 '기록 안 함'과 같은 꼴
         return
     }
     ; 화면에 보이는 요소의 새 인입번호일 때만 자동 기록 (v7 결정 c37: 화면 밖 번호는 엔진이 돌려주지 않음 - 숨은 이전 워크스페이스 번호 제외)
@@ -8272,10 +9547,22 @@ ForgetCsmsInfo() {
     UpdateHud()
 }
 
+; [CSMS 값 넣기] ForgetCsmsInfo의 반대 - CSMS 결과의 생년월일·이름·종류·주소·계약자 전화번호를 HUD 값에 넣고 HUD·상태 파일 (F1 CSMS 결과·Shift+F1 CSMS 읽기가 함께 씀)
+;  - 이름·주소는 한 줄로 고른 값(OneLineText) / 전화번호는 숫자만 / 종류는 받은 그대로 ('계약자'·'실사용자')
+;  - 0.6.0 전반 점검 C3 (사용자 2026-11-07 '추천대로'): 두 흐름에 같은 5줄이 따로 있던 것을 하나로 (값이 늘면 이 함수와 ForgetCsmsInfo만 고침 / 넣는 순서·저장 그대로)
+CsmsSetInfo(birth, name, kind, addr, phone) {
+    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate
+    CurrentBirthDate := birth
+    CurrentCsmsName := OneLineText(name), CurrentCsmsKind := kind, CurrentCsmsAddr := OneLineText(addr)
+    CurrentCsmsPhone := RegExReplace(phone, "\D")
+    UpdateHud()
+    SaveSessionState()
+}
+
 ; ==========================================================
 ; [F1 본작업] 메인 상담창 1번 탭 고객정보 순수 UIA 추출 -> HUD 값·상태 파일 -> 2번 탭 이동 -> CSMS 전화번호 조회 -> CSMS 결과를 HUD에
 ;  - 읽는 곳: 상담 창 1번 탭(인입번호·ARS 구분·인사말 이름·ARS 확인 문구 - 화면 안 요소만, c37)
-;    / 넣는 곳: HUD 값(이름·전화번호·인입유형·본인확인)·hud_config.ini [Session]·클립보드(인입번호), 2번 탭 CSMS 입력칸
+;    / 넣는 곳: HUD 값(이름·전화번호·인입유형·본인확인)·HK_config.ini [Session]·클립보드(인입번호), 2번 탭 CSMS 입력칸
 ;  - 7.8.0 (사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어 - 메모장 로직을 다 빼줘'):
 ;    업무.txt 첫 줄·둘째·셋째 줄 쓰기와 그 준비(메모장 창·탭 찾기·열기·본문 읽기·붙여넣기 확인)를 모두 뺌 (WriteToNotepad·WriteNotepadSecondLine·CsmsNoteLines)
 ;    -> 메모장 단계 실패 멈춤('업무.txt 기록 실패/확인 필요'·'완료(업무.txt 둘째·셋째 줄 …)')과 둘째 줄 뒤 상담 크롬 창을 다시 앞으로 가져오기도 없어짐
@@ -8301,41 +9588,39 @@ ForgetCsmsInfo() {
 ;  - fast: 빠른 모드(새 통화 - 통화 연결 자동 감지·콜대기 중 F1) = 직전 고객 번호(IsOldCustomerPhone)는 받지 않음 (c97)
 ;  - fromWatcher: 자동 감지 - 화면이 직전 고객이거나 번호가 아직 없으면 창 조작 없이 백그라운드 재확인으로 넘김 (c87)
 ;  - preInfo/preHwnd: 직전 고객 화면 재확인 틱이 방금 읽은 화면 정보 (같은 창이면 1차 스캔 대신 사용, 1차 조건은 그대로 검사)
-;  - callEnded: 선택 팝업 때문에 미뤘던 통화가 이미 끝난 뒤의 1회 기록 (WatchSoftphoneCall - c86)
-;               -> 기록하지 못했을 때 'F1을 다시 누르라'는 안내창을 띄우지 않음 (통화가 끝나 F1은 기록 대신 콜대기를 누르므로 - 7.4.0부터 툴팁 한 줄)
+;  - (0.6.0 사용자 선택 H1-3: 미룬 통화가 끝난 뒤의 1회 기록 인자 callEnded를 뺌 - WatchSoftphoneCall이 더 부르지 않음)
 ;  - keyName·startNote: 0.2.0 점검 key-4·gap-2 (Shift+F1 - ShiftF1Read가 넘김) - 수동 멈춤 할 일의 다시 누를 키 이름 ("F1" / "Shift+F1" - F1은 업무예약·콜대기를 누름)
 ;               / startNote: 작업 시작(BeginMacro) 바로 뒤에 남길 로그 한 줄 (이번 작업 로그·오류 파일에 들어가게)
 ;               (작업 이름·툴팁 머리 [F1]은 그대로 - 선입력 판정(KeyQueueOnEnd 'F1 ')·짧은 이름(MacroShortName)이 작업 이름을 봄)
-ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, callEnded := false, keyName := "F1", startNote := "") {
+ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, keyName := "F1", startNote := "") {
     global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
-    global IsMacroRunning, BgStopNote, CsmsLookupOn, CurrentBirthDate
-    global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentArsVerified   ; 7.6.0 HUD 새 값 (+ H7 본인확인)
-    global CurrentCsmsPhone   ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호' - 숫자만)
+    global IsMacroRunning, BgStopNote, CsmsLookupOn
+    global CurrentArsType, CurrentArsVerified   ; 7.6.0 HUD 새 값 (+ H7 본인확인) / (0.6.0 C3: CSMS 값·생년월일은 CsmsSetInfo가 넣어 이 함수의 global에서 뺌)
+    global HudInPrev                            ; 0.6.0 UI/UX H1: HUD '인입' 줄이 앞 고객 값인지
 
     if !CanStartMacro(true)   ; 다른 매크로 진행 중이면 조용히 무시 (통화 감지/재확인 타이머에서도 호출됨)
         return
-    ; 7.7.0 선입력 (사용자 2026-10-27): 통화 자동 기록(콜대기 감시 fromWatcher·미룬 통화 callEnded·직전 고객 재확인 preInfo)은 흐름에 없는 작업 -> 남은 키 취소
+    ; 7.7.0 선입력 (사용자 2026-10-27): 통화 자동 기록(콜대기 감시 fromWatcher·직전 고객 재확인 preInfo)은 흐름에 없는 작업 -> 남은 키 취소
     ;  (F1로 직접 시작한 기록은 그대로 - 미리 누른 키는 이 기록이 끝난 뒤 이어서 들어감)
-    if (fromWatcher || callEnded || IsObject(preInfo))
+    if (fromWatcher || IsObject(preInfo))
         KeyQueueCancel("통화 자동 기록")
     BeginMacro("F1 고객정보 추출")
     if (startNote != "")   ; 0.2.0 점검 gap-2: Shift+F1 알림 줄을 이번 작업 로그에 (멈추면 오류 파일 '이번 작업 로그'에 남음)
         Log(startNote)
     runResult := ""   ; 완료·넘김 결과 (멈춤은 StopMacro가 '중단 - 이유'로 먼저 끝냄 - 이유에 고객 정보(번호·이름)를 넣지 않음)
     try {
+        ; 0.6.0 UI/UX H1 (사용자 선택 2026-11-07): 인입 줄은 기록 성공 때 바뀌므로 그때까지 '이전'(회색)으로 - 그 전에 멈추거나 재확인으로 넘기면 계속 '이전'
+        ;  (앞 고객 이름·번호를 새 고객 것으로 보고 붙이지 않게 / 끄는 곳: 아래 기록 성공 · 변수삭제(ResetSessionVariables) / 저장하지 않아 F12·다시 켜면 꺼짐)
+        HudInPrev := true
         ForgetCsmsInfo()   ; 7.6.0: 앞 고객 CSMS 이름·종류·주소를 HUD에서 바로 '-'로 (인입 줄은 기록 성공 때 바뀜 - 그 전에 멈추면 앞 고객 인입 줄 그대로)
         ReleaseModifiers(fast ? 10 : 30)   ; 물리적 보조키 간섭 해제 대기
         Tip("🚀 [F1] 고객정보 읽는 중...", 0)   ; 7.1.3 툴팁 간소화: 완료 안내까지 이 툴팁 하나 ('CSMS 전화번호 조회 중' 툴팁은 뺌)
 
         SetStep("상담 창 찾기")
-        ; [미룬 통화가 끝난 뒤의 할 일] 7.4.0 점검 sweep-3·tips-2 (사용자 2026-10-27): callEnded면 F1을 다시 누르라고 하지 않음
-        ;  (통화가 끝나 지금 F1은 추출 대신 업무예약·콜대기를 누름 - 함수 머리 주석) -> 할 일 = 상담 화면에서 직접 확인
-        ;  - 7.8.0: 예전 할 일 '업무.txt에 직접 적기'를 HUD 기준으로 (업무.txt 기록을 뺌)
-        endedTodo := "HUD에 안 들어감 - 화면 직접 확인 (F1은 콜대기)"   ; (7.8.0 점검 f12: 로그 끄기 툴팁은 할 일을 40자에서 자름 - 31자로)
         targetHwnd := GetTargetChromeHwnd()
         if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
             StopMacro("상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
-                , todo: callEnded ? endedTodo : "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })   ; (0.2.0 점검 key-4: Shift+F1이면 Shift+F1)
+                , todo: "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })   ; (0.2.0 점검 key-4: Shift+F1이면 Shift+F1)
             return
         }
 
@@ -8392,7 +9677,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             wasActive := WinActive("ahk_id " targetHwnd)
             if !ActivateWin(targetHwnd) {
                 StopMacro("상담 크롬 창을 앞으로 가져오지 못함", { step: "상담 창 앞으로", box: true, boxTitle: "알림"
-                    , todo: callEnded ? endedTodo : "상담 창을 확인한 뒤 " keyName "을 다시 누르세요" })
+                    , todo: "상담 창을 확인한 뒤 " keyName "을 다시 누르세요" })
                 return
             }
             Sleep(wasActive ? 20 : 50)
@@ -8442,12 +9727,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             }
             why := same ? "화면이 직전 고객 번호(기록 안 함)" : "1번 탭 인입번호 못 찾음(기록 안 함)"
             opt := { step: "인입번호 읽기", done: fast ? "직전 고객 계약번호·제품군 기억을 지웠습니다" : "", els: { hwnd: targetHwnd, cts: [50007, 50019] } }
-            ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 미룬 통화가 끝난 경우(callEnded - c86)·직전 고객 화면은 툴팁 한 줄 '⚠️ [F1] 멈춤 (로그 확인)'
+            ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 직전 고객 화면은 툴팁 한 줄 '⚠️ [F1] 멈춤 (로그 확인)' (0.6.0 H1-3: 미룬 통화가 끝난 경우(callEnded)는 뺌)
             ;  (화면의 직전 고객 번호는 뺌) / 번호를 못 찾은 수동 F1만 안내창
-            ;  - 7.4.0 점검 lib-3·tips-2·wrap-1: 예전 안내의 할 일은 로그 'TODO [F1] …'·오류 파일 '할 일:'로 (callEnded = 상담 화면에서 직접 확인(7.7.x까지 업무.txt에 직접) / 직전 고객 = 재인입이면 F1)
-            if (callEnded)
-                opt.todo := endedTodo
-            else if (same)
+            ;  - 7.4.0 점검 lib-3·tips-2·wrap-1: 예전 안내의 할 일은 로그 'TODO [F1] …'·오류 파일 '할 일:'로 (직전 고객 = 재인입이면 F1)
+            if (same)
                 opt.todo := "같은 고객 재인입이면 F1 한 번 더"
             else
                 opt.box := true, opt.boxTitle := "알림", opt.todo := "1번 탭 화면을 확인한 뒤 " keyName "을 다시 누르세요"   ; (0.2.0 점검 key-4)
@@ -8513,6 +9796,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             LastRecordedPhone := inPhone      ; (0.5.0 D: 화면 인입번호 - Shift+F1 카드 번호가 아님, F1은 같은 값) 다음 통화 연결 때 '이전 고객 화면' 비교 기준 (변수삭제로 지우지 않음 - 이름은 그대로, 뜻은 '마지막으로 추출한 번호')
         CallWaitBasePhone   := ""         ; 이번 콜대기의 기준 화면 번호는 추출이 끝났으므로 더 쓰지 않음
         ForgetPrevContract()              ; 새 상담: 이전 계약번호·제품군·AI 기억 지움 (c97)
+        HudInPrev           := false      ; 0.6.0 UI/UX H1: 새 고객 값이 들어옴 -> '인입' 줄을 평소 색으로 (Shift+F1 카드 번호 길도 여기)
         SaveSessionState()
         UpdateHud()
 
@@ -8565,7 +9849,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
                 , done: pressed ? BgStopNote : "고객정보는 HUD에 넣었습니다" (phoneClip ? " (전화번호는 클립보드에)" : "")   ; 조회 뒤면 그때 단계의 '이미 끝난 일' (CsmsSearchPhone이 정함 - 점검 f1note-4)
                 , els: pressed ? { hwnd: targetHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }
                                : { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
-                ; 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 고객정보 추출은 끝났으므로 툴팁은 완료 꼴 '✅ [F1] 완료 - CSMS 못 함 (로그 확인)'
+                ; 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 고객정보 추출은 끝났으므로 툴팁은 완료 꼴 '⚠️ [F1] 완료 - CSMS 못 함 (로그 확인)'(0.6.0 T3 - 직접 할 일이 남아 ⚠️)
                 ;  (결과가 '완료(…)'라 멈춤 도우미가 완료 꼴로 - 7.7.x까지는 '멈춤'을 보고 F1을 다시 눌러 업무.txt에 같은 줄을 또 적지 않게) / 할 일은 로그 'TODO [F1] …'
                 ;  - 7.8.0: 할 일 꼬리 '기록은 끝남, F1 다시 누르지 않기'(업무.txt 중복 막기) -> '고객정보는 HUD에 넣음' / '조회' 뒤 할 일에서 '업무.txt 둘째·셋째 줄'을 뺌
                 , tipWord: (!CsmsLookupOn ? "2번 탭 이동 못 함" : pressed ? "CSMS 결과 확인 못 함" : "CSMS 못 함") (phoneClip ? "" : " · 클립보드 확인")   ; (점검 z50-f2·r3: 청약 길처럼 첫 줄에 클립보드 꼬리)
@@ -8583,14 +9867,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ;    -> 메모장으로 가지 않으므로 끝에 상담 크롬 창을 다시 앞으로 가져오기·클립보드를 인입번호로 다시 넣기도 없음 (클립보드는 위에서 넣은 인입번호 그대로)
         cState := IsObject(csms) ? csms.state : ""
         if (CsmsLookupOn && cState == "found") {
-            CurrentBirthDate := csms.birth
             ; 7.6.0 (사용자 2026-10-27): HUD 'CSMS'·'주소' 줄과 물결 메뉴 [F3]·[F7] 값 (이름·주소는 한 줄로 고른 값 - OneLineText / 7.8.0부터 상태 파일에 저장)
-            CurrentCsmsName := OneLineText(csms.name), CurrentCsmsKind := csms.kind, CurrentCsmsAddr := OneLineText(csms.addr)
             ; 0.0.1 (사용자 2026-11-02): 계약자 전화번호 = CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 (계약자·실사용자 모두 - HUD 줄에는 실사용자일 때만 보임, HudRows)
             ;  (넣을지는 CsmsSearchPhone이 정함 - 묶음이 이 고객 것이 확실하지 않은 길은 csms.phone이 빈 값, 점검 gap-1)
-            CurrentCsmsPhone := RegExReplace(csms.phone, "\D")
-            UpdateHud()
-            SaveSessionState()
+            CsmsSetInfo(csms.birth, csms.name, csms.kind, csms.addr, csms.phone)   ; 0.6.0 전반 점검 C3: Shift+F1 CSMS 읽기와 같은 도우미
         }
         ; [완료 안내] 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '✅ [F1] 완료 - CSMS 계약자' 꼴 - 고객 정보(이름·번호·주소)는 보이지 않음
         ;  (결과 있음 = 결과가 나온 연락처 종류 / 결과 없음 = 'CSMS 결과 없음' / 연락처 종류를 못 바꿈 = 뒤에 ' · 종류 못 바꿈')
@@ -8607,20 +9887,20 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         } else if (csmsNote != "") {
             ; [Q5 답 (가)] 연락처 종류를 못 바꿨지만 조회는 함 -> 오류 파일은 지금은 남기지 않음 (c89 실측 뒤 함께 정함 - 이유는 CsmsSearchPhone의 '못 바꿈' 줄)
             runResult := "완료(CSMS 연락처 종류 못 바꿈)"
-            DoneTip("✅ [F1] 완료 - " cTail " · 종류 못 바꿈", 4000)
+            DoneTip("⚠️ [F1] 완료 - " cTail " · 종류 못 바꿈", 4000)   ; (0.6.0 T3: 직접 확인할 일이 남은 완료 -> ⚠️)
         } else if (cState == "none") {
             runResult := "완료(CSMS 결과 없음)"
             ; 0.5.0 (사용자 2026-11-06): 계약자·실사용자 모두 결과 없음 -> 구독 청약 내역조회 결과 (CsmsSearchPhone -> CsmsSubscribeLookup, csms.sub)
             ;  - n건: 그 화면 그대로 (사용자 '화면만 띄워 둠' - HUD는 바꾸지 않음)
             ;  - 0건: 크롬 1번 탭(세일즈포스 상담 탭)을 앞으로 (사용자 '결과가 없으면 셀포스 탭으로 이동을 해놓자 - 어차피 그쪽에서 보통 일을 함' - F1 첫 읽기와 같은 ^1)
             ;  - 조회 못 함: CSMS 화면 그대로 + 안내 (사용자 'CSMS에 두고 안내') - 개발 결정: 이 스크립트의 비슷한 경우('조회' 뒤 CSMS 결과 확인 못 함)가
-            ;    StopMacro + 결과 '완료(…)'(오류 파일·완료 꼴 툴팁 '✅ [F1] 완료 - 청약 조회 못 함 - 직접 확인 (로그 확인)')라 그것을 따름
+            ;    StopMacro + 결과 '완료(…)'(오류 파일·완료 꼴 툴팁 '⚠️ [F1] 완료 - 청약 조회 못 함 - 직접 확인 (로그 확인)' - 0.6.0 T3)라 그것을 따름
             sub := (IsObject(csms) && csms.HasOwnProp("sub") && IsObject(csms.sub)) ? csms.sub : 0
             if (sub && sub.state == "found") {
-                DoneTip("📋 CSMS 결과 없음 → 청약 내역 " sub.n "건", 4000)
+                DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 있음", 4000)   ; (0.6.0 T10: 📋는 복사만 - 건수는 화면·로그에)
             } else if (sub && sub.state == "none") {
                 CsmsSubToFirstTab(targetHwnd)
-                DoneTip("✅ [F1] 완료 - CSMS·청약 내역 모두 없음", 3000)
+                DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 없음", 3000)   ; (0.6.0 점검 C11: 낱말 'CSMS 결과 없음'으로 맞춤)
             } else if (sub && sub.state == "fail") {
                 StopMacro("구독 청약 내역조회 못 함 - " sub.why, { result: "완료(청약 조회 못 함)", step: "CSMS 청약 내역조회"
                     , done: "고객정보는 HUD에 넣었고 CSMS 조회(계약자·실사용자 모두 결과 없음)는 끝났습니다"
@@ -8679,13 +9959,12 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         return InStr(t, "CSMS")
     }
     ; (v7: 배율 점검 뺌 - 결정 c18) 클릭 전 화면 배율 점검을 뺌 - 업무 PC(100%)는 그대로, 배율이 다른 PC에서는 요소를 못 찾아 멈춤
-    ; 2번 탭 화면 읽기가 준비되어 '고객 통합 관리' 탭(선택됨) + 입력칸·조회 단추가 보이는 즉시 진행
-    ;  - 그 탭이 '선택 안 됨'이 확실(0)하면 바로 다음 단계(탭 누르기)로 / 선택 상태를 아직 못 읽으면(-1) 계속 확인
-    ;  (최대 3초 x 대기배율 - 탭 전환 직후 크롬 화면 읽기가 늦게 열리는 경우 대비 / Ctrl+2 뒤 'CSMS 탭' 확인도 이 대기가 함 - c82)
-    sc := 0
-    Settled(s) => s.tab && (s.tabSel == 0 || (s.tabSel == 1 && s.input))
-    Switched(s) => s.tab && s.tabSel == 1 && s.input   ; 아래 [하단 탭 이동] 뒤 확인용
-    if !WaitUntil(() => (IsCsmsTab() && Settled(sc := FlowScan.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, WaitMs(3000), 100) {
+    ; [하단 탭 준비·이동] CsmsMainTabReady (0.6.0 전반 점검 C3: Shift+F1 CSMS 읽기와 같은 도우미 - 이 흐름만 2번 탭이 CSMS인지 창 제목도 봄, IsCsmsTab)
+    ;  - 2번 탭 화면 읽기가 준비되어 '고객 통합 관리' 탭(선택됨) + 입력칸·조회 단추가 보이는 즉시 진행 (최대 3초 x 대기배율 - Ctrl+2 뒤 'CSMS 탭' 확인도 이 대기가 함 - c82)
+    ;  - 다른 하단 탭이 선택돼 있으면 '고객 통합 관리' 탭을 눌러 옮김 (2026-10-22 사용자 요청) -> '선택됨' + 입력칸·조회 단추가 보일 때까지 (최대 3초) - 확인 못 하면 입력하지 않고 안내
+    tr := CsmsMainTabReady(targetHwnd, "F1   CSMS", IsCsmsTab)
+    sc := tr.s
+    if (tr.stage == "settle") {
         if (!IsMacroRunning)
             return "중지됨"
         if !IsCsmsTab()
@@ -8698,17 +9977,10 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
             return "전화번호 칸을 고르지 못함 (연락처 종류 칸이 붙은 입력칸 " sc.pairN "개 중 값에 '연락처'가 든 것 " sc.contactN "개 · 값을 못 읽음 " sc.unreadN "개 - 1개여야 함)"
         return "전화번호 입력칸·조회 단추를 찾지 못함"
     }
-    ; [하단 탭 이동] 다른 하단 탭이 선택돼 있으면 '고객 통합 관리' 탭을 눌러 옮김 (2026-10-22 사용자 요청)
-    ;  - 화면 읽기로 찾은 탭(화면에 보이는 것 중 가장 아래)만 누름 - 다른 하단 탭은 닫지 않고 선택만 바뀜
-    ;  - 누른 뒤 그 탭이 '선택됨' + 입력칸·조회 단추가 보일 때까지 확인 (최대 3초) -> 확인 못 하면 입력하지 않고 안내
-    ;    (안 보이는 탭 화면의 입력칸은 읽히지 않으므로, 바뀐 뒤 찾은 입력칸·조회 단추는 '고객 통합 관리' 화면 것)
-    if (sc.tabSel != 1) {
-        Log("F1   CSMS 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름")
-        if !SafeClick(sc.tab, 50)
-            return "중지됨"   ; (7.0.3 정리: 실행 중 SafeClick 실패는 멈춤 도우미가 기록·안내·새로고침까지 해 돌아오지 않음 -> 여기 오면 중지뿐 - 아래 클릭 3곳도 같음)
-        if !WaitUntil(() => (IsCsmsTab() && Switched(sc := FlowScan.ScanCsmsPhoneSearch(targetHwnd))) ? sc : 0, WaitMs(3000), 100)
-            return IsMacroRunning ? "하단 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함" : "중지됨"
-    }
+    if (tr.stage == "click")
+        return "중지됨"   ; (7.0.3 정리: 실행 중 SafeClick 실패는 멈춤 도우미가 기록·안내·새로고침까지 해 돌아오지 않음 -> 여기 오면 중지뿐 - 아래 클릭 3곳도 같음)
+    if (tr.stage == "switch")
+        return IsMacroRunning ? "하단 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함" : "중지됨"
     pair := sc   ; (v7 3단계 - 결정 c35·c82: 짝 개수·중심 거리 로그 줄을 뺌 / 7.0.1: 연락처 종류 콤보가 붙은 입력칸이 정확히 1개일 때만 - ScanCsmsPhoneSearch)
     ; [첫 조회] 연락처 종류 '계약자연락처' -> 번호 입력·확인 -> '조회' (7.3.0: CsmsKindAndSearch로 뗌 - 동작 그대로)
     kindVal := "", pre := 0, preSig := 0   ; pre·preSig: '조회' 바로 전 결과 읽기와 서명 (서명은 메모리만 - 점검 csms-1)
@@ -8806,6 +10078,31 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
             return "중지됨"
     }
     return ""
+}
+
+; [CSMS 하단 '고객 통합 관리' 탭 준비·이동] F1 CsmsSearchPhone·Shift+F1 ShiftF1CsmsRead가 함께 씀 (0.6.0 전반 점검 C3 - 사용자 2026-11-07 '추천대로': 같은 조건식 두 벌을 하나로)
+;  - 읽기: 상담 크롬 창 h의 CSMS 화면 (FlowScan.ScanCsmsPhoneSearch - 하단 탭·선택 상태·번호 칸)
+;  - 1) 기다림 (최대 3초 x 대기배율, 0.1초마다): 탭이 보이고 선택 상태가 0(다른 탭) 또는 1(+ 번호 칸 '입력하세요.')
+;       (선택 상태를 아직 못 읽으면(-1) 계속 / 탭 전환 직후 크롬 화면 읽기가 늦게 열리는 경우 대비)
+;  - 2) 0(다른 탭)이면 로그 '<logHead> 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름' + 그 탭 누름(SafeClick - 화면에 보이는 것 중 가장 아래, 다른 탭은 닫지 않음)
+;       -> 선택 1 + 번호 칸이 보일 때까지 다시 기다림 (최대 3초 x 대기배율 - 탭 선택이 먼저 바뀌고 칸이 늦게 보이면 번호·종류를 빈 값으로 읽지 않게, 점검 r50-n7·d2)
+;  - titleOk (선택 - 함수): 참일 때만 화면을 읽음 (F1은 2번 탭 창 제목에 'CSMS'가 있는지 - IsCsmsTab / Shift+F1은 없음)
+;  - 반환 { s: 마지막 읽기(못 읽었으면 0), stage, tabbed: 탭을 눌러 돌렸는지 }
+;     · stage: 'ok' / 'settle'(1 기다림 실패) / 'click'(누르기 실패 - SafeClick 멈춤 길이 정리함) / 'switch'(2 다시 기다림 실패) - 안내·로그는 부르는 쪽
+CsmsMainTabReady(h, logHead, titleOk := 0) {
+    s := 0
+    Ok() => !IsObject(titleOk) || titleOk.Call()
+    if !WaitUntil(() => (Ok() && (s := FlowScan.ScanCsmsPhoneSearch(h)).tab && (s.tabSel == 0 || (s.tabSel == 1 && s.input))) ? s : 0, WaitMs(3000), 100)
+        return { s: s, stage: "settle", tabbed: false }
+    if (s.tabSel == 1)
+        return { s: s, stage: "ok", tabbed: false }
+    Log(logHead " 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 누름")
+    if !SafeClick(s.tab, 50)
+        return { s: s, stage: "click", tabbed: false }
+    s2 := 0
+    if !WaitUntil(() => (Ok() && (s2 := FlowScan.ScanCsmsPhoneSearch(h)).tab && s2.tabSel == 1 && s2.input) ? s2 : 0, WaitMs(3000), 100)
+        return { s: s2, stage: "switch", tabbed: false }
+    return { s: s2, stage: "ok", tabbed: true }
 }
 
 ; ==========================================================
@@ -9265,10 +10562,11 @@ CsmsKindAndSearch(targetHwnd, phoneNum, pair, want, again, isCsms, &note := "", 
     global IsMacroRunning
     note := "", kindVal := "", pre := 0, preSig := 0
     IsCsmsTab() => isCsms()
-    ; [연락처 종류] 2026-10-22 사용자 요청 - 전화번호 칸 왼쪽 드롭다운(계약자연락처 / 실사용자연락처)을 '계약자연락처'로 맞춘 뒤 입력·조회
-    ;  - 이미 '계약자연락처'면 건드리지 않음 (평소 1번 스캔에 콤보 값까지 읽으므로 추가 시간 거의 없음)
+    ; [연락처 종류] 2026-10-22 사용자 요청 - 전화번호 칸 왼쪽 드롭다운(계약자연락처 / 실사용자연락처)을 want로 맞춘 뒤 입력·조회
+    ;  (0.6.0 전반 점검 C12: 아래 '계약자연락처'는 첫 조회의 want - 7.3.0부터 실사용자 다시 조회는 want '실사용자연락처')
+    ;  - 이미 want 값이면 건드리지 않음 (평소 1번 스캔에 콤보 값까지 읽으므로 추가 시간 거의 없음)
     ;    (항목이 2개라 목록을 열고 ↓·Enter만 누르면 늘 지금 값의 반대쪽이 고정됨 - 그래서 값이 이미 맞으면 손대지 않음, 사용자 수동 시험 2026-10-26)
-    ;  - 아니면 키보드로 고름 (CsmsKeyPick - 콤보 칸에 커서 -> 목록 열기 -> 화살표로 '계약자연락처'가 강조된 것을 확인한 뒤 Enter) -> 1.5초 안에 값 확인
+    ;  - 아니면 키보드로 고름 (CsmsKeyPick - 콤보 칸에 커서 -> 목록 열기 -> 화살표로 want가 강조된 것을 확인한 뒤 Enter) -> 1.5초 안에 값 확인
     ;    7.0.3 (업무 PC 로그 2026-10-26, 사용자 요청): 예전 첫 길(▼ 열기 단추 + '계약자연락처' 항목 누름)을 뺌
     ;    - 7.0.2 로그: 항목을 누르면 목록은 닫히는데 값이 그대로 (약 1.3초 헛걸음) -> 이어서 키보드로는 약 0.2초에 바뀜 / v6 6.1.0 로그도 항목 누름은 안 됨
     ;    - 결정 c89 '두 길 두기 - 실측 뒤 한 길'의 실측이 이것
@@ -9276,7 +10574,7 @@ CsmsKindAndSearch(targetHwnd, phoneNum, pair, want, again, isCsms, &note := "", 
     ;    note(7.4.0부터 호출부는 있음/없음만 - 완료 툴팁 '· 종류 못 바꿈')에 이유를 남김 (예전 검토 때는 '조회하지 않음'이었음)
     ;    · 다만 클릭이 안 되거나(다른 창이 앞) 중지됐거나 창·탭이 바뀐 경우는 예전처럼 조회하지 않고 이유를 돌려줌 (입력할 곳이 확실하지 않음)
     ;    · 목록을 건드렸으면(콤보 칸·화살표·Enter) 화면을 다시 읽어 입력칸·조회 단추를 새로 받은 뒤 조회 (목록이 열린 채면 입력칸을 누를 때 닫힘)
-    ;    · 다시 읽은 값이 이미 '계약자연락처'면(값이 늦게 반영됨) 바뀐 것으로 봄 (검토 지적 2026-10-22 - '못 바꿈'으로 잘못 안내하지 않도록)
+    ;    · 다시 읽은 값이 이미 want면(값이 늦게 반영됨) 바뀐 것으로 봄 (검토 지적 2026-10-22 - '못 바꿈'으로 잘못 안내하지 않도록)
     ;  - 로그에는 콤보 값을 고정 낱말('실사용자연락처'·'계약자연락처')일 때만 남김 (그 밖의 값은 글자 수만)
     ;  - 7.3.0: 맞출 값(want)을 인자로 (실사용자 다시 조회는 '실사용자연락처' - 위·아래 화살표 고르기는 CsmsKeyPick 그대로)
     kindWhy := "", touched := false
@@ -9395,7 +10693,8 @@ CsmsPreRead(targetHwnd, phoneNum, kindVal, &preSig := 0) {
 }
 
 ; ==========================================================
-; [CSMS 연락처 종류를 키보드로 고르기] 6.1.1 (2026-10-22) - CsmsSearchPhone [연락처 종류]에서 값이 '계약자연락처'가 아닐 때
+; [CSMS 연락처 종류를 키보드로 고르기] 6.1.1 (2026-10-22) - CsmsKindAndSearch [연락처 종류]에서 값이 want('계약자연락처'·'실사용자연락처')가 아닐 때
+;  (0.6.0 전반 점검 C12: 7.3.0부터 CsmsSearchPhone의 첫 조회·실사용자 다시 조회가 CsmsKindAndSearch를 거쳐 부름)
 ;  - 7.0.3 (업무 PC 로그 2026-10-26, 사용자 요청): 유일한 길 (▼ 열기 단추 + 항목 누름 길을 뺌 - 목록은 닫히는데 값이 그대로였음)
 ;  - 배경: 업무 PC 6.1.0 로그 - 열기 단추·'계약자연락처' 항목 Invoke는 성공으로 돌아왔는데 2초 동안 값이 '실사용자연락처' 그대로
 ;  - 사람이 키보드로 고르는 것과 같은 길 (MUI 콤보가 정식으로 받는 키):
@@ -9405,7 +10704,7 @@ CsmsPreRead(targetHwnd, phoneNum, kindVal, &preSig := 0) {
 ;    그 목록 항목(50007, 이름 '계약자연락처'·'실사용자연락처' - 목록이 열리면 크롬은 강조된 항목을 커서 위치로 알려 줌)
 ;  - Enter는 want가 강조된 것을 본 뒤에만 (목록이 닫힌 채 Enter면 검색 폼이 실행될 수 있음) / 화살표는 목록 열기 ↓ 1번 + 강조 이동 최대 4번 (항목 2개)
 ;  - 값이 바뀌었는지는 호출부가 확인 (Enter 뒤 화면을 다시 읽음)
-;  - isCsms: 2번 탭(CSMS)인지 보는 함수 (CsmsSearchPhone의 IsCsmsTab)
+;  - isCsms: 2번 탭(CSMS)인지 보는 함수 (CsmsSearchPhone의 IsCsmsTab - CsmsKindAndSearch가 넘겨받아 전함)
 ;  - 반환: "" = Enter까지 보냄 / "!"로 시작 = 조회하지 말고 멈출 이유 (클릭 실패·중지·창 바뀜) / 그 밖 = 못 고른 이유 (호출부는 그래도 조회)
 ; ==========================================================
 CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
@@ -9469,7 +10768,7 @@ CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
 
 ; (7.8.0 사용자 2026-11-02 'HUD에 표기되니 메모장에는 입력할 필요가 없어 - 메모장 로직을 다 빼줘': 업무.txt 쓰기 함수 5개를 뺌
 ;  - WriteToNotepad(맨 위 첫 줄)·CsmsNoteLines(둘째·셋째 줄 글)·WriteNotepadSecondLine(첫 줄 밑에 둘째·셋째 줄)·NoteNormLines·NoteSecondPasted(붙인 뒤 확인)
-;  - 라이브러리의 메모장 도구(NotePasted·NoteEditCtl·NoteBodyIds)는 안 쓰여도 남김 (다음에 라이브러리를 고칠 때 지움) / 원문은 git v7.7.2의 이 자리)
+;  - 라이브러리의 메모장 도구(NotePasted·NoteEditCtl·NoteBodyIds)는 라이브러리 0.1.0에서 지움 (0.6.0 전반 점검 D3) / 원문은 git v7.7.2의 이 자리)
 
 ; ##########################################################
 ; ## [파트 7] F2 흐름: 세일즈포스 상담 입력(1부/2부) 및 상담 결과 추천
@@ -9534,7 +10833,7 @@ F2SympStopWhy(st) {
 ; [저장 반영 신호] 결정 d5 - 실측 ⑪ '저장 뒤 약 1~1.5초에 서랍 검색 목록이 비워짐': 스캔 성공 + 열 섞임·스크롤 아님 + 0행
 ;  (스캔 실패·열 섞임으로 비운 목록을 '비워짐'으로 보지 않음 / 연속 2번은 호출부가 셈 - design_review B10)
 F2ListCleared(rows) => (FlowScan.lastScanOk && !FlowScan.treeMixed && !FlowScan.treeScrolled && rows.Length == 0)
-; [D4 판정] [제품매핑]에 없는 제품군인지 (빈 값은 기본 검색어 - 거짓) - 화면·전역 상태를 바꾸지 않음 (흉내 시험용)
+; [D4 판정] [제품매핑]에 없는 제품군인지 (0.6.0: 빈 값도 참 - 예전 기본 검색어를 뺌) - 화면·전역 상태를 바꾸지 않음 (흉내 시험용)
 ;  - GetProductInfo가 매핑된 이름은 unmapped 속성 없이 돌려주므로 HasOwnProp로 봄 (design_review B12 초안의 '.unmapped' 바로 읽기는 매핑된 이름에서 속성 오류)
 F2ProductUnmapped(rawName) {
     info := GetProductInfo(rawName)
@@ -9712,6 +11011,7 @@ F2SubSameOk(midBefore, midName, midIdx, keyword, midSt, subSelCnt, subLen, subId
 ; ==========================================================
 ; [F2 1부] 계약번호·제품군 -> 상담 화면 구독여부 'Y'·구독계약번호 -> 검색 도구 제품(중)·(소) -> 증상 선택 팝업
 ;  - 읽는 곳: CSMS 계약 목록에서 선택한 칸(계약번호 - Ctrl+C 복사)·오른쪽 칸(제품군 - 오른쪽 키 뒤 복사) / 칸에 없으면 F2 전 클립보드(확인창)
+;    (0.6.0 사용자 요청 2026-11-07: 클립보드는 제품군도 함께 있을 때만 진행 - 예 '문의내용 : 12345678 / 정수기' / 번호만이면 '제품군 못 읽음'으로 멈춤)
 ;    (0.2.0 '엑셀' 말 고침 - 사용자 2026-11-04 '엑셀은 쓰지 않음': v4 원본 설명에서 이어 온 잘못된 이름이고 F2는 처음부터 CSMS 표 칸을 복사해 왔음)
 ;    (7.8.0 사용자 2026-11-02: 3차 업무.txt 현재 고객 블록 찾기를 뺌 - F1이 업무.txt에 쓰지 않음)
 ;    · 0.2.0 (사용자 2026-11-04 'CSMS면 화면 읽기'): CSMS 탭이 앞이면 복사 대신 먼저 계약 목록을 화면 읽기로 (F2CsmsPlan - 하이라이트 계약의 계약번호·제품군)
@@ -9729,7 +11029,7 @@ F2SubSameOk(midBefore, midName, midIdx, keyword, midSt, subSelCnt, subLen, subId
 ProcessStep3_Salesforce(mode := "") {
     global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
     global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
-    global LastProdSearch, PendingRelease, IsWaitingCall, SettingsFile, ProductMap, F2RecMenuPending
+    global LastProdSearch, PendingRelease, IsWaitingCall, ProductMap, F2RecMenuPending
 
     multi := (mode == "multi")              ; 0.2.0 Shift+F2 (하이라이트 계약부터 아래로 보이는 계약번호 모두)
     keyName := multi ? "Shift+F2" : "F2"    ; 툴팁·할 일의 키 이름 (작업 이름·로그 머리는 F2 그대로)
@@ -9744,7 +11044,7 @@ ProcessStep3_Salesforce(mode := "") {
         Log("F2   Shift+F2 - CSMS 탭이 앞이 아님 -> 시작 전 거절")
         KeyQueueCancel("Shift+F2 시작 전 거절", false)
         KeyQ.dupBlock := false   ; 0.2.1 점검 gap-4: 거절은 작업 끝(KeyQueueOnEnd)을 거치지 않음 - '같은 키 두 번 뒤 미리 누른 키 안 받음'을 풂 (키 누름 없이 시작되는 다음 작업 - 콜대기 자동 기록 등 - 에서 미리 누른 키를 버리지 않게)
-        Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000)
+        Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000, , false)
         return
     }
     ; 7.7.0 점검 hk2 (사용자 2026-10-28 'F2 누르자마자 툴팁'): 아래 추천 창 확인(크롬 창 전체 읽기, 업무 PC 약 1.25초) 동안 화면에 아무 표시가 없어
@@ -9752,14 +11052,25 @@ ProcessStep3_Salesforce(mode := "") {
     Tip("🚀 [" keyName "] 상담 입력 중...", 0)
     Sleep(-1)   ; 툴팁을 바로 그리게 메시지를 한 번 처리 (바로 뒤 긴 화면 읽기 동안에는 그려지지 않을 수 있음 - 2차 확인 짐작)
 
-    ; [상담 결과 추천 창이 이미 떠 있으면 추천 메뉴로] 열림 여부만 보는 가벼운 스캔 (편집칸만)
-    ;  - 판정 불가(-1)는 '아님'으로 봄 (v7 design_f2: 0.1초 뒤 다시 읽기 뺌 - 뒤 단계의 클릭 전 가림 확인(RecModalBlocks)이 다시 봄)
+    ; [상담 결과 추천 창이 이미 떠 있으면 추천 메뉴로] '상담 결과 추천' 대화상자(50032)만 읽음 (FlowScan.ScanRecommendApply(h, false) - F3 시작·RecDialogGone과 같은 기준)
+    ;  - 0.6.0 사용자 선택 C1 (2026-11-07 '추천대로'): 예전 IsRecommendModalOpen(편집칸·라디오 그룹·대화상자 세 종류 + '처리내용' 칸까지 맞춰 봄 - 크롬 창 전체 읽기, 업무 PC 약 1.25초)에서 바꿈
+    ;    · 대화상자가 보이면 '처리내용' 칸이 아직 안 그려졌어도 메뉴를 띄움 (고르면 ProcessRecommendSelect가 처리내용 칸을 최대 2초 x 대기배율 기다림)
+    ;    · 읽기 실패·대화상자 없음은 '아님' (예전 판정 불가 -1과 같음 - 뒤 단계의 클릭 전 가림 확인(RecModalBlocks)이 다시 봄)
+    ;    · 결정 읽기 기억(FlowScan.kept)은 읽은 뒤 되돌림 (작업 시작 전 읽기 - 예전 IsRecommendModalOpen처럼 기억을 바꾸지 않음 / 읽는 사이 끼어든 작업이 있으면 두지 않음)
+    ;  - 0.6.0 사용자 선택 C5: 등록 창이 없으면 앞 크롬 창(WinActive SfBrowser) 대신 GetTargetChromeHwnd (제목이 콜센터·Salesforce인 크롬 - 소프트폰·AI상담비서 창은 뺌) / 0이면 건너뜀
     ;  - 0.2.0 (개발 결정): CSMS 탭이 앞이면 건너뜀 - 크롬은 앞 탭만 읽혀 1번 탭(세일즈포스)의 추천 창은 이때 보이지 않음(늘 '아님')
-    ;    -> 결과는 예전과 같고, 아래 CSMS 계약 목록 읽기가 더해진 만큼 이 읽기(업무 PC 약 1.25초)를 덜어 냄
     if (!csmsHwnd) {
-        chkHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_group SfBrowser")
-        if (chkHwnd && FlowScan.IsRecommendModalOpen(chkHwnd) == 1) {
-            HideTip()   ; (위 진행 툴팁 - 상담 입력으로 가지 않음)
+        chkHwnd := GetTargetChromeHwnd()
+        recOpen := false
+        if (chkHwnd) {
+            k0 := FlowScan.kept, st0 := MacroStartTick   ;@실사용 빼기
+            recOpen := FlowScan.ScanRecommendApply(chkHwnd, false).open
+            if (MacroStartTick == st0)   ;@실사용 빼기
+                FlowScan.kept := k0   ;@실사용 빼기
+        }
+        if (recOpen) {
+            TipBg.run := "", TipBg.runTick := 0   ; 0.6.0 T1: 미리 띄운 진행 안내를 버림 (F2 작업이 시작되지 않음 - 추천 작업이 이어받지 않게)
+            HideTip()   ; (위 진행 툴팁 - 상담 입력으로 가지 않음 / 콜대기 중이면 콜대기 안내가 다시 보임)
             ShowRecommendMenu()
             return
         }
@@ -9775,7 +11086,7 @@ ProcessStep3_Salesforce(mode := "") {
             Log("F2   Shift+F2 - " csmsPlan.why " -> 시작 전 거절")
             KeyQueueCancel("Shift+F2 시작 전 거절", false)   ; 0.2.0 점검 gap-1 (읽는 동안 KeyQ.starting으로 담긴 키 - 위 CSMS 탭 거절 주석)
             KeyQ.dupBlock := false   ; 0.2.1 점검 gap-4 (위 CSMS 탭 거절 주석 - 읽는 동안 튄 F2가 켠 것을 풂)
-            Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000)
+            Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000, , false)
             return
         }
     }
@@ -9785,12 +11096,11 @@ ProcessStep3_Salesforce(mode := "") {
 
     ; [제품매핑 0개 - 시작 전 거절] 개선사항 9번 ② - 매핑이 비었는지는 이번 계약번호·제품군과 상관없으므로 셀 복사보다 먼저
     ;  - 작업 시작 전이라 오류 파일 없이 안내만 (design_review 1.2 X7 - 시작 전 거절은 '멈춤'이 아님)
-    ;  - 설정 파일 자체가 없으면 여기서는 거절하지 않음. 그래도 제품군이 있으면 아래 D4에서 멈춤 (매핑이 비어 모든 제품군이 '매핑 없음' - 점검 C4 2026-10-24)
-    ;    -> 빈 제품군(클립보드에 번호만 있던 경우 등)만 기본 검색어로 진행 (시작 안내창도 'F2는 제품매핑이 없어 멈춤'으로 알림)
-    Configs.Product.Load()   ; 설정 구역 변경 시에만 재파싱 (미변경 시 0ms) - 형식 경고 확인창은 이 작업이 끝난 뒤 뜸 (w78 우선순위 -1 타이머)
-    if (FileExist(SettingsFile) && ProductMap.Count == 0) {
-        Log("F2   제품매핑 0개 (설정 파일은 있음) -> 시작 전 거절")
-        Tip("⚠️ [" keyName "] 제품매핑 없음 - HK_설정.txt 확인", 4000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+    ;  - 0.6.0: 설정 파일이 없는 때는 없어짐 (기본값이 늘 있음 - 제품매핑이 0개면 설정 창에서 모두 지운 때)
+    ;  - 0.6.0 전반 점검 A1: F2 안에서 제품매핑을 다시 읽던 4곳을 뺌 (설정 창 [저장] 때 바로 다시 읽음 - 여기서는 늘 '안 바뀜'이었음)
+    if (ProductMap.Count == 0) {
+        Log("F2   제품매핑 0개 -> 시작 전 거절")
+        Tip("⚠️ [" keyName "] 제품매핑 없음 - 물결(~) [F9] 설정 창", 4000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.6.0 설정 창
         return
     }
 
@@ -9810,16 +11120,27 @@ ProcessStep3_Salesforce(mode := "") {
     F2RecMenuPending := false
     F2Step("계약번호·제품군 읽기")
     try {
-        Step3ClipBak := A_Clipboard      ; 작업 전 순수 텍스트 백업 (대용량 메모리/클립보드 지연 방지)
-        ; 바이너리 백업: 텍스트가 없는 클립보드(이미지 등) + 탐색기에서 복사한 파일(CF_HDROP = 15)
-        ;  (파일 복사는 텍스트로 되돌리면 F2 뒤 파일 붙여넣기가 안 되던 문제 방지 / 일반 텍스트는 텍스트만 - 큰 바이너리 백업으로 느려지지 않도록)
-        Step3ClipBakAll := (Step3ClipBak == "" || DllCall("IsClipboardFormatAvailable", "UInt", 15)) ? ClipboardAll() : ""
+        ; 0.6.0 사용자 선택 D5 (2026-11-07 '추천대로'): 클립보드를 읽지 못하면(다른 프로그램이 클립보드를 잡고 있으면 AutoHotkey가 오류를 던짐)
+        ;  AutoHotkey 오류 창 대신 멈춤 안내 (F3 클립보드 넣기 try와 같은 방식) / 아직 클립보드를 건드리기 전이라 백업 두 값을 비워 멈춤 정리가 아무것도 되돌리지 않게
+        clipRead := false
+        try {
+            Step3ClipBak := A_Clipboard      ; 작업 전 순수 텍스트 백업 (대용량 메모리/클립보드 지연 방지)
+            ; 바이너리 백업: 텍스트가 없는 클립보드(이미지 등) + 탐색기에서 복사한 파일(CF_HDROP = 15)
+            ;  (파일 복사는 텍스트로 되돌리면 F2 뒤 파일 붙여넣기가 안 되던 문제 방지 / 일반 텍스트는 텍스트만 - 큰 바이너리 백업으로 느려지지 않도록)
+            Step3ClipBakAll := (Step3ClipBak == "" || DllCall("IsClipboardFormatAvailable", "UInt", 15)) ? ClipboardAll() : ""
+            clipRead := true
+        }
+        if (!clipRead) {
+            Step3ClipBak := "", Step3ClipBakAll := ""
+            F2Stop("작업 전 클립보드를 읽지 못함", "잠시 뒤 다시 F2")
+            return
+        }
         ReleaseModifiers(50)             ; 물리적 보조키 간섭 해제 대기
 
         ; =============================================================
         ; [계약번호 & 제품군 다중 추출]
         ; 0차 (0.2.0): CSMS 탭이 앞이면 시작 전에 읽은 계약 목록 갈래 (F2CsmsPlan) - 화면 읽기·제품군만이면 복사하지 않음 / 'copy'면 아래 1차부터 그대로
-        ; 1차: 선택한 칸(CSMS 계약 목록 등 표 칸) 직접 복사 / 2차: 직전 클립보드(양식/단일번호)
+        ; 1차: 선택한 칸(CSMS 계약 목록 등 표 칸) 직접 복사 / 2차: 직전 클립보드(양식/단일번호 - 0.6.0: 제품군이 함께 있어야 진행, 번호만이면 '제품군 못 읽음' 멈춤)
         ;  (7.8.0: 3차 업무.txt의 '현재 고객 블록'(현재 인입번호 줄 ~ 다음 고객 줄 직전)을 뺌 - 사용자 2026-11-02, F1이 업무.txt에 쓰지 않음)
         ; 방어: 모든 단계 IsValidContractNo() 공통 검증 (더미/전화번호/형식 불일치 차단) / 2차(간접 추출)는 사용자 확인 후 진행
         ; [#106] 어디서도 못 찾으면 기억해 둔 계약번호('이전 값')를 쓰지 않고 멈춤 (v7 결정 c106 - 직전 고객 번호가 새 화면에 이어지지 않도록)
@@ -9855,10 +11176,9 @@ ProcessStep3_Salesforce(mode := "") {
                     Log("F2   가려진 계약 있음 (목록 " cp.total "건 중 화면 " cp.shown "건)")
                 if (multi && cp.n > 1)    ; 0.2.1 (사용자 2026-11-06): 구독계약번호 칸에는 첫 번호만 - 번호 모두는 이력셋 {계약번호}·물결 메뉴 '계약번호' (고정 낱말 - 번호 글자 없음)
                     Log("F2   Shift+F2 - 구독계약번호 칸에는 첫 번호만 (번호 모두는 이력셋 {계약번호}·물결 메뉴 계약번호)")
+                ; 0.6.0 UI/UX 툴팁 정리 (사용자 2026-11-07): 넣을 계약 수 + 가려진 계약 경고(목록 확인 - 할 일)만 / 첫 번호만·해지·만기 개수·'n건 중 m건'은 위 로그 줄에
                 if (multi)
-                    Tip("🚀 [Shift+F2] 계약 " cp.n "개 입력 중" ((cp.n > 1) ? " · 구독계약번호 칸에는 첫 번호만" : "")
-                        . (cp.hidden ? " · 가려진 계약 있음(목록 " cp.total "건 중 화면 " cp.shown "건)" : "")
-                        . (cp.delOut ? " · 해지·만기 " cp.delOut "개 뺌" : "") (cp.delIn ? " · 해지·만기 " cp.delIn "개 포함" : ""), 0)
+                    Tip("🚀 [Shift+F2] 계약 " cp.n "개 입력 중" (cp.hidden ? " (가려진 계약 있음 - 목록 확인)" : ""), 0)
             }
         } else {
             if IsObject(csmsPlan)   ; CSMS 탭이 앞인데 계약 목록 하이라이트가 없음 등 -> 지금 복사 길 (사용자 2026-11-04 - 다른 CSMS 화면에서 F2)
@@ -9885,7 +11205,6 @@ ProcessStep3_Salesforce(mode := "") {
             Tip("🚀 [F2] 제품군만 진행 (계약번호 없음)", 0)
         } else if (viaScreen) {
             ; [0.2.0 화면 읽기 - 계약번호·제품군] 확인창 없이 바로 확정 (1차 칸처럼 직접 읽은 값) / 제품군 칸이 숫자·날짜 모양이면 입력 전에 멈춤 (아래 1차와 같은 점검)
-            Configs.Product.Load()
             if ProductCellLooksWrong(cp.prod) {
                 F2Stop("제품군 칸 숫자·날짜 모양", "CSMS 계약 목록의 제품군 칸 확인 뒤 " keyName)
                 return
@@ -9918,9 +11237,9 @@ ProcessStep3_Salesforce(mode := "") {
                 return false
             }
             WaitUntil(CellCopied, 1500, 120, 3)
-            if (p != "" && p != v) {
+            if (p != "" && p != v)
                 newProduct := Trim(p, " `t`r`n")
-            } else if (newProduct == "") {
+            if (newProduct == "") {   ; (0.6.0 사용자 요청 2026-11-07에 if 모양만 나눔 - CopySelection이 이미 앞뒤 빈칸·줄바꿈을 지워 돌려주므로 동작 같음)
                 ; [제품군 미확인 -> 멈춤] 계약번호는 읽었는데 오른쪽 셀(제품군)을 못 읽으면 기본 제품으로 조용히 검색·저장하지 않음
                 ;  (계약번호·제품군 기억값은 아직 바꾸지 않았으므로 F2 전 상태 그대로 / 같은 계약을 다시 F2 하면 이전 제품군으로 진행)
                 ; c107: Scroll Lock 안내 한 줄은 남김 - 7.4.0 툴팁 간소화(사용자 2026-10-27)로 화면 안내 대신 로그 한 줄 (멈춤 이유 글은 그대로)
@@ -9930,10 +11249,9 @@ ProcessStep3_Salesforce(mode := "") {
                 return
             }
             ; [#63·#127 두기 - 제품군 칸이 숫자·날짜 모양이면 입력 전에 멈춤] 개선사항 6번 ① (ProductCellLooksWrong)
-            ;  - 이번에 셀에서 읽은 값만 점검 (기억해 둔 제품군을 이어 쓰는 경우는 그대로) / 매핑은 점검 전에 다시 읽음 (미변경이면 0ms)
+            ;  - 이번에 셀에서 읽은 값만 점검 (기억해 둔 제품군을 이어 쓰는 경우는 그대로)
             ;  - 로그·안내에 셀 값(원문)을 남기지 않음 / 계약번호·제품군 기억값은 아직 바꾸기 전
             if (p != "" && p != v) {
-                Configs.Product.Load()
                 if ProductCellLooksWrong(newProduct) {
                     F2Stop("제품군 칸 숫자·날짜 모양", "계약번호 셀을 선택했는지 확인 뒤 F2")
                     return
@@ -9962,17 +11280,26 @@ ProcessStep3_Salesforce(mode := "") {
 
             ; (7.8.0 사용자 2026-11-02: [3차 시도: 업무.txt 현재 고객 블록 탐색]을 뺌 - F1이 업무.txt에 쓰지 않으므로 2차에서 못 찾으면 바로 아래 #106 멈춤)
 
-            ; 이미 현재 세션에서 사용 중인 계약번호와 같으면 재확인 생략 (같은 고객 F2 재실행 시 불필요한 팝업 방지)
-            if (extractedNo != "" && extractedNo == CurrentContractNo) {
-                if (extractedProduct != "" && CurrentProductGroup == "")
-                    CurrentProductGroup := extractedProduct
-            } else if (extractedNo != "") {
-                needConfirm := true
-            } else {
-                ; [#106] 어디서도 못 찾으면 기억해 둔 계약번호('이전 값')를 쓰지 않고 멈춤 (직전 고객 번호가 새 화면에 이어지지 않도록)
-                F2Stop("계약번호 못 찾음 (셀·클립보드)", "CSMS 계약 목록에서 계약번호 칸 선택(또는 계약번호 복사) 뒤 F2")   ; (0.2.0: 할 일 말 고침 - F2 머리 주석 / 7.7.x까지 '(셀·클립보드·업무.txt)')
+            ; [#106] 어디서도 못 찾으면 기억해 둔 계약번호('이전 값')를 쓰지 않고 멈춤 (직전 고객 번호가 새 화면에 이어지지 않도록)
+            if (extractedNo == "") {
+                F2Stop("계약번호 못 찾음 (셀·클립보드)", "CSMS 계약 목록에서 계약을 클릭한 뒤 F2")   ; (0.2.0: 할 일 말 고침 - F2 머리 주석 / 7.7.x까지 '(셀·클립보드·업무.txt)' / 0.6.0 사용자 요청 점검 R1: '(또는 계약번호 복사)'를 뺌 - 번호만 복사하면 '제품군 못 읽음'으로 다시 멈춤)
                 return
             }
+            ; [제품군 못 읽음 -> 멈춤] 0.6.0 사용자 요청 (2026-11-07 개발 PC 설정 창 확인 '기본 검색어 항목 삭제. 못 읽으면 오류 표시')
+            ;  - 클립보드에서 계약번호만 찾았고(제품군 없음), 같은 계약번호로 기억해 둔 제품군도 없으면 확인창을 띄우기 전·상담 창을 건드리기 전에 멈춤
+            ;    (예전: 확인창 '(미확인 - 기본 '정수기'로 검색)' 또는 같은 번호면 확인창 없이 [옵션] 기본검색어로 서랍 검색)
+            ;  - 계약번호·제품군 기억값은 바꾸지 않음 (F2 전 상태 그대로) / 로그·오류 파일에는 고정 낱말만 (번호·제품군 원문 없음)
+            sameNo := (extractedNo == CurrentContractNo)
+            if (extractedProduct == "" && !(sameNo && CurrentProductGroup != "")) {
+                F2Stop("제품군 못 읽음 (" (sameNo ? "같은 계약번호 - 기억한 제품군 없음" : "클립보드에 계약번호만") ")", "CSMS 계약 목록에서 계약을 클릭한 뒤 F2")
+                return
+            }
+            ; 이미 현재 세션에서 사용 중인 계약번호와 같으면 재확인 생략 (같은 고객 F2 재실행 시 불필요한 팝업 방지)
+            if (sameNo) {
+                if (extractedProduct != "" && CurrentProductGroup == "")
+                    CurrentProductGroup := extractedProduct
+            } else
+                needConfirm := true
         }
 
         ; [간접 추출 확인] 클립보드에서 찾은 번호는 실제 입력 전 사용자 확인 (시간제한 없음)
@@ -9981,21 +11308,18 @@ ProcessStep3_Salesforce(mode := "") {
             ; Esc는 IsConfirming 플래그로 비상 중지 대신 확인창 취소로만 동작
             msg := "[" sourceLabel "]에서 찾은 계약번호로 세일즈포스 입력을 진행할까요?`n`n"
                  . "계약번호 : " extractedNo
-                 . "`n제품군   : " (extractedProduct != "" ? extractedProduct : "(미확인 - 기본 '" GetProductInfo("").mid "'로 검색)")
+                 . "`n제품군   : " extractedProduct   ; (0.6.0 사용자 요청 2026-11-07: 제품군을 못 읽었으면 위에서 멈춤 - 예전 '(미확인 - 기본 정수기로 검색)' 줄은 뺌)
                  . (CurrentPhoneNumber != "" ? "`n현재 인입 : " CurrentPhoneNumber : "")
             KeyQueueCancel("계약번호 확인창")   ; 7.7.0 선입력 (사용자 2026-10-27): 평소 흐름에 없는 창 -> 남은 키 취소 (확인창이 떠 있는 동안 누른 키는 담지 않음)
             IsConfirming := true
-            ; 콜대기 중이면 확인창이 떠 있는 동안 통화 연결만 따로 확인해 기억 (ConfirmCallScanTick - 그 사이 연결됐다 끝난 통화가 빠지지 않도록)
-            if (IsWaitingCall)
-                SetTimer(ConfirmCallScanTick, 300)
+            ; (0.6.0 사용자 선택 H1-3: 확인창 동안 통화 연결만 기억하던 타이머 ConfirmCallScanTick을 뺌 - 끝난 뒤 아직 통화중이면 콜대기 감시가 기록)
             answer := MsgBox(msg, "계약번호 확인", "OKCancel Iconi Default1 0x40000")   ; 0x40000 = 항상 위 (다른 창 뒤로 숨어 단축키가 막힌 채 방치되는 것 방지)
-            SetTimer(ConfirmCallScanTick, 0)
             IsConfirming := false
             if (answer != "OK") {
                 ; 사용자가 고른 취소 - 오류가 아니라 기록·오류 파일 없이 (실행 결과만 '중단 - …', design_f2 12장 R11)
                 RestoreStep3Clipboard()
                 EndMacro("중단 - 계약번호 확인창에서 취소")
-                Tip("❌ [F2] 취소 (계약번호 확인창)", 1500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+                Tip("❌ [F2] 취소", 1500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
                 return
             }
             ; 새 계약번호 확정 -> 제품군도 이번에 찾은 값으로 교체 (이전 계약의 제품군 잔여값으로 오검색 방지)
@@ -10006,21 +11330,19 @@ ProcessStep3_Salesforce(mode := "") {
         ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: '최종 방어'(계약번호 형식 다시 확인·멈춤)를 뺌
         ;  - 여기 오는 계약번호는 모두 위에서 IsValidContractNo를 지난 값(셀·확인창·같은 번호)이거나 제품군만의 빈 값)
         ; [이번 계약번호·제품군 저장 + HUD] v6처럼 확정한 바로 뒤, D4 판정보다 앞 (2차 점검 G3 2026-10-24)
-        ;  - D4로 멈춰도 HUD·상태 파일(hud_config.ini)에 이번 값이 남음 (메모리 값과 어긋나 F12·비상 중지 뒤 앞 고객 값이 되살아나지 않게)
+        ;  - D4로 멈춰도 HUD·상태 파일(HK_config.ini)에 이번 값이 남음 (메모리 값과 어긋나 F12·비상 중지 뒤 앞 고객 값이 되살아나지 않게)
         SaveSessionState()
         UpdateHud()
         ; [D4] 제품매핑에 없는 제품군이면 상담 창을 건드리기 전에 멈춤 (2026-10-23 결정 d4 - 예전: 이름 그대로 검색 + 1번째 항목)
-        ;  - 빈 제품군(클립보드에 번호만 있던 경우 등)은 지금처럼 기본 검색어([옵션] 기본검색어)로 진행
+        ;  - 빈 제품군은 여기 오지 않음 (0.6.0 사용자 요청 2026-11-07: 위 '제품군 못 읽음' 멈춤 - 예전에는 [옵션] 기본검색어로 진행 / 혹시 오면 GetProductInfo가 unmapped라 이 D4로 멈춤)
         ;  - 화면에는 제품군 원문 20자까지 (어느 줄을 넣을지 알 수 있게) / 로그·오류 파일에는 원문을 넣지 않음
-        Configs.Product.Load()   ; 확인창이 떠 있는 동안 고친 [제품매핑]도 반영 (안 바뀌었으면 0ms)
         if F2ProductUnmapped(CurrentProductGroup) {
-            ; 점검 C4 (2026-10-24): 설정 파일 자체가 없으면(매핑이 비어 모든 제품군이 여기서 멈춤) 이유·안내를 '설정 파일 없음'으로 나눔
+            ; (점검 C4 2026-10-24의 '설정 파일 없음' 갈래는 0.6.0에서 뺌 - 기본값이 늘 있음)
             ;  - 7.4.0 점검 fix-1 (2026-10-27): 할 일(TODO 로그·오류 파일)은 고정 문구만 - 제품군 원문은 선택한 표 칸·클립보드 글이라 고객 정보가 섞일 수 있음
             ;    (원문은 CSMS 계약 목록 제품군 칸에서 확인 - 0.2.0 말 고침 / 0.0.1 (사용자 2026-11-02)부터 HUD에 제품군이 안 보여 예전 할 일 끝 '제품군은 HUD에서 확인'을 바꿈)
-            if !FileExist(SettingsFile)
-                F2Stop("제품매핑에 없는 제품군 (설정 파일 없음)", "스크립트 폴더에 HK_설정.txt를 두고 [제품매핑]에 이 제품군 줄을 넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인")
-            else
-                F2Stop("제품매핑에 없는 제품군", "[제품매핑]에 이 제품군 줄(제품군·검색단어·위치·위치, 탭으로 나눔)을 넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인")
+            ;  - 0.6.0 UI/UX T9 (사용자 선택 2026-11-07): 할 일을 40자 안으로 (실사용판·로그 끄기 툴팁 둘째 줄이 40자에서 잘려 '[저장] 뒤 F2'가 안 보였음)
+            ;    · Shift+F2면 F2Stop이 'F2'를 'CSMS 탭에서 Shift+F2'로 바꿔 39자 (시험 t6) / 예전 끝 '제품군은 CSMS 계약 목록에서 확인'은 뺌 (제품군은 그 화면에 보임)
+            F2Stop("제품매핑에 없는 제품군", "물결 [F9] 제품매핑에 넣고 저장 뒤 F2")
             return
         }
 
@@ -10166,22 +11488,21 @@ ProcessStep3_Salesforce(mode := "") {
                 ;  / c12 두기: 펼침 애니메이션이 끝나 위치가 멈출 때까지 (연속 두 번 스캔한 위치가 2px 이내)
                 ; [7.0.2 짧게 확인 뒤 다시 누르기] (사용자 2026-10-26 - 7.0.0이 뺀 v6의 '1초 뒤 다시 누르기'를 더 짧게)
                 ;  - 업무 PC 2026-10-26 (7.0.0·7.0.1 두 번): 편집칸이 열린 직후 콤보를 한 번 눌렀는데 목록이 안 열린 채(스크린샷 '--없음--' 닫힘) 3초 뒤 멈춤
-                ;  - 누른 뒤 0.3초(x 대기배율) 안에 'Y'가 한 번도 안 보이면 콤보 펼침 상태를 0.15초 간격으로 2번 읽어, 둘 다 '접힘(0)'일 때만 1번 다시 누름
-                ;    (펼침(1)·판정 불가(-1)·'Y' 보임이면 다시 누르지 않음 - 열린 목록을 다시 눌러 닫지 않게 / 첫 누름이 늦게 처리되는 중이면 두 번 확인으로 거름)
+                ;  - 누른 뒤 0.3초(x 대기배율) 안에 'Y'가 한 번도 안 보이면 콤보 펼침 상태를 0.15초(x 대기배율) 동안 0.05초마다 읽어, 내내 '접힘(0)'일 때만 1번 다시 누름
+                ;    (펼침(1)·판정 불가(-1)가 한 번이라도 보이면 바로 그만 읽고 다시 누르지 않음 - 열린 목록을 다시 눌러 닫지 않게 / 첫 누름이 늦게 처리되는 중이면 거름)
+                ;    · 0.6.0 사용자 선택 C10 (2026-11-07 '추천대로'): 예전 '읽기 -> 고정 0.15초 쉼 -> 읽기' 두 번을 조건 대기로 (펼치면 0.15초를 다 기다리지 않음 / 대기배율을 따름)
                 ;  - 짧은 확인은 단계 기록(WAIT 줄)을 남기지 않음 - 'Y' 대기 결과는 아래 3초 대기가 한 줄로 남김 / 다시 누르면 RETRY 줄 1줄 (얼마나 자주인지 자료)
                 ;  - 다시 눌렀으면 그때부터 'Y' 3초 / 아니면 남은 대기 2.7초 (처음 누른 뒤 약 3초 - 지금 한도와 같음)
                 ComboExp() => inline.subCombo ? UIAHelper.GetExpandState(inline.subCombo.ref) : -1   ; 콤보 1개 실시간 읽기 (1 펼침 / 0 접힘 / -1 판정 불가)
                 reClicked := false
                 if !WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false) {
-                    exp1 := ComboExp(), exp2 := -1
-                    if (exp1 == 0 && IsMacroRunning) {
-                        Sleep(150)
-                        exp2 := ComboExp()
-                    }
-                    if (exp1 == 0 && exp2 == 0 && IsMacroRunning) {
+                    expLast := -1, expN := 0   ; 마지막 읽은 펼침 상태 / 읽은 수 (RETRY 줄)
+                    ExpNotFolded() => (expN++, (expLast := ComboExp()) != 0)   ; 접힘(0)이 아니면 참 -> 대기 끝
+                    WaitUntil(ExpNotFolded, WaitMs(150), 50, 1, false)
+                    if (expLast == 0 && IsMacroRunning) {
                         if RecModalBlocks("구독여부 'Y' 선택")   ; 다시 누르기 전 (바로 앞 'Y' 확인 스캔 결과 - 'Y'가 안 보인 원인이 추천 창일 수 있음)
                             return
-                        Log("RETRY 구독여부 콤보 다시 누름 (누른 뒤 " WaitMs(300) "ms 동안 'Y' 안 보임 · 펼침 상태 0 / 0.15초 뒤 0)")
+                        Log("RETRY 구독여부 콤보 다시 누름 (누른 뒤 " WaitMs(300) "ms 동안 'Y' 안 보임 · 펼침 상태 " WaitMs(150) "ms 동안 0 - " expN "번 읽음)")
                         if !SafeClick(inline.subCombo, 60)
                             return
                         reClicked := true
@@ -10336,7 +11657,7 @@ ProcessStep3_Salesforce(mode := "") {
         drawerLeftX := drawer.searchInput.x
         treeMinY    := drawer.searchInput.y + 25
         F2Step("제품 검색")
-        prodInfo := GetProductInfo(CurrentProductGroup)   ; D4로 매핑에 있는 이름이거나 빈 값(기본 검색어)만 옴
+        prodInfo := GetProductInfo(CurrentProductGroup)   ; D4·'제품군 못 읽음'을 지나 매핑에 있는 이름만 옴 (0.6.0: 빈 값 기본 검색어는 뺌)
         ; [#128 두기] 검색 전 목록(모든 행 선택 상태 포함) - 스캔 실패를 '빈 목록'으로 보지 않음 (실패 기준이면 화면에 남은 이전 고객 목록도 '갱신됨'으로 채택될 수 있음)
         if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY, true)) {
             F2Stop("제품(중) 목록 읽기 실패 (검색 전)", "잠시 뒤 F2 다시", [50024])
@@ -10519,7 +11840,7 @@ ProcessStep3_Salesforce(mode := "") {
             ; [제품군만] 7.0.3 - 2부 완료 안내에 '제품군만' (7.4.0: 증상 팝업 취소 안내는 한 줄이라 나누지 않음)
             productOnly: productOnly
         }
-        Tip("📋 [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.2.0: Shift+F2면 [Shift+F2]
+        Tip("ℹ️ [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.2.0: Shift+F2면 [Shift+F2]
         ShowSymptomMenu()
     }
     finally {
@@ -10552,7 +11873,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
     global AiClickContract, RecShownTick, BgStopNote, F2RecMenuPending
 
     if (!Step3Context.HasOwnProp("chromeHwnd") || !Step3Context.chromeHwnd) {   ; 시작 전 거절 (지금 그대로 - 오류 파일 없음)
-        Tip("⚠️ [F2] 1부 결과 만료 - F2 다시", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+        Tip("⚠️ [F2] 1부 결과 만료 - F2 다시", 2000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return
     }
     BeginMacro("F2 상담입력 2부", true)   ; design_review B22-3: 1부 로그 모음을 이어 씀 -> 2부에서 멈추면 1부에서 한 일도 오류 파일에 남음
@@ -10625,7 +11946,8 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         } else {
             aiSkipped := true
             Log("F2   AI 추천 단추 못 찾음 -> 건너뜀 (영역 밖 같은 이름 단추 " drawerNow.aiOutside "개)")   ; c35: 개수만 (위치 목록 뺌)
-            Tip("ℹ️ [F2] AI 추천 단추 없음 - 건너뜀", 1500)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 가려진 단추 수는 위 로그 줄)
+            ; (0.6.0 UI/UX 툴팁 정리 (사용자 2026-11-07 '사용자가 알 필요 없는 내용은 빼도 좋아'): 'ℹ️ [F2] AI 추천 단추 없음 - 건너뜀' 1.5초 툴팁을 뺌
+            ;  - 할 일은 끝 안내 '⚠️ [F2] 완료 - AI 추천은 직접'이 알림 / 예전에는 1.5초 뒤 진행 안내까지 함께 사라져 끝난 줄 알기 쉬웠음 - T1 (나))
         }
 
         ; [서랍 다시 열기] '증상검색' 탭이 보이고 위치가 멈출 때까지 (최대 3초 x 대기배율)
@@ -10820,7 +12142,8 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 추천 창은 'AI 추천' 결과라 저장 뒤 몇 초 늦게 뜨거나(실측 6.7초) 안 뜰 때도 있음 -> 경고 없이 감시만 이어 감
         ;  - #105: 같은 계약 생략이면 새 추천 창이 뜨지 않으므로 감시를 켜지 않음 / 추천 창이 이미 떠 있으면(modalUp) 감시 대신 정리 뒤 메뉴 바로
         ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '✅ [F2] 완료' + 덧붙임 ('제품군만' / 'AI 추천은 직접' - 사용자가 할 일) - 제품·증상 이름·추천 창 기다림 줄은 뺌
-        Tip("✅ [F2] 완료" ((noContract || aiSkipped) ? " - " : "") (noContract ? "제품군만" : "")
+        ;  - 0.6.0 UI/UX T3 (사용자 선택 2026-11-07): 'AI 추천은 직접'(할 일)이 붙으면 ⚠️ / '제품군만'은 알림이라 ✅ 그대로
+        Tip((aiSkipped ? "⚠️" : "✅") " [F2] 완료" ((noContract || aiSkipped) ? " - " : "") (noContract ? "제품군만" : "")
             . ((noContract && aiSkipped) ? " · " : "") (aiSkipped ? "AI 추천은 직접" : ""), 3000)
         if (!aiResumed && !modalUp)
             StartRecommendWatcher()
@@ -10870,7 +12193,7 @@ StopRecommendWatcher() {
 ;    누른 F키가 '추천 n번 행 체크'로 실행되는 것 방지 / 일시정지 중에는 팝업 단축키가 꺼져 조작·닫기가 안 됨)
 ;  - 한도 뒤에는 F2로 언제든 메뉴를 열 수 있음 (F2 시작 때 추천 창이 떠 있으면 메뉴를 띄움)
 WatchRecommendModal() {
-    global TargetChromeHwnd, IsMacroRunning, RecommendWatchStartTick, RecommendWatchActive, RecommendWatchMaxMs
+    global IsMacroRunning, RecommendWatchStartTick, RecommendWatchActive, RecommendWatchMaxMs
     if (!RecommendWatchActive) {   ; 이미 꺼진 감시의 남은 틱
         SetTimer(WatchRecommendModal, 0)
         return
@@ -10884,11 +12207,18 @@ WatchRecommendModal() {
     }
     if (IsMacroRunning || PopupManager.IsOpen || A_IsSuspended)
         return
-    chromeHwnd := WinExist("ahk_id " TargetChromeHwnd) ? TargetChromeHwnd : WinActive("ahk_group SfBrowser")
+    ; 0.6.0 사용자 선택 C5 (2026-11-07): 등록 창이 없으면 앞 크롬 창 대신 GetTargetChromeHwnd (추천 선택·추천 메뉴 저절로 닫기와 같은 상담 창 찾기) / 0이면 이 주기 건너뜀
+    chromeHwnd := GetTargetChromeHwnd()
     if (!chromeHwnd || !WinExist("ahk_id " chromeHwnd))
         return
     st0 := RecommendWatchStartTick
-    if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {   ; 열림 여부만 보는 가벼운 스캔 (판정 불가 -1은 '아님'으로 보고 다음 주기에)
+    ; 0.6.0 사용자 선택 C1: '상담 결과 추천' 대화상자만 읽음 (ScanRecommendApply(h, false) - 예전 IsRecommendModalOpen의 세 종류·'처리내용' 칸 맞추기 대신 / 위 F2 시작 주석)
+    ;  - 읽기 실패·대화상자 없음은 '아님'으로 보고 다음 주기에 / 결정 읽기 기억(FlowScan.kept)은 되돌림 (작업 밖 감시 읽기 - RecMenuAutoCloseTick과 같은 방식)
+    k0 := FlowScan.kept, mt0 := MacroStartTick   ;@실사용 빼기
+    recOpen := FlowScan.ScanRecommendApply(chromeHwnd, false).open
+    if (MacroStartTick == mt0)   ;@실사용 빼기 - 읽는 사이 끼어든 작업이 없을 때만 되돌림 (끼어든 작업의 오류 파일은 이미 그때 씀)
+        FlowScan.kept := k0   ;@실사용 빼기
+    if (recOpen) {
         ; 스캔 도중 감시가 꺼졌거나 / 다른 스레드(F2 2부 등)가 감시를 다시 시작했거나 / 작업·팝업이 시작됨 -> 메뉴를 띄우지 않음
         if (!RecommendWatchActive || IsMacroRunning || PopupManager.IsOpen || A_IsSuspended || RecommendWatchStartTick != st0)
             return
@@ -10940,15 +12270,6 @@ ShowRecommendMenu() {
 }
 
 ; ==========================================================
-; [추천 메뉴 저절로 닫기] 7.3.0 (사용자 2026-10-27) - 추천 메뉴가 떠 있는 동안 0.5초마다 '상담 결과 추천' 창이 아직 있는지 봄
-;  - 배경: 업무 PC 7.1.5 - 추천 창은 이미 없는데 메뉴가 남아, 사용자가 이력셋을 열려고 누른 F4가 메뉴의 [F4]로 가
-;    '추천 창 처리내용 칸 못 찾음'으로 멈춤 (F4 단축키는 팝업이 열려 있으면 PopupManager.HandleKey로 감)
-;  - 읽는 곳: '상담 결과 추천' 대화상자만 (FlowScan.ScanRecommendApply(hwnd, false) - 가벼움)
-;  - 연달아 2번 '추천 창 없음이 확실'(RecDialogGone 1)이면 메뉴를 닫음 (로그 한 줄, 안내 없음)
-;    / 판정 못 함(앞 탭이 상담 화면이 아님·최소화·읽기 실패)·추천 창 있음은 그 주기를 건너뛰고 센 것을 처음부터 (점검 recmenu-1)
-;  - 작업 실행 중·고른 작업 처리 중(Busy)·일시정지 중이면 그 주기를 건너뜀 / 추천 메뉴가 아니면(닫힘·다른 팝업) 타이머를 끔
-;  - 결정 읽기 기억(FlowScan.kept)은 바꾸지 않음 (작업 밖 감시 읽기 - 감시 타이머의 IsRecommendModalOpen처럼)
-; ==========================================================
 ; [추천 창 없음 판정] 7.3.0 점검 recmenu-1·sweep-2 - 추천 메뉴 저절로 닫기·추천 선택이 함께 씀
 ;  - 화면 읽기는 크롬 창의 앞 탭만 읽음 -> 앞 탭이 CSMS 등 다른 탭이면 추천 창이 있어도 '없음'으로 읽힘
 ;    -> 앞 탭이 세일즈포스 상담 화면이라고 볼 수 있을 때만 판정: 창 제목에 'CSMS'가 없고 'Salesforce' 또는 '콜센터'가 있음
@@ -10971,6 +12292,18 @@ RecDialogGone(hwnd, &why := "") {
         why := "화면 읽기 실패"
     return !a.ok ? -1 : a.open ? 0 : 1
 }
+
+; ==========================================================
+; [추천 메뉴 저절로 닫기] 7.3.0 (사용자 2026-10-27) - 추천 메뉴가 떠 있는 동안 0.5초마다 '상담 결과 추천' 창이 아직 있는지 봄
+;  - 배경: 업무 PC 7.1.5 - 추천 창은 이미 없는데 메뉴가 남아, 사용자가 이력셋을 열려고 누른 F4가 메뉴의 [F4]로 가
+;    '추천 창 처리내용 칸 못 찾음'으로 멈춤 (F4 단축키는 팝업이 열려 있으면 PopupManager.HandleKey로 감)
+;  - 읽는 곳: '상담 결과 추천' 대화상자만 (FlowScan.ScanRecommendApply(hwnd, false) - 가벼움)
+;  - 연달아 2번 '추천 창 없음이 확실'(RecDialogGone 1)이면 메뉴를 닫음 (로그 한 줄, 안내 없음)
+;    / 판정 못 함(앞 탭이 상담 화면이 아님·최소화·읽기 실패)·추천 창 있음은 그 주기를 건너뛰고 센 것을 처음부터 (점검 recmenu-1)
+;  - 작업 실행 중·고른 작업 처리 중(Busy)·일시정지 중이면 그 주기를 건너뜀 / 추천 메뉴가 아니면(닫힘·다른 팝업) 타이머를 끔
+;  - 결정 읽기 기억(FlowScan.kept)은 바꾸지 않음 (작업 밖 감시 읽기 - 읽은 뒤 되돌림, 추천 감시 WatchRecommendModal도 같은 방식)
+;  (0.6.0 전반 점검 C12: 이 머리를 RecDialogGone 위에서 제 함수 위로 옮김)
+; ==========================================================
 StartRecMenuAutoClose() {
     global RecMenuGoneN, RecMenuWhyLogged
     RecMenuGoneN := 0, RecMenuWhyLogged := false
@@ -11025,7 +12358,7 @@ ProcessRecommendSelect(choice) {
         return
     chromeHwnd := GetTargetChromeHwnd()
     if (!chromeHwnd) {   ; 시작 전 거절 (지금 그대로 - 오류 파일 없음)
-        Tip("⚠️ [추천] 상담 창 없음 - Alt+Q로 등록", 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 5개)
+        Tip("⚠️ [추천] 메인 상담창 없음 - Alt+Q로 등록", 2000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 5개)
         return
     }
     ; 창 활성화·화면 스캔부터 실행 중으로 표시 (F키 흡수 / Esc 비상 중지 / 통화 감지 F1 끼어들기 차단)
@@ -11103,7 +12436,7 @@ ProcessRecommendSelect(choice) {
                 Log("REC  유형이 이미 체크돼 있음(" ((rowBefore == 1) ? need "번" : "다른 행") ") -> 유형 체크 건너뜀 (손으로 고른 것으로 봄)")
         }
         if (need && checkedN == 0) {
-            Tip("📌 [추천] " need "번 유형 선택 중...", 0)
+            Tip("🚀 [추천] 입력 중...", 0)   ; (0.6.0 UI/UX: 단계 이름은 로그에 - 진행 안내 하나로)
             if !SafeClick(row, 60)                       ; 체크 칸 -> 안의 체크박스에 동작 (UIAHelper.ClickElement - InnerTarget, 점은 행 가운데 - 7.0.3 정리: 기본값과 같은 점 인자를 뺌)
                 return
             ; 체크 뒤 추천 창이 다시 그려질 수 있으므로 무상·처리내용은 새 스캔 요소로 누름 (보이는 즉시 진행, 최대 2초 x 대기배율)
@@ -11140,7 +12473,7 @@ ProcessRecommendSelect(choice) {
         else if (OptGet(modal, "otherPicked", false))
             Log("REC  유/무상이 이미 다른 값으로 골라져 있음 -> '무상' 건너뜀 (손으로 고른 것으로 봄)")
         else if (modal.freeRadio) {
-            Tip("📌 [추천] '무상' 선택 중...", 0)
+            Tip("🚀 [추천] 입력 중...", 0)
             if !SafeClick(modal.freeRadio, 60)   ; w142 (신호 대기로): 120 -> 60 (바로 뒤 선택 확인이 신호)
                 return
             freeSt := -1   ; 처리내용 칸도 이 새 스캔 것으로 누름
@@ -11160,7 +12493,7 @@ ProcessRecommendSelect(choice) {
         ;  - 기대값은 이름만 (v6가 이름만 보던 칸 - wantCt 0, design_review B4) / 최대 1초 x 대기배율 / 값은 읽지 않음
         ;  - 한계(v6와 같음): 추천 창 뒤 상담 화면에도 같은 이름 칸이 있어 이름·종류만으로는 어느 칸인지 가르지 못함
         F2Step("처리내용 커서")
-        Tip("✍️ [추천] 처리내용 → 이력셋...", 0)
+        Tip("🚀 [추천] 입력 중...", 0)
         if !SafeClick(modal.bodyEdit, 60)   ; 입력칸 -> 커서 넣기 (UIAHelper.ClickElement)
             return
         fi := ""
@@ -11170,6 +12503,8 @@ ProcessRecommendSelect(choice) {
         }
         ok := true
         ToolTip()
+        if HudStatusOn()   ; (0.6.0 상태 줄: 상태 줄의 '🚀 [추천] 입력 중...'도 지움 - 바탕 안내 표시(TipBg.shown)는 예전처럼 그대로)
+            HudStatusRest()
     } finally {
         ; 성공이면 완료 ('무상'을 못 찾아 누르지 않았으면 '완료(무상 못 찾음)') / 멈춤 도우미를 거치지 않은 끝이면 그래도 기록
         if (IsMacroRunning) {
@@ -11380,7 +12715,7 @@ ShowRecommendMenuIfIdle() {
 ;    (탭 선택은 다시 눌러도 결과가 같은 동작 / 선택 상태를 읽을 수 없거나 탭이 안 보이면 다시 누르지 않음 -> 선택된 탭을 건드리지 않음)
 ;  - 전환 확인 로그(선택상태 값)·재클릭·실패 로그는 남김 (M3·M6 판단 근거 - 결정 c118 note)
 ;  - 반환: 전환이 확인된 서랍 스캔 결과 / 끝내 전환이 확인되지 않으면 0 (호출부가 멈춤)
-;  - 0.2.0 (조정자 2026-11-04): 끝내 0이면 멈추기 전에 진단 로그 한 줄 (DrawerTabFailDiag - 0.5초 뒤 다시 읽어 봄, 잡혀도 진행하지 않음 / 실사용판에는 없음)
+;  - (0.6.0 사용자 선택 H2-3 - 2026-11-07: 끝내 0일 때 0.5초 뒤 다시 읽어 보던 진단 로그 한 줄(DrawerTabFailDiag - 0.2.0)을 뺌 - 멈춤 동작·문구는 그대로)
 ;    · 전환 확인은 '탭 선택 1 + 서랍 안 Search 칸 1개' (Search 칸 평소 모양은 FlowScan.DrawerFromArray 아래 업무 PC 실측 2026-11-04 주석)
 ; ==========================================================
 WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 3000) {
@@ -11413,58 +12748,17 @@ WaitDrawerTabSwitch(chromeHwnd, tabKey, clickTick, timeoutMs := 3000) {
         }
     }
     Log("UIA  검색 도구 탭 전환 실패: " tabKey " (선택상태 " ((last && last.%tabKey%) ? last.%tabKey%.selected : "탭 없음") ")")
-    DrawerTabFailDiag(chromeHwnd, tabKey, last)   ;@실사용 빼기 - 0.2.0 진단 로그 한 줄 (동작 그대로 - 아래 함수 머리, 멈춘 뒤면 아무것도 안 함)
     return 0
 }
-
-;@실사용 빼기 시작 - 실사용판: 탭 전환 실패 진단 (로그만 - 실사용판은 로그가 없고 0.5초 쉬지 않음)
-; [검색 도구 탭 전환 실패 진단] 0.2.0 (조정자 2026-11-04) - WaitDrawerTabSwitch가 끝내 0을 돌려주기 직전 한 번 (동작은 그대로 - 잡혀도 진행하지 않고 멈춤)
-;  - 업무 PC 2026-11-04 16:25 (HK 0.1.0) 2부 '증상검색 탭 전환 확인 안 됨': 탭 선택 1인데 창 전체에 'Search' 편집칸 0개(이름 모를 편집칸 화면 안 2개)
-;    후보 ① 칸이 한도(3초)보다 늦게 그려짐 ② 그 순간 서랍 안 칸 이름이 비었거나 다름 (평소 실측은 DrawerFromArray 아래 주석)
-;  - (a) 실패 때 마지막 서랍 읽기의 편집칸 수 (b) 0.5초 쉬고(진단용 고정 쉼 - 화면 준비 대기가 아님) 서랍을 한 번 더 읽어 같은 개수 + searchInput이 잡히는지
-;    -> 로그 'UIA  서랍 입력칸 진단 (sympTab): 실패 때 서랍 안 Search 0 · 빈 이름 1 · 그 밖 0 · 서랍 밖(사각형 안) 0
-;            / 0.5초 뒤 서랍 안 Search 1 · 빈 이름 0 · 그 밖 0 · 서랍 밖(사각형 안) 0 · 탭 선택 1 (잡힘)' (개수만, 이름 글자 없음)
-;       + 0이 아닐 때만 ' · 서랍 안 보이지 않음 n'(자손인데 화면 밖·크기 0 등) · ' · 진단 때 새로 보임 n'(실패 판단 읽기 뒤 새로 보인 자손)
-;       (①이면 0.5초 뒤 잡힘 / ②면 실패 때 '서랍 안' 빈 이름·그 밖이 있음 - 실패 때 개수는 실패 판단 때 읽은 이름으로 셈, 서랍 사각형에 덮인 상담 화면 칸은 '서랍 밖'으로 따로)
-;  - 0.2.1 점검 diag-2: 실패 때 마지막 서랍 읽기가 실패했거나(개수 '읽기 없음') 같은 창의 마지막 화면 읽기가 실패(lastLen < 0 - 멈춤 요소 정보 DumpEls와 같은 규칙)면
-;    쉬지도 다시 읽지도 않고 '… / 다시 읽기 생략 (직전 읽기 실패)' 한 줄만 (응답 없는 크롬에 다시 읽기를 보내 멈춤 안내·클립보드 복원을 늦추지 않게)
-;  - 진단 읽기가 바꾸는 판정 값은 되돌림 (오류 파일 '결정 읽기'·멈춤 갈래는 멈추기로 판단한 읽기 그대로):
-;    결정 읽기 기억 FlowScan.kept / 추천 창 가림 FlowScan.recModalSeen (0.2.1 점검 diag-1 - 바로 뒤 RecModalBlocks가 이 값으로 멈춤 갈래를 고름) / 엔진 dec*
-;    · 엔진 lastLen·lastHwnd는 되돌리지 않음 (0.2.1 점검 diag-2: 진단 다시 읽기가 실패했으면 그 기록이 남아야 뒤 F2Stop 요소 정보(DumpEls)가
-;      응답 없는 크롬을 또 읽지 않음 - 라이브러리 lastLen 설명 '진단 읽기도 채움'과 같은 뜻) / 엔진 안쪽 기억(깨운 시각·웹 문서 표시)도 판정 값이 아니라 그대로
-;  - 쉬는 동안 Esc 등으로 멈추면(IsMacroRunning 거짓) 다시 읽지 않고 끝 (로그 없음)
-DrawerTabFailDiag(chromeHwnd, tabKey, last) {
-    global IsMacroRunning
-    if (!IsMacroRunning)   ; 이미 멈춤(Esc 등) - 진단하지 않음
-        return
-    Txt(c) => !c.ok ? "읽기 없음"
-        : !c.dlg ? "창 전체 Search " c.search " · 빈 이름 " c.blank " · 그 밖 " c.other " (서랍 창 못 찾음)"
-        : c.unknown ? "서랍 사각형 안 Search " c.search " · 빈 이름 " c.blank " · 그 밖 " c.other " (자손 판정 못 함)"
-        : "서랍 안 Search " c.search " · 빈 이름 " c.blank " · 그 밖 " c.other " · 서랍 밖(사각형 안) " c.outside
-          . (c.hidden ? " · 서랍 안 보이지 않음 " c.hidden : "") (c.newSeen ? " · 진단 때 새로 보임 " c.newSeen : "")
-    a := FlowScan.DrawerEditCounts((IsObject(last) && last.HasOwnProp("sc")) ? last.sc : 0)
-    if (!a.ok || (UIAHelper.lastLen < 0 && UIAHelper.lastHwnd == chromeHwnd)) {   ; 0.2.1 점검 diag-2
-        Log("UIA  서랍 입력칸 진단 (" tabKey "): 실패 때 " Txt(a) " / 다시 읽기 생략 (직전 읽기 실패)")
-        return
-    }
-    keptBefore := FlowScan.kept, recBefore := FlowScan.recModalSeen
-    decBefore := { tag: UIAHelper.decTag, tick: UIAHelper.decTick, len: UIAHelper.decLen, hwnd: UIAHelper.decHwnd }
-    Sleep(500)
-    if (!IsMacroRunning)
-        return
-    again := FlowScan.ScanSearchToolDrawer(chromeHwnd, tabKey)
-    b := FlowScan.DrawerEditCounts(again.HasOwnProp("sc") ? again.sc : 0)
-    FlowScan.kept := keptBefore, FlowScan.recModalSeen := recBefore
-    UIAHelper.decTag := decBefore.tag, UIAHelper.decTick := decBefore.tick, UIAHelper.decLen := decBefore.len, UIAHelper.decHwnd := decBefore.hwnd
-    tab := again.%tabKey%
-    Log("UIA  서랍 입력칸 진단 (" tabKey "): 실패 때 " Txt(a) " / 0.5초 뒤 " Txt(b) " · 탭 선택 " (tab ? tab.selected : "탭 없음")
-        . " (" (again.searchInput ? "잡힘" : "안 잡힘") ")")
-}
-;@실사용 빼기 끝
 
 ; ##########################################################
 ; ## [파트 8] F3 흐름: 발송업무 제목/내용 자동 입력
 ; ##########################################################
+
+; [F3 제목 비교 정규화] 빈칸·줄바꿈 여럿을 빈칸 하나로 + 앞뒤 빈칸 지움 (순수 함수)
+;  - 제목 입력 확인(F3Run)과 보내기 전 제목 확인(F3PressSend)이 같은 기준으로 비교 (비교 연산자는 각자 그대로)
+;  - 0.6.0 전반 점검 D9 (사용자 2026-11-07 '추천대로'): 두 함수 안에 따로 있던 같은 식(TitleNorm·Norm)을 하나로
+F3TitleNorm(t) => Trim(RegExReplace(t, "\s+", " "))
 
 ; ==========================================================
 ; [3번 기능 (F3)] 발송 문구 팝업 -> 처리결과 -> 발송업무 제목·내용 -> (보내기) (순수 UIA)
@@ -11482,21 +12776,46 @@ ProcessStep4_SendMessage() {
     ShowSendOptionMenu()
 }
 
-; 발송문구 본문 생성 (includePaymentChange := true 시 3번째 줄에 '[제품군] 납부방법 변경 완료 하였습니다.' 삽입)
+; 발송문구 본문 생성 (includePaymentChange := true 시 3번째 줄에 납부방법 변경 줄 삽입)
+;  - 0.6.0 (사용자 2026-11-06): 본문의 {상담사}를 [옵션] 상담사(AgentName)로 / 납부방법 변경 줄은 [옵션] 납부방법줄 (SendPayLine - 기본 '{제품군} 납부방법 변경 완료 하였습니다.')
+;    (상담사 이름이 비었는데 {상담사}가 있으면 F3Run이 이 함수 전에 멈춤 - SendAgentMissing)
 BuildSendContentText(includePaymentChange := false) {
-    global SendContentText, CurrentProductGroup
+    global SendContentText, CurrentProductGroup, AgentName
+    body := StrReplace(SendContentText, "{상담사}", AgentName)
     if (!includePaymentChange)
-        return SendContentText
+        return body
 
-    prod := Trim(CurrentProductGroup)
-    paymentLine := (prod != "" ? prod " " : "") "납부방법 변경 완료 하였습니다."
+    paymentLine := StrReplace(SendPayLine(CurrentProductGroup), "{상담사}", AgentName)
 
-    if (nlPos := InStr(SendContentText, "`n")) {
-        firstLine := RTrim(SubStr(SendContentText, 1, nlPos - 1), "`r")
-        restBody  := LTrim(SubStr(SendContentText, nlPos + 1), "`r`n")
+    if (nlPos := InStr(body, "`n")) {
+        firstLine := RTrim(SubStr(body, 1, nlPos - 1), "`r")
+        restBody  := LTrim(SubStr(body, nlPos + 1), "`r`n")
         return firstLine "`n`n" paymentLine "`n`n" restBody
     }
-    return SendContentText "`n`n" paymentLine
+    return body "`n`n" paymentLine
+}
+
+; [납부방법 변경 줄] 0.6.0 - [옵션] 납부방법줄의 {제품군}을 제품군으로 (제품군이 비면 그 자리와 붙은 빈칸을 지움 - 예전 '제품군 없으면 문구만'과 같음, 순수 함수 - t12)
+SendPayLine(prod) {
+    global PayLineText
+    prod := Trim(prod)
+    if (prod != "")
+        return StrReplace(PayLineText, "{제품군}", prod)
+    return Trim(RegExReplace(RegExReplace(PayLineText, "\s*\{제품군\}\s*", " "), " {2,}", " "))
+}
+
+; [발송 제목] 0.6.0 - 제목의 {상담사}를 이름으로
+SendTitleFinal() {
+    global SendTitleText, AgentName
+    return StrReplace(SendTitleText, "{상담사}", AgentName)
+}
+
+; [상담사 이름 빠짐] 0.6.0 (사용자 2026-11-06 Q1 '입력 전에 멈추고 안내') - 이름이 비었는데 제목·본문·납부 줄에 {상담사}가 있으면 true
+SendAgentMissing(includePaymentChange := false) {
+    global SendTitleText, SendContentText, AgentName, PayLineText
+    if (Trim(AgentName) != "")
+        return false
+    return (InStr(SendTitleText, "{상담사}") || InStr(SendContentText, "{상담사}") || (includePaymentChange && InStr(PayLineText, "{상담사}"))) ? true : false
 }
 
 ; ==========================================================
@@ -11554,15 +12873,20 @@ F3Hint(kind) {
 ; [F3 흐름] 반환: F3Stop(...) / { act: "handled" } (누르기를 못 해 SafeClick 쪽 멈춤 길(안내창 + 비상 중지)이 이미 정리함)
 ;          / { act: "done", sent, reset, unconfSend } (끝까지 감)
 F3Run(st, includePaymentChange, resetVars, pressSend) {
-    global SendTitleText, SendMsgProblem, Step4ClipBakText, Step4ClipBakAll, BgStopNote
+    global Step4ClipBakText, Step4ClipBakAll, BgStopNote
 
     ; 0) 시작 확인 (크롬을 건드리기 전)
-    ;  - [#149 두기] [발송문구]에 [옵션] 줄('팝업투명도 = …')이나 스크립트 코드 줄이 섞여 있으면 그 줄이 고객 문자 '내용'에 들어가고
-    ;    [F3]·[F4]는 '보내기'까지 누름 -> 입력 전에 멈춤 (자세한 줄 위치는 설정 경고 확인창과 'CFG … [발송문구]' 로그 줄 / 고쳐 저장하면 풀림)
-    Configs.Send.Load()   ; [발송문구]가 바뀌었을 때만 다시 읽음 (미변경 시 0ms)
-    if (SendMsgProblem != "")
-        return F3Stop("시작", "[발송문구]에 " SendMsgProblem " 섞임 - 설정 파일 [발송문구] 끝을 고친 뒤 다시", "입력·보내기 안 함")
+    ;  - (0.6.0 전반 점검 A1: 여기서 [발송문구]를 다시 읽던 일을 뺌 - 설정 창 [저장] 때 바로 다시 읽음)
+    ;  - 0.6.0 (사용자 2026-11-06 Q1): 상담사 이름이 비었는데 발송문구에 {상담사}가 있으면 크롬을 건드리기 전에 멈춤 (이름이 빈 문자가 고객에게 가지 않게)
+    ;    (예전 #149 '[발송문구]에 옵션 줄·코드 섞임' 멈춤은 뺌 - 설정 파일을 직접 고치지 않음)
+    ;    · 0.6.0 점검 v60-l1 (사용자 2026-11-06 '안내창으로'): 이 멈춤만 안내창(box) - 툴팁 '(로그 확인)'만으로는 할 일을 알 수 없어서
+    if SendAgentMissing(includePaymentChange) {
+        r := F3Stop("시작", "상담사 이름이 비어 있음", "입력·보내기 안 함")
+        r.box := true, r.todo := "물결 메뉴 [F9] 설정 창 > 동작 탭 > 상담사 이름에 넣어 주세요"
+        return r
+    }
     body := BuildSendContentText(includePaymentChange)
+    title := SendTitleFinal()   ; 0.6.0 제목의 {상담사}도 이름으로
     ; [상담 창] 세일즈포스 전담 상담 창만 (다른 문서에 입력하지 않게) - 다시 요청하지 않음 (결정 c13), 앞에 나온 것이 확인돼야 진행
     hwnd := GetTargetChromeHwnd()
     if (!hwnd)
@@ -11616,14 +12940,13 @@ F3Run(st, includePaymentChange, resetVars, pressSend) {
         return F3Stop("제목 입력", "'제목' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") " - " fi ")", "", hint)   ;@실사용 대신: return F3Stop("제목 입력", "'제목' 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")", "", hint)
     ; 최적화 F3-1 (2026-10-24): 지움 뒤·제목 입력 뒤 쉼 50ms 2개를 뺌 (지움과 입력은 같은 키 입력 줄에 차례로 들어감 - SendMode Event·SetKeyDelay -1)
     Send("^a{Backspace}")
-    SendText(SendTitleText)   ; 클립보드를 쓰지 않는 유니코드 직접 입력
+    SendText(title)   ; 클립보드를 쓰지 않는 유니코드 직접 입력
     ; [7.0.3 제목 반영 확인] 내용 칸 앞 추천 창 읽기를 빼면서(아래 4) 제목 입력 직후 바로 내용 칸으로 커서를 옮기게 됨
     ;  -> 크롬이 제목 글자를 다 받기 전에 커서가 옮겨지면 남은 글자가 내용 칸으로 가 ^a로 지워짐(제목 잘림, [F1]·[F2]는 보내기 전 제목 확인이 없음)
     ;  -> 커서 칸('제목') 값이 넣은 제목과 같아질 때까지 확인 (최대 1초 x 대기배율 - F2 계약번호 칸 값 확인과 같은 방식 / 값은 비교만, 남기지 않음)
     ;  (고친 부분 점검 rC-1 2026-10-26 - 빼기 전에는 사이의 추천 창 읽기(0.1~0.3초)가 순서를 지켜 줬음)
-    TitleNorm(t) => Trim(RegExReplace(t, "\s+", " "))
     titleName := "", titleVal := ""
-    if !WaitUntil(() => (UIAHelper.GetFocused(&titleName, &titleVal, true) && titleName == "제목" && TitleNorm(titleVal) == TitleNorm(SendTitleText)), WaitMs(1000), 30, 2)
+    if !WaitUntil(() => (UIAHelper.GetFocused(&titleName, &titleVal, true) && titleName == "제목" && F3TitleNorm(titleVal) == F3TitleNorm(title)), WaitMs(1000), 30, 2)
         return F3Stop("제목 입력", "제목 입력 확인 안 됨 ('제목' 칸 값이 넣은 제목과 다름·못 읽음)", "제목 칸에 입력함 - 내용은 아직", hint)
 
     ; 4) 내용: 칸 누름 -> 커서 확인(D1) -> 지움 -> 빈 칸 확인(w165 신호) -> 클립보드 -> 붙여넣기 + 반영 확인
@@ -11718,7 +13041,8 @@ F3Finish(st, out) {
         for rec in st.recs
             done .= ((done != "") ? " / " : "") rec.stage " - " rec.why " (" rec.done ")"
         StopMacro(out.why, { step: out.stage, done: done   ; 7.4.0: 화면 안내는 툴팁 한 줄 '⚠️ [F3] 멈춤 (로그 확인)'
-            , todo: clipFail ? "원래 클립보드 못 되돌림 - 붙여넣기 전 클립보드 확인" : ""   ; 7.4.0 점검 wrap-2: 로그 'TODO [F3] …'
+            , todo: clipFail ? "원래 클립보드 못 되돌림 - 붙여넣기 전 클립보드 확인" : OptGet(out, "todo", "")   ; 7.4.0 점검 wrap-2: 로그 'TODO [F3] …' / 0.6.0 v60-l1 상담사 할 일
+            , box: OptGet(out, "box", false), boxTitle: "알림"   ; 0.6.0 점검 v60-l1: 상담사 이름 빈칸만 안내창
             , els: IsObject(out.hint) ? { hwnd: GetTargetChromeHwnd(), cts: out.hint.types, want: OptGet(out.hint, "want", 0) } : 0 })
         return
     }
@@ -11727,17 +13051,23 @@ F3Finish(st, out) {
         StopRecord(rec.why, { kind: "WARN", step: rec.stage, done: rec.done
             , facts: OptGet(rec, "facts", 0), els: IsObject(rec.hint) ? { hwnd: GetTargetChromeHwnd(), cts: rec.hint.types, want: OptGet(rec.hint, "want", 0) } : 0 })
     ;@실사용 빼기 끝
+    TipBg.shown := ""   ; 0.6.0 점검 C8: 작업 끝이 진행 안내 자리에 옛 결과를 한 번 그리지 않게 (곧 아래 끝 안내가 덮음 - HUD 높이가 커졌다 주는 일 막기)
     EndMacro(st.recs.Length ? "완료(확인 안 됨)" : "완료")
     if (out.reset)
         ResetSessionVariables()
     ; [끝 안내] 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 - 확인 안 됨은 '화면 확인', 처리결과 경고·클립보드 못 되돌림은 ' · '로 덧붙임 (기록 파일 이름은 뺌)
+    ;  - 0.6.0 UI/UX T2 (사용자 선택 2026-11-07): 보내기를 누르고 발송을 확인하지 못함 -> '다시 보내기 전 발송 내역 확인' (F3를 다시 눌러 두 번 보내지 않게)
+    ;    · 화면 낱말 '발송 내역'은 짐작 (세일즈포스 화면 이름 확인 필요 - 할일.md)
+    ;  - 0.6.0 UI/UX T3: 덧붙임(처리결과·클립보드 - 직접 확인할 일)이 있으면 첫 기호 ✅ -> ⚠️
     if (out.unconfSend)
-        msg := "⚠️ [F3] 보내기 확인 안 됨 - 화면 확인", ms := 6000
+        msg := "⚠️ [F3] 보내기 누름·발송 확인 안 됨 - 다시 보내기 전 발송 내역 확인", ms := 6000
     else if (st.paste == -1)
         msg := "⚠️ [F3] 내용 확인 안 됨 - 화면 확인", ms := 3500
     else
         msg := "✅ [F3] 완료" (out.sent ? " - 보내기" (out.reset ? "·변수삭제" : "") : ""), ms := out.sent ? 2000 : 1500
     tail := ((st.warn != "") ? " · " st.warn : "") (clipFail ? " · 클립보드 확인" : "")
+    if (tail != "")
+        msg := StrReplace(msg, "✅", "⚠️", , , 1)
     if (tail != "")   ; 7.7.0 점검 deq7: 처리결과 못 바꿈·클립보드 못 되돌림은 결과 글이 '완료'라 이어지던 것 -> 남은 키 취소 (이 경고를 다음 작업 툴팁이 덮지 않게)
         KeyQueueCancel("F3 끝 안내에 경고", false)
     Tip(msg tail, (tail != "") ? Max(ms, 3000) : ms)
@@ -11828,7 +13158,7 @@ F3SetResult(hwnd) {
     global F3ResultTarget, BgStopNote
     target := Trim(F3ResultTarget)
     if (target == "") {
-        Log("F3   처리결과 단계 건너뜀 ([옵션] 처리결과 비어 있음)")
+        Log("F3   처리결과 단계 건너뜀 (설정 창 동작 탭 F3 처리결과 비어 있음)")
         return { act: "off", warn: "" }
     }
     pressed := false   ; 이번 F3가 연필·콤보·항목 중 하나라도 눌렀는지 (#151 '나눠서' 기준)
@@ -11952,7 +13282,7 @@ F3SetResult(hwnd) {
                 return (s.opt && s.combo && s.combo.expanded == 1) ? s.opt : 0
             }
             if !(opt := WaitUntil(PickOpt, WaitMs(3000), 50))   ; 못 받으면 항목이 여럿이었는지 구분 (4차 점검 지적)
-                return Block((s.optCount > 1) ? "'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)" : "'" target "' 항목 못 찾음 - [옵션] 처리결과 이름 확인")
+                return Block((s.optCount > 1) ? "'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)" : "'" target "' 항목 못 찾음 - 물결(~) 메뉴 [F9] 설정 창 동작 탭 'F3 처리결과' 이름 확인")   ; (0.6.0 점검 v60-a2: 예전 '[옵션] 처리결과')
             if !IsObject(opt)
                 return F3RecStop("목록 연 뒤")
             if !SafeClick(opt, 60)
@@ -12061,7 +13391,7 @@ F3SetResult(hwnd) {
     }
     Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "늘어난 것 봤음" : "늘어난 것 못 봄") " / 로딩 기준 " loadBase InfoTail() ")")
     return { act: "unconf"
-           , warn: "처리결과 저장 확인 안 됨"   ; 끝 안내 덧붙임 (7.4.0 툴팁 간소화)
+           , warn: "처리결과 [저장] 누름 - 다시 저장 말고 확인"   ; 끝 안내 덧붙임 (7.4.0 툴팁 간소화 / 0.6.0 UI/UX T2: 다시 누르지 말 것을 함께)
            , rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint, facts: F3Facts(hwnd) } }
 }
 
@@ -12139,12 +13469,12 @@ F3FindSendFields(hwnd) {
 ;  - 반환: { act: "sent" } / { act: "unconf", rec } / F3Stop(...) / { act: "handled" }
 ; ==========================================================
 F3PressSend(hwnd, startY, tabMinY) {
-    global SendTitleText, BgStopNote
+    global BgStopNote
     hint := F3Hint("보내기")
+    sendTitle := SendTitleFinal()   ; 0.6.0 {상담사}를 바꾼 제목 (F3Run이 넣은 글과 같음)
     done := "제목·내용 입력됨, 보내기·변수삭제 안 함 - 확인 뒤 직접 '보내기'"
-    Norm(t) => Trim(RegExReplace(t, "\s+", " "))
-    if (Norm(SendTitleText) == "")
-        return F3Stop("보내기", "발송 제목(설정 [발송문구])이 비어 있어 보내기 안 누름", done)
+    if (F3TitleNorm(sendTitle) == "")
+        return F3Stop("보내기", "발송 제목(설정 창 발송문구 탭)이 비어 있어 보내기 안 누름", done)
     s := 0
     WaitUntil(() => (s := FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY, true)).recModal || (s.sendBtn && s.sendBtn.enabled != 0), WaitMs(1000), 100)
     if !IsObject(s)
@@ -12153,7 +13483,7 @@ F3PressSend(hwnd, startY, tabMinY) {
         return F3Stop("보내기", "추천 창이 떠 있어 보내기 안 누름", done, hint)
     if (!s.titleEdit || !s.bodyEdit)
         return F3Stop("보내기", "제목·내용 칸을 다시 찾지 못해 보내기 안 누름", done, hint)
-    if (Norm(s.titleEdit.text) !== Norm(SendTitleText))
+    if (F3TitleNorm(s.titleEdit.text) !== F3TitleNorm(sendTitle))
         return F3Stop("보내기", "'제목' 칸 값이 발송 제목과 달라 보내기 안 누름", done, hint)
     if (!s.bodyEdit.hasText)
         return F3Stop("보내기", "'내용' 칸이 비어 있어 보내기 안 누름", done, hint)
