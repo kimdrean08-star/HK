@@ -233,12 +233,10 @@ class FakeScan {
             return this.cardFn.Call(this.cardN)
         return IsObject(this.cardRet) ? this.cardRet : { ok: true, phone: "01055556666", why: "", titleN: 1, linkN: 2, pairN: 1 }
     }
-    static subFn := 0, subN := 0   ; 0.5.0 청약 화면 읽기 흉내 (subFn(n) -> { res, sig })
-    static ScanCsmsSubscribe(h, &sig := "", phone := "") {   ; (점검 v50-s1: 번호도 넘김)
+    static subFn := 0, subN := 0   ; 0.5.0 청약 화면 읽기 흉내 (subFn(n) -> 읽기 결과) / 0.7.0: 결과(건수·서명)는 읽지 않음
+    static ScanCsmsSubscribe(h) {
         this.subN++
-        o := this.subFn ? this.subFn.Call(this.subN) : { res: { ok: false }, sig: "" }
-        sig := o.sig
-        return o.res
+        return this.subFn ? this.subFn.Call(this.subN) : { ok: false }
     }
     static ScanCsmsListOption(h, want := "", combo := 0) => this.listFn ? this.listFn.Call(want) : { opt: 0, any: false, hi: 0, hiY: -1, n: 0 }   ; (7.3.0: 고를 값도 넘김)
 }
@@ -1219,12 +1217,12 @@ ShiftF1Read()
 Check("  다른 창이 앞(제목에 CSMS가 있어도 상담 크롬 창이 아님) -> 메인처럼 지금 Shift+F1", (LogHas("CSMS 탭이 앞") ? 1 : 0) "|" FakeScan.i, "0|1")
 FakeTitle := "상담 - Salesforce", TargetRet := 1, FakeScan.resFn := 0
 
-Out("18c) 0.5.0 CSMS 결과 없음 -> 구독 청약 내역조회 (실제 CsmsSubscribeLookup·CsmsSubJudge 블록 / 화면은 흉내)")
-SubRes(tabSel, ready, total, dataN) => { ok: true, tab: { tag: "subTab", ref: 1 }, tabSel: tabSel, mainTab: { tag: "mainTab" }, date: ready ? { tag: "date", ref: 1 } : 0
-    , phoneIn: ready ? { tag: "phone", ref: 1 } : 0, btn: ready ? { tag: "btn", ref: 1 } : 0, btnN: ready ? 1 : 0, total: total, dataN: dataN }
-global SubTabOn := false, SubBtnN := 0, SubAfter := { total: 3, dataN: 3, sig: "새결과" }, SubFocus := true
+Out("18c) 0.5.0 CSMS 결과 없음 -> 구독 청약 내역조회 (실제 CsmsSubscribeLookup 블록 / 화면은 흉내) - 0.7.0: '조회'만 누르고 끝 (결과는 보지 않음)")
+SubRes(tabSel, ready) => { ok: true, tab: { tag: "subTab", ref: 1 }, tabSel: tabSel, mainTab: { tag: "mainTab" }, date: ready ? { tag: "date", ref: 1 } : 0
+    , phoneIn: ready ? { tag: "phone", ref: 1 } : 0, btn: ready ? { tag: "btn", ref: 1 } : 0, btnN: ready ? 1 : 0 }
+global SubTabOn := false, SubFocus := true, SubNAtBtn := -1   ; SubNAtBtn: '조회'를 누를 때까지 읽은 청약 화면 수 (0.7.0: 그 뒤 읽기 없음 확인)
 SubClick(t) {
-    global SubTabOn, SubBtnN, FocusName, SubFocus
+    global SubTabOn, FocusName, SubFocus, SubNAtBtn
     tg := (IsObject(t) && t.HasOwnProp("tag")) ? t.tag : ""
     if (tg == "subTab")
         SubTabOn := true
@@ -1232,43 +1230,61 @@ SubClick(t) {
         FocusName := "YYYY.MM.DD"
     else if (tg == "phone" && SubFocus)
         FocusName := "입력하세요"
-    else if (tg == "btn")
-        SubBtnN += 1
+    else if (tg == "btn" || tg == "btn2")
+        SubNAtBtn := FakeScan.subN
 }
 SubScreenFn(n) {
-    global SubTabOn, SubBtnN, SubAfter
-    if (!SubTabOn)
-        return { res: SubRes(0, false, -1, 0), sig: "" }
-    if (!SubBtnN)
-        return { res: SubRes(1, true, 0, 0), sig: "" }   ; 조회 전: 0건
-    return { res: SubRes(1, true, SubAfter.total, SubAfter.dataN), sig: SubAfter.sig }
+    global SubTabOn
+    return SubRes(SubTabOn ? 1 : 0, SubTabOn)
 }
-SubStart(dateVal := "2026.11.06", after := 0, tabOn := false) {
+SubStart(dateVal := "2026.11.06", tabOn := false) {
     global
     Reset([Info()])
-    SubTabOn := tabOn, SubBtnN := 0, SubFocus := true, SubAfter := IsObject(after) ? after : { total: 3, dataN: 3, sig: "새결과" }
+    SubTabOn := tabOn, SubFocus := true, SubNAtBtn := -1
     FakeScan.subN := 0, FakeScan.subFn := SubScreenFn, ClickHook := SubClick, CsmsClicks := []
     FocusRet := 1, FocusName := "", FocusVal := "", EchoText := true, InputVal := dateVal
     IsMacroRunning := true
 }
 SubStart()
-sr := CsmsSubscribeLookup(1, "01011112222")
-IsMacroRunning := false
-Check("청약 n건: 탭 누름 -> 등록일자 칸 -> 2026.01.01(점) -> 휴대폰번호 칸 -> 번호 -> '조회' -> 3건", sr.state "|" sr.n "|" JoinArr(CsmsClicks) "|" (InStr(JoinArr(Sent), "TEXT") ? 1 : 0)
-    , "found|3|subTab date phone btn|1")
-Check("  로그: 개수·고정 낱말만 (번호·날짜 값 없음)", (LogHas("F1   CSMS 결과 없음 -> 하단 '구독 청약 내역조회' 탭 누름") ? 1 : 0) (LogHas("F1   CSMS 청약 등록일자 시작을 기준일로 바꿈") ? 1 : 0) (LogHas("F1   CSMS 청약 내역조회 결과 3건 (결과 칸 3개)") ? 1 : 0)
-    . (LogHas("01011112222") || LogHas("2026.01.01") || LogHas("20260101") ? 1 : 0), "1110")
-SubStart("2026.01.01", 0, true)
-sr := CsmsSubscribeLookup(1, "01011112222")
-IsMacroRunning := false
-Check("  등록일자가 이미 2026.01.01 -> 그 칸을 누르지 않고 그대로 · 탭이 이미 선택됨 -> 탭 안 누름", sr.state "|" JoinArr(CsmsClicks) "|" (LogHas("F1   CSMS 청약 등록일자 시작이 이미 기준일 -> 그대로") ? 1 : 0), "found|phone btn|1")
-SubStart(, { total: 0, dataN: 0, sig: "" })
 t0 := A_TickCount
 sr := CsmsSubscribeLookup(1, "01011112222")
+subMs := A_TickCount - t0
 IsMacroRunning := false
-Check("청약 0건 -> none (조회 전도 0건이라 1초 x 대기배율 지난 뒤)", sr.state "|" sr.n "|" ((A_TickCount - t0) >= 1000 * WaitScale - 20 ? 1 : 0) "|" (LogHas("F1   CSMS 청약 내역조회 결과 없음 (0건) (결과 칸 0개)") ? 1 : 0), "none|0|1|1")
+Check("청약 조회: 탭 누름 -> 등록일자 칸 -> 2026.01.01(점) -> 휴대폰번호 칸 -> 번호 -> '조회' -> 바로 done (0.7.0)", sr.state "|" sr.why "|" JoinArr(CsmsClicks) "|" (InStr(JoinArr(Sent), "TEXT") ? 1 : 0)
+    , "done||subTab date phone btn|1")
+Check("  0.7.0: '조회' 뒤 화면을 다시 읽지 않음 · 탭 키(^1) 없음 · 결과 기다림 없음(1초 안)", (FakeScan.subN == SubNAtBtn ? 1 : 0) "|" (InStr(JoinArr(Sent), "^1") ? 1 : 0) "|" (subMs < 1000 ? 1 : 0), "1|0|1")
+Check("  로그: 고정 낱말만 (번호·날짜 값 없음) · 새 끝 줄 · 예전 결과 줄 없음", (LogHas("F1   CSMS 결과 없음 -> 하단 '구독 청약 내역조회' 탭 누름") ? 1 : 0) (LogHas("F1   CSMS 청약 등록일자 시작을 기준일로 바꿈") ? 1 : 0)
+    . (LogHas("F1   CSMS 청약 내역 '조회' 누름 - 결과는 보지 않음(사용자 2026-11-09)") ? 1 : 0) (LogHas("청약 내역조회 결과") ? 1 : 0)
+    . (LogHas("01011112222") || LogHas("2026.01.01") || LogHas("20260101") ? 1 : 0), "11100")
+SubStart("2026.01.01", true)
+sr := CsmsSubscribeLookup(1, "01011112222")
+IsMacroRunning := false
+Check("  등록일자가 이미 2026.01.01 -> 그 칸을 누르지 않고 그대로 · 탭이 이미 선택됨 -> 탭 안 누름", sr.state "|" JoinArr(CsmsClicks) "|" (LogHas("F1   CSMS 청약 등록일자 시작이 이미 기준일 -> 그대로") ? 1 : 0), "done|phone btn|1")
+; ④ '조회' 단추는 입력 뒤 한 번 더 읽어 새 단추를 누름 / 다시 읽기 실패·단추가 1개가 아니면 처음 찾은 단추 + 로그 한 줄 (0.5.0부터 같음 - 0.7.0은 다시 읽기를 한 번만, 기다림 없음 / 로그는 0.7.0 점검 K2)
+SubStart("2026.01.01", true)
+FakeScan.subFn := (n) => (n <= 1) ? SubScreenFn(n) : (r := SubScreenFn(n), r.btn := { tag: "btn2", ref: 1 }, r)
+sr := CsmsSubscribeLookup(1, "01011112222")
+IsMacroRunning := false
+Check("  '조회' 전 다시 읽은 단추를 누름 · 다시 읽기 로그 없음", sr.state "|" JoinArr(CsmsClicks) "|" (LogHas("'조회' 전 다시 읽기") ? 1 : 0), "done|phone btn2|0")
+SubStart("2026.01.01", true)
+FakeScan.subFn := (n) => (n <= 1) ? SubScreenFn(n) : { ok: false }
+sr := CsmsSubscribeLookup(1, "01011112222")
+IsMacroRunning := false
+Check("  '조회' 전 다시 읽기 실패 -> 처음 찾은 단추로 누름 · done (읽기 2번) · 로그 한 줄 (K2)", sr.state "|" JoinArr(CsmsClicks) "|" FakeScan.subN "|" (LogHas("F1   CSMS 청약 '조회' 전 다시 읽기 실패 - 처음 찾은 단추로 누름") ? 1 : 0), "done|phone btn|2|1")
+SubStart("2026.01.01", true)
+FakeScan.subFn := (n) => (n <= 1) ? SubScreenFn(n) : (r := SubScreenFn(n), r.btn := 0, r.btnN := 2, r)
+sr := CsmsSubscribeLookup(1, "01011112222")
+IsMacroRunning := false
+Check("  '조회' 전 다시 읽으니 단추 2개 -> 처음 찾은 단추로 누름 · 로그 한 줄 (K2)", sr.state "|" JoinArr(CsmsClicks) "|" (LogHas("F1   CSMS 청약 '조회' 전 다시 읽기 단추 2개 - 처음 찾은 단추로 누름") ? 1 : 0), "done|phone btn|1")
+; '조회' 누르기 전 실패는 그대로 (0.5.0 결정 '조회 못 함 = CSMS 그대로 + 안내')
 SubStart()
-FakeScan.subFn := (n) => { res: { ok: true, tab: 0, tabSel: -1, mainTab: 0, date: 0, phoneIn: 0, btn: 0, btnN: 0, total: -1, dataN: 0 }, sig: "" }
+ClickHook := 0   ; 탭을 눌러도 화면이 안 바뀜
+sr := CsmsSubscribeLookup(1, "01011112222")
+IsMacroRunning := false
+Check("조회 못 함: 탭을 눌러도 청약 화면이 안 됨 -> 3초 x 대기배율 뒤 fail + 이유(개수만) · '조회' 안 누름", sr.state "|" sr.why "|" JoinArr(CsmsClicks)
+    , "fail|청약 탭으로 바뀌거나 등록일자·휴대폰번호(계약자) 칸·조회 단추가 보이는 것을 확인하지 못함 (탭 선택 0 · 등록일자 칸 0 · 휴대폰번호 칸 0 · 조회 단추 0개)|subTab")
+SubStart()
+FakeScan.subFn := (n) => { ok: true, tab: 0, tabSel: -1, mainTab: 0, date: 0, phoneIn: 0, btn: 0, btnN: 0 }
 sr := CsmsSubscribeLookup(1, "01011112222")
 IsMacroRunning := false
 Check("조회 못 함: 청약 탭 없음 -> fail + 이유 (누른 것 없음)", sr.state "|" sr.why "|" CsmsClicks.Length, "fail|하단 '구독 청약 내역조회' 탭을 찾지 못함|0")
@@ -1288,7 +1304,7 @@ EchoText := false, FocusVal := "2026.11.06"   ; 입력해도 값이 안 바뀜
 sr := CsmsSubscribeLookup(1, "01011112222")
 IsMacroRunning := false
 Check("  점검 v50-d2: 등록일자 값 확인 실패 -> 이유에 값 모양(숫자는 9)만", sr.state "|" sr.why, "fail|등록일자 입력 확인 안 됨 (읽은 값 모양 '9999.99.99')")
-SubStart("2026.01.01", 0, true)
+SubStart("2026.01.01", true)
 EchoText := false, FocusVal := "0101111"
 sr := CsmsSubscribeLookup(1, "01011112222")
 IsMacroRunning := false
@@ -1303,64 +1319,21 @@ EchoText := false, FocusVal := "홍길동", TextMovesFocus := "고객명"
 sr := CsmsSubscribeLookup(1, "01011112222")
 IsMacroRunning := false, TextMovesFocus := ""
 Check("  점검 r50-f2: 입력 뒤 커서가 다른 칸 -> 값을 남기지 않고 '커서가 등록일자 칸 밖'", sr.why, "등록일자 입력 확인 안 됨 (커서가 등록일자 칸 밖)")
-SubStart("2026.01.01", 0, true)
+SubStart("2026.01.01", true)
 EchoText := false, FocusVal := "홍길동", TextMovesFocus := "고객명"
 sr := CsmsSubscribeLookup(1, "01011112222")
 IsMacroRunning := false, TextMovesFocus := ""
 Check("  점검 r50-f2: 휴대폰번호 칸도 커서가 다른 칸이면 자리 수 대신 '커서가 휴대폰번호 칸 밖'", sr.why, "휴대폰번호(계약자) 입력 확인 안 됨 (커서가 휴대폰번호 칸 밖)")
-; 점검 v50-s1: 조회 전 읽기 실패 -> 0.5초 x 대기배율 다시 읽고 그래도 실패면 로그 한 줄 (비교 없이 판정)
-SubStart("2026.01.01", 0, true)
-FakeScan.subFn := (n) => (SubBtnN || n <= 1) ? SubScreenFn(n) : { res: { ok: false }, sig: "" }   ; 첫 읽기(준비 확인)만 되고 '조회' 전까지 읽기 실패
-sr := CsmsSubscribeLookup(1, "01011112222")
-IsMacroRunning := false
-Check("  점검 v50-s1: 조회 전 읽기 실패 -> 다시 읽기 뒤 로그 + 결과는 판정", sr.state "|" sr.n "|" (LogHas("F1   CSMS 청약 조회 전 읽기 실패 - 조회 전과 비교 없이 판정") ? 1 : 0), "found|3|1")
-; 점검 v50-s1: 결과가 조회 전과 같음 (같은 고객 다시 조회) -> 결과 칸에 번호가 안 보이면 4.5초 x 대기배율 뒤 받음 + 로그 꼬리
-SubStart("2026.01.01", 0, true)
-FakeScan.subFn := (n) => { res: SubRes(1, true, 2, 2), sig: "같은결과" }
-t0 := A_TickCount
-sr := CsmsSubscribeLookup(1, "01011112222")
-IsMacroRunning := false
-Check("  점검 v50-s1: 조회 전과 같음 -> 4.5초 x 대기배율 뒤 found + 로그 꼬리 '조회 전과 같음'", sr.state "|" sr.n "|" ((A_TickCount - t0) >= 4500 * WaitScale - 20 ? 1 : 0) "|" (LogHas("F1   CSMS 청약 내역조회 결과 2건 (결과 칸 2개) · 조회 전과 같음") ? 1 : 0), "found|2|1|1")
-SubStart("2026.01.01", 0, true)
-FakeScan.subFn := (n) => { res: (r := SubRes(1, true, 2, 2), r.phoneHit := (SubBtnN > 0), r), sig: "같은결과" }
-t0 := A_TickCount
-sr := CsmsSubscribeLookup(1, "01011112222")
-IsMacroRunning := false
-Check("  점검 v50-s1: 조회 전과 같아도 결과 칸에 번호가 보이면(phoneHit) 바로 받음 · 꼬리 없음", sr.state "|" ((A_TickCount - t0) < 4500 * WaitScale ? 1 : 0) "|" (LogHas("조회 전과 같음") ? 1 : 0), "found|1|0")
-SubStart(, { total: 3, dataN: 0, sig: "" })
-sr := CsmsSubscribeLookup(1, "01011112222")
-IsMacroRunning := false
-Check("  건수 3인데 결과 칸 0 (안 맞음) -> 한도 뒤 '결과를 가리지 못함'", sr.state "|" InStr(sr.why, "'조회' 뒤 결과를 가리지 못함 (건수 3 · 결과 칸 0개)"), "fail|1")
 FakeScan.subFn := 0, ClickHook := 0, EchoText := false, FocusRet := false, FocusName := "", FocusVal := ""
-Check("CsmsSubJudge: n건(조회 전과 다름) / n건 같음: 1.5초는 아직·번호 보이면 found·4.5초면 same (점검 v50-s1) / 0건 0.5초 전·후 / 조회 전도 0건이면 1초 / 안 맞음 / 못 읽음"
-    , CsmsSubJudge({ ok: 1, total: 2, dataN: 2 }, "b", { ok: 1, total: 0 }, "", 100, 1) "|" CsmsSubJudge({ ok: 1, total: 2, dataN: 2 }, "a", { ok: 1, total: 2 }, "a", 1500, 1) CsmsSubJudge({ ok: 1, total: 2, dataN: 2, phoneHit: true }, "a", { ok: 1, total: 2 }, "a", 100, 1)
-    . CsmsSubJudge({ ok: 1, total: 2, dataN: 2 }, "a", { ok: 1, total: 2 }, "a", 4400, 1) "/" CsmsSubJudge({ ok: 1, total: 2, dataN: 2 }, "a", { ok: 1, total: 2 }, "a", 4500, 1)
-    . "|" CsmsSubJudge({ ok: 1, total: 0, dataN: 0 }, "", { ok: 1, total: 2 }, "a", 400, 1) CsmsSubJudge({ ok: 1, total: 0, dataN: 0 }, "", { ok: 1, total: 2 }, "a", 500, 1)
-    . "|" CsmsSubJudge({ ok: 1, total: 0, dataN: 0 }, "", { ok: 1, total: 0 }, "", 800, 1) CsmsSubJudge({ ok: 1, total: 0, dataN: 0 }, "", { ok: 1, total: 0 }, "", 1000, 1)
-    . "|" CsmsSubJudge({ ok: 1, total: 2, dataN: 0 }, "", 0, "", 9000, 1) CsmsSubJudge({ ok: 1, total: -1, dataN: 0 }, "", 0, "", 9000, 1) CsmsSubJudge({ ok: 0 }, "", 0, "", 9000, 1)
-    , "found|found/same|none|none|")
-; F1 완료 안내: CSMS 결과 없음(계약자·실사용자 모두) + 청약 결과 (CsmsSearchPhone 흉내의 out.sub)
+; F1 완료 안내: CSMS 결과 없음(계약자·실사용자 모두) + 청약 '조회'함 (CsmsSearchPhone 흉내의 out.sub - 0.7.0 'done')
 Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "found", n: 3, why: "" } }
+CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "done", why: "" } }
 ExtractCustomerInfo(false)
-Check("F1 청약 n건 -> 툴팁 '✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 있음' (0.6.0 T10: 📋는 복사만·건수는 화면에) · 결과 '완료(CSMS 결과 없음)' · 탭 그대로(^1 없음)", (Tips.Length ? Tips[Tips.Length].msg : "") "|" Runs[1] "|" (InStr(JoinArr(Sent), "^1") ? 1 : 0)
-    , "✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 있음|완료(CSMS 결과 없음)|0")
+Check("F1 청약 '조회'함 -> 툴팁 '✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 조회함' · 결과 '완료(CSMS 결과 없음)' · 탭 그대로(^1 없음 - 0.7.0) · 멈춤 없음"
+    , (Tips.Length ? Tips[Tips.Length].msg : "") "|" Runs[1] "|" (InStr(JoinArr(Sent), "^1") ? 1 : 0) "|" Stops.Length
+    , "✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 조회함|완료(CSMS 결과 없음)|0|0")
 Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "none", n: 0, why: "" } }
-FakeTitle := "CSMS - 고객 통합 관리", FakeTitleAfter1 := "상담 - Salesforce"
-ExtractCustomerInfo(false)
-Check("F1 청약 0건 -> 1번 탭(^1)으로 + 툴팁 'CSMS 결과 없음 · 청약 내역 없음' · 성공 로그 한 줄 그대로 (점검 v50-d4: 흉내 제목은 마지막 ^1·^2를 따름 - ^2 뒤 CSMS 제목)"
-    , (Tips.Length ? Tips[Tips.Length].msg : "") "|" (LogHas("F1   CSMS·청약 모두 없음 -> 1번 탭(상담)으로") ? 1 : 0) "|" (LogHas("전환 확인 못 함") ? 1 : 0) "|" (Sent.Length && Sent[Sent.Length] == "^1" ? 1 : 0)
-    , "✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 없음|1|0|1")
-Sent := [], Logs := [], FakeTitle := "CSMS - 고객 통합 관리", FakeTitleAfter1 := "상담 - Salesforce"
-IsMacroRunning := true, r1 := CsmsSubToFirstTab(1), IsMacroRunning := false
-Check("  CsmsSubToFirstTab: 상담 창 앞으로 -> ^1 -> 창 제목 바뀜 확인 + 로그", r1 "|" JoinArr(Sent) "|" (LogHas("F1   CSMS·청약 모두 없음 -> 1번 탭(상담)으로") ? 1 : 0), "1|^1|1")
-Sent := [], Logs := [], FakeTitleAfter1 := ""
-IsMacroRunning := true, r1 := CsmsSubToFirstTab(1), IsMacroRunning := false
-Check("  제목이 안 바뀜 -> 로그만 (멈추지 않음)", r1 "|" (LogHas("1번 탭 전환 확인 못 함 (창 제목 그대로)") ? 1 : 0), "0|1")
-FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
-Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "fail", n: 0, why: "등록일자 입력 확인 안 됨" } }
+CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "fail", why: "등록일자 입력 확인 안 됨" } }
 ExtractCustomerInfo(false)
 Check("F1 청약 조회 못 함 -> CSMS에 두고 안내 (StopMacro 완료 꼴 - 기존 'CSMS 결과 확인 못 함'과 같은 방식) · 할 일", (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "result", "") "|" OptGet(Stops[1].opt, "tipWord", "") "|" OptGet(Stops[1].opt, "todo", "") : "멈춤 없음")
     , "구독 청약 내역조회 못 함 - 등록일자 입력 확인 안 됨|완료(청약 조회 못 함)|청약 조회 못 함 - 직접 확인|구독 청약 내역조회는 직접 확인 (전화번호는 클립보드에)")   ; (점검 v50-s2 꼬리 / r50-f3: 40자 안 - '고객정보는 HUD에 넣음'은 done)
@@ -1677,15 +1650,11 @@ JoinArr2(a) {   ; 툴팁 글 (여러 개면 ' / '로 - 시작 툴팁 '🚀 …'�
 }
 Check("점검 r50-d7: 아래 고객 선택 못 함 + 클립보드 못 넣음 -> 한 툴팁에 둘 다", ClipTipRun({ pressed: true, again: false, state: "found", kind: "계약자", name: "홍길동", birth: "19900101", addr: "", phone: "", pickNote: "아래 고객 선택 못 함 - 직접 눌러 주세요" })
     , "⚠️ [F1] 완료 - CSMS 계약자 · 아래 고객 선택 못 함 - 직접 눌러 주세요 · 클립보드 확인|완료(아래 고객 선택 못 함)")
-Check("점검 r50-g2: 청약 n건 + 클립보드 못 넣음 -> 청약 안내가 남음 (0.6.0 T10: ✅ -> ⚠️ 바꿈이 이제 이 길에도)", ClipTipRun({ pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "found", n: 3, why: "" } })
-    , "⚠️ [F1] 완료 - CSMS 결과 없음 · 청약 내역 있음 · 클립보드 확인|완료(CSMS 결과 없음)")
-FakeTitle := "CSMS - 고객 통합 관리", FakeTitleAfter1 := "상담 - Salesforce"
-Check("점검 r50-g2: 청약 0건 + 클립보드 못 넣음 -> 1번 탭 안내가 남음 (✅ -> ⚠️)", ClipTipRun({ pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "none", n: 0, why: "" } })
-    , "⚠️ [F1] 완료 - CSMS 결과 없음 · 청약 내역 없음 · 클립보드 확인|완료(CSMS 결과 없음)")
-FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
+Check("점검 r50-g2: 청약 '조회'함 + 클립보드 못 넣음 -> 청약 안내가 남음 (0.6.0 T10: ✅ -> ⚠️ / 0.7.0 'done')", ClipTipRun({ pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "done", why: "" } })
+    , "⚠️ [F1] 완료 - CSMS 결과 없음 · 청약 내역 조회함 · 클립보드 확인|완료(CSMS 결과 없음)")
 Check("점검 r50-f3: 평소 완료 + 클립보드 못 넣음 -> 한 툴팁 · 결과 '완료(클립보드 못 넣음)'", ClipTipRun({ pressed: true, again: false, state: "found", kind: "계약자", name: "홍길동", birth: "19900101", addr: "서울 A동", phone: "" })
     , "⚠️ [F1] 완료 - CSMS 계약자 · 클립보드 확인|완료(클립보드 못 넣음)")
-ClipTipRun({ pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "fail", n: 0, why: "등록일자 입력 확인 안 됨" } })
+ClipTipRun({ pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "", sub: { state: "fail", why: "등록일자 입력 확인 안 됨" } })
 Check("점검 r50-f3: 청약 못 함 + 클립보드 못 넣음 -> 완료 꼴 툴팁 낱말(첫 줄 - 자르지 않음)에 '클립보드 확인' · 할 일 40자 안", (Stops.Length ? OptGet(Stops[1].opt, "tipWord", "") "|" OptGet(Stops[1].opt, "todo", "") "|" (StrLen(OptGet(Stops[1].opt, "todo", "")) <= 40 ? 1 : 0) : "멈춤 없음")
     , "청약 조회 못 함 - 직접 확인 · 클립보드 확인|구독 청약 내역조회는 직접 확인 - 클립보드 확인|1")
 ; 점검 z50-f2·r3: CSMS 조회 못 함(멈춤) + 클립보드 못 넣음 -> 완료 꼴 툴팁 낱말에 '클립보드 확인' · 할 일 꼬리 (40자 안)

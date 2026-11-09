@@ -9,7 +9,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SoftReservePlan', 'RecheckDone', 'For
          'CsmsSearchPhone', 'CsmsKeyPick', 'FocusCheck', 'WaitFocus', 'WinTitleChanged',   # WinTitleChanged: 최적화 F1-3 (CSMS 탭에서 ^1 뒤 제목 바뀜) / CsmsKeyPick: 7.0.3 연락처 종류 키보드 한 길 시험
          'CsmsKindAndSearch', 'CsmsWaitResult', 'CsmsKindMode', 'CsmsResultCounts', 'CsmsPreRead',   # 7.3.0 F1 CSMS 결과 기다림·실사용자 다시 조회·조회 전 읽기
          # (7.8.0: 업무.txt 둘째 줄 블록 CsmsNoteLines·WriteNotepadSecondLine·NoteNormLines·NoteSecondPasted는 실행 파일에서 빠져 뗄 것도 없음)
-         'ShiftF1Read', 'F2CsmsFrontHwnd', 'ShiftF1CsmsRead', 'ShiftF1CsmsWait', 'ShiftF1CsmsSame', 'ShiftF1CsmsKind', 'CsmsSubscribeLookup', 'CsmsSubJudge', 'CsmsSubToFirstTab', 'ContactCardPick', 'CsmsPickRow',   # 0.2.0 Shift+F1 (업무예약·콜대기 없이 고객정보 읽기·CSMS 조회) / 0.4.0 CSMS 탭이면 화면만 읽음
+         'ShiftF1Read', 'F2CsmsFrontHwnd', 'ShiftF1CsmsRead', 'ShiftF1CsmsWait', 'ShiftF1CsmsSame', 'ShiftF1CsmsKind', 'CsmsSubscribeLookup', 'ContactCardPick', 'CsmsPickRow',   # 0.2.0 Shift+F1 (업무예약·콜대기 없이 고객정보 읽기·CSMS 조회) / 0.4.0 CSMS 탭이면 화면만 읽음
          'ForgetCsmsInfo', 'CsmsSetInfo', 'CsmsMainTabReady', 'OneLineText',   # 7.6.0 HUD: F1 시작 때 CSMS 값 비우기 / CSMS 이름·주소 한 줄로
          'class:TipBg', 'PauseTipText',   # 0.6.0 UI/UX T1 바탕 안내 (재확인 끝이 비움) · T4 일시정지 글
          'StartSoftphoneCallWatcher'   # 7.4.0 점검 fix-5: 실제 콜대기 시작 툴팁 (아래에서 RealStartSoftphoneCallWatcher로 이름을 바꾸고 타이머는 셈만 - 시험 파일의 가짜와 겹치지 않게)

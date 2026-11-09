@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.6.1"
+global ScriptVersion        := "0.7.0"
 global HKLibWant            := "0.1.1"
 global MacroStartTick      := 0
 global BgStopNote          := ""
@@ -1412,26 +1412,15 @@ r.ok := true
 this.Keep("ScanContactCardPhone", { ok: true, found: (r.phone != ""), why: r.why, titleN: r.titleN, linkN: r.linkN, pairN: r.pairN })
 return r
 }
-static ScanCsmsSubscribe(chromeHwnd, &sig := "", phone := "") {
-sig := ""
-res := { ok: false, tab: 0, tabSel: -1, mainTab: 0, date: 0, phoneIn: 0, btn: 0, btnN: 0, total: -1, dataN: 0, phoneHit: false }
-sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50020, 50029), "CSMS청약")
+static ScanCsmsSubscribe(chromeHwnd) {
+res := { ok: false, tab: 0, tabSel: -1, mainTab: 0, date: 0, phoneIn: 0, btn: 0, btnN: 0 }
+sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50020), "CSMS청약")
 if !sc.ok
 return this.Keep("ScanCsmsSubscribe", res)
 res.ok := true
 texts := [], edits := [], btns := []
-hitXs := [], phHdrXs := []
 for el in sc {
 ct := el.CT
-if (ct == 50029) {
-if InStr(el.Cls, "rg-data-cell") {
-res.dataN++, sig .= Trim(el.Name) "`t"
-if (phone != "" && RegExReplace(el.Name, "\D") == phone)
-hitXs.Push(el.Rect.x)
-} else if (InStr(el.Cls, "rg-header-cell") && Trim(el.Name) == "고객휴대폰전화번호")
-phHdrXs.Push(el.Rect.x)
-continue
-}
 nm := Trim(el.Name)
 if (ct == 50020 && (nm == "" || StrLen(nm) > 20))
 continue
@@ -1450,10 +1439,6 @@ edits.Push({ t: nm, rc: rc })
 else if (ct == 50000 && nm == "조회")
 btns.Push(rc)
 }
-for hx in hitXs
-for gx in phHdrXs
-if (Abs(hx - gx) <= 2)
-res.phoneHit := true
 if (res.tab)
 res.tabSel := UIAHelper.GetSelectedState(res.tab.ref)
 res.btnN := btns.Length
@@ -1471,7 +1456,6 @@ res.date := SameRowRight(tx, "YYYY.MM.DD")
 else if (tx.t == "휴대폰번호(계약자)" && !res.phoneIn)
 res.phoneIn := SameRowRight(tx, "")
 }
-res.total := CsmsSubTotal(texts)
 return this.Keep("ScanCsmsSubscribe", res)
 }
 static ScanCsmsPhoneSearch(chromeHwnd) {
@@ -6404,11 +6388,8 @@ DoneTip("⚠️ [F1] 완료 - " cTail " · 종류 못 바꿈", 4000)
 } else if (cState == "none") {
 runResult := "완료(CSMS 결과 없음)"
 sub := (IsObject(csms) && csms.HasOwnProp("sub") && IsObject(csms.sub)) ? csms.sub : 0
-if (sub && sub.state == "found") {
-DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 있음", 4000)
-} else if (sub && sub.state == "none") {
-CsmsSubToFirstTab(targetHwnd)
-DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 없음", 3000)
+if (sub && sub.state == "done") {
+DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 조회함", 3000)
 } else if (sub && sub.state == "fail") {
 StopMacro("구독 청약 내역조회 못 함 - " sub.why, { result: "완료(청약 조회 못 함)", step: "CSMS 청약 내역조회"
 , done: "고객정보는 HUD에 넣었고 CSMS 조회(계약자·실사용자 모두 결과 없음)는 끝났습니다"
@@ -6547,27 +6528,11 @@ if !WaitUntil(() => (Ok() && (s2 := FlowScan.ScanCsmsPhoneSearch(h)).tab && s2.t
 return { s: s2, stage: "switch", tabbed: false }
 return { s: s2, stage: "ok", tabbed: true }
 }
-CsmsSubToFirstTab(targetHwnd) {
-if !ActivateWin(targetHwnd) {
-Log("F1   CSMS·청약 모두 없음 -> 상담 창을 앞으로 못 가져옴 - 탭 그대로")
-return false
-}
-t0 := ""
-try t0 := WinGetTitle("ahk_id " targetHwnd)
-Sleep(50)
-Send("^1")
-if !WaitUntil(() => WinTitleChanged(targetHwnd, t0), WaitMs(1000), 50, 2) {
-Log("F1   CSMS·청약 모두 없음 -> 1번 탭 전환 확인 못 함 (창 제목 그대로)")
-return false
-}
-Log("F1   CSMS·청약 모두 없음 -> 1번 탭(상담)으로")
-return true
-}
 CsmsSubscribeLookup(targetHwnd, phoneNum) {
 global IsMacroRunning
 Fail(why) {
 Log("F1   CSMS 청약 내역조회 못 함 - " why)
-return { state: "fail", n: 0, why: why }
+return { state: "fail", why: why }
 }
 Ready(s) => (s.ok && s.tab && s.tabSel == 1 && s.date && s.phoneIn && s.btn)
 s := FlowScan.ScanCsmsSubscribe(targetHwnd)
@@ -6613,42 +6578,14 @@ SendText(phoneNum)
 fn := "", fv := ""
 if !WaitUntil(() => (UIAHelper.GetFocused(&fn, &fv, true) && RegExReplace(fv, "\D") == phoneNum), WaitMs(1000), 50, 2)
 return IsMacroRunning ? Fail("휴대폰번호(계약자) 입력 확인 안 됨 (" ((fn == "입력하세요") ? "읽은 값 " StrLen(RegExReplace(fv, "\D")) "자리" : "커서가 휴대폰번호 칸 밖") ")") : Fail("중지됨")
-preSig := ""
-pre := FlowScan.ScanCsmsSubscribe(targetHwnd, &preSig, phoneNum)
-if (!pre.ok) {
-ps := ""
-if WaitUntil(() => (pre := FlowScan.ScanCsmsSubscribe(targetHwnd, &ps, phoneNum)).ok, WaitMs(500), 100, 2)
-preSig := ps
-else
-Log("F1   CSMS 청약 조회 전 읽기 실패 - 조회 전과 비교 없이 판정")
-}
+pre := FlowScan.ScanCsmsSubscribe(targetHwnd)
 btn := (pre.ok && pre.btn) ? pre.btn : s.btn
+if !(pre.ok && pre.btn)
+Log("F1   CSMS 청약 '조회' 전 다시 읽기 " (pre.ok ? "단추 " pre.btnN "개" : "실패") " - 처음 찾은 단추로 누름")
 if !SafeClick(btn, 50)
 return Fail("중지됨")
-t0 := A_TickCount, st := "", cur := 0, curSig := ""
-Judge() {
-cs := ""
-cur := FlowScan.ScanCsmsSubscribe(targetHwnd, &cs, phoneNum)
-curSig := cs
-st := CsmsSubJudge(cur, curSig, pre, preSig, A_TickCount - t0, WaitScale)
-return (st != "") ? 1 : 0
-}
-if !WaitUntil(Judge, WaitMs(5000), 100, 3)
-return IsMacroRunning ? Fail("'조회' 뒤 결과를 가리지 못함 (건수 " (IsObject(cur) ? cur.total : -1) " · 결과 칸 " (IsObject(cur) ? cur.dataN : 0) "개)") : Fail("중지됨")
-Log("F1   CSMS 청약 내역조회 결과 " ((st != "none") ? cur.total "건" : "없음 (0건)") " (결과 칸 " cur.dataN "개)" ((st == "same") ? " · 조회 전과 같음" : ""))
-return { state: (st == "same") ? "found" : st, n: cur.total, why: "" }
-}
-CsmsSubJudge(cur, curSig, pre, preSig, elapsed, scale) {
-if (!IsObject(cur) || !cur.ok || cur.total < 0)
-return ""
-if (cur.total > 0 && cur.dataN > 0) {
-if (!IsObject(pre) || !pre.ok || curSig != preSig || (cur.HasOwnProp("phoneHit") && cur.phoneHit))
-return "found"
-return (elapsed >= 4500 * scale) ? "same" : ""
-}
-if (cur.total == 0 && cur.dataN == 0)
-return (elapsed >= ((IsObject(pre) && pre.ok && pre.total == 0) ? 1000 : 500) * scale) ? "none" : ""
-return ""
+Log("F1   CSMS 청약 내역 '조회' 누름 - 결과는 보지 않음(사용자 2026-11-09)")
+return { state: "done", why: "" }
 }
 ContactCardPick(titles, links) {
 out := { phone: "", why: "", titleN: titles.Length, linkN: links.Length, pairN: 0 }
@@ -6690,19 +6627,6 @@ return out
 }
 out.phone := perTitle[1].num
 return out
-}
-CsmsSubTotal(texts) {
-for tx in texts
-if RegExMatch(tx.t, "^총\s*(\d+)\s*건$", &m)
-return Integer(m[1])
-for tx in texts {
-if (tx.t != "총")
-continue
-for nx in texts
-if (RegExMatch(nx.t, "^\d+$") && Abs(nx.cy - tx.cy) <= 6 && nx.x >= tx.x + tx.w - 2 && nx.x <= tx.x + tx.w + 40)
-return Integer(nx.t)
-}
-return -1
 }
 CsmsPickRow(targetHwnd, phoneNum, mode, w := 0) {
 global IsMacroRunning

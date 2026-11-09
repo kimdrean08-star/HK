@@ -100,7 +100,7 @@ OnError(HandleGlobalError)
 ;  - 0.4.0 (사용자 2026-11-06 'Shift+F1을 메인 창으로 등록된 곳에서 누르면 메인 창 내용 수집 + CSMS 입력까지, CSMS 창에서 시작하면 CSMS 창을 수집만'):
 ;    실행 파일만 (Shift+F1: 상담 크롬 창의 CSMS 탭이 앞이면 조회 없이 화면의 CSMS 결과만 읽어 HUD CSMS·주소 줄 - ShiftF1CsmsRead / 그 밖은 지금 Shift+F1) - 라이브러리는 0.0.1 그대로
 ;  - 0.5.0 (사용자 2026-11-06 'CSMS 조회 내역이 없을 때 다른 탭에서 하나 더 조회'): 실행 파일만 (F1·Shift+F1 메인 길 CSMS 계약자·실사용자 모두 결과 없음 ->
-;    하단 '구독 청약 내역조회'에서 등록일자 2026.01.01~·휴대폰번호(계약자)로 조회 - n건이면 그 화면, 0건이면 1번 탭, 못 하면 CSMS에 두고 안내 - CsmsSubscribeLookup
+;    하단 '구독 청약 내역조회'에서 등록일자 2026.01.01~·휴대폰번호(계약자)로 조회 - 못 하면 CSMS에 두고 안내 - CsmsSubscribeLookup / 0.7.0부터 결과는 보지 않음(아래)
 ;    / 0.4.0 점검 고침: Shift+F1 CSMS 읽기 고객 여러 명이면 고른 줄만·F1 시작 때 생년월일도 지움·두 번 읽기 비교에 휴대폰번호) - 라이브러리는 0.0.1 그대로
 ;  - 0.6.0 (사용자 2026-11-06 '설정 창 하나로 모든 설정 · 파일은 딱 2개 · 이제 설정.txt는 없는 파일'): 실행 파일 + 라이브러리 0.1.0 (두 파일 함께)
 ;    · 통합 설정 창 7탭(화면·동작·제품매핑·증상·이력셋·발송문구·창 등록 - [파트 5-1]) / 작은 HUD 설정 창을 없애고 HUD 우클릭·물결 메뉴 [F9]가 이 창을 엶
@@ -109,10 +109,13 @@ OnError(HandleGlobalError)
 ;  - 0.6.1 (사용자 선택 2026-11-09 '잠깐 기다렸다 다시 확인' - 업무 PC 오류 파일 2026-11-09 09:01:53 청약 탭 누르기 직전 앞 창 0 멈춤): 실행 파일 + 라이브러리 0.1.1 (두 파일 함께)
 ;    · 라이브러리 SafeClick: 누르기 전·뒤 앞 창이 '없음'이면 최대 0.5초 x 대기배율 기다려 다시 확인 (크롬이 다시 앞이면 계속) + 로그 'CLICK 앞 창 없음(0) -> …'
 ;    · StopForFocusLost: 앞 창이 0이면 기록 '앞 창 없음(앞 창 0)' (예전 '알 수 없음' - 이름을 못 읽은 창과 구별)
+;  - 0.7.0 (사용자 2026-11-09 '청약 정보 조회까지만 하고 다른 거는 하지 말자 … 조회만 하고 뜨는지 안 뜨는지까지는 하지 마' - 업무 PC 오류 파일 2026-11-09 11:31:21
+;    '조회' 뒤 결과를 가리지 못함 멈춤): 실행 파일만 (청약 내역조회는 '조회'를 누르면 바로 끝 - 결과 판정·n건 안내·0건이면 1번 탭 이동을 뺌, 화면은 CSMS 청약 화면 그대로)
+;    - 라이브러리는 0.1.1 그대로
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk·HK_lib.ahk를 함께 만듦 - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘)
-global ScriptVersion        := "0.6.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.7.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
 global HKLibWant            := "0.1.1"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
@@ -2964,40 +2967,28 @@ class FlowScan {
         this.Keep("ScanContactCardPhone", { ok: true, found: (r.phone != ""), why: r.why, titleN: r.titleN, linkN: r.linkN, pairN: r.pairN })
         return r
     }
-    ; [CSMS '구독 청약 내역조회' 화면 읽기] 0.5.0 (사용자 2026-11-06 - CSMS 조회가 계약자·실사용자 모두 결과 없음일 때 추가 조회) - 한 번 읽어 판정 (클릭·입력 없음)
+    ; [CSMS '구독 청약 내역조회' 화면 읽기] 0.5.0 (사용자 2026-11-06 - CSMS 조회가 계약자·실사용자 모두 결과 없음일 때 추가 조회) - 한 번 읽음 (클릭·입력 없음)
+    ;  - 0.7.0 (사용자 2026-11-09 '조회만 하고 뜨는지 안 뜨는지까지는 하지 마'): 결과(건수·결과 칸)는 읽지 않음 - 탭·칸·'조회' 단추만
     ;  - 업무 PC 실측 2026-11-06 14:46~15:00 (uia_test F10·Ctrl+F9 - scratchpad measure_050):
     ;    · 하단 탭 줄 (MuiTab role=tab, 창 기준 y 1008): '고객 통합 관리' @7,1008 127x32 / '구독 청약 내역조회'(10자) @131,1008 149x32 - SelectionItem, 선택 상태 노출
     ;    · 등록일자: 글 '등록일자' @1057,234 / 같은 줄 오른쪽 편집칸 2개 - 이름 'YYYY.MM.DD' (시작 @1125,225 93x32 · 끝 @1240,225) 값 '****.**.**' (점 꼴) - 시작 = 가장 왼쪽
     ;    · 휴대폰번호(계약자): 글 '휴대폰번호(계약자)' @1103,375 54x28 / 같은 줄 오른쪽 첫 편집칸 이름 '입력하세요'(마침표 없음 - CSMS 고객 통합 관리는 '입력하세요.') @1183,380
     ;    · '조회' 단추 [50000] @1830,251 56x32 (Invoke) / 왼쪽 '초기화' @1761,251 - 이름이 정확히 '조회'인 단추만
-    ;    · 결과 건수: 글 '총' @135,539 · 숫자 @151,539 · '건' @160,539 (따로 된 글 셋 - 결과 없음·있음 둘 다) / 결과 줄 = 'rg-data-cell' 표 칸 (결과 없음 화면에는 0개)
+    ;    · (참고 - 0.7.0부터 읽지 않음) 결과 건수: 글 '총'·숫자·'건' 따로 된 글 셋 @135~160,539 / 결과 줄 = 'rg-data-cell' 표 칸 (결과 없음 화면에는 0개)
     ;    · 앞에 있는 하단 탭 화면만 읽힘 (다른 탭 화면의 칸은 화면 읽기에 없음 - 실측)
-    ;  - 반환 { ok, tab(청약 탭), tabSel, mainTab('고객 통합 관리' 탭), date(등록일자 시작 칸), phoneIn(휴대폰번호(계약자) 칸), btn('조회' - 정확히 1개일 때), btnN
-    ;          , total('총 N 건'의 N - 못 읽으면 -1), dataN(결과 칸 수) } - 못 찾은 칸은 0
-    ;  - sig: 결과 칸 글자를 이은 서명 (조회 전과 비교 - 메모리만, 결과·Keep·로그에 넣지 않음 - 고객 글자가 듦)
-    ;  - 짐작: '총' 숫자 글이 2자리 이상이어도 같은 글 하나 (실측은 1자리) / 결과 줄이 화면 아래로 많아도 화면 밖 칸까지 읽혀 0개가 아님 (Ctrl+F9 화면 밖 표 칸 실측)
-    static ScanCsmsSubscribe(chromeHwnd, &sig := "", phone := "") {   ; phone: 점검 v50-s1 - 결과 칸에 이 번호(숫자만)가 보이는지 (phoneHit)
-        sig := ""
-        res := { ok: false, tab: 0, tabSel: -1, mainTab: 0, date: 0, phoneIn: 0, btn: 0, btnN: 0, total: -1, dataN: 0, phoneHit: false }
-        sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50020, 50029), "CSMS청약")
+    ;  - 반환 { ok, tab(청약 탭), tabSel, mainTab('고객 통합 관리' 탭), date(등록일자 시작 칸), phoneIn(휴대폰번호(계약자) 칸), btn('조회' - 정확히 1개일 때), btnN }
+    ;    - 못 찾은 칸은 0
+    static ScanCsmsSubscribe(chromeHwnd) {
+        res := { ok: false, tab: 0, tabSel: -1, mainTab: 0, date: 0, phoneIn: 0, btn: 0, btnN: 0 }
+        sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50020), "CSMS청약")   ; (0.7.0: 결과 표 칸 50029는 읽지 않음)
         if !sc.ok
             return this.Keep("ScanCsmsSubscribe", res)
         res.ok := true
         texts := [], edits := [], btns := []
-        hitXs := [], phHdrXs := []                            ; 점검 r50-f1: 조회 번호와 같은 결과 칸의 x / '고객휴대폰전화번호' 머리글 x
         for el in sc {
             ct := el.CT
-            if (ct == 50029) {                               ; 표 칸 - 결과 칸만 셈 (글자는 서명에만)
-                if InStr(el.Cls, "rg-data-cell") {
-                    res.dataN++, sig .= Trim(el.Name) "`t"
-                    if (phone != "" && RegExReplace(el.Name, "\D") == phone)   ; (실측: 결과 칸에 전화번호꼴 칸이 4개 - 아래 열 확인)
-                        hitXs.Push(el.Rect.x)
-                } else if (InStr(el.Cls, "rg-header-cell") && Trim(el.Name) == "고객휴대폰전화번호")
-                    phHdrXs.Push(el.Rect.x)
-                continue
-            }
             nm := Trim(el.Name)
-            if (ct == 50020 && (nm == "" || StrLen(nm) > 20))   ; 라벨·건수 글만 (긴 글은 위치를 읽지 않음)
+            if (ct == 50020 && (nm == "" || StrLen(nm) > 20))   ; 라벨 글만 (긴 글은 위치를 읽지 않음)
                 continue
             rc := el.Rect
             if (rc.w <= 0 || rc.h <= 0 || el.Off)
@@ -3014,12 +3005,6 @@ class FlowScan {
             else if (ct == 50000 && nm == "조회")
                 btns.Push(rc)
         }
-        ; 점검 r50-f1: phoneHit는 계약자 휴대폰 열(머리글 '고객휴대폰전화번호'와 x가 같은 결과 칸 - 업무 PC 실측 2026-11-06 Ctrl+F9 머리글 @3895,568 100x42)만
-        ;  (전화번호꼴 칸 4개 - 고객전화번호 @3795·고객휴대폰전화번호 @3895·실사용자 쪽 @6235·6335 - 앞 결과의 실사용자 칸에 조회 번호가 보여도 바로 받지 않게)
-        for hx in hitXs
-            for gx in phHdrXs
-                if (Abs(hx - gx) <= 2)
-                    res.phoneHit := true
         if (res.tab)
             res.tabSel := UIAHelper.GetSelectedState(res.tab.ref)
         res.btnN := btns.Length
@@ -3037,7 +3022,6 @@ class FlowScan {
             else if (tx.t == "휴대폰번호(계약자)" && !res.phoneIn)
                 res.phoneIn := SameRowRight(tx, "")
         }
-        res.total := CsmsSubTotal(texts)
         return this.Keep("ScanCsmsSubscribe", res)
     }
 
@@ -9882,7 +9866,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ;  (결과 있음 = 결과가 나온 연락처 종류 / 결과 없음 = 'CSMS 결과 없음' / 연락처 종류를 못 바꿈 = 뒤에 ' · 종류 못 바꿈')
         cTail := (cState == "found") ? "CSMS " csms.kind : (cState == "none") ? "CSMS 결과 없음" : "CSMS 조회"
         ; 0.5.0 점검 r50-f3·d7·g2: 클립보드에 인입번호를 못 넣었으면(phoneClip 거짓) 따로 툴팁으로 덮지 않고, 여기서 띄우는 완료 안내 끝에 ' · 클립보드 확인'을 붙여 한 번만
-        ;  (예전: 아래 갈래 툴팁 뒤 '⚠️ [F1] 완료 - 클립보드에 전화번호 못 넣음 (클립보드 확인)'이 덮어 청약 n건·0건·아래 고객 선택 못 함 안내가 사라짐) / 첫 글자 ✅는 ⚠️로
+        ;  (예전: 아래 갈래 툴팁 뒤 '⚠️ [F1] 완료 - 클립보드에 전화번호 못 넣음 (클립보드 확인)'이 덮어 청약·아래 고객 선택 못 함 안내가 사라짐) / 첫 글자 ✅는 ⚠️로
         DoneTip(msg, ms) => Tip(phoneClip ? msg : StrReplace(msg, "✅", "⚠️", , , 1) " · 클립보드 확인", phoneClip ? ms : Max(ms, 4000))
         if (!CsmsLookupOn) {
             runResult := "완료"
@@ -9896,17 +9880,14 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             DoneTip("⚠️ [F1] 완료 - " cTail " · 종류 못 바꿈", 4000)   ; (0.6.0 T3: 직접 확인할 일이 남은 완료 -> ⚠️)
         } else if (cState == "none") {
             runResult := "완료(CSMS 결과 없음)"
-            ; 0.5.0 (사용자 2026-11-06): 계약자·실사용자 모두 결과 없음 -> 구독 청약 내역조회 결과 (CsmsSearchPhone -> CsmsSubscribeLookup, csms.sub)
-            ;  - n건: 그 화면 그대로 (사용자 '화면만 띄워 둠' - HUD는 바꾸지 않음)
-            ;  - 0건: 크롬 1번 탭(세일즈포스 상담 탭)을 앞으로 (사용자 '결과가 없으면 셀포스 탭으로 이동을 해놓자 - 어차피 그쪽에서 보통 일을 함' - F1 첫 읽기와 같은 ^1)
-            ;  - 조회 못 함: CSMS 화면 그대로 + 안내 (사용자 'CSMS에 두고 안내') - 개발 결정: 이 스크립트의 비슷한 경우('조회' 뒤 CSMS 결과 확인 못 함)가
+            ; 0.5.0 (사용자 2026-11-06): 계약자·실사용자 모두 결과 없음 -> 구독 청약 내역조회 (CsmsSearchPhone -> CsmsSubscribeLookup, csms.sub)
+            ;  - 조회함 ('done' - 0.7.0 사용자 2026-11-09 '조회만 하고 뜨는지 안 뜨는지까지는 하지 마'): '조회'를 누르고 끝 - 화면은 CSMS 청약 화면 그대로
+            ;    (예전 0.5.0~0.6.1: 결과 판정 뒤 n건이면 그 화면·0건이면 크롬 1번 탭 - 업무 PC 오류 파일 2026-11-09 11:31:21 '조회' 뒤 결과를 가리지 못함 멈춤)
+            ;  - 조회 못 함 ('조회' 누르기 전 실패): CSMS 화면 그대로 + 안내 (사용자 'CSMS에 두고 안내') - 개발 결정: 이 스크립트의 비슷한 경우('조회' 뒤 CSMS 결과 확인 못 함)가
             ;    StopMacro + 결과 '완료(…)'(오류 파일·완료 꼴 툴팁 '⚠️ [F1] 완료 - 청약 조회 못 함 - 직접 확인 (로그 확인)' - 0.6.0 T3)라 그것을 따름
             sub := (IsObject(csms) && csms.HasOwnProp("sub") && IsObject(csms.sub)) ? csms.sub : 0
-            if (sub && sub.state == "found") {
-                DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 있음", 4000)   ; (0.6.0 T10: 📋는 복사만 - 건수는 화면·로그에)
-            } else if (sub && sub.state == "none") {
-                CsmsSubToFirstTab(targetHwnd)
-                DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 없음", 3000)   ; (0.6.0 점검 C11: 낱말 'CSMS 결과 없음'으로 맞춤)
+            if (sub && sub.state == "done") {
+                DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 조회함", 3000)   ; (0.6.0 점검 C11: 낱말 'CSMS 결과 없음'으로 맞춤)
             } else if (sub && sub.state == "fail") {
                 StopMacro("구독 청약 내역조회 못 함 - " sub.why, { result: "완료(청약 조회 못 함)", step: "CSMS 청약 내역조회"
                     , done: "고객정보는 HUD에 넣었고 CSMS 조회(계약자·실사용자 모두 결과 없음)는 끝났습니다"
@@ -10074,7 +10055,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     } else
         Log("F1   CSMS 결과 없음" (out.again ? " (계약자연락처·실사용자연락처 모두)" : " (" ((mode != "") ? mode : "연락처 종류 모름") " 조회)"))
     ; [구독 청약 내역조회] 0.5.0 (사용자 2026-11-06): 계약자·실사용자 모두 결과 없음일 때만 하단 '구독 청약 내역조회' 탭에서 한 번 더 (CsmsSubscribeLookup)
-    ;  - 결과는 out.sub { state: 'found'(n건 - 그 화면 그대로) / 'none'(0건) / 'fail'(조회 못 함), n, why } -> 호출부(ExtractCustomerInfo) 안내
+    ;  - 결과는 out.sub { state: 'done'('조회' 누름 - 결과는 보지 않음, 0.7.0) / 'fail'(조회 못 함), why } -> 호출부(ExtractCustomerInfo) 안내
     ;  - 연락처 종류를 몰라 한 번만 조회한 길(again 거짓)은 하지 않음 (둘 다 결과 없음이 확실할 때만)
     if (w.state == "none" && out.again) {
         SetStep("CSMS 청약 내역조회")
@@ -10112,32 +10093,15 @@ CsmsMainTabReady(h, logHead, titleOk := 0) {
 }
 
 ; ==========================================================
-; [청약 0건 -> 1번 탭] 0.5.0 (사용자 2026-11-06) - 상담 크롬 창을 앞으로 가져와 ^1
-;  - 점검 v50-g1 (사용자 결정 2026-11-06 '그래도 옮김'): 그사이 다른 창이 앞이어도 크롬을 앞으로 가져와 옮김 (F1 첫 읽기와 같은 탭 전환) -> 창 제목이 바뀌었는지 1초 x 대기배율 확인 (못 하면 로그만 - 멈추지 않음)
-CsmsSubToFirstTab(targetHwnd) {
-    if !ActivateWin(targetHwnd) {
-        Log("F1   CSMS·청약 모두 없음 -> 상담 창을 앞으로 못 가져옴 - 탭 그대로")
-        return false
-    }
-    t0 := ""
-    try t0 := WinGetTitle("ahk_id " targetHwnd)
-    Sleep(50)
-    Send("^1")
-    if !WaitUntil(() => WinTitleChanged(targetHwnd, t0), WaitMs(1000), 50, 2) {
-        Log("F1   CSMS·청약 모두 없음 -> 1번 탭 전환 확인 못 함 (창 제목 그대로)")
-        return false
-    }
-    Log("F1   CSMS·청약 모두 없음 -> 1번 탭(상담)으로")
-    return true
-}
 ; [구독 청약 내역조회] 0.5.0 (사용자 2026-11-06 '조회 내역이 없을 때 다른 탭에서 하나 더 조회' - 실측·결정은 FlowScan.ScanCsmsSubscribe 머리)
 ;  - 언제: F1·Shift+F1 메인 길의 CSMS 조회가 계약자·실사용자 모두 결과 없음일 때 (CsmsSearchPhone 끝 - [옵션] CSMS조회가 꺼져 있으면 CsmsSearchPhone 자체를 안 함)
 ;  - 차례: ① 하단 '구독 청약 내역조회' 탭을 이름으로 찾아 SafeClick -> 선택됨 + 등록일자·휴대폰번호(계약자) 칸·'조회' 단추가 보일 때까지 (3초 x 대기배율)
 ;          ② 등록일자 시작 칸: 값(숫자만)이 이미 20260101이면 그대로 (사용자 '만약 되어있으면 그냥 조회') / 아니면 칸 누름 -> 커서 확인 -> ^a -> '2026.01.01'(점 포함 - 사용자) -> 값 확인
 ;          ③ 휴대폰번호(계약자) 칸: 누름 -> 커서 확인('입력하세요') -> ^a -> 인입번호 -> 값(숫자만) 확인
-;          ④ 조회 전 결과 읽기(건수·결과 칸 서명) -> '조회' SafeClick
-;          ⑤ 결과 판정 (CsmsSubJudge - 5초 x 대기배율): n건 = '총 N 건' N>0 + 결과 칸 1개 이상 / 0건 = N 0 + 결과 칸 0개 (자세한 것은 그 함수 머리)
-;  - 반환 { state: 'found' / 'none' / 'fail', n(건수), why(조회 못 한 이유 - 고정 낱말) } / 중지(Esc)면 state 'fail' why '중지됨'
+;          ④ '조회' 단추 다시 읽기(입력 뒤 새로 찾은 단추 - 못 읽거나 단추가 1개가 아니면 ①에서 찾은 단추 + 로그 한 줄) -> '조회' SafeClick -> 바로 끝
+;  - 0.7.0 (사용자 2026-11-09 '청약 정보 조회까지만 하고 다른 거는 하지 말자 … 조회만 하고 뜨는지 안 뜨는지까지는 하지 마'): '조회' 뒤 결과는 보지 않음
+;    (예전 ⑤ 결과 판정 5초 x 대기배율 - n건이면 그 화면·0건이면 크롬 1번 탭 - 를 뺌 / 업무 PC 오류 파일 2026-11-09 11:31:21 '결과를 가리지 못함' 멈춤) - 화면은 CSMS 청약 화면 그대로
+;  - 반환 { state: 'done'('조회' 누름) / 'fail', why(조회 못 한 이유 - 고정 낱말) } / 중지(Esc)면 state 'fail' why '중지됨'
 ;  - 로그는 고정 낱말·개수만 (번호·날짜 값 없음) / 키 입력 전 커서 확인(WaitFocus) - 판정 못 하면 입력하지 않고 'fail'
 ;  - 개발 결정: 날짜·번호 값 확인은 숫자만 비교 (서식(점·하이픈)은 화면이 바꿀 수 있음 - 짐작)
 ; ==========================================================
@@ -10145,7 +10109,7 @@ CsmsSubscribeLookup(targetHwnd, phoneNum) {
     global IsMacroRunning
     Fail(why) {
         Log("F1   CSMS 청약 내역조회 못 함 - " why)
-        return { state: "fail", n: 0, why: why }
+        return { state: "fail", why: why }
     }
     Ready(s) => (s.ok && s.tab && s.tabSel == 1 && s.date && s.phoneIn && s.btn)
     s := FlowScan.ScanCsmsSubscribe(targetHwnd)
@@ -10194,53 +10158,16 @@ CsmsSubscribeLookup(targetHwnd, phoneNum) {
     fn := "", fv := ""
     if !WaitUntil(() => (UIAHelper.GetFocused(&fn, &fv, true) && RegExReplace(fv, "\D") == phoneNum), WaitMs(1000), 50, 2)
         return IsMacroRunning ? Fail("휴대폰번호(계약자) 입력 확인 안 됨 (" ((fn == "입력하세요") ? "읽은 값 " StrLen(RegExReplace(fv, "\D")) "자리" : "커서가 휴대폰번호 칸 밖") ")") : Fail("중지됨")   ; (점검 v50-d2·r50-f2: 자리 수만 - 커서가 그 칸일 때만)
-    ; ④ 조회 전 결과 -> '조회' (점검 v50-s1: 조회 전 읽기가 실패하면 0.5초 x 대기배율 다시 읽고, 그래도 실패면 로그 - CsmsPreRead처럼)
-    preSig := ""
-    pre := FlowScan.ScanCsmsSubscribe(targetHwnd, &preSig, phoneNum)
-    if (!pre.ok) {
-        ps := ""
-        if WaitUntil(() => (pre := FlowScan.ScanCsmsSubscribe(targetHwnd, &ps, phoneNum)).ok, WaitMs(500), 100, 2)
-            preSig := ps
-        else
-            Log("F1   CSMS 청약 조회 전 읽기 실패 - 조회 전과 비교 없이 판정")
-    }
+    ; ④ '조회' (입력 뒤 화면이 다시 그려졌을 수 있어 단추를 한 번 더 읽어 새 단추를 누름 - 못 읽거나 못 찾으면 ①의 단추 / 0.5.0부터 같음)
+    pre := FlowScan.ScanCsmsSubscribe(targetHwnd)
     btn := (pre.ok && pre.btn) ? pre.btn : s.btn
+    if !(pre.ok && pre.btn)   ; 0.7.0 점검 K2: 다시 읽기 실패·단추가 1개가 아님 -> 동작은 그대로(처음 단추) + 로그 한 줄 (고정 낱말·개수만)
+        Log("F1   CSMS 청약 '조회' 전 다시 읽기 " (pre.ok ? "단추 " pre.btnN "개" : "실패") " - 처음 찾은 단추로 누름")
     if !SafeClick(btn, 50)
         return Fail("중지됨")
-    ; ⑤ 결과 판정
-    t0 := A_TickCount, st := "", cur := 0, curSig := ""
-    Judge() {
-        cs := ""
-        cur := FlowScan.ScanCsmsSubscribe(targetHwnd, &cs, phoneNum)
-        curSig := cs
-        st := CsmsSubJudge(cur, curSig, pre, preSig, A_TickCount - t0, WaitScale)
-        return (st != "") ? 1 : 0
-    }
-    if !WaitUntil(Judge, WaitMs(5000), 100, 3)
-        return IsMacroRunning ? Fail("'조회' 뒤 결과를 가리지 못함 (건수 " (IsObject(cur) ? cur.total : -1) " · 결과 칸 " (IsObject(cur) ? cur.dataN : 0) "개)") : Fail("중지됨")
-    Log("F1   CSMS 청약 내역조회 결과 " ((st != "none") ? cur.total "건" : "없음 (0건)") " (결과 칸 " cur.dataN "개)" ((st == "same") ? " · 조회 전과 같음" : ""))   ; (점검 v50-s1 꼬리)
-    return { state: (st == "same") ? "found" : st, n: cur.total, why: "" }
-}
-
-; [청약 결과 판정] 0.5.0 - 지금 읽기(cur·curSig)·조회 전 읽기(pre·preSig)·'조회' 뒤 지난 ms·대기배율 -> 'found' / 'none' / "" (아직 - 계속 봄) (순수 함수 - t5)
-;  - 판정 기준 (결과 없음·있음 Ctrl+F9 비교 - 업무 PC 실측 2026-11-06): '총 N 건' 글의 N과 결과 칸('rg-data-cell') 수가 서로 맞을 때만
-;    · n건: N > 0 + 결과 칸 1개 이상 + (조회 전과 결과 칸 글자가 다름 / 같으면 아래 점검 v50-s1 규칙 - 같은 고객을 다시 조회한 경우)
-;    · 0건: N 0 + 결과 칸 0개 + 0.5초 x 대기배율 지남 (조회 전이 이미 0건이면 1초 - CSMS 결과 없음 규칙(7.8.0)과 같게: 결과가 그려지기 전 화면을 잘못 보지 않게)
-;    · N과 결과 칸이 안 맞거나 건수를 못 읽으면 "" (그리는 중으로 봄 - 한도를 넘기면 호출부가 '결과를 가리지 못함')
-;  - 짐작: 조회 뒤 결과를 그리는 동안 건수 글과 결과 칸이 잠깐 안 맞을 수 있음 (실측은 다 그린 뒤 화면만)
-;  - 점검 v50-s1: 결과 칸이 조회 전과 같으면(같은 고객 다시 조회·아직 옛 결과) 결과 칸에 조회 번호가 보일 때만(phoneHit) 바로 받고,
-;    아니면 4.5초 x 대기배율(호출부 한도 5초보다 조금 앞)에 'same'(받음 - 로그 꼬리 '조회 전과 같음') / 예전: 1.5초 뒤 받음
-CsmsSubJudge(cur, curSig, pre, preSig, elapsed, scale) {
-    if (!IsObject(cur) || !cur.ok || cur.total < 0)
-        return ""
-    if (cur.total > 0 && cur.dataN > 0) {
-        if (!IsObject(pre) || !pre.ok || curSig != preSig || (cur.HasOwnProp("phoneHit") && cur.phoneHit))
-            return "found"
-        return (elapsed >= 4500 * scale) ? "same" : ""
-    }
-    if (cur.total == 0 && cur.dataN == 0)
-        return (elapsed >= ((IsObject(pre) && pre.ok && pre.total == 0) ? 1000 : 500) * scale) ? "none" : ""
-    return ""
+    ; 0.7.0 (사용자 2026-11-09): 여기서 끝 - 결과(건수·결과 줄)는 보지 않고 화면도 옮기지 않음
+    Log("F1   CSMS 청약 내역 '조회' 누름 - 결과는 보지 않음(사용자 2026-11-09)")
+    return { state: "done", why: "" }
 }
 
 ; [연락처 카드 '전화번호1' 짝 고르기] 0.5.0 D - 제목 [{ x, y, w, h, cx, cy }]·링크 [{ …, num(숫자만) }] -> { phone, why, titleN, linkN, pairN } (순수 함수 - t5)
@@ -10296,21 +10223,6 @@ ContactCardPick(titles, links) {
     return out
 }
 
-; [청약 결과 건수] 0.5.0 - 글 목록 [{ t, x, y, w, h, cy }] -> '총 N 건'의 N (못 찾으면 -1) (순수 함수 - t3)
-;  - 한 글 '총 3 건'·'총 3건' 또는 따로 된 글 '총' + 바로 오른쪽(40px 안·같은 줄) 숫자 글 (실측: '총'·숫자·'건' 셋 - ScanCsmsSubscribe 머리)
-CsmsSubTotal(texts) {
-    for tx in texts
-        if RegExMatch(tx.t, "^총\s*(\d+)\s*건$", &m)
-            return Integer(m[1])
-    for tx in texts {
-        if (tx.t != "총")
-            continue
-        for nx in texts
-            if (RegExMatch(nx.t, "^\d+$") && Abs(nx.cy - tx.cy) <= 6 && nx.x >= tx.x + tx.w - 2 && nx.x <= tx.x + tx.w + 40)
-                return Integer(nx.t)
-    }
-    return -1
-}
 ; ==========================================================
 ; [생년월일 있는 고객 줄 고르기] 0.5.0 C (사용자 2026-11-06 'CSMS 조회할 때 생년월일이 없는 계약권이 나올 경우 그 밑에 있는 걸로 옮겨줘
 ;   - 밑에 있는 걸 조회해서 변수를 등록하기는 했는데 그 위에 있는 것에 선택이 되어 있어 - 선택을 생년월일이 있는 걸로 해 줘')

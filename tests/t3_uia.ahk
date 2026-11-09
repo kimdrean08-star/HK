@@ -838,7 +838,7 @@ NextScan := FS([], -1)
 cd := FlowScan.ScanContactCardPhone(1)
 Check("CD5-4 화면 읽기 실패 -> ok 거짓 · 이유 '화면 읽기 실패'", !cd.ok && cd.why == "화면 읽기 실패", cd.why)
 ; 0.5.0 '구독 청약 내역조회' 화면 읽기 (업무 PC 실측 2026-11-06 자리 그대로 - FlowScan.ScanCsmsSubscribe 머리)
-SubScreen(opt := 0) {   ; opt: { total: "3" / "" = 건수 글 없음, single: '총 N 건' 한 글, data: 결과 칸 수, noTab, focus }
+SubScreen(opt := 0) {   ; opt: { total: "3" / "" = 건수 글 없음, single: '총 N 건' 한 글, data: 결과 칸 수, noTab, focus } (0.7.0: 건수·결과 칸은 청약 읽기가 보지 않음 - F2 SB-4·흉내 화면용)
     O(k, d) => (IsObject(opt) && opt.HasOwnProp(k)) ? opt.%k% : d
     a := [FE("고객 통합 관리", 50019, 7, 1008, 127, 32)]
     if !O("noTab", false)
@@ -853,38 +853,26 @@ SubScreen(opt := 0) {   ; opt: { total: "3" / "" = 건수 글 없음, single: '�
         a.Push(FE("총 " t " 건", 50020, 135, 539, 40, 16))
     else if (t != "")
         a.Push(FE("총", 50020, 135, 539, 17, 16), FE(t, 50020, 151, 539, 10, 16), FE("건", 50020, 160, 539, 13, 16))
-    if (O("cPhone", "") != "" || O("uPhone", "") != "") {   ; 점검 r50-f1: 결과 줄 번호 열 (업무 PC 실측 Ctrl+F9 머리글 '고객휴대폰전화번호' @3895,568 / 실사용자 쪽 @6335)
-        a.Push(FE("고객휴대폰전화번호", 50029, 3895, 568, 100, 42, false, "rg-header-cell rg-header"), FE("실사용자휴대폰전화번호", 50029, 6335, 568, 100, 42, false, "rg-header-cell rg-header"))
-        a.Push(FE(O("cPhone", ""), 50029, 3895, 610, 100, 38, false, "rg-data-cell rg-data-readonly-cell"), FE(O("uPhone", ""), 50029, 6335, 610, 100, 38, false, "rg-data-cell rg-data-readonly-cell"))
-    }
     Loop O("data", 3)
         a.Push(FE("2025110" A_Index, 50029, 75, 610 + (A_Index - 1) * 38, 100, 38, false, (O("focus", false) && A_Index == 1) ? "rg-data-cell rg-focused-cell" : "rg-data-cell rg-data-readonly-cell"))
     return a
 }
-sgS := ""
 NextScan := FS(SubScreen())
-u := FlowScan.ScanCsmsSubscribe(1, &sgS)
-Check("SB-1 청약 화면: 탭(131)·선택·고객 통합 관리 탭(7) / 등록일자 시작 칸(왼쪽 1125) / 휴대폰번호(계약자) 오른쪽 첫 칸(1183) / '조회'만(초기화 아님) / 총 3건·결과 칸 3",
-    u.ok && u.tab.x == 131 && u.tabSel == 1 && u.mainTab.x == 7 && u.date.x == 1125 && u.phoneIn.x == 1183 && u.btn.x == 1830 && u.btnN == 1 && u.total == 3 && u.dataN == 3
-    , u.date.x "/" u.phoneIn.x "/" u.total "/" u.dataN)
-Check("SB-1b 결과 칸 서명은 메모리만 (결정 읽기에 없음 - 고객 글자) / 결정 읽기 이름", sgS != "" && FlowScan.kept.name == "ScanCsmsSubscribe" && !FlowScan.kept.res.HasOwnProp("sig"))
-Check("SB-1c 점검 v50-s1: 번호를 안 넘기면 phoneHit 없음", !u.HasOwnProp("phoneHit") || !u.phoneHit)
-NextScan := FS(SubScreen({ cPhone: "010-1111-2222", uPhone: "010-3333-4444" }))
-u := FlowScan.ScanCsmsSubscribe(1, &sgS, "01011112222")
-Check("SB-1d 점검 v50-s1·r50-f1: 계약자 휴대폰 열('고객휴대폰전화번호' 머리글과 x가 같은 결과 칸)에 조회 번호 -> phoneHit (결정 읽기에는 참거짓만)", u.phoneHit && FlowScan.kept.res.phoneHit == 1)
-NextScan := FS(SubScreen({ cPhone: "010-1111-2222", uPhone: "010-3333-4444" }))
-u := FlowScan.ScanCsmsSubscribe(1, &sgS, "01033334444")
-Check("SB-1e 점검 r50-f1: 실사용자 열에만 조회 번호 (앞 결과의 실사용자 칸) -> phoneHit 거짓", !u.phoneHit)
-NextScan := FS(SubScreen())
-u := FlowScan.ScanCsmsSubscribe(1, &sgS, "20251102")
-Check("SB-1f 점검 r50-f1: 번호 열 머리글이 없으면 다른 결과 칸 글자가 같아도 phoneHit 거짓", !u.phoneHit)
+UIAHelper.DefineProp("CondCT", { Call: CondSpy })
+CondTypes := ""
+u := FlowScan.ScanCsmsSubscribe(1)
+UIAHelper.DefineProp("CondCT", { Call: (cls, types*) => 1 })
+Check("SB-1 청약 화면: 탭(131)·선택·고객 통합 관리 탭(7) / 등록일자 시작 칸(왼쪽 1125) / 휴대폰번호(계약자) 오른쪽 첫 칸(1183) / '조회'만(초기화 아님)",
+    u.ok && u.tab.x == 131 && u.tabSel == 1 && u.mainTab.x == 7 && u.date.x == 1125 && u.phoneIn.x == 1183 && u.btn.x == 1830 && u.btnN == 1
+    , u.date.x "/" u.phoneIn.x "/" u.btnN)
+sb1b := (u.HasOwnProp("total") || u.HasOwnProp("dataN") || u.HasOwnProp("phoneHit") ? 1 : 0) "|" ((FlowScan.kept.name == "ScanCsmsSubscribe" && !FlowScan.kept.res.HasOwnProp("total")) ? 1 : 0) "|" CondTypes
+Check("SB-1b 0.7.0: 결과(건수·결과 칸·번호 보임)는 읽지 않음 - 반환·결정 읽기에 없음 / 결과 표 칸(50029)은 화면 읽기 조건에서 뺌 / 결정 읽기 이름"
+    , sb1b == "0|1|50019,50004,50000,50020", sb1b)
 NextScan := FS(SubScreen({ total: "0", data: 0 }))
-u := FlowScan.ScanCsmsSubscribe(1, &sgS)
-Check("SB-2 결과 없음 화면: 총 0건·결과 칸 0·서명 빈 값", u.total == 0 && u.dataN == 0 && sgS == "")
-NextScan := FS(SubScreen({ total: "12", single: true }))
-u := FlowScan.ScanCsmsSubscribe(1, &sgS)
-Check("SB-3 '총 12 건' 한 글도 읽음 / 건수 글 없음 -> -1 / 청약 탭 없음 -> 0", u.total == 12 && CsmsSubTotal([{ t: "청약 목록", x: 0, y: 0, w: 10, h: 10, cy: 5 }]) == -1
-    && (NextScan := FS(SubScreen({ noTab: true })), FlowScan.ScanCsmsSubscribe(1).tab == 0))
+u := FlowScan.ScanCsmsSubscribe(1)
+Check("SB-2 결과 없음 화면도 칸·단추를 똑같이 찾음", u.ok && u.date.x == 1125 && u.phoneIn.x == 1183 && u.btn.x == 1830)
+NextScan := FS(SubScreen({ noTab: true }))
+Check("SB-3 청약 탭 없음 -> 0 / 화면 읽기 실패 -> ok 거짓", FlowScan.ScanCsmsSubscribe(1).tab == 0 && (NextScan := FS([], -1), !FlowScan.ScanCsmsSubscribe(1).ok))
 NextScan := FS(SubScreen({ focus: true }))
 k := FlowScan.ScanCsmsContracts(1)
 Check("SB-4 F2가 청약 화면 하이라이트(결과 칸 rg-focused-cell)에서 눌려도 계약 목록으로 보지 않음 ('고객 계약 목록' 글 없음)", !k.list && k.cons.Length == 0 && k.hiIn == 0, k.list " " k.cons.Length " " k.hiIn)
