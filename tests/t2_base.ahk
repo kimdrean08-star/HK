@@ -12,9 +12,11 @@ global WaitLog := [], MacroName := "", MacroStep := ""   ; 최적화 GAP-5: 붙�
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 Check(name, ok) => P((ok ? "통과 " : "실패 ") name)
 Log(msg, rawTail := "") {
-    global WaitLog
+    global WaitLog, ClickLog
     if InStr(msg, "WAIT ")
         WaitLog.Push(msg rawTail)
+    if (SubStr(msg, 1, 6) == "CLICK ")
+        ClickLog.Push(msg)
     P("   [로그] " msg rawTail)
 }
 FakeToolTip(*) => 0
@@ -106,13 +108,35 @@ RunFocus(mode, want := "Search", wantCt := 50004, scale := 1.0) {
     return { r: r, ms: ms, info: info }
 }
 ; ---- SafeClick 가짜 ----
+; 0.6.1 (라이브러리 0.1.1): 앞 창 차례 FakeSeq = [{ t: 시작 뒤 ms, h: 창 }] (시간이 지나면 다음 창 - 0 = 앞 창 없음) / FakeExeOf: 창 -> 프로그램 이름 ("" = 이름 못 읽음 -> 오류)
+global FakeSeq := 0, FakeSeqStart := 0, FakeExeOf := Map(), ClickLog := []
 FakeWinActive(t := "") {
-    global FakeActive, FakeAfterClick
+    global FakeActive, FakeAfterClick, FakeSeq, FakeSeqStart
+    cur := FakeActive
+    if IsObject(FakeSeq) {
+        el := A_TickCount - FakeSeqStart
+        for st in FakeSeq
+            if (st.t <= el)
+                cur := st.h
+    }
     if (t == "A")
-        return FakeActive
-    return (FakeAfterClick ? 0 : (t == "ahk_id " FakeActive) ? FakeActive : 0)
+        return cur
+    if (FakeAfterClick && !IsObject(FakeSeq))
+        return 0
+    return (t == "ahk_id " cur && cur) ? cur : 0
 }
-FakeProcName(t) => FakeExe
+FakeProcName(t) {
+    global FakeExe, FakeExeOf
+    h := Integer(RegExReplace(t, "\D"))
+    if (!h)
+        throw TargetError("창 없음")
+    if FakeExeOf.Has(h) {
+        if (FakeExeOf[h] == "")
+            throw TargetError("이름 못 읽음 (닫힌 창 흉내)")
+        return FakeExeOf[h]
+    }
+    return FakeExe
+}
 IsBrowserExe(name) => (name = "chrome.exe")
 FakeClick(el, x, y, &why) {
     global FakeClickHow, Calls
@@ -122,7 +146,7 @@ FakeClick(el, x, y, &why) {
     return FakeClickHow
 }
 StopForBgClickFail(target, why) => Calls.Push("BgFail:" why)
-StopForFocusLost(h, before := false) => Calls.Push("FocusLost:" (before ? "전" : "뒤"))
+StopForFocusLost(h, before := false) => Calls.Push("FocusLost:" (before ? "전" : "뒤") "#" h)
 RunClick(name, target, postWait := 50) {
     global Calls, IsMacroRunning
     Calls := [], IsMacroRunning := true
@@ -222,6 +246,44 @@ FakeExe := "chrome.exe", FakeAfterClick := 1
 r := RunClick("누른 뒤 앞 창 바뀜", el, 10)
 Check("누른 뒤 다른 창 -> 포커스 잃음(뒤)", r.r == false && InStr(r.calls, "FocusLost:뒤"))
 FakeAfterClick := 0
+; 0.6.1 (사용자 선택 2026-11-09 '잠깐 기다렸다 다시 확인' - 라이브러리 0.1.1): 앞 창 '없음'(0·이름 못 읽음)이면 최대 0.5초 x 대기배율 기다려 다시 판정
+SeqClick(name, seq, postWait := 50) {
+    global FakeSeq, FakeSeqStart, ClickLog
+    ClickLog := [], FakeSeq := seq, FakeSeqStart := A_TickCount
+    r := RunClick(name, el, postWait)
+    FakeSeq := 0
+    r.log := ClickLog.Length ? ClickLog[1] : ""
+    r.logN := ClickLog.Length
+    P("   -> 로그 " r.logN "줄: " r.log)
+    return r
+}
+LogMs(s) => RegExMatch(s, "-> (\d+)ms", &m) ? Integer(m[1]) : -1
+FakeExeOf := Map(200, "EXCEL.EXE", 300, "")
+r := SeqClick("앞 창 0 -> 120ms 뒤 크롬", [{ t: 0, h: 0 }, { t: 120, h: 100 }])
+Check("0.6.1 누르기 전 앞 창 0 -> 크롬이 다시 앞(약 120ms) -> 그대로 누름 + 로그 한 줄 'CLICK 앞 창 없음(0) -> …ms 뒤 크롬 다시 앞 - 계속'"
+    , r.r == true && InStr(r.calls, "Click:777@25,40") && !InStr(r.calls, "FocusLost") && r.logN == 1 && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 뒤 크롬 다시 앞 - 계속$") && LogMs(r.log) >= 100 && LogMs(r.log) < 400)
+r := SeqClick("앞 창 0이 계속", [{ t: 0, h: 0 }])
+Check("  0.5초 넘게 앞 창 0 -> 누르지 않고 멈춤 (StopForFocusLost(0, 전)) + 로그 'CLICK 앞 창 없음(0) -> …ms 동안 없음 - 멈춤'"
+    , r.r == false && !InStr(r.calls, "Click:") && InStr(r.calls, "FocusLost:전#0") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 동안 없음 - 멈춤$") && r.ms >= 480 && r.ms < 900)
+WaitScale := 2.0
+r := SeqClick("대기배율 2.0 - 앞 창 0이 계속", [{ t: 0, h: 0 }])
+WaitScale := 1.0
+Check("  대기배율 2.0 -> 약 1초 기다림 (WaitMs(500))", r.r == false && r.ms >= 950 && r.ms < 1500)
+r := SeqClick("처음부터 엑셀", [{ t: 0, h: 200 }])
+Check("  처음부터 다른 프로그램(엑셀)이 앞 -> 기다리지 않고 바로 멈춤 (로그 없음 - 예전과 같음)", r.r == false && InStr(r.calls, "FocusLost:전#200") && r.logN == 0 && r.ms < 60)
+r := SeqClick("앞 창 0 -> 80ms 뒤 엑셀", [{ t: 0, h: 0 }, { t: 80, h: 200 }])
+Check("  앞 창 0 -> 다른 프로그램이 앞 -> 멈춤 + 로그 '… -> …ms 뒤 다른 창(EXCEL.EXE) - 멈춤' (창 제목 없음)"
+    , r.r == false && !InStr(r.calls, "Click:") && InStr(r.calls, "FocusLost:전#200") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 뒤 다른 창\(EXCEL\.EXE\) - 멈춤$"))
+r := SeqClick("이름 못 읽는 창 -> 크롬", [{ t: 0, h: 300 }, { t: 100, h: 100 }])
+Check("  이름을 못 읽는 창(방금 닫힌 창) -> '앞 창 없음(이름 못 읽음)'으로 기다려 크롬이면 누름", r.r == true && RegExMatch(r.log, "^CLICK 앞 창 없음\(이름 못 읽음\) -> \d+ms 뒤 크롬 다시 앞 - 계속$"))
+r := SeqClick("누른 뒤 앞 창 0 -> 크롬 다시 앞", [{ t: 0, h: 100 }, { t: 30, h: 0 }, { t: 250, h: 100 }], 60)
+Check("  누른 뒤 앞 창 0 -> 누르기 전 크롬이 다시 앞 -> 통과 + 로그 'CLICK 누른 뒤 앞 창 없음(0) -> …ms 뒤 크롬 다시 앞 - 계속'"
+    , r.r == true && InStr(r.calls, "Click:777") && !InStr(r.calls, "FocusLost") && RegExMatch(r.log, "^CLICK 누른 뒤 앞 창 없음\(0\) -> \d+ms 뒤 크롬 다시 앞 - 계속$"))
+r := SeqClick("누른 뒤 앞 창 0 -> 엑셀", [{ t: 0, h: 100 }, { t: 30, h: 0 }, { t: 150, h: 200 }], 60)
+Check("  누른 뒤 앞 창 0 -> 다른 프로그램 -> 지금처럼 멈춤(뒤) + 로그 '… 뒤 다른 창(EXCEL.EXE) - 멈춤'", r.r == false && InStr(r.calls, "FocusLost:뒤#200") && InStr(r.log, "CLICK 누른 뒤 앞 창 없음(0) -> ") && InStr(r.log, "뒤 다른 창(EXCEL.EXE) - 멈춤"))
+r := SeqClick("누른 뒤 앞 창 0이 계속", [{ t: 0, h: 100 }, { t: 30, h: 0 }], 60)
+Check("  누른 뒤 0.5초 넘게 앞 창 0 -> 멈춤(뒤, 앞 창 0) + 로그 '… 동안 없음 - 멈춤'", r.r == false && InStr(r.calls, "FocusLost:뒤#0") && InStr(r.log, "동안 없음 - 멈춤"))
+FakeExeOf := Map()
 IsMacroRunning := false
 Check("실행 중 아님 -> false", SafeClick(el) == false)
 

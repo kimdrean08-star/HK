@@ -7,6 +7,7 @@
 ;    -> 툴팁·멈춤 안내·로그를 고쳐도 HK.ahk만 옮기면 됨 (이 파일은 L3~L7·조건 대기를 고칠 때만 판을 올림)
 ;  - 0.0.1 (2026-11-02 사용자 '0.0.1부터 다시'): 7.5.0과 내용 같음 - 판 번호만 새로 시작 (실행 파일과 함께 0.0.1)
 ;  - 0.1.0 (2026-11-06 사용자 '설정 창 하나로 모든 설정' - 실행 파일 0.6.0): L7 ConfigFile이 파일 경로 대신 원본 함수(srcFn)를 받음 + 설정 값 한 줄 바꾸기 IniTextEncode/Decode
+;  - 0.1.1 (2026-11-09 사용자 선택 '잠깐 기다렸다 다시 확인' - 실행 파일 0.6.1): L5 SafeClick이 앞 창 '없음'(0·이름 못 읽음)이면 최대 0.5초 기다려 다시 확인 (ClickFrontExe·ClickFrontWait)
 ;  - 화면 요소 이름·실측 위치·업무 규칙·흐름·팝업·HUD·단축키는 실행 파일(HK.ahk)에 둠
 ;  - 혼자 실행하지 않음: 실행 파일이 맨 위에서 #Include로 불러옴 (이 파일 맨 위 코드는 그 #Include 줄 자리에서 실행됨)
 ;  - Ctrl+F: '## [라이브러리 L' 로 구역 이동 (L1 조건 대기·대기배율 / L2 고객 정보 가림 / L3 키·클립보드·붙여넣기·커서 / L4 창·파일·글자
@@ -25,7 +26,7 @@
 ;    / 아래 전역에 실행 파일에서 'global 이름 := 값'을 다시 쓰지 않음 (오류 없이 나중 값이 조용히 이김 - 개발 PC 시험 2026-10-23 t12)
 ;  - 단축키·#HotIf·타이머 시작 코드를 두지 않음 (맨 위 실행 코드는 판·인코딩 점검·전역 초기값·GroupAdd뿐)
 ; ==========================================================
-global HKLibVersion := "0.1.0"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
+global HKLibVersion := "0.1.1"   ; 이 라이브러리의 판 - 이 파일을 고치면 올리고, 실행 파일 HKLibWant도 같은 값으로 올림 (오류 파일 머리·시작 로그·시작 툴팁에 찍힘)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일도 따로 점검 (두 파일은 따로 저장되므로 - 원자료 notes base) ----------
 ;  - ANSI로 저장하면 한글이 깨져 화면 요소 이름 비교가 모두 실패 -> 원인을 알리고 끝냄 (실행 파일의 판 확인보다 먼저 돎)
@@ -557,6 +558,12 @@ BindAction(fn, args*) => (*) => fn(args*)
 ;  - 누를 점: 요소 가운데(TargetPoint) - 요소 안쪽 고르기(UIAHelper.InnerTarget)에만 씀 (안쪽에 체크·라디오가 있는 칸 - 추천 행)
 ;    (7.1.0 2026-10-26 - 필요 없는 로직 정리: 점을 따로 넘기는 x·y 인자를 뺌 - 넘기는 곳이 없음, 추천 행도 7.0.3부터 가운데)
 ;  - 앞 창 확인 (c20 두기): 누르기 전에 앞 창이 크롬이 아니면 / 누른 뒤 다른 창이 앞으로 나오면 -> 포커스 잃음 멈춤 (뒤따르는 키 입력이 그 창에 들어가지 않게)
+;  - 0.1.1 (사용자 선택 2026-11-09 '잠깐 기다렸다 다시 확인' - 업무 PC 오류 파일 2026-11-09 09:01:53: 청약 탭 누르기 직전 WinActive("A") 0 -> 멈춤):
+;    · 앞 창이 '없음'(0 또는 프로그램 이름을 못 읽음 - 방금 닫힌 창)이면 최대 0.5초 x 대기배율(WaitMs(500)) 기다려 다시 판정 (ClickFrontWait)
+;      -> 크롬이 다시 앞이면 그대로 누름 / 다른 프로그램이면 지금처럼 멈춤 / 끝까지 없으면 멈춤 (StopForFocusLost(0, true))
+;    · 누른 뒤 앞 창이 '없음'이면 같은 방식으로 최대 0.5초 기다려 누르기 전 크롬이 다시 앞인지 봄 (아니면 지금처럼 멈춤)
+;    · 앞 창이 크롬이 아닌 다른 프로그램으로 바로 읽히면 기다리지 않고 지금처럼 바로 멈춤 / 키 입력은 크롬이 앞일 때만 (그대로)
+;    · 기다린 때마다 로그 한 줄 'CLICK 앞 창 없음(0) -> 120ms 뒤 크롬 다시 앞 - 계속' 등 (프로그램 이름만 - 창 제목은 남기지 않음)
 ;  - 반환: 누름 true / 못 누름 false (그때는 이미 안내창 + 비상 중지로 감)
 ; ==========================================================
 SafeClick(target, postWait := 50) {
@@ -566,9 +573,19 @@ SafeClick(target, postWait := 50) {
     activeBefore := WinActive("A")
     ; [앞 창 확인] 누르기 전에 앞 창이 크롬인지 확인 (진행 중 사용자가 엑셀 등을 눌러 앞 창이 바뀐 경우)
     ;  -> 다른 프로그램 화면을 훑지 않고 바로 '다른 창이 앞에 있음'으로 멈춤 (검토 확정 지적 2026-10-22)
-    isBrowser := false
-    try isBrowser := IsBrowserExe(WinGetProcessName("ahk_id " activeBefore))
-    if (!isBrowser) {
+    ;  - 0.1.1: 앞 창이 '없음'이면 먼저 최대 0.5초 기다려 다시 읽음 (위 머리 주석)
+    exe := ClickFrontExe(activeBefore)
+    if (exe == "") {
+        fw := ClickFrontWait(activeBefore, 0)
+        activeBefore := fw.hwnd, exe := fw.exe
+        if (!IsMacroRunning)        ; 기다리는 동안 작업이 멈춤(Esc 등) -> 누르지 않음
+            return false
+        if (exe == "") {
+            StopForFocusLost(0, true)
+            return false
+        }
+    }
+    if !IsBrowserExe(exe) {
         StopForFocusLost(activeBefore, true)
         return false
     }
@@ -588,11 +605,56 @@ SafeClick(target, postWait := 50) {
     if (postWait > 0)
         Sleep(postWait)             ; 컴포넌트 렌더링 안정화 짧은 쉼
     ; [포커스 확인] 클릭 뒤 다른 창이 앞으로 나왔으면(그 창이 클릭을 받음) 뒤따르는 입력이 그 창에 들어가기 전에 중지
+    ;  - 0.1.1: 앞 창이 '없음'이면 최대 0.5초 기다려 누르기 전 크롬(activeBefore)이 다시 앞인지 봄 (ClickFrontWait)
     if (IsMacroRunning && !WinActive("ahk_id " activeBefore)) {
-        StopForFocusLost(WinActive("A"))
+        nowHwnd := WinActive("A")
+        if (ClickFrontExe(nowHwnd) == "") {
+            fw := ClickFrontWait(nowHwnd, activeBefore)
+            if (fw.back)
+                return true
+            nowHwnd := fw.hwnd
+        }
+        if (IsMacroRunning)
+            StopForFocusLost(nowHwnd)
         return false
     }
     return true
+}
+
+; [앞 창 프로그램 이름] 0.1.1 - 창 번호 -> 프로그램 이름 (0이거나 못 읽으면 "" = '앞 창 없음' - 방금 닫힌 창 등)
+ClickFrontExe(hwnd) {
+    if !hwnd
+        return ""
+    try return WinGetProcessName("ahk_id " hwnd)
+    return ""
+}
+
+; [앞 창 없음 - 잠깐 기다림] 0.1.1 (사용자 선택 2026-11-09) - SafeClick이 앞 창 '없음'을 봤을 때 최대 WaitMs(500)(50ms마다) 기다려 다시 읽음
+;  - first: 처음 읽은 앞 창 (0 또는 이름을 못 읽은 창) / backHwnd: 누른 뒤 확인이면 누르기 전 크롬 (0 = 누르기 전 확인)
+;  - 끝나는 때: 이름이 읽히는 앞 창이 생김 (누른 뒤 확인이면 그 창이 backHwnd인지로 판정) / 한도 / 작업이 멈춤
+;  - 반환 { hwnd, exe, back } - back = 누른 뒤 확인에서 누르기 전 크롬이 다시 앞 / 로그 한 줄 (프로그램 이름만 - 창 제목 없음)
+;    · 'CLICK 앞 창 없음(0) -> 120ms 뒤 크롬 다시 앞 - 계속' / '… -> 500ms 동안 없음 - 멈춤' / '… -> 80ms 뒤 다른 창(EXCEL.EXE) - 멈춤'
+;    · 누른 뒤 확인은 머리가 'CLICK 누른 뒤 앞 창 없음(0)' / 처음 창이 0이 아니고 이름만 못 읽었으면 '(0)' 대신 '(이름 못 읽음)'
+;  - WaitUntil의 단계 통과 기록(WAIT 줄)은 남기지 않음 (위 CLICK 줄 하나로)
+ClickFrontWait(first, backHwnd := 0) {
+    t0 := A_TickCount, cur := 0, exe := ""
+    Seen() {
+        cur := WinActive("A"), exe := ClickFrontExe(cur)
+        return (exe != "")
+    }
+    WaitUntil(Seen, WaitMs(500), 50, 3, false)
+    if (exe == "")   ; (한도에 닿았거나 작업이 멈춤 - 마지막으로 한 번 더 읽음)
+        Seen()
+    ms := A_TickCount - t0
+    back := (backHwnd && cur == backHwnd)
+    head := "CLICK " (backHwnd ? "누른 뒤 " : "") "앞 창 없음(" (first ? "이름 못 읽음" : "0") ") -> "
+    if (exe == "")
+        Log(head ms "ms 동안 없음 - 멈춤")
+    else if (backHwnd ? back : IsBrowserExe(exe))
+        Log(head ms "ms 뒤 크롬 다시 앞 - 계속")
+    else
+        Log(head ms "ms 뒤 다른 창(" exe ") - 멈춤")
+    return { hwnd: cur, exe: exe, back: back }
 }
 
 ; 대상의 누를 점: 스캔 영역의 가운데(cx, cy) / 가운데가 없는 대상(F2 연필 판정 결과 - ref만)은 0, 0 (연필은 점을 쓰지 않는 종류)

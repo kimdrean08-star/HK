@@ -1,5 +1,5 @@
 #Requires AutoHotkey v2.0
-global HKLibVersion := "0.1.0"
+global HKLibVersion := "0.1.1"
 if (Ord("한") != 0xD55C) {
 SplitPath(A_LineFile, &hkLibFile)
 MsgBox(KStr("D30CC77C0020C778CF54B5290020C624B958") " (file encoding error)`n`n"
@@ -322,9 +322,18 @@ global IsMacroRunning
 if (!IsMacroRunning)
 return false
 activeBefore := WinActive("A")
-isBrowser := false
-try isBrowser := IsBrowserExe(WinGetProcessName("ahk_id " activeBefore))
-if (!isBrowser) {
+exe := ClickFrontExe(activeBefore)
+if (exe == "") {
+fw := ClickFrontWait(activeBefore, 0)
+activeBefore := fw.hwnd, exe := fw.exe
+if (!IsMacroRunning)
+return false
+if (exe == "") {
+StopForFocusLost(0, true)
+return false
+}
+}
+if !IsBrowserExe(exe) {
 StopForFocusLost(activeBefore, true)
 return false
 }
@@ -344,10 +353,44 @@ return false
 if (postWait > 0)
 Sleep(postWait)
 if (IsMacroRunning && !WinActive("ahk_id " activeBefore)) {
-StopForFocusLost(WinActive("A"))
+nowHwnd := WinActive("A")
+if (ClickFrontExe(nowHwnd) == "") {
+fw := ClickFrontWait(nowHwnd, activeBefore)
+if (fw.back)
+return true
+nowHwnd := fw.hwnd
+}
+if (IsMacroRunning)
+StopForFocusLost(nowHwnd)
 return false
 }
 return true
+}
+ClickFrontExe(hwnd) {
+if !hwnd
+return ""
+try return WinGetProcessName("ahk_id " hwnd)
+return ""
+}
+ClickFrontWait(first, backHwnd := 0) {
+t0 := A_TickCount, cur := 0, exe := ""
+Seen() {
+cur := WinActive("A"), exe := ClickFrontExe(cur)
+return (exe != "")
+}
+WaitUntil(Seen, WaitMs(500), 50, 3, false)
+if (exe == "")
+Seen()
+ms := A_TickCount - t0
+back := (backHwnd && cur == backHwnd)
+head := "CLICK " (backHwnd ? "누른 뒤 " : "") "앞 창 없음(" (first ? "이름 못 읽음" : "0") ") -> "
+if (exe == "")
+Log(head ms "ms 동안 없음 - 멈춤")
+else if (backHwnd ? back : IsBrowserExe(exe))
+Log(head ms "ms 뒤 크롬 다시 앞 - 계속")
+else
+Log(head ms "ms 뒤 다른 창(" exe ") - 멈춤")
+return { hwnd: cur, exe: exe, back: back }
 }
 TargetPoint(t, &x, &y) {
 x := t.HasOwnProp("cx") ? t.cx : 0

@@ -12,8 +12,8 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.6.0"
-global HKLibWant            := "0.1.0"
+global ScriptVersion        := "0.6.1"
+global HKLibWant            := "0.1.1"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -1006,8 +1006,10 @@ StopMacro("누르지 못함 - " why
 , { reload: true, boxTitle: "작업 멈춤", els: { hwnd: WinExist("A"), targets: IsObject(target) ? [target] : [] }, todo: "화면 확인 뒤 남은 일은 직접" })
 }
 StopForFocusLost(nowHwnd, beforeClick := false) {
-info := "알 수 없음"
+info := nowHwnd ? "알 수 없음" : "없음(앞 창 0)"
+if (nowHwnd) {
 try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)
+}
 StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
 , { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
 }

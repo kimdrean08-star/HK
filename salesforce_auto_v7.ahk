@@ -106,11 +106,14 @@ OnError(HandleGlobalError)
 ;    · 통합 설정 창 7탭(화면·동작·제품매핑·증상·이력셋·발송문구·창 등록 - [파트 5-1]) / 작은 HUD 설정 창을 없애고 HUD 우클릭·물결 메뉴 [F9]가 이 창을 엶
 ;    · 설정 = 이 파일 안 기본값 + HK_config.ini에 저장한 고친 값 (hud_config.ini는 한 번 옮겨 담음, HK_설정.txt는 읽지 않음) / 발송문구 {상담사}·[옵션] 상담사·납부방법줄
 ;    · 라이브러리 0.1.0: ConfigFile이 원본 함수를 받음 + 설정 값 한 줄 바꾸기 (옛 설정 텍스트 읽기 도우미를 뺌)
+;  - 0.6.1 (사용자 선택 2026-11-09 '잠깐 기다렸다 다시 확인' - 업무 PC 오류 파일 2026-11-09 09:01:53 청약 탭 누르기 직전 앞 창 0 멈춤): 실행 파일 + 라이브러리 0.1.1 (두 파일 함께)
+;    · 라이브러리 SafeClick: 누르기 전·뒤 앞 창이 '없음'이면 최대 0.5초 x 대기배율 기다려 다시 확인 (크롬이 다시 앞이면 계속) + 로그 'CLICK 앞 창 없음(0) -> …'
+;    · StopForFocusLost: 앞 창이 0이면 기록 '앞 창 없음(앞 창 0)' (예전 '알 수 없음' - 이름을 못 읽은 창과 구별)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk·HK_lib.ahk를 함께 만듦 - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘)
-global ScriptVersion        := "0.6.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
-global HKLibWant            := "0.1.0"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
+global ScriptVersion        := "0.6.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (#Include보다 위 - 전역 오류 처리가 라이브러리 맨 위 코드에서 난 오류도 기록하므로)
+global HKLibWant            := "0.1.1"   ; 이 실행 파일이 원하는 라이브러리 판 (HK_lib.ahk의 HKLibVersion과 같아야 시작)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - #Include보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -1797,9 +1800,12 @@ StopForBgClickFail(target, why) {
 ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 안내창은 '[작업] 이유(앞 창 프로그램)' + 이미 끝난 일(없으면 할 일 '그 창을 옮기거나 닫은 뒤 다시') 두 줄,
 ;    제목 끝 '확인 = 다시 시작' (멈춤 도우미 - 7.4.0 점검)
 ;  - 실사용판(2026-11-02 점검 text-4): 앞 창은 프로그램 이름만 (창 종류 이름 'Chrome_WidgetWin_1' 같은 개발용 값은 뺌)
+;  - 0.6.1 (2026-11-09): 앞 창이 0(앞 창 없음 - SafeClick이 0.5초 기다려도 없음)이면 '없음(앞 창 0)' - 창은 있는데 이름을 못 읽은 '알 수 없음'과 구별
 StopForFocusLost(nowHwnd, beforeClick := false) {
-    info := "알 수 없음"
-    try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)   ;@실사용 대신: try info := WinGetProcessName("ahk_id " nowHwnd)
+    info := nowHwnd ? "알 수 없음" : "없음(앞 창 0)"
+    if (nowHwnd) {   ; (0.6.1: 0이면 읽지 않음 - 'ahk_id 0'은 창이 아님 / 실사용판 대신 줄도 이 안)
+        try info := WinGetProcessName("ahk_id " nowHwnd) " / " WinGetClass("ahk_id " nowHwnd)   ;@실사용 대신: try info := WinGetProcessName("ahk_id " nowHwnd)
+    }
     StopMacro((beforeClick ? "포커스 잃음(클릭 전) - 앞 창 " : "포커스 잃음(클릭 뒤) - 앞 창 ") info
         , { reload: true, boxTitle: "작업 창 포커스 잃음", hwnd: nowHwnd, todo: "그 창을 옮기거나 닫은 뒤 다시 실행" })
 }
