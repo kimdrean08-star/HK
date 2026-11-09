@@ -4,7 +4,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Requires AutoHotkey v2.0
 ; [1단계 흉내 실행] 실제 salesforce_auto_v7.ahk에서 뗀 블록(t1_blocks.ahk - extract_blocks.ps1 -Fake)으로 멈춤 한 길을 돌려 봄
 ;  - 안내창·툴팁은 가짜(FakeMsgBox·FakeToolTip)가 출력만 함 / 클립보드·키·창 조작 없음 / 화면 읽기 없음
-#Include %A_ScriptDir%\t1_blocks.ahk
+#Include %A_ScriptDir%\생성\t1_blocks.ahk
 class FlowScan {   ; (0.6.0 전반 점검 A7) ErrDecisionLines가 FlowScan.StopFacts를 바로 부름 -> 가짜 (흐름 해석 줄 없음 - 예전 훅 StopFactsFn = 0과 같음)
     static StopFacts() => []
 }
@@ -14,9 +14,9 @@ KeyQueueOnEnd(name, result) {
     global KQEnds
     KQEnds.Push(name "|" result)
 }
-global ScriptVersion := "7.0.0", HKLibVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
+global ScriptVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", WaitScale := 1.0, BgStopNote := ""
-global LogEnabled := true, LogDir := A_ScriptDir "\logs_t1", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
+global LogEnabled := true, LogDir := A_ScriptDir "\생성\logs_t1", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
 global Shown := [], MsgHook := 0, HookFile := "", LastBoxTitle := ""
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 FakeToolTip(t := "", *) {
@@ -215,7 +215,7 @@ Check("  fix-2 로그 꺼짐 + 완료 꼴도 둘째 줄 할 일", Shown[Shown.Le
 BeginMacro("F3 발송업무")
 HandleGlobalError(Error("로그 꺼짐 오류"), "Exit")
 Check("0.6.0 T9 로그 꺼짐 전역 오류 -> '⚠️ [F3] 멈춤' (로그 확인 없이)", Shown[Shown.Length] == "⚠️ [F3] 멈춤", Shown[Shown.Length])
-blk1 := FileRead(A_ScriptDir "\t1_blocks.ahk", "UTF-8")
+blk1 := FileRead(A_ScriptDir "\생성\t1_blocks.ahk", "UTF-8")
 Check("0.6.0 T9 멈춤 툴팁 시간: 로그 꺼짐 8초 · 켜짐 예전대로 (StopMacro 글)", InStr(blk1, "Tip(tipText, LogEnabled ? Min(OptGet(opt, `"ms`", 4000), 6000) : 8000)") > 0)
 LogEnabled := true
 

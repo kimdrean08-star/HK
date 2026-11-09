@@ -3,7 +3,7 @@
 OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | line " e.Line "`n", "*", "UTF-8"), ExitApp(2), 1))
 #Requires AutoHotkey v2.0
 ; [2단계 흉내 실행] 클립보드 되돌리기·복사 - 실제 클립보드 대신 FakeClipboard (extract_blocks -Fake)
-#Include %A_ScriptDir%\t2c_blocks.ahk
+#Include %A_ScriptDir%\생성\t2c_blocks.ahk
 global FakeClipboard := "처음", FakeCopyOk := true, Sent := []
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 Check(name, ok) => P((ok ? "통과 " : "실패 ") name)

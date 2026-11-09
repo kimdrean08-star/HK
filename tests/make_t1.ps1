@@ -1,8 +1,7 @@
-﻿# [8단계 - 1·2·6단계 시험 블록 다시 만들기] 두 파일(실행 파일 + 라이브러리)에서 떼어 t1_blocks·t1o_blocks·t1l_blocks·t2c_blocks·t6w_blocks로
+﻿# [8단계 - 1·2·6단계 시험 블록 다시 만들기] 원본(0.8.0부터 한 파일 - 라이브러리 구역 포함)에서 떼어 t1_blocks·t1o_blocks·t1l_blocks·t2c_blocks·t6w_blocks로
 #  (1·2단계 때는 블록 파일을 손으로 한 번 떼어 두었음 - 같은 이름 목록으로 다시 뗌, -Fake 여부도 그때와 같게)
 $W = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
-$lib = Join-Path $W 'hk_lib_v7.ahk'
 $ex = Join-Path $W 'tools\extract_blocks.ps1'
 $sets = @(
     @{ out = 't1_blocks.ahk'; fake = $true; names = @('Tip', 'HideTip', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipHideNow', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudTip', 'HudTipHide', 'HudStatusRest', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'class:HudStat', 'OneLineText', 'WaitUntil', 'StepWaitLog', 'WaitStableRect', 'CanStartMacro', 'MacroShortName', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'ErrStackBrief',
@@ -15,9 +14,11 @@ $sets = @(
     @{ out = 't6w_blocks.ahk'; fake = $false; names = @('WaitMs', 'WaitUntil', 'FlowScan.WaitDrawerTreeItem', 'FlowScan.TreeSignature', 'FlowScan.KeywordHit', 'FlowScan.SelectedCount') }   # 최적화 F2-3: WaitUntil 위로
 )
 $bad = 0
+$gen = Join-Path $PSScriptRoot '생성'   # 0.8.0 정리: 시험이 만드는 것은 tests\생성\ (git 밖)
+New-Item -ItemType Directory -Force -Path $gen | Out-Null
 foreach ($s in $sets) {
-    $o = Join-Path $PSScriptRoot $s.out
-    if ($s.fake) { & $ex -Src $src, $lib -Names $s.names -Out $o -Fake } else { & $ex -Src $src, $lib -Names $s.names -Out $o }
+    $o = Join-Path $gen $s.out
+    if ($s.fake) { & $ex -Src $src -Names $s.names -Out $o -Fake } else { & $ex -Src $src -Names $s.names -Out $o }
     if ($LASTEXITCODE -ne 0) { $bad++ }
     elseif ($s.out -eq 't1_blocks.ahk') { [IO.File]::AppendAllText($o, "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'status_fake.ahk'))) }   # 0.6.0 상태 줄 그리기 가짜
 }

@@ -10,7 +10,7 @@ ErrOut(e, mode) {
 ;  - 창·키·타이머 없음: 키 상태(FakeGetKeyState)·타이머(FakeSetTimer)는 가짜 / 꺼내기 타이머는 시험 본문이 KeyQueueTick()을 직접 부름
 ;  - 팝업은 실제 PopupManager.HandleKey·Close·Cancel (Show 대신 OpenPopup이 ActiveId·KeyMap을 직접 넣음 - 창을 만들지 않음)
 ;  - 작업은 가짜 (BeginTask -> 실제 EndMacro) / F1~F4 작업 함수는 부른 것만 적음 (GlobalHooks로 팝업을 띄우는 흉내)
-#Include t10_blocks.ahk
+#Include 생성\t10_blocks.ahk
 
 ; ---------- 가짜 함수·전역 ----------
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := "", MacroStartTick := 0

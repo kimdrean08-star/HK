@@ -5,7 +5,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ; [실사용판 흉내 실행] 2026-11-02 (실사용판 점검 gap-1) - 배포본_만들기.ps1 -LiteSource가 만든 '임시 실사용 원본'(표시만 적용)에서 뗀 블록(t11_blocks.ahk)을 돌림
 ;  - 멈춤 도우미(멈춤·완료·할 일 줄·안내창·reload)·전역 예외 처리·[옵션](StepLogOn 끔·옵션 3키 무시)·FlowScan.Keep·F3Facts·빈 Log
 ;  - 툴팁·안내창은 가짜가 받아 두기만 함 (출력은 통과·실패 줄만 - run_all '실패 줄' 셈에 걸리지 않게 받은 글은 실패 때만 보임)
-#Include %A_ScriptDir%\t11_blocks.ahk
+#Include %A_ScriptDir%\생성\t11_blocks.ahk
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0, MacroStep := "", BgStopNote := "", TipSeq := 0
 global HudAlpha := 225, HudGui := "", RecommendWaitSec := 20, WaitScale := 1.0, StaleRecheckSec := 10
 global CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true, HudFontSize := 14, HudAlphaUser := 0, HudFontUser := 0
@@ -72,7 +72,7 @@ Check("3 긴 이유 39자 + '…' / 둘째 줄 이미 끝난 일", StrLen(long) 
 BeginMacro("F1 고객정보 추출")
 StopMacro("CSMS 결과 확인 못 함", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 확인 못 함" })
 Check("4 완료 툴팁 한 줄 (0.6.0 UI/UX T3: 할 일이 남은 완료는 ⚠️)", Last(Tips) == "⚠️ [F1] 완료 - CSMS 확인 못 함", Last(Tips))
-blk11 := FileRead(A_ScriptDir "\t11_blocks.ahk", "UTF-8")
+blk11 := FileRead(A_ScriptDir "\생성\t11_blocks.ahk", "UTF-8")
 Check("4 0.6.0 T9 실사용판 멈춤 툴팁은 늘 8초 (로그가 없어 이유·할 일이 툴팁에만)", InStr(blk11, "Tip(tipText, 8000)") && !InStr(blk11, "Min(OptGet(opt, `"ms`", 4000), 6000)"), "")
 Check("4 완료 결과로 끝냄", Last(KQEnds) == "F1 고객정보 추출|완료(CSMS 조회 못 함)", Last(KQEnds))
 

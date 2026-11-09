@@ -3,9 +3,9 @@
 #    (실제 키 상태·타이머 없이 - 시험 본문이 키 누름·뗌을 흉내 내고 꺼내기 타이머 KeyQueueTick을 직접 부름)
 #  - PopupManager는 Show를 빼고 떼어 옴 (창을 만들지 않음 - 시험 본문 OpenPopup이 ActiveId·KeyMap을 직접 넣음)
 $W = Split-Path $PSScriptRoot -Parent
+New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '생성') | Out-Null   # 0.8.0 정리: 시험이 만드는 것은 tests\생성\ (git 밖)
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
-$lib = Join-Path $W 'hk_lib_v7.ahk'
-$out = Join-Path $PSScriptRoot 't10_blocks.ahk'
+$out = Join-Path $PSScriptRoot '생성\t10_blocks.ahk'
 $names = 'class:KeyQ', 'KeyQueueCapturing', 'FKeyDown', 'KeyDispatch', 'KeyQueueStar', 'KeyQueueUp', 'KeyQueueDup', 'KeyQueueErrHoldEnd', 'KeyGlobalAction', 'KeyQueueTake', 'KeyQueueHeld', 'KeyQueueHeldTick', 'KeyQueueText',
          'KeyQueueCancel', 'KeyQueueOnEnd', 'KeyQueueExpect', 'KeyQueueFlowPopup', 'KeyQueuePopupName', 'KeyQueueTick', 'KeyQueueNext',
          'EndMacro', 'LogRunEnd', 'FmtMs', 'WaitSelectKeysUp', 'PopupFKey', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'class:HudStat', 'HudF7Idle',   # 0.6.0 상태 줄 · F7 / 0.6.0 UI/UX T1 바탕 안내 (EndMacro가 부름)
@@ -16,7 +16,7 @@ $names = 'class:KeyQ', 'KeyQueueCapturing', 'FKeyDown', 'KeyDispatch', 'KeyQueue
          'PopupManager.ActiveId', 'PopupManager.ActiveGui', 'PopupManager.KeyMap', 'PopupManager.OnCancel', 'PopupManager.HeldKeys',
          'PopupManager.BusyCount', 'PopupManager.ActionKey', 'PopupManager.IsOpen', 'PopupManager.Busy', 'PopupManager.IsActive',
          'PopupManager.Close', 'PopupManager.HandleKey', 'PopupManager.Cancel'
-& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
 $t = [IO.File]::ReadAllText($out, $enc)

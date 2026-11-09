@@ -7,7 +7,7 @@ ErrOut(e, mode) {
     ExitApp(2)
 }
 ; [6단계 흉내 실행 - w139] 실제 FlowScan.WaitDrawerTreeItem: 목록이 그대로 + 검색어 포함일 때 인정 시점 = 대기배율을 곱하기 전 한도의 절반 (design_review B6)
-#Include t6w_blocks.ahk
+#Include 생성\t6w_blocks.ahk
 Out(s) => FileAppend(s "`n", "*", "UTF-8")
 global IsMacroRunning := true, WaitScale := 1.0
 Log(*) => 0

@@ -5,7 +5,7 @@ OnError((e, m) => (FileAppend("ERROR: " e.Message " | " e.What " | " e.Extra " |
 ; [0.6.0 점검 C4 흉내 실행] HUD 상태 줄을 가짜 없이 그림 - 실제 HudStatusDraw·글 너비·높이 재기·HUD 안쪽 크기 맞추기
 ;  - 창: 화면에 띄우지 않는 숨은 Gui (Show 하지 않음 - 'Hide'로 크기만) / 툴팁은 가짜(FakeToolTip - 기록만) / 로그·자리 저장은 가짜
 ;  - 본다: 처음 그리면 글 칸 6개 · 기호·[작업]·글 · 한 줄 높이 · 긴 글 2줄 -> HUD 높이 · 두 줄 안내(할 일 따로) · 흐린 결과의 시각 칸이 글 칸과 안 겹침(A5) · ⚠️ 노랑 굵게 · 오류면 툴팁으로·고장 표시(C4)
-#Include %A_ScriptDir%\t13_blocks.ahk
+#Include %A_ScriptDir%\생성\t13_blocks.ahk
 
 global HudGui := "", HudHiddenByUser := false, HudFontNow := 14, HudWidthPct := 100, HudWidth := 616, HudClickBar := "", HudEdgeAnchor := 0
 global LogLines := [], Tips := [], SaveN := 0

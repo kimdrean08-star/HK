@@ -1,8 +1,8 @@
 ﻿# [5단계 시험 블록 만들기] 실제 v7 파일에서 F1 흐름 블록을 떼어 t5_blocks.ahk로 (-Fake + 창 함수·FlowScan·A_TimeIdle 가짜 이름)
 $W = Split-Path $PSScriptRoot -Parent
+New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '생성') | Out-Null   # 0.8.0 정리: 시험이 만드는 것은 tests\생성\ (git 밖)
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
-$lib = Join-Path $W 'hk_lib_v7.ahk'   # 8단계: 라이브러리 블록도 함께 찾음
-$out = Join-Path $PSScriptRoot 't5_blocks.ahk'
+$out = Join-Path $PSScriptRoot '생성\t5_blocks.ahk'
 $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SoftReservePlan', 'RecheckDone', 'ForgetPrevContract', 'IsOldCustomerPhone',
          'ExtractCustomerInfo', 'ProcessFirstChromeData', 'CallWaitEsc', 'IsEscDoublePress', 'CallWaitTipText', 'CallWaitEscOnceText', 'CallWaitCancelStep',
          'WatchSoftphoneCall', 'StalePhoneRecheckTick', 'StopStalePhoneRecheck', 'StartStalePhoneRecheck',
@@ -13,7 +13,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SoftReservePlan', 'RecheckDone', 'For
          'ForgetCsmsInfo', 'CsmsSetInfo', 'CsmsMainTabReady', 'OneLineText',   # 7.6.0 HUD: F1 시작 때 CSMS 값 비우기 / CSMS 이름·주소 한 줄로
          'class:TipBg', 'PauseTipText',   # 0.6.0 UI/UX T1 바탕 안내 (재확인 끝이 비움) · T4 일시정지 글
          'StartSoftphoneCallWatcher'   # 7.4.0 점검 fix-5: 실제 콜대기 시작 툴팁 (아래에서 RealStartSoftphoneCallWatcher로 이름을 바꾸고 타이머는 셈만 - 시험 파일의 가짜와 겹치지 않게)
-& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
 $t = [IO.File]::ReadAllText($out, $enc)

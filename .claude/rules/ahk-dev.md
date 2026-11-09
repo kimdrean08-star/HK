@@ -19,18 +19,18 @@ if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
 ```
 
 - `$p.Handle`을 먼저 읽어 두어야 종료 코드가 비지 않습니다.
-- v7은 **실행 파일만** 검사합니다(같은 폴더의 라이브러리를 `#Include`로 함께 검사함). 라이브러리(`hk_lib_v7.ahk`)만 따로 `/validate`하면, 실행 파일에 있는 이름을 몰라 경고 창이 사용자 화면에 뜨고 멈춥니다(2026-10-24 실제로 30초 시간 초과).
-  - 라이브러리만 볼 때는 `tests\lib_stub_test.ahk`(약속 이름만 빈 함수로 흉내 낸 파일, 경고는 표준 출력)를 `tools\validate.ps1`로 검사합니다. `run_all`에 들어 있습니다(출력 0줄이면 통과).
-  - 7.5.0 약속 이름: `Log`·`StopForBgClickFail`·`StopForFocusLost`·`ConfigNotice.AddWarnings`(라이브러리 머리 `[약속]`). 약속을 바꾸면 스텁 3곳(`lib_stub_test`·`uia_cache_test_v7`·`make_t8.ps1` 머리)도 함께 고칩니다.
-  - 두 파일 조합을 볼 때는 실행 파일 사본 끝에 `#Warn VarUnset, StdOut`·`#Warn Unreachable, StdOut`을 붙여 검사합니다(배포본_만들기.ps1과 같은 방식 - 경고 창이 뜨지 않음).
+- v7은 실행 파일 `salesforce_auto_v7.ahk` 하나를 검사합니다(0.8.0부터 라이브러리는 그 안 `[라이브러리 구역]` - 0.7.0까지의 `hk_lib_v7.ahk`·`lib_stub_test`·`[약속]` 이름은 없어짐).
+  - 경고까지 볼 때는 사본 끝에 `#Warn VarUnset, StdOut`·`#Warn Unreachable, StdOut`을 붙여 검사합니다(배포본_만들기.ps1과 같은 방식 - 경고 창이 뜨지 않음).
+  - 라이브러리 구역 머리·끝 줄(`; ## [라이브러리 구역]`·`; ## [라이브러리 구역 끝]`)은 배포 스크립트·`tests\make_uia_cache.ps1`이 찾으므로 글자를 바꾸지 않습니다. 구역 안에는 `;@실사용` 표시를 쓰지 않습니다.
 
 ## 실행 시험
 
 `/validate`는 불러오기 오류만 잡습니다. 바꾼 함수는 아래 두 방법으로 실제로 돌려 봅니다.
 
-- **v7 시험 도구(2026-10-24):** `tests\run_all.ps1`이 문법 검사 → 라이브러리 스텁 검사 → 시험 파일 다시 만들기(`tests\make_t*.ps1`이 `tools\extract_blocks.ps1`로 두 원본(실행 파일 + 라이브러리)에서 블록을 떼고 화면·키·창 함수를 가짜로 바꿈) → 흉내 실행 t1~t7·t10~t12 → 배포 스크립트 시험을 차례로 돌립니다. 바꾼 함수의 시험은 해당 `tests\t*_*.ahk`에 덧붙입니다.
+- **v7 시험 도구(2026-10-24):** `tests\run_all.ps1`이 문법 검사 → 시험 파일 다시 만들기(`tests\make_t*.ps1`이 `tools\extract_blocks.ps1`로 원본(0.8.0부터 한 파일)에서 블록을 떼고 화면·키·창 함수를 가짜로 바꿈 / `make_t8`은 인코딩 점검 흉내 / `make_uia_cache`는 라이브러리 구역을 떼어 구역 밖 이름 4개만 빈 함수로 둔 스텁 검사 - `#Warn VarUnset` 출력 0줄이어야 통과, 옛 `lib_stub_test`) → 흉내 실행 t1~t7·t10~t13 → 배포 스크립트 시험을 차례로 돌립니다. 바꾼 함수의 시험은 해당 `tests\t*_*.ahk`에 덧붙입니다.
   - 판정(2026-11-07): 종료 코드가 0이 아니거나, 줄 머리가 '실패'·'FAIL'(쌍점 붙은 꼴 포함)·'ERR '·'ERROR:'·'UNCAUGHT '·'TIMEOUT'이거나, 통과 줄(줄 머리 '통과 '·'ok '·'PASS 이름')이 아닌 줄의 '실패 N'·'FAIL N'(N > 0 - '실패 10개'·'실패 3건' 꼴 포함)이면 실패로 셉니다. 블록을 만드는 `make_t*.ps1`이 실패하면 그 블록을 쓰는 시험은 돌리지 않고 실패로 셉니다. 끝 줄 '== 합계: 항목 N개 중 통과 X · 실패 Y (확인 수 Z)'와 종료 코드(실패가 있으면 1)로 봅니다.
-  - 하나만 돌릴 때는 그 시험의 `#Include …_blocks.ahk`를 만드는 make를 먼저 돌린 뒤 `tools\run_test.ps1 -Test tests\t6_f2.ahk`로 돌립니다(블록 파일은 git 밖이라 make 없이 돌리면 옛 블록으로 시험함). 이름이 늘 짝은 아닙니다 - 예: `t2_clip`·`t6_w139`·`t1_core`·`t1_wait`는 `make_t1.ps1`, `t1_dump`는 `make_t1d.ps1`. 헷갈리면 `tests\run_all.ps1` 전체를 돌립니다.
+  - 시험이 만드는 것(블록 `*_blocks.ahk`·시험 로그·ini·`t8`·`t9`)은 모두 `tests\생성\`(git 밖)에 생깁니다(0.8.0 정리). t9는 시작할 때 자기 폴더를 비우고, 모두 통과하면 지웁니다.
+  - 하나만 돌릴 때는 그 시험의 `#Include 생성\…_blocks.ahk`를 만드는 make를 먼저 돌린 뒤 `tools\run_test.ps1 -Test tests\t6_f2.ahk`로 돌립니다(블록 파일은 git 밖이라 make 없이 돌리면 옛 블록으로 시험함). 이름이 늘 짝은 아닙니다 - 예: `t2_clip`·`t6_w139`·`t1_core`·`t1_wait`는 `make_t1.ps1`, `t1_dump`는 `make_t1d.ps1`. 헷갈리면 `tests\run_all.ps1` 전체를 돌립니다.
   - `tools\extract_blocks.ps1`의 'Cls.Name'은 그 클래스 범위(줄 맨 앞 `class Cls` ~ 다음 줄 맨 앞 `}`) 안에서만 찾습니다(2026-11-07).
 
 - **흉내 실행:** 본 파일에서 필요한 함수·클래스 블록만 떼어 시험 본문과 묶습니다.
@@ -38,6 +38,7 @@ if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
   - 화면 동작(스캔·`SafeClick`)은 가짜로 흉내 냅니다.
   - 결과는 `FileAppend(…, "*", "UTF-8")`로 출력합니다.
 - **실제 크롬 읽기 전용 스캔:** `UIAHelper` 스캔 함수만 불러 개수·위치·상태를 출력합니다.
+  - `tests\uia_cache_test_v7.ahk`(run_all 밖)는 먼저 `tests\make_uia_cache.ps1`로 라이브러리 구역을 `tests\생성\uia_cache_blocks.ahk`에 떼어 둡니다(본 파일을 통째로 불러오면 단축키·HUD가 시작됨).
   - 이름·값은 출력하지 않습니다.
   - 클릭·포커스·스크롤은 하지 않습니다.
   - 창을 앞으로 가져와야 하면 미리 말합니다.

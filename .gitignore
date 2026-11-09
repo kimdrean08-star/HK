@@ -9,21 +9,11 @@ logs/
 # 화면 캡처 (고객 화면이 포함될 수 있음)
 *.png
 
-# git 도입 전 임시 백업 (git 기록으로 대체)
-salesforce_auto_v4_수정전백업.ahk
-
 # 이 PC의 Claude Code 권한 설정 (개인 설정 - .claude/rules·skills는 함께 관리)
 .claude/settings.local.json
 
-# v7 시험 생성물 (tests\run_all.ps1이 다시 만듦)
-tests/*_blocks.ahk
-tests/_blk_*.txt
-tests/logs_*/
-tests/t8/
-tests/t9/
+# 시험이 만드는 것 전부 (블록·시험 로그·t8·t9 등 - tests\run_all.ps1이 다시 만듦 / 0.8.0 정리에서 한 폴더로)
+tests/생성/
 
 # 배포본을 새로 만들 때 생기는 기존 배포본 백업 (사용자 규칙 2026-10-23 - 개발 PC에만 두고 git 기록이 대신함)
 배포/백업/
-
-# v7 정리 원자료 (분석·검증 원문 - 실측 뒤 항목 근거로 잠시 두고 지울 임시 자료)
-v7_정리목록_원자료.json

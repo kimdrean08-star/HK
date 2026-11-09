@@ -1,8 +1,8 @@
 ﻿# [6단계 시험 블록 만들기] 실제 v7 파일에서 F2 흐름 블록을 떼어 t6_blocks.ahk로 (-Fake + 창 함수·FlowScan 가짜 이름)
 $W = Split-Path $PSScriptRoot -Parent
+New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '생성') | Out-Null   # 0.8.0 정리: 시험이 만드는 것은 tests\생성\ (git 밖)
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
-$lib = Join-Path $W 'hk_lib_v7.ahk'   # 8단계: 라이브러리 블록도 함께 찾음
-$out = Join-Path $PSScriptRoot 't6_blocks.ahk'
+$out = Join-Path $PSScriptRoot '생성\t6_blocks.ahk'
 $names = 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'class:HudStat',   # 0.6.0 상태 줄 (추천 성공 뒤 '입력 중' 지움 - 그리기는 가짜 status_fake.ahk)
          'WaitUntil', 'WaitMs', 'OptGet', 'WaitStableRect', 'FocusCheck', 'WaitFocus', 'GetProductInfo', 'ProductCellLooksWrong',
          'IsValidContractNo', 'FitOneLine', 'F2Step', 'F2Stop', 'F2StopCleanup', 'F2AfterRun', 'TreeCause', 'F2SympStopWhy',
@@ -13,7 +13,7 @@ $names = 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback',
          'CsmsContractPick', 'CsmsColOf', 'F2CsmsFrontHwnd', 'F2CsmsPlan', 'F2SubSameOk',   # 0.2.0 CSMS 계약 목록 화면 읽기·Shift+F2 (판정 함수는 실제 블록 - 화면 읽기 FlowScan.ScanCsmsContracts는 가짜)
          'class:TipBg',   # 0.6.0 UI/UX T1: F2 시작 전 진행 안내를 버리는 줄 (추천 메뉴로 갈 때)
          'TreeRowForClick'   # 0.0.2 (2026-11-02): 사라진 목록 행 다시 읽기 (요소 사라짐 판정 TreeElGone은 실제 UIA 호출이라 떼지 않고 시험 파일의 가짜를 씀 - 실제 함수는 t3_real)
-& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
 $t = [IO.File]::ReadAllText($out, $enc)

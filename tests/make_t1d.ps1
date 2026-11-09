@@ -1,15 +1,15 @@
 ﻿# [점검 A1·B1 시험 블록] 라이브러리의 멈춤 도우미 + 요소 정보 덤프(DumpEls·ElLine·PatternList·ParentChain)를 떼고
 #  화면 읽기(상태 읽기·패턴 속성·부모·커서·스캔)는 가짜 메서드로 바꿔 넣음 (느린 크롬을 Sleep으로 흉내 - 창·키·클릭 없음)
 $W = Split-Path $PSScriptRoot -Parent
+New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '생성') | Out-Null   # 0.8.0 정리: 시험이 만드는 것은 tests\생성\ (git 밖)
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
-$lib = Join-Path $W 'hk_lib_v7.ahk'
-$out = Join-Path $PSScriptRoot 't1d_blocks.ahk'
+$out = Join-Path $PSScriptRoot '생성\t1d_blocks.ahk'
 $names = 'Tip', 'HideTip', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipHideNow', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'class:HudStat', 'OneLineText', 'MacroShortName', 'BeginMacro', 'SetStep', 'LogRunEnd', 'EndMacro', 'FmtMs', 'Log', 'LogToFile', 'LogRelease', 'RunLogOnly', 'RunLogAdd', 'MaskDigits', 'OptGet',
          'ErrorFileName', 'WinInfoText', 'WriteErrorFile', 'ErrDecisionLines', 'StopRecord', 'StopMacro',
          'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.lastLen', 'UIAHelper.lastHwnd', 'UIAHelper.decTag', 'UIAHelper.decTick', 'UIAHelper.decLen', 'UIAHelper.decHwnd', 'UIAHelper.dumpUntil', 'UIAHelper.slowSeq',
          'UIAHelper.DumpLive', 'UIAHelper.DumpTook', 'UIAHelper.CachedCT', 'UIAHelper.DumpEls', 'UIAHelper.DumpTargets', 'UIAHelper.DumpByType', 'UIAHelper.DumpShort', 'UIAHelper.OffWhere', 'UIAHelper.WantFromText', 'UIAHelper.ElLine', 'UIAHelper.PatternList', 'UIAHelper.ParentChain',
          'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown', 'UIAHelper.CtName', 'UIAHelper.AriaKeys', 'UIAHelper.DumpText', 'UIAHelper.ClipText'
-& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src, $lib -Names $names -Out $out -Fake
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
 $t = [IO.File]::ReadAllText($out, $enc)

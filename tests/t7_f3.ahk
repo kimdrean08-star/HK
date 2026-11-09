@@ -10,7 +10,7 @@ OnErr(e, mode) {
 ;  - 화면·키·클립보드 없음 (Send·클립보드·FlowScan·UIAHelper·SafeClick·StopMacro·StopRecord는 가짜)
 ;  - f3_mock과 다른 점: FocusOn 가짜 대신 실제 WaitFocus·FocusCheck (가짜 UIAHelper.GetFocused - 값 안 읽는 호출 = 커서 확인 / 값 읽는 호출 = 빈 칸 확인)
 ;    / HaltMacro·RecordErrorFile 대신 StopMacro·StopRecord(WARN) 가짜 (멈춤은 EndMacro '중단 - 이유'까지)
-#Include t7_blocks.ahk
+#Include 생성\t7_blocks.ahk
 
 global IsMacroRunning := true, SendTitleText := "", SendContentText := "고객님 안녕하세요`n본문", CurrentProductGroup := ""
 global AgentName := "김드린", PayLineText := "{제품군} 납부방법 변경 완료 하였습니다."   ; 0.6.0 [옵션] 상담사·납부방법줄

@@ -7,13 +7,13 @@ ErrOut(e, mode) {
     ExitApp(2)
 }
 ; [4단계 흉내 실행] cfgtest\t_cfg.ahk를 v7 실제 블록(make_t4.ps1 -> t4_blocks.ahk)으로 바꾼 것 - 창·키·클립보드 안 건드림
-#Include t4_blocks.ahk
-#Include t4p_blocks.ahk   ; 7.6.0 점검 menu1: 실제 PasteToWorkWindow (이름 RealPasteToWorkWindow - make_t4.ps1)
-#Include t4m_blocks.ahk   ; 0.1.0 고침 검증: HUD 누름·끌기·뗌 메시지 함수 (창·마우스·타이머 가짜 - 10-3절 / 0.6.0: 작은 HUD 설정 창 저절로 닫힘은 뺌)
+#Include 생성\t4_blocks.ahk
+#Include 생성\t4p_blocks.ahk   ; 7.6.0 점검 menu1: 실제 PasteToWorkWindow (이름 RealPasteToWorkWindow - make_t4.ps1)
+#Include 생성\t4m_blocks.ahk   ; 0.1.0 고침 검증: HUD 누름·끌기·뗌 메시지 함수 (창·마우스·타이머 가짜 - 10-3절 / 0.6.0: 작은 HUD 설정 창 저절로 닫힘은 뺌)
 
 ; ---------- 가짜 함수·전역 ----------
 global LogLines := [], TipLines := [], StopCalls := [], Warned := []
-global HudIniFile := A_ScriptDir "\t4_hud.ini", OldHudIniFile := A_ScriptDir "\t4_old_hud.ini", SettingsGen := 1   ; 0.6.0 (HK_config.ini 자리 - 시험 파일)
+global HudIniFile := A_ScriptDir "\생성\t4_hud.ini", OldHudIniFile := A_ScriptDir "\생성\t4_old_hud.ini", SettingsGen := 1   ; 0.6.0 (HK_config.ini 자리 - 시험 파일)
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentContractNo := "", CurrentProductGroup := ""
 global LastRecordedPhone := "", DummyContractNo := "12345678", TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0
 global AiClickContract := "", Step3Context := {}, PrevHwnd := 0
@@ -1323,12 +1323,7 @@ Loop MonitorGetCount() {   ; 이 PC의 모든 모니터 (보조 모니터 음수
     Check("  모니터 " A_Index " 안쪽 -> 참", HudPosOnScreen(l + 50, t + 50), 1)
 }
 
-; ---------- 12) 판 확인 - 다시 붙일 파일 (0.6.0 전반 점검 A9: 옛 번호(앞자리 6 이상) 갈래를 빼서 판끼리 크기만 비교) ----------
-Out("12) HKLibFixFile")
-L := "HK_lib.ahk (라이브러리)", X := "HK.ahk (실행 파일)"
-Check("판 줄 없음 -> 라이브러리", HKLibFixFile("없음", "0.0.1"), L)
-Check("라이브러리가 낮음 -> 라이브러리 / 높음 -> 실행 파일", HKLibFixFile("0.0.0", "0.0.1") "|" HKLibFixFile("0.1.0", "0.0.1") "|" HKLibFixFile("5.9.9", "0.0.2"), L "|" X "|" X)
-Check("앞자리 6 이상도 크기만 비교 (7.6.0 > 7.5.0 -> 실행 파일 / 7.5.0 > 0.1.0 -> 실행 파일)", HKLibFixFile("7.6.0", "7.5.0") "|" HKLibFixFile("7.5.0", "0.1.0"), X "|" X)
+; ---------- 12) (0.8.0 한 파일: 판 확인 HKLibFixFile 시험 3개를 뺌 - 판 확인이 없어짐, 원문은 git v0.7.0의 이 자리) ----------
 
 ; ---------- 13) 0.6.0 점검 v60-l7: 설정 창 [저장] 뒤 HUD 바로 적용(HudLoadLook(true)) / F3 팝업 '포함 문구' 줄 (ShowSendOptionMenu - 가짜 팝업) ----------
 Out("13) HudLoadLook(true)·F3 포함 문구 (0.6.0 점검 v60-l7)")
@@ -1390,8 +1385,8 @@ PT(t) {
     return p.sym "|" p.head "|" p.body ((p.body2 != "") ? "/" p.body2 : "")
 }
 Check("HudStatusParts: 기호·[작업]·글 / 두 줄 안내는 둘째 줄을 따로(body2 - 점검 A4, 셋째 줄부터는 ' · '로) / 기호 없음 / [작업] 없음"
-    , PT("⚠️ [F2] 멈춤 (로그 확인)") " # " PT("⚠️ [Shift+F2] 멈춤: 이유 한 줄`n할 일 한 줄`n셋째") " # " PT("그냥 글") " # " PT("✅ HK v0.6.0 · lib 0.1.0 준비") " # " PT("🚀 [Shift+F2] 계약 3개 입력 중")
-    , "⚠️|[F2]|멈춤 (로그 확인) # ⚠️|[Shift+F2]|멈춤: 이유 한 줄/할 일 한 줄 · 셋째 # ||그냥 글 # ✅||HK v0.6.0 · lib 0.1.0 준비 # 🚀|[Shift+F2]|계약 3개 입력 중")
+    , PT("⚠️ [F2] 멈춤 (로그 확인)") " # " PT("⚠️ [Shift+F2] 멈춤: 이유 한 줄`n할 일 한 줄`n셋째") " # " PT("그냥 글") " # " PT("✅ HK v0.8.0 준비") " # " PT("🚀 [Shift+F2] 계약 3개 입력 중")
+    , "⚠️|[F2]|멈춤 (로그 확인) # ⚠️|[Shift+F2]|멈춤: 이유 한 줄/할 일 한 줄 · 셋째 # ||그냥 글 # ✅||HK v0.8.0 준비 # 🚀|[Shift+F2]|계약 3개 입력 중")
 rs := ""
 for t in ["✅ 완료", "⚠️ [F2] 멈춤", "❌ 취소", "🚀 [F2] 입력 중", "📞 [F1] 콜대기", "ℹ️ 다시 가동", "📋 전화번호 복사", "글만"]
     rs .= HudStatusIsResult(t) ? "1" : "0"

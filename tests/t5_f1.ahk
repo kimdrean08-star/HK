@@ -8,7 +8,7 @@ ErrOut(e, mode) {
 }
 ; [5단계 흉내 실행] f1w_mock_test.ahk의 DraftExtract·SoftReservePlan·RecheckDone을 실제 v7 블록(make_t5.ps1 -> t5_blocks.ahk)으로 바꾼 것
 ;  - 창·키·클립보드·크롬을 건드리지 않음 (Send·클립보드·창 함수·FlowScan은 가짜)
-#Include t5_blocks.ahk
+#Include 생성\t5_blocks.ahk
 
 ; ---------- 가짜 전역·함수 ----------
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", StopRecorded := false, BgStopNote := ""
@@ -399,7 +399,7 @@ Out("4) 7.8.0 업무.txt(메모장)를 건드리지 않음 · CSMS (B1 멈춤 �
 ;  - 뗀 블록(ExtractCustomerInfo·CsmsSearchPhone 등) 코드 줄에 메모장·업무.txt 함수·메모장 칸 함수 이름이 없음 (주석 줄·줄 끝 주석은 뺌)
 T5CodeOnly() {
     s := ""
-    for l in StrSplit(FileRead(A_ScriptDir "\t5_blocks.ahk", "UTF-8"), "`n", "`r") {
+    for l in StrSplit(FileRead(A_ScriptDir "\생성\t5_blocks.ahk", "UTF-8"), "`n", "`r") {
         l := Trim(l)
         if (l == "" || SubStr(l, 1, 1) == ";")
             continue
@@ -1158,11 +1158,11 @@ ExtractCustomerInfo(false)
 Check("key-4 (대조) F1 수동 -> 예전 할 일 'F1을 다시'", Stops.Length ? OptGet(Stops[1].opt, "todo", "") : "멈춤 없음", "1번 탭 화면을 확인한 뒤 F1을 다시 누르세요")
 ; 0.2.0 점검 gap-2: Shift+F1 알림 줄은 작업 시작(BeginMacro) 뒤 - 이번 작업 로그·오류 파일에 들어감 (뗀 블록 글로 순서 확인)
 ecBody := ""
-if RegExMatch(FileRead(A_ScriptDir "\t5_blocks.ahk", "UTF-8"), "s)\nExtractCustomerInfo\(fast.*?\n\}", &mEc)
+if RegExMatch(FileRead(A_ScriptDir "\생성\t5_blocks.ahk", "UTF-8"), "s)\nExtractCustomerInfo\(fast.*?\n\}", &mEc)
     ecBody := mEc[0]
 pB := InStr(ecBody, "BeginMacro(`"F1 고객정보 추출`")"), pN := InStr(ecBody, "Log(startNote)")
 srcSF := ""
-if RegExMatch(FileRead(A_ScriptDir "\t5_blocks.ahk", "UTF-8"), "s)\nShiftF1Read\(\).*?\n\}", &mSf)
+if RegExMatch(FileRead(A_ScriptDir "\생성\t5_blocks.ahk", "UTF-8"), "s)\nShiftF1Read\(\).*?\n\}", &mSf)
     srcSF := mSf[0]
 Check("gap-2 알림 줄은 BeginMacro 뒤 (ExtractCustomerInfo startNote) / ShiftF1Read는 작업 전 로그 없이 넘김", ((pB && pN > pB) ? 1 : 0) "|" (InStr(srcSF, "Log(") ? 1 : 0) "|" (InStr(srcSF, "`"Shift+F1`", `"F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (`"") ? 1 : 0), "1|0|1")
 

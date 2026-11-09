@@ -3,7 +3,7 @@
 OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | line " e.Line "`n" e.Stack "`n", "*", "UTF-8"), ExitApp(2), 1))
 #Requires AutoHotkey v2.0
 ; [1단계 흉내 실행] [옵션] 새 키 4개 - 실제 salesforce_auto_v7.ahk에서 뗀 OptionSpecs·ParseOptions·OptionValue·ApplyOptions (t1o_blocks.ahk)
-#Include %A_ScriptDir%\t1o_blocks.ahk
+#Include %A_ScriptDir%\생성\t1o_blocks.ahk
 global HudAlpha := 170, HudGui := "", RecommendWaitSec := 20, LogEnabled := true, LogKeepDays := 14
 global OptCurrent := Map(), AgentName := "", PayLineText := ""   ; 0.6.0
 global HudFontSize := 14   ; 7.7.2 [옵션] HUD글자크기

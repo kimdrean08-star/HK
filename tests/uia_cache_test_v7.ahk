@@ -4,8 +4,10 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 #SingleInstance Off
 ; ==========================================================
 ; [10단계 크롬 비교 시험 - 읽기만] 설계 때 시험 v7_work\uia_cache_test.ahk를 v7 라이브러리 이름으로 맞춘 것 (2026-10-24, 엔진)
-;  - 라이브러리(hk_lib_v7.ahk)를 그대로 불러와 실제 v7 코드로 읽음: UIAHelper.Scan(…, "state")·CacheReq·UIAEl·stateCacheOK
-;    (스위치 stateCacheOK는 이 시험 안에서만 켬 - 라이브러리 파일은 바꾸지 않음)
+;  - 라이브러리를 그대로 불러와 실제 v7 코드로 읽음: UIAHelper.Scan(…, "state")·CacheReq·UIAEl·stateCacheOK
+;    (스위치 stateCacheOK는 이 시험 안에서만 켬 - 원본은 바꾸지 않음)
+;    · 0.8.0 (한 파일): 라이브러리가 원본 salesforce_auto_v7.ahk [라이브러리 구역]이 되어, 먼저 tests\make_uia_cache.ps1로 그 구역을
+;      tests\생성\uia_cache_blocks.ahk에 떼어 둔 뒤 그 파일을 불러옴 (본 파일을 통째로 불러오면 단축키·HUD가 시작됨 - 0.7.0까지는 hk_lib_v7.ahk를 통째로 #Include)
 ;  - 창: GetTargetChromeHwnd (창 등록 없이 - 제목에 '콜센터'·'Salesforce'가 든 크롬 창, 소프트폰·AI상담비서 제외)
 ;  - (1) 상태 캐시 값 vs 실시간 값: 같은 요소를 캐시 길(상태 캐시 스캔의 감싸개 + 스위치 켬)과
 ;        실시간 길(UIAEl.Borrow로 같은 포인터를 sc 없이 감쌈)로 각각 읽어 비교
@@ -19,15 +21,16 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 ;  - 하지 않는 것: 클릭·키·포커스·스크롤·창 앞으로 가져오기·창 띄우기 / 창 제목·요소 이름·값·aria 글 출력 (개수·시간·종류 번호·숫자 상태만)
 ;    (크롬 접근성 깨우기 WM_GETOBJECT는 본 스크립트 스캔과 같음 - 화면은 바뀌지 않음)
 ;  - 판정: 서랍 목록 행 1개 이상 + 캐시 못 받음 0 + 행·넓은 묶음 다름 0 -> 'stateCacheOK := true' / 그 밖은 false 그대로 (명세 2장 5) - 켤 자리는 실행 파일 [엔진 스위치] 줄 (실행 파일만 다시 붙임, 최적화 ENG-7 2026-10-24)
-;  - 실행 (IMPL에서): powershell -ExecutionPolicy Bypass -File tools\run_test.ps1 -Test tests\uia_cache_test_v7.ahk -TimeoutSec 120
+;  - 실행 (IMPL에서): powershell -ExecutionPolicy Bypass -File tests\make_uia_cache.ps1   (블록 다시 떼기 - 원본을 고쳤으면 꼭)
+;                     powershell -ExecutionPolicy Bypass -File tools\run_test.ps1 -Test tests\uia_cache_test_v7.ahk -TimeoutSec 120
 ;    준비: 크롬 상담 화면을 가리지 않게 두고, 검색 도구 서랍을 열어 목록이 보이게 둠 (시험 중 화면을 바꾸면 그 사이 값이 달라져 다름이 생길 수 있음)
 ; ==========================================================
 SetTimer(() => (Out("TIMEOUT 100초"), ExitApp(3)), -100000)
 Out(s) => FileAppend(s "`n", "*", "UTF-8")
 
-; 라이브러리 약속 4개 (시험용 빈 것 - tests\lib_stub_test.ahk와 같음, 7.5.0 약속)
+; 라이브러리 구역이 부르는 구역 밖 함수 4개 (시험용 빈 것 - 0.7.0까지 라이브러리 [약속] 이름, tests\lib_stub_test.ahk와 같았음)
 ;  - Log는 아무것도 안 함 = 실행 로그 파일을 쓰지 않음 (7.4.x까지는 라이브러리 Log + LogEnabled := false)
-;  - Log는 꼭 인자 둘로 (없으면 AutoHotkey 내장 Log로 잡혀 불러오기 오류 - lib_stub_test 설명)
+;  - Log는 꼭 인자 둘로 (없으면 AutoHotkey 내장 Log로 잡혀 불러오기 오류 - ahk-dev.md 함정)
 Log(msg, rawTail := "") {
 }
 StopForBgClickFail(target, why) {
@@ -38,7 +41,7 @@ class ConfigNotice {
     static AddWarnings(label, warnings) {
     }
 }
-#Include %A_ScriptDir%\..\hk_lib_v7.ahk
+#Include %A_ScriptDir%\생성\uia_cache_blocks.ahk
 
 Qpc() {                          ; ms (소수)
     static f := 0

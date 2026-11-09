@@ -8,7 +8,7 @@ ErrOut(e, mode) {
 }
 ; [6단계 흉내 실행] f2_mock_test.ahk T1~T15를 실제 v7 블록(make_t6.ps1 -> t6_blocks.ahk)으로 + D5 연속 2번 + f2 10장 3번 (a)~(d) + 1부·2부 전체 흐름
 ;  - 창·키·클립보드·크롬을 건드리지 않음 (Send·클립보드·창 함수·FlowScan·UIAHelper·SafeClick·StopMacro는 가짜)
-#Include t6_blocks.ahk
+#Include 생성\t6_blocks.ahk
 
 Out(s) => FileAppend(s "`n", "*", "UTF-8")
 global PassN := 0, FailN := 0
@@ -1268,7 +1268,7 @@ Ck("E5 셀 7자리·9자리 / 클립보드 라벨 9자리 -> 모두 #106 (7.8.0:
 ; 7.8.0 (사용자 2026-11-02): F2 1부 블록 코드에 업무.txt 3차 찾기(메모장 읽기·지금 고객 묶음)가 없음 (주석 줄·줄 끝 주석은 뺌)
 T6CodeOnly() {
     s := ""
-    for l in StrSplit(FileRead(A_ScriptDir "\t6_blocks.ahk", "UTF-8"), "`n", "`r") {
+    for l in StrSplit(FileRead(A_ScriptDir "\생성\t6_blocks.ahk", "UTF-8"), "`n", "`r") {
         l := Trim(l)
         if (l == "" || SubStr(l, 1, 1) == ";")
             continue

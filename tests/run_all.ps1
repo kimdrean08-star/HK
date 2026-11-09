@@ -1,7 +1,9 @@
 ﻿# [v7 전체 시험] 시험 파일을 지금 원본으로 다시 만들고(make_t*.ps1), 흉내 실행 시험을 모두 돌려 결과를 한 줄씩 보여 줌
 #  - 창을 띄우지 않는 시험만(t3_real은 바탕화면·최상위 창만 읽기). 크롬 비교(uia_cache_test_v7)는 넣지 않음.
 #  - t1_wait: WAIT 줄(단계 통과 기록) / (7.5.0: 점검 모드를 빼며 t8_diag·make_t8d·tools\check_readonly.ps1을 뺌)
-#  - 7.5.0: 라이브러리 스텁 검사(lib_stub_test - 약속 이름만 흉내 낸 파일로 라이브러리를 /validate, 출력 0줄이어야 통과)
+#  - 7.5.0~0.7.0: 라이브러리 스텁 검사(lib_stub_test - 약속 이름만 흉내 낸 파일로 라이브러리를 /validate) -> 0.8.0 점검 tooling-t1: make_uia_cache.ps1이 라이브러리 구역을 떼어
+#    같은 검사(스텁 4개 + 구역 + #Warn VarUnset, StdOut - 출력 0줄이어야 통과)를 함 ('시험 파일 다시 만들기'의 한 항목)
+#  - 0.8.0: make_t8은 한 파일 인코딩 점검 흉내 (판 확인 경우는 뺌)
 #  - 7.7.0: t10_keyq (조작키 선입력 - make_t10.ps1이 실행 파일 [파트 0-1]·EndMacro·HudRows·PopupManager.HandleKey를 뗌)
 #  - 0.6.0 점검 C4 (2026-11-07): t13_status (make_t13.ps1 - HUD 상태 줄을 가짜 없이 그림, 화면에 띄우지 않는 숨은 Gui)
 #  - 0.6.0 (2026-11-06): t12_settings (make_t12.ps1 - 통합 설정 창의 저장 형식·기본값·저장 계획·쓰기 확인·검사·옛 hud_config.ini 옮기기 / 창은 만들지 않음)
@@ -40,21 +42,14 @@ function PassCount($lines) {
 $vcode = $LASTEXITCODE
 "validate exit=" + $vcode
 Mark 'validate' ($vcode -eq 0)
-"== 라이브러리 스텁 검사 (tests\lib_stub_test.ahk - 약속 밖 이름을 쓰면 경고 줄)"
-$o = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tools 'validate.ps1') -Exe (Join-Path $here 'lib_stub_test.ahk') 2>&1 | ForEach-Object { "$_" }
-$code = $LASTEXITCODE
-$extra = @($o | Where-Object { $_ -notmatch '^exit=0$' })
-"lib_stub_test: exit={0} | {1}" -f $code, $(if ($code -eq 0 -and $extra.Count -eq 0) { '통과 (출력 0줄)' } else { "실패 - 출력 $($extra.Count)줄" })
-if ($extra.Count -gt 0) { $extra | Select-Object -First 8 | ForEach-Object { "    ! " + $_ } }
-Mark 'lib_stub_test' ($code -eq 0 -and $extra.Count -eq 0)
 "== 시험 파일 다시 만들기"
 $makeBad = @{}
-foreach ($m in 'make_t1.ps1','make_t1d.ps1','make_t2.ps1','make_t3.ps1','make_t4.ps1','make_t5.ps1','make_t6.ps1','make_t7.ps1','make_t8.ps1','make_t10.ps1','make_t11.ps1','make_t12.ps1','make_t13.ps1') {
+foreach ($m in 'make_t1.ps1','make_t1d.ps1','make_t2.ps1','make_t3.ps1','make_t4.ps1','make_t5.ps1','make_t6.ps1','make_t7.ps1','make_t8.ps1','make_t10.ps1','make_t11.ps1','make_t12.ps1','make_t13.ps1','make_uia_cache.ps1') {   # make_uia_cache = 라이브러리 구역 떼기 + 구역 스텁 검사 (0.8.0 점검 tooling-t1)
     $o = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here $m) 2>&1
     $code = $LASTEXITCODE
     "{0}: exit={1} {2}" -f $m, $code, (($o | Select-Object -Last 1) -join '')
     if ($code -ne 0) { $makeBad[$m] = $true }
-    Mark $m ($code -eq 0)   # make_t8은 그 자체가 판 확인·인코딩 시험
+    Mark $m ($code -eq 0)   # make_t8은 그 자체가 인코딩 점검 시험 (0.7.0까지 판 확인도)
 }
 # 블록 파일 -> 그것을 만드는 make 스크립트 (스크립트 글에 그 파일 이름이 있음)
 $makeText = @{}

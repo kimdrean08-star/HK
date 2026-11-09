@@ -3,12 +3,12 @@
 OnError((e, m) => (FileAppend("ERROR: " e.Message " | " e.What " | " e.Extra " | line " e.Line "`n" e.Stack "`n", "*", "UTF-8"), ExitApp(2), 1))
 #Requires AutoHotkey v2.0
 ; [0.6.0 흉내 실행] 통합 설정 창 (사용자 2026-11-06 '설정 창 하나로 모든 설정 · 파일은 딱 2개 · 이제 설정.txt는 없는 파일')
-;  - 실제 원본에서 뗀 블록 (make_t12.ps1 -> t12_blocks.ahk): 한 줄 바꾸기(라이브러리 L7)·기본값·설정 원본·저장 계획·쓰기 확인·검사·옛 상태 파일 옮기기
-;  - 창은 띄우지 않음 (설정 창 그리기는 14절 가짜 창 FakeGuiG로 배치만 / 14절 B2·F4 한 곳만 화면에 안 뜨는 숨은 창으로 칸 스타일 읽기) / ini는 이 폴더 시험 파일(t12_*.ini - 끝에 지움)
-#Include t12_blocks.ahk
-#Include t12m_blocks.ahk   ; 0.6.0 확인 점검 z60-f2: 창·타이머·확인창 가짜로 바꾼 설정 창 블록 (make_t12.ps1)
+;  - 실제 원본에서 뗀 블록 (make_t12.ps1 -> tests\생성\t12_blocks.ahk): 한 줄 바꾸기(라이브러리 L7)·기본값·설정 원본·저장 계획·쓰기 확인·검사·옛 상태 파일 옮기기
+;  - 창은 띄우지 않음 (설정 창 그리기는 14절 가짜 창 FakeGuiG로 배치만 / 14절 B2·F4 한 곳만 화면에 안 뜨는 숨은 창으로 칸 스타일 읽기) / ini는 tests\생성\의 시험 파일(t12_*.ini - 끝에 지움)
+#Include 생성\t12_blocks.ahk
+#Include 생성\t12m_blocks.ahk   ; 0.6.0 확인 점검 z60-f2: 창·타이머·확인창 가짜로 바꾼 설정 창 블록 (make_t12.ps1)
 
-global HudIniFile := A_ScriptDir "\t12_cfg.ini", OldHudIniFile := A_ScriptDir "\t12_old.ini", SettingsGen := 1
+global HudIniFile := A_ScriptDir "\생성\t12_cfg.ini", OldHudIniFile := A_ScriptDir "\생성\t12_old.ini", SettingsGen := 1
 global HudAlphaDef := 225, HudFontSize := 14
 global LogLines := [], Warned := []
 Log(msg, rawTail := "") {
@@ -159,36 +159,7 @@ Check("  기본 증상에 '유지 관리' 없음", symHas ? 1 : 0, 0)
 Check("  발송문구: 제목 / 첫 줄 {상담사} / 줄 수 10 / 끝 줄", sd.title "|" StrSplit(sd.body, "`n")[1] "|" StrSplit(sd.body, "`n").Length "|" StrSplit(sd.body, "`n")[10], "[LG전자] 고객님, 안녕하세요.|LG전자 고객센터 {상담사}입니다.|10|▶ LG전자 고객센터: 1544-7777 (ARS `"구독`" 선택)")
 p[1][1] := "바꿈"
 Check("  부를 때마다 새 배열 (받은 쪽이 고쳐도 기본값 그대로)", SettingsDefault("제품매핑")[1][1], "TV")
-; 개발 PC HK_설정.txt와 같은지 (그 파일이 있을 때만 - 프로그램은 읽지 않음, 시험만 대조)
-devFile := A_ScriptDir "\..\HK_설정.txt"
-if FileExist(devFile) {
-    txt := FileRead(devFile, "UTF-8"), sec := "", got := Map("제품매핑", [], "증상목록", [])
-    Loop Parse, txt, "`n", "`r" {
-        if RegExMatch(A_LoopField, "^\s*=====\s*\[(.+?)\]\s*=====", &m) {
-            sec := m[1]
-            continue
-        }
-        l := Trim(A_LoopField)
-        if (l == "" || SubStr(l, 1, 1) == "#" || !got.Has(sec))
-            continue
-        got[sec].Push(sec == "제품매핑" ? StrSplit(l, "`t") : [Trim(StrSplit(l, "=")[1]), Trim(StrSplit(l, "=")[2])])
-    }
-    ; (0.6.0 사용자 요청 2026-11-07: 기본 증상에서 '유지 관리'를 뺌 - 사용자 파일 HK_설정.txt는 그대로라 그 줄만 빼고 대조)
-    symDev := []
-    for r in got["증상목록"]
-        if (r[1] != "유지 관리")
-            symDev.Push(r)
-    same := (got["제품매핑"].Length == 31 && symDev.Length == 5)
-    for r in got["제품매핑"]
-        if (Join(r, ",") != Join(SettingsDefault("제품매핑")[A_Index], ","))
-            same := false
-    for r in symDev
-        if (Join(r, ",") != Join(SettingsDefault("증상목록")[A_Index], ","))
-            same := false
-    Check("  개발 PC HK_설정.txt 제품매핑 31줄·증상('유지 관리' 뺀) 5줄과 같음", same, 1)
-    Check("  개발 PC 발송문구 본문 = 기본값의 {상담사}를 그 이름으로", InStr(StrReplace(txt, "`r`n", "`n"), StrReplace(SettingsDefault("발송문구").body, "{상담사}", "김드린")) > 0, 1)
-} else
-    Out("  (개발 PC HK_설정.txt 없음 - 대조 건너뜀)")
+; (0.8.0 정리 - 사용자 2026-11-09: 개발 PC HK_설정.txt를 지워 그 파일과 기본값 대조 2개를 뺌 - 0.6.0부터 프로그램은 읽지 않던 파일, 원문은 git v0.7.0의 이 자리)
 
 ; ---------- 4) 설정 원본 (SettingsSrc / SettingsSaved) ----------
 Out("4) SettingsSrc / SettingsSaved")

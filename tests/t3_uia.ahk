@@ -3,7 +3,7 @@
 OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*", "UTF-8"), ExitApp(1)))
 ; [3단계 흉내 실행] 실제 블록(t3_blocks.ahk - make_t3.ps1로 뗌) + 가짜 스캔·가짜 누르기 (화면·창·키·클릭 없음)
 ;  T2 소프트폰 B9 / T3 Scan 가지 7개 / T4 c43 고르기 / 기타 (SoftReservePlan, TreeFromArray, WaitDrawerTreeItem 인정 시점)
-#Include t3_blocks.ahk
+#Include 생성\t3_blocks.ahk
 
 global IsMacroRunning := true, WaitScale := 1.0, LogLines := [], MacroName := "", MacroStartTick := 0   ; MacroName·MacroStartTick: 결정 읽기 해석 머리 (점검 D1)
 Log(msg, rawTail := "") {

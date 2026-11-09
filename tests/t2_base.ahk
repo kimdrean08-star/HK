@@ -4,7 +4,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Requires AutoHotkey v2.0
 ; [2단계 흉내 실행] 실제 salesforce_auto_v7.ahk에서 뗀 PasteAndConfirm·FocusCheck·WaitFocus·SafeClick·TargetPoint·StartupWindowRegistration (t2_blocks.ahk)
 ;  - 키·클립보드·창·화면 조작 없음: Send·WinActive·WinGetProcessName·PasteReader·UIAHelper.GetFocused·ClickElement는 가짜 (make_t2.ps1이 글자를 바꿈)
-#Include %A_ScriptDir%\t2_blocks.ahk
+#Include %A_ScriptDir%\생성\t2_blocks.ahk
 global IsMacroRunning := false, WaitScale := 1.0, LastPasteTick := 0, RegGuide := 0
 global FakeSendTick := 0, FakeMode := "", FakeFocusMode := "", FakeStart := 0
 global FakeActive := 100, FakeAfterClick := 0, FakeExe := "chrome.exe", FakeClickHow := "Invoke", Calls := []
@@ -193,7 +193,7 @@ MacroName := "F4 시험", MacroStep := "붙여넣기"
 a2 := RunPaste("A", 350)
 c2 := RunPaste("C", 350)
 f3 := RunPaste("F", 350)
-Check("GAP-5 WAIT 줄 3개: 통과 / 확인할 수 없는 칸 / 시간 초과 2000ms (결과 1·-1·0 그대로)", WaitLog.Length == 3 && InStr(WaitLog[1], "WAIT [F4 시험] 붙여넣기 @lib") && InStr(WaitLog[1], "| 통과 ")
+Check("GAP-5 WAIT 줄 3개: 통과 / 확인할 수 없는 칸 / 시간 초과 2000ms (결과 1·-1·0 그대로)", WaitLog.Length == 3 && RegExMatch(WaitLog[1], "WAIT \[F4 시험\] 붙여넣기 @\d+ \| ") && InStr(WaitLog[1], "| 통과 ")
     && InStr(WaitLog[2], "| 확인할 수 없는 칸 ") && InStr(WaitLog[3], "| 시간 초과 2000ms") && a2.r == 1 && c2.r == -1 && f3.r == 0)
 StepLogOn := false, MacroName := "", MacroStep := ""
 

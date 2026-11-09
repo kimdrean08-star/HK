@@ -6,7 +6,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 ;  - T5: 감싸개(UIAEl) 만든 수 = 놓은 수, 요소 참조 수가 시작과 같음 (FlowScan 함수 4개 - 중간 return·쥐어 둔 항목·결과에 담긴 ref 포함)
 ;    (요소 이름·종류·영역은 포인터별 가짜 값으로 바꿔 끼움 - 실제 이름은 읽지도 출력하지도 않음)
 ;  - DumpEls 개인정보 규칙 (라벨만 그대로 / '고객님' 뺌 / 숫자 이름은 길이만 / 직전 실패면 생략)
-#Include t3_blocks.ahk
+#Include 생성\t3_blocks.ahk
 
 global IsMacroRunning := true, WaitScale := 1.0, LogLines := []
 Log(msg, rawTail := "") {
