@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.8.0"
+global ScriptVersion        := "0.9.0"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -288,45 +288,43 @@ return [wx, wy, wx + ww, wy + wh]
 }
 return [0, 0, A_ScreenWidth, A_ScreenHeight]
 }
-GetTargetChromeHwnd() {
-global TargetChromeHwnd, SoftphoneChromeHwnd
-if (TargetChromeHwnd != 0 && WinExist("ahk_id " TargetChromeHwnd))
-return TargetChromeHwnd
-sfMainWin := 0
-pmL := 0, pmT := 0, pmR := A_ScreenWidth, pmB := A_ScreenHeight
-try MonitorGet(MonitorGetPrimary(), &pmL, &pmT, &pmR, &pmB)
-for hwnd in WinGetList("ahk_group SfBrowser") {
-try {
-title := WinGetTitle("ahk_id " hwnd)
-if (title == "")
-continue
-if (hwnd == SoftphoneChromeHwnd || InStr(title, "Softphone") || InStr(title, "AI상담비서"))
-continue
-if !(InStr(title, "콜센터") || InStr(title, "Salesforce"))
-continue
-if (!sfMainWin)
-sfMainWin := hwnd
-if (WinGetMinMax("ahk_id " hwnd) == -1)
-continue
-WinGetPos(&X, &Y, &W, &H, "ahk_id " hwnd)
-cX := X + W // 2, cY := Y + H // 2
-if (W > 400 && H > 300 && cX >= pmL && cX < pmR && cY >= pmT && cY < pmB)
-return hwnd
-}
-}
-return sfMainWin
-}
-GetSoftphoneChromeHwnd() {
-global SoftphoneChromeHwnd
-if (SoftphoneChromeHwnd != 0 && WinExist("ahk_id " SoftphoneChromeHwnd))
-return SoftphoneChromeHwnd
+ChromeWinList() {
+wins := []
 for h in WinGetList("ahk_group SfBrowser") {
 t := ""
 try t := WinGetTitle("ahk_id " h)
-if InStr(t, "Softphone", true)
-return h
+wins.Push({ hwnd: h, title: t })
 }
-return 0
+return wins
+}
+ChromeRoleCands(wins, role, reg) {
+out := []
+for w in wins {
+h := w.hwnd, t := w.title
+if (t == "")
+continue
+if ((role != "main" && h == reg.main) || (role != "soft" && h == reg.soft) || (role != "csms" && h == reg.csms))
+continue
+if (role == "main")
+ok := (InStr(t, "Salesforce") || InStr(t, "콜센터")) && !InStr(t, "Softphone") && !InStr(t, "AI상담비서") && !InStr(t, "CSMS")
+else if (role == "soft")
+ok := InStr(t, "Softphone", true)
+else
+ok := InStr(t, "CSMS") && !InStr(t, "Softphone")
+if (ok)
+out.Push(h)
+}
+return out
+}
+WinRolePick(wins, role, reg) {
+cands := ChromeRoleCands(wins, role, reg)
+n := cands.Length
+if (role == "main") {
+for h in ChromeRoleCands(wins, "csms", reg)
+if (h != reg.csms)
+return { hwnd: 0, n: n, why: "csms" }
+}
+return (n == 1) ? { hwnd: cands[1], n: 1, why: "" } : { hwnd: 0, n: n, why: (n == 0) ? "none" : "multi" }
 }
 WinTitleChanged(hwnd, t0) {
 try return WinGetTitle("ahk_id " hwnd) != t0
@@ -1833,6 +1831,7 @@ global AiClickContract         := ""
 global RecommendWatchActive    := false
 global LastProdSearch    := { term: "", sig: "" }
 global RegGuide          := { active: false, startTick: 0, lastHwnd: 0 }
+global CsmsChromeHwnd    := 0
 global SymptomList := []
 global SendTitleText := ""
 global SendContentText := ""
@@ -1901,8 +1900,9 @@ stopLine := wasStopped ? "⚠️ 비상 중지 - 다시 시작" ((stopFile != ""
 hudOffNote := HudOff ? " · HUD 꺼짐 (F7)" : ""
 if (stopLine != "")
 HudStatusRemember(stopLine)
-if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNote)
-Tip((stopLine != "") ? stopLine hudOffNote : "✅ HK v" ScriptVersion " 준비" hudOffNote, 3000, , false)
+autoNote := ""
+if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNote, &autoNote)
+Tip((stopLine != "") ? stopLine autoNote hudOffNote : "✅ HK v" ScriptVersion " 준비" autoNote hudOffNote, 3000, , false)
 LockTargetChrome() {
 global IsMacroRunning
 if (IsMacroRunning)
@@ -1918,53 +1918,144 @@ return
 ShowWindowLockMenu(WinActive("A"))
 }
 ShowWindowLockMenu(hwnd) {
-global TargetChromeHwnd, SoftphoneChromeHwnd
+global TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 title := ""
 try title := WinGetTitle("ahk_id " hwnd)
 shortTitle := (StrLen(title) > 34) ? SubStr(title, 1, 34) "…" : title
 mainState := !(TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) ? "미등록" : (TargetChromeHwnd == hwnd) ? "현재 창" : "등록됨"
 softState := !(SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd)) ? "미등록" : (SoftphoneChromeHwnd == hwnd) ? "현재 창" : "등록됨"
+csmsState := !CsmsRegHwnd() ? "미등록" : (CsmsChromeHwnd == hwnd) ? "현재 창" : "등록됨"
+isMain := (TargetChromeHwnd && TargetChromeHwnd == hwnd && WinExist("ahk_id " hwnd))
+mainEmpty := (mainState == "미등록" && InStr(title, "CSMS"))
+csmsNote := isMain ? "지금 상담 창 - 2번 탭이면 누르지 않음" : mainEmpty ? "상담 창이면 [F1] - 2번 탭이면 누르지 않음" : csmsState
+isMain := isMain || mainEmpty
 PopupManager.Show({
 id: "winlock",
 title: "크롬 창 등록",
 header: "=== 📌 크롬 창 등록 ===",
-width: 380,
-footer: "[F1 / F2] 선택   |   [Esc] 닫기",
+width: isMain ? 500 : 380,
+footer: "[F1 / F2 / F3] 선택   |   [Esc] 닫기",
 rows: [
 { text: "대상: " shortTitle, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
 { key: "F1", text: "[F1]  📌 메인 상담창으로 등록  (" mainState ")", color: "81C784", stepY: 30, action: (*) => RegisterLockedWindow(hwnd, "main") },
-{ key: "F2", text: "[F2]  📞 소프트폰 창으로 등록  (" softState ")", color: "4FC3F7", stepY: 32, action: (*) => RegisterLockedWindow(hwnd, "softphone") }
+{ key: "F2", text: "[F2]  📞 소프트폰 창으로 등록  (" softState ")", color: "4FC3F7", stepY: 30, action: (*) => RegisterLockedWindow(hwnd, "softphone") },
+{ key: "F3", text: "[F3]  🔍 CSMS 창으로 등록  (" csmsNote ")", color: "FFB74D", stepY: 32, action: (*) => RegisterLockedWindow(hwnd, "csms") }
 ]
 })
 }
 RegisterLockedWindow(hwnd, kind) {
-global TargetChromeHwnd, SoftphoneChromeHwnd
 if (!hwnd || !WinExist("ahk_id " hwnd)) {
 Tip("⚠️ 등록할 창 없음 - 다시 시도", 2000, , false)
 return
 }
-if (kind == "main") {
-TargetChromeHwnd := hwnd
-if (SoftphoneChromeHwnd == hwnd)
-SoftphoneChromeHwnd := 0
+WinRoleSet(hwnd, kind)
 SaveSessionState()
-Tip("✅ 메인 상담창 등록 완료", 2000, , false)
-} else {
-SoftphoneChromeHwnd := hwnd
+Tip((kind == "main") ? "✅ 메인 상담창 등록 완료" : (kind == "csms") ? "✅ CSMS 창 등록 완료" : "✅ 소프트폰 창 등록 완료", 2000, , false)
+}
+WinRoleSet(hwnd, kind) {
+global TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 if (TargetChromeHwnd == hwnd)
 TargetChromeHwnd := 0
+if (SoftphoneChromeHwnd == hwnd)
+SoftphoneChromeHwnd := 0
+if (CsmsChromeHwnd == hwnd)
+CsmsChromeHwnd := 0
+if (kind == "main")
+TargetChromeHwnd := hwnd
+else if (kind == "csms")
+CsmsChromeHwnd := hwnd
+else
+SoftphoneChromeHwnd := hwnd
+if (kind != "csms")
+WinRoleWhy((kind == "main") ? "main" : "soft", "")
+}
+WinRoleName(role) => (role == "main") ? "상담 창" : (role == "csms") ? "CSMS 창" : "소프트폰 창"
+GetTargetChromeHwnd() {
+return WinRoleHwnd("main")
+}
+GetSoftphoneChromeHwnd() {
+return WinRoleHwnd("soft")
+}
+CsmsRegHwnd() {
+global CsmsChromeHwnd
+return CsmsChromeHwnd ? SavedBrowserHwnd(String(CsmsChromeHwnd)) : 0
+}
+WinRegNow() {
+global TargetChromeHwnd, SoftphoneChromeHwnd
+return { main: (TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) ? TargetChromeHwnd : 0
+, soft: (SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd)) ? SoftphoneChromeHwnd : 0
+, csms: CsmsRegHwnd() }
+}
+WinRoleHwnd(role, quiet := false, &auto := false) {
+global TargetChromeHwnd, SoftphoneChromeHwnd
+auto := false
+h := (role == "main") ? TargetChromeHwnd : SoftphoneChromeHwnd
+if (h && WinExist("ahk_id " h)) {
+WinRoleWhy(role, "")
+return h
+}
+p := WinRolePick(ChromeWinList(), role, WinRegNow())
+WinRoleWhy(role, p.why, p.n)
+if (!p.hwnd)
+return 0
+WinAutoRegister(p.hwnd, role, 1, quiet)
+auto := true
+return p.hwnd
+}
+WinAutoRegister(hwnd, role, n, quiet := false) {
+global IsMacroRunning, IsConfirming
+WinRoleSet(hwnd, role)
 SaveSessionState()
-Tip("✅ 소프트폰 창 등록 완료", 2000, , false)
+Log("REG  " WinRoleName(role) " 자동 등록 (후보 " n "개)")
+if (!quiet) {
+nm := WinRoleName(role)
+if (IsMacroRunning || IsConfirming || TipBg.run != "") {
+if !InStr("·" TipBg.autoNote "·", "·" nm "·")
+TipBg.autoNote .= ((TipBg.autoNote != "") ? "·" : "") nm
+} else
+Tip("✅ " nm " 자동 등록", 2000, , false)
 }
+SettingsRegShow()
 }
-StartupWindowRegistration(prefix := "", suffix := "") {
+WinRoleWhy(role, why := "?", n := 0) {
+static last := Map(), lastKey := Map()
+if (why == "?")
+return last.Has(role) ? last[role] : ""
+k := (why == "") ? "" : why "|" n
+if (k != "" && !(lastKey.Has(role) && lastKey[role] == k))
+Log((why == "csms") ? "REG  " WinRoleName(role) " 자동 등록 안 함 - CSMS 화면인 창이 있음 (후보 " n "개 - Alt+Q로 고름)"
+: "REG  " WinRoleName(role) " 후보 " n "개 - 자동 등록 안 함" ((why == "multi") ? " (여럿 - Alt+Q로 고름)" : ""))
+last[role] := why, lastKey[role] := k
+}
+WinRoleFail(role, key := "") {
+w := WinRoleWhy(role)
+if (w == "multi")
+return (role == "main") ? { reason: "상담 크롬 창이 여럿 (자동 등록 안 함)", todo: "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록" }
+: { reason: "소프트폰 창이 여럿 (자동 등록 안 함)", todo: "소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록" }
+if (w == "csms" && role == "main")
+return { reason: "CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함", todo: "쓸 상담 창을 누르고 Alt+Q [F1]로 등록" ((key != "") ? "한 뒤 " key : "") }
+return 0
+}
+WinAutoRegisterMissing(quiet := true) {
+s := ""
+for role in ["main", "soft"] {
+a := false
+WinRoleHwnd(role, quiet, &a)
+if (a)
+s .= ((s != "") ? "·" : "") WinRoleName(role)
+}
+return s
+}
+StartupWindowRegistration(prefix := "", suffix := "", &autoNote := "") {
 global RegGuide
+auto := WinAutoRegisterMissing(true)
+autoNote := (auto != "") ? " · " auto " 자동 등록" : ""
 missing := MissingRegistrations()
 if (missing == "")
 return false
 RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }
 Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
-Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" suffix, 6000, , false)
+Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" autoNote suffix, 6000, , false)
 SetTimer(RegGuideTick, 300)
 return true
 }
@@ -1985,25 +2076,28 @@ if (msg != "")
 Tip(msg, 3000, , false)
 }
 RegGuideTick() {
-global RegGuide, IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd
+global RegGuide, IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 if (!RegGuide.active) {
 SetTimer(RegGuideTick, 0)
 return
 }
 if (PopupManager.IsOpen || IsMacroRunning || IsConfirming || A_IsSuspended || IsObject(SetWin.reg))
 return
+auto := WinAutoRegisterMissing(true)
 missing := MissingRegistrations()
 if (missing == "") {
 Log("REG  창 등록 완료")
-StopRegGuide("✅ 창 등록 완료")
+StopRegGuide("✅ 창 등록 완료" ((auto != "") ? " (" auto " 자동)" : ""))
 return
 }
+if (auto != "")
+Tip("✅ " auto " 자동 등록", 2000, , false)
 if ((A_TickCount - RegGuide.startTick) > 300000) {
 StopRegGuide("❌ 창 등록 안내 끝 - 필요하면 Alt+Q")
 return
 }
 hwnd := WinActive("ahk_group SfBrowser")
-if (!hwnd || hwnd == RegGuide.lastHwnd || hwnd == TargetChromeHwnd || hwnd == SoftphoneChromeHwnd)
+if (!hwnd || hwnd == RegGuide.lastHwnd || hwnd == TargetChromeHwnd || hwnd == SoftphoneChromeHwnd || hwnd == CsmsChromeHwnd)
 return
 RegGuide.lastHwnd := hwnd
 ShowWindowLockMenu(hwnd)
@@ -2237,6 +2331,8 @@ KeyDispatch(k)
 }
 Tip(msg, ms := 2000, bg := "", mem := true) {
 global TipSeq, IsMacroRunning, MacroStartTick
+if (ms > 0 && mem && TipBg.autoNote != "" && RegExMatch(msg, "^(✅|⚠️|❌) \["))
+msg := AutoNoteTail(msg)
 TipSeq += 1
 TipShowNow(msg, (ms > 0) ? "tip" : "bg")
 if (ms > 0) {
@@ -2283,6 +2379,28 @@ static recheck := ""
 static shown   := ""
 static tipText := ""
 static tipUntil := 0
+static autoNote := ""
+}
+AutoNoteTail(msg, &tail := "") {
+tail := ""
+if (TipBg.autoNote == "")
+return msg
+tail := " · " TipBg.autoNote " 자동 등록"
+TipBg.autoNote := ""
+p := InStr(msg, "`n")
+return p ? SubStr(msg, 1, p - 1) tail SubStr(msg, p) : msg tail
+}
+AutoNoteFlush() {
+global IsMacroRunning, IsConfirming
+if (TipBg.autoNote == "" || IsMacroRunning)
+return
+if (IsConfirming) {
+SetTimer(AutoNoteFlush, -500)
+return
+}
+note := TipBg.autoNote
+TipBg.autoNote := ""
+Tip("✅ " note " 자동 등록", 2000, , false)
 }
 TipBgShow() {
 global IsMacroRunning, IsWaitingCall, StaleRecheck, MacroStartTick
@@ -2373,6 +2491,8 @@ MacroName      := ""
 MacroStep      := ""
 BgStopNote     := ""
 TipBgEndRun()
+if (TipBg.autoNote != "")
+SetTimer(AutoNoteFlush, -300)
 if (first) {
 try KeyQueueOnEnd(name, result)
 catch Any as e
@@ -2659,6 +2779,7 @@ tipText .= "`n" Cut40(tipLine2)
 }
 boxLine := "[" who "] " reason
 if OptGet(opt, "reload", false) {
+tipText := AutoNoteTail(tipText, &nt), boxLine .= nt
 HudStatusRemember(tipText)
 TipHideNow()
 LogRelease()
@@ -2674,6 +2795,7 @@ if (runTick != -1 && MacroStartTick != runTick) {
 Log("STOP 안내 생략 (기록하는 사이 다른 작업이 돎 - 그 작업 안내를 덮지 않음): " reason)
 return file
 }
+tipText := AutoNoteTail(tipText, &nt), boxLine .= nt
 HudStatusRemember(tipText)
 TipBg.shown := ""
 if (IsMacroRunning)
@@ -4688,7 +4810,7 @@ return what
 }
 SaveSessionState(isEmergencyStopped := false) {
 global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
 pairs := ""
 for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
@@ -4697,6 +4819,7 @@ for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNu
 , ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
 , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr], ["CsmsPhone", CurrentCsmsPhone]
 , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
+, ["CsmsChromeHwnd", String(CsmsChromeHwnd)]
 , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
 pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
 try IniWrite(pairs, HudIniFile, "Session")
@@ -4713,7 +4836,7 @@ Tip("⚠️ HK_config.ini 저장 실패 - 재시작 뒤 등록이 풀릴 수 있
 }
 LoadSessionState() {
 global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
 wasStopped := false
 if !FileExist(HudIniFile)
@@ -4733,6 +4856,7 @@ CurrentCsmsAddr     := IniRead(HudIniFile, "Session", "CsmsAddr", CurrentCsmsAdd
 CurrentCsmsPhone    := IniRead(HudIniFile, "Session", "CsmsPhone", CurrentCsmsPhone)
 TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
 SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
+CsmsChromeHwnd      := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "0"))
 if (IniRead(HudIniFile, "Session", "EmergencyStopped", "0") == "1") {
 wasStopped := true
 IniWrite("0", HudIniFile, "Session", "EmergencyStopped")
@@ -7174,7 +7298,10 @@ g.Add("Button", "x660 y52 w180 h30", "다시 등록").OnEvent("Click", (*) => Se
 Lab(28, 112, "소프트폰")
 c["r_soft"] := g.Add("Text", "x28 y134 w600", "")
 g.Add("Button", "x660 y120 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("softphone"))
-Hint(28, 180, 820, 40, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q)")
+Lab(28, 180, "CSMS 창", "따로 띄운 CSMS 창일 때만", 300)
+c["r_csms"] := g.Add("Text", "x28 y202 w600", "")
+g.Add("Button", "x660 y188 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("csms"))
+Hint(28, 248, 820, 60, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q) 맞는 창이 하나뿐이면 저절로 등록됩니다.`n2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요 (등록한 창에 CSMS가 없으면 2번 탭을 먼저 씀).")
 SettingsRegShow()
 tb.UseTab()
 c["def"] := g.Add("Button", "x8 y520 w170 h30", "이 탭 기본값으로")
@@ -7604,10 +7731,11 @@ SettingsRegShow() {
 global TargetChromeHwnd, SoftphoneChromeHwnd
 if (SetWin.gui == "")
 return
-for k, h in Map("r_main", TargetChromeHwnd, "r_soft", SoftphoneChromeHwnd) {
-txt := SettingsRegText(h)
+for k, h in Map("r_main", TargetChromeHwnd, "r_soft", SoftphoneChromeHwnd, "r_csms", CsmsRegHwnd()) {
+opt := (k == "r_csms" && !h)
+txt := opt ? "– 미등록 - 2번 탭으로 씀 (따로 띄운 CSMS 창이면 [다시 등록])" : SettingsRegText(h)
 try {
-SetWin.c[k].SetFont("c" ((SubStr(txt, 1, 1) == "✓") ? UiCol.SetRegOk : UiCol.SetRegNo))
+SetWin.c[k].SetFont("c" ((SubStr(txt, 1, 1) == "✓") ? UiCol.SetRegOk : opt ? UiCol.SetHint : UiCol.SetRegNo))
 SetWin.c[k].Value := txt
 }
 }
@@ -7625,7 +7753,7 @@ SettingsNote("ℹ️ 등록할 크롬 창을 누르세요 (30초)", 3000)
 SetTimer(SettingsRegTick, 250)
 }
 SettingsRegTick() {
-global IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd
+global IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 r := SetWin.reg
 if (!IsObject(r) || SetWin.gui == "") {
 SetTimer(SettingsRegTick, 0)
@@ -7652,18 +7780,22 @@ r.skip := 0
 hwnd := WinActive("ahk_group SfBrowser")
 if (!hwnd || hwnd == SetWin.gui.Hwnd || hwnd == r.skip)
 return
-other := (r.kind == "main") ? SoftphoneChromeHwnd : TargetChromeHwnd
+other := 0, otherName := ""
+for k, h in Map("main", TargetChromeHwnd, "softphone", SoftphoneChromeHwnd, "csms", CsmsChromeHwnd)
+if (k != r.kind && h && hwnd == h)
+other := h, otherName := SettingsRegKindName(k)
 if (other && hwnd == other) {
 r.skip := hwnd
-SettingsNote("⚠️ 이 창은 이미 " ((r.kind == "main") ? "소프트폰" : "메인 상담창") "으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q", 2500)
+SettingsNote("⚠️ 이 창은 이미 " otherName "으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q", 2500)
 return
 }
 SetTimer(SettingsRegTick, 0)
 SetWin.reg := ""
 RegisterLockedWindow(hwnd, r.kind)
-try Log("SET  설정 창 다시 등록 (" ((r.kind == "main") ? "메인 상담창" : "소프트폰") ")")
+try Log("SET  설정 창 다시 등록 (" SettingsRegKindName(r.kind) ")")
 SettingsRegShow()
 }
+SettingsRegKindName(kind) => (kind == "main") ? "메인 상담창" : (kind == "csms") ? "CSMS 창" : "소프트폰"
 SettingsCollect() {
 c := SetWin.c
 opt := Map()
@@ -7992,14 +8124,23 @@ try {
 SetStep("소프트폰 창 찾기")
 softHwnd := GetSoftphoneChromeHwnd()
 if (!softHwnd) {
-StopMacro("소프트폰 창을 찾지 못함", { step: "소프트폰 창 찾기", box: true, boxTitle: "소프트폰 등록 필요"
-, todo: "소프트폰 창을 누르고 Alt+Q → [F2]로 등록한 뒤 F1" })
+f := WinRoleFail("soft")
+StopMacro(f ? f.reason : "소프트폰 창을 찾지 못함", { step: "소프트폰 창 찾기", box: true, boxTitle: "소프트폰 등록 필요"
+, todo: f ? f.todo : "소프트폰 창을 누르고 Alt+Q → [F2]로 등록한 뒤 F1" })
+return
+}
+SetStep("상담 창 찾기")
+sfHwnd := GetTargetChromeHwnd()
+if (!sfHwnd) {
+f := WinRoleFail("main", "F1")
+StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "상담 창 등록 필요"
+, done: "아무것도 누르지 않았습니다 (업무예약·콜대기 안 누름)"
+, todo: f ? f.todo : "상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1" })
 return
 }
 Tip("🚀 [F1] 업무예약·콜대기 누르는 중...", 5000)
 Sleep(-1)
 CallWaitBasePhone := ""
-sfHwnd := GetTargetChromeHwnd()
 minMax := -1, sfTitle := ""
 if (sfHwnd) {
 try minMax := WinGetMinMax("ahk_id " sfHwnd)
@@ -8054,7 +8195,7 @@ global CurrentCsmsName, CurrentCsmsAddr, CurrentCsmsPhone, IsMacroRunning
 BeginMacro("F1 CSMS 결과 읽기 (Shift+F1)")
 runResult := ""
 try {
-Log("F1   Shift+F1 -> CSMS 탭이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)")
+Log("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)")
 SetStep("CSMS 결과 읽기")
 tr := CsmsMainTabReady(h, "F1   Shift+F1 CSMS")
 s := tr.s, tabbed := tr.tabbed
@@ -8190,7 +8331,7 @@ if (!CallWaitSoftMissing) {
 CallWaitSoftMissing := true
 CallWaitAfterCnt := 0
 Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시는 계속")
-Tip("⚠️ [F1] 소프트폰 창 없음 - 감시는 계속", 4000, , false)
+Tip((WinRoleWhy("soft") == "multi") ? "⚠️ [F1] 소프트폰 창이 여럿 - 쓸 창에서 Alt+Q [F2] (감시는 계속)" : "⚠️ [F1] 소프트폰 창 없음 - 감시는 계속", 4000, , false)
 CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick, CallWaitSoftWarn.seq := TipSeq
 }
 return
@@ -8282,10 +8423,17 @@ rc.checks += 1
 el := A_TickCount - rc.startTick
 if RecheckDone(el, rc.checks, rc.sec) {
 StopStalePhoneRecheck()
+sfGone := false
+if (rc.kind == "noPhone") {
+t := ""
+try t := WinGetTitle("ahk_id " rc.hwnd)
+if (sfGone := InStr(t, "CSMS") ? true : false)
+Log("F1   재확인 끝에도 상담 창 제목에 CSMS - 세일즈포스 탭이 이 창에 없을 수 있음 (할 일: Alt+Q로 다시 등록)")
+}
 StopMacro((rc.kind == "noPhone") ? "재확인 " rc.sec "초 동안 인입번호가 보이지 않음" : "재확인 " rc.sec "초 동안 화면이 직전 고객 번호 그대로"
 , { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "고객정보를 HUD에 넣지 않았습니다"
 , els: { hwnd: rc.hwnd, cts: [50007, 50019] }
-, todo: (rc.kind == "noPhone") ? "1번 탭 화면 확인 뒤 F1" : "같은 고객 재인입이면 F1" })
+, todo: (rc.kind != "noPhone") ? "같은 고객 재인입이면 F1" : sfGone ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1" : "1번 탭 화면 확인 뒤 F1" })
 return
 }
 StillMine() => (rc.active && rc == StaleRecheck && !IsMacroRunning && !IsConfirming && !PopupManager.IsOpen && !PopupManager.Busy)
@@ -8349,8 +8497,9 @@ Tip("🚀 [F1] 고객정보 읽는 중...", 0)
 SetStep("상담 창 찾기")
 targetHwnd := GetTargetChromeHwnd()
 if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
-StopMacro("상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"
-, todo: "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })
+f := targetHwnd ? 0 : WinRoleFail("main", keyName)
+StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"
+, todo: f ? f.todo : "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })
 return
 }
 cardMode := (keyName == "Shift+F1")
@@ -8380,6 +8529,17 @@ arsSeen := info.arsSeen, verified := info.verified, arsNameY := info.arsNameY
 return true
 }
 csmsTitle := ""
+sent1 := false
+SfTabGone() {
+if (!sent1)
+return false
+t := ""
+try t := WinGetTitle("ahk_id " targetHwnd)
+if !InStr(t, "CSMS")
+return false
+Log("F1   ^1 뒤에도 상담 창 제목에 CSMS - 세일즈포스 탭이 이 창에 없을 수 있음 (할 일: Alt+Q로 다시 등록)")
+return true
+}
 if (IsObject(preInfo) && preHwnd == targetHwnd) {
 uiaInfo := preInfo
 } else {
@@ -8398,6 +8558,7 @@ return
 }
 Sleep(wasActive ? 20 : 50)
 Send("^1")
+sent1 := true
 if (csmsTitle != "")
 WaitUntil(() => WinTitleChanged(targetHwnd, csmsTitle), 60, 10, 1)
 WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd)), WaitMs(fast ? 4000 : 1600), 200, fast ? 10 : 4)
@@ -8421,7 +8582,7 @@ cWhy := (card.why != "") ? card.why : "상담 화면 읽기 실패"
 Log("F1   Shift+F1 연락처 카드 번호 못 찾음 - " cWhy " (제목 " card.titleN "개 · 링크 " card.linkN "개 · 짝 " card.pairN "개)")
 StopMacro("연락처 카드 번호 못 찾음 (" cWhy ")", { step: "연락처 카드 번호 읽기", box: true, boxTitle: "알림"
 , els: { hwnd: targetHwnd, cts: [50005], want: ["전화하려면 클릭"] }
-, todo: "세일즈포스 연락처 카드 확인 뒤 Shift+F1" })
+, todo: SfTabGone() ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 Shift+F1" : "세일즈포스 연락처 카드 확인 뒤 Shift+F1" })
 return
 }
 if (phoneNum == "") {
@@ -8441,7 +8602,7 @@ opt := { step: "인입번호 읽기", done: fast ? "직전 고객 계약번호·
 if (same)
 opt.todo := "같은 고객 재인입이면 F1 한 번 더"
 else
-opt.box := true, opt.boxTitle := "알림", opt.todo := "1번 탭 화면을 확인한 뒤 " keyName "을 다시 누르세요"
+opt.box := true, opt.boxTitle := "알림", opt.todo := SfTabGone() ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 " keyName : "1번 탭 화면을 확인한 뒤 " keyName "을 다시 누르세요"
 StopMacro(why, opt)
 return
 }
@@ -8499,24 +8660,25 @@ BgStopNote := CsmsLookupOn ? "고객정보는 HUD에 넣었습니다. CSMS 조�
 SetStep(CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동")
 csmsErr := "", csmsNote := ""
 csms := 0
-if ActivateWin(targetHwnd) {
-Sleep(80)
-Send("^2")
-if (CsmsLookupOn)
-csmsErr := CsmsSearchPhone(targetHwnd, phoneNum, &csmsNote, &csms)
-} else
-csmsErr := "상담 창을 앞으로 가져오지 못함"
+go := CsmsGoTo(targetHwnd)
+csmsHwnd := go.hwnd ? go.hwnd : targetHwnd
+if (!go.hwnd)
+csmsErr := go.err
+else if (CsmsLookupOn)
+csmsErr := CsmsSearchPhone(csmsHwnd, phoneNum, &csmsNote, &csms)
 if (csmsErr != "") {
 if (csmsErr == "중지됨")
 return
 pressed := IsObject(csms) && csms.pressed
 opt := { result: !CsmsLookupOn ? "완료(2번 탭 이동 못 함)" : pressed ? "완료(CSMS 결과 확인 못 함)" : "완료(CSMS 조회 못 함)"
 , done: pressed ? BgStopNote : "고객정보는 HUD에 넣었습니다" (phoneClip ? " (전화번호는 클립보드에)" : "")
-, els: pressed ? { hwnd: targetHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }
-: { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
+, els: pressed ? { hwnd: csmsHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }
+: { hwnd: csmsHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
 , tipWord: (!CsmsLookupOn ? "2번 탭 이동 못 함" : pressed ? "CSMS 결과 확인 못 함" : "CSMS 못 함") (phoneClip ? "" : " · 클립보드 확인")
 , todo: (!CsmsLookupOn ? "2번 탭 이동은 직접" : pressed ? "CSMS 결과 확인은 직접" : "CSMS 조회는 직접" (phoneClip ? " (번호는 클립보드에)" : ""))
 . (phoneClip ? "" : " - 클립보드 확인") " - 고객정보는 HUD에 넣음" }
+if (!go.hwnd && go.todo != "")
+opt.todo := go.todo
 if (!pressed)
 opt.step := CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동"
 StopMacro(csmsErr, opt)
@@ -8545,7 +8707,7 @@ DoneTip("✅ [F1] 완료 - CSMS 결과 없음 · 청약 내역 조회함", 3000)
 } else if (sub && sub.state == "fail") {
 StopMacro("구독 청약 내역조회 못 함 - " sub.why, { result: "완료(청약 조회 못 함)", step: "CSMS 청약 내역조회"
 , done: "고객정보는 HUD에 넣었고 CSMS 조회(계약자·실사용자 모두 결과 없음)는 끝났습니다"
-, els: { hwnd: targetHwnd, cts: [50019, 50004, 50000], want: ["구독 청약 내역조회", "YYYY.MM.DD", "입력하세요", "조회"] }
+, els: { hwnd: csmsHwnd, cts: [50019, 50004, 50000], want: ["구독 청약 내역조회", "YYYY.MM.DD", "입력하세요", "조회"] }
 , tipWord: "청약 조회 못 함 - 직접 확인" (phoneClip ? "" : " · 클립보드 확인")
 , todo: "구독 청약 내역조회는 직접 확인" (phoneClip ? " (전화번호는 클립보드에)" : " - 클립보드 확인") })
 return
@@ -8560,6 +8722,62 @@ runResult := "완료(클립보드 못 넣음)"
 } finally {
 EndMacro(runResult)
 }
+}
+CsmsGoTo(targetHwnd) {
+global IsMacroRunning, CsmsLookupOn
+Fail(err, todo := "") => ({ hwnd: 0, err: err, todo: todo })
+TitleCsms(h) {
+t := ""
+try t := WinGetTitle("ahk_id " h)
+return InStr(t, "CSMS") ? true : false
+}
+stale := false
+if (h := CsmsRegHwnd()) {
+if TitleCsms(h) {
+if !ActivateWin(h)
+return Fail("등록한 CSMS 창을 앞으로 가져오지 못함")
+Log("F1   CSMS 위치: 등록한 창")
+return { hwnd: h, err: "", todo: "" }
+}
+stale := true
+Log("F1   CSMS 위치: 등록한 창에 CSMS 화면 없음 -> 2번 탭 먼저")
+}
+if !ActivateWin(targetHwnd)
+return Fail("상담 창을 앞으로 가져오지 못함")
+Sleep(80)
+Send("^2")
+t0 := A_TickCount
+ok := WaitUntil(() => TitleCsms(targetHwnd), WaitMs(1500), 50)
+ms := A_TickCount - t0
+if (!IsMacroRunning)
+return Fail("중지됨")
+if (ok) {
+Log("F1   CSMS 위치: 2번 탭 (" ms "ms)")
+return { hwnd: targetHwnd, err: "", todo: "" }
+}
+reg := WinRegNow()
+reg.main := targetHwnd, reg.csms := 0
+cands := ChromeRoleCands(ChromeWinList(), "csms", reg)
+n := cands.Length
+Log("F1   CSMS 위치: 2번 탭 아님 (" ms "ms) -> 따로 띄운 CSMS 창 후보 " n "개")
+if (n == 0 && !CsmsLookupOn) {
+Log("F1   CSMS 위치: CSMS조회 끔 - 2번 탭에 둠 (따로 띄운 CSMS 창 없음)")
+return { hwnd: targetHwnd, err: "", todo: "" }
+}
+if WinActive("ahk_id " targetHwnd)
+Send("^1")
+else
+Log("F1   CSMS 위치: 상담 창이 앞이 아니라 ^1 안 보냄")
+if (n == 1) {
+WinAutoRegister(cands[1], "csms", 1)
+if !ActivateWin(cands[1])
+return Fail("자동 등록한 CSMS 창을 앞으로 가져오지 못함")
+Log("F1   CSMS 위치: 따로 창 자동 등록" (stale ? " (등록 창을 바꿈)" : ""))
+return { hwnd: cands[1], err: "", todo: "" }
+}
+if (n > 1)
+return Fail("2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창이 " n "개 (어느 창인지 모름)", CsmsLookupOn ? "CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1" : "CSMS 창 Alt+Q [F3] 등록 (이동은 직접)")
+return Fail("2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창도 없음")
 }
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
 global IsMacroRunning, BgStopNote
@@ -8576,7 +8794,7 @@ if (tr.stage == "settle") {
 if (!IsMacroRunning)
 return "중지됨"
 if !IsCsmsTab()
-return "2번 탭이 CSMS가 아님"
+return "CSMS 화면이 아님 (창 제목에 CSMS 없음)"
 if (!IsObject(sc) || !sc.tab)
 return "하단 '고객 통합 관리' 탭을 찾지 못함"
 if (sc.tabSel != 1)
@@ -8611,7 +8829,7 @@ out.again := true
 BgStopNote := "고객정보 추출·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인은 직접 해 주세요" clipTail
 s := 0
 if !WaitUntil(() => (IsCsmsTab() && (s := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s : 0, WaitMs(1500), 100)
-return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
+return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "CSMS 화면이 아님 (창 제목에 CSMS 없음)") : "중지됨"
 note2 := ""
 if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, s, "실사용자연락처", true, IsCsmsTab, &note2, &kindVal, &pre, &preSig)) != "")
 return (r == "중지됨") ? r : "'계약자연락처' 결과 없음 -> 다시 조회 못 함: " r
@@ -8963,7 +9181,7 @@ Log("F1   CSMS 연락처 종류 " KindText(pair.comboVal) " -> 키보드로 '" w
 s2 := 0
 Changed() => (IsCsmsTab() && (s2 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input && s2.comboVal == want) ? s2 : 0
 if !IsCsmsTab()
-return "2번 탭이 CSMS가 아님"
+return "CSMS 화면이 아님 (창 제목에 CSMS 없음)"
 touched := true
 r := CsmsKeyPick(targetHwnd, want, pair.combo, pair.comboVal, IsCsmsTab)
 if (SubStr(r, 1, 1) == "!")
@@ -8985,7 +9203,7 @@ if (kindWhy != "") {
 if (touched) {
 s3 := 0
 if !WaitUntil(() => (IsCsmsTab() && (s3 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s3 : 0, WaitMs(1500), 100)
-return IsMacroRunning ? (IsCsmsTab() ? "연락처 종류를 못 바꾼 뒤 전화번호 입력칸·조회 단추를 다시 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
+return IsMacroRunning ? (IsCsmsTab() ? "연락처 종류를 못 바꾼 뒤 전화번호 입력칸·조회 단추를 다시 찾지 못함" : "CSMS 화면이 아님 (창 제목에 CSMS 없음)") : "중지됨"
 pair := s3
 }
 if (pair.combo && pair.comboVal == want) {
@@ -9114,7 +9332,7 @@ return
 if (todo == "" && InStr(MacroName, "2부") && BgStopNote == "")
 todo := "증상 선택과 [저장]은 직접"
 if (todo != "" && InStr(MacroName, "(Shift+F2)"))
-todo := RegExReplace(todo, "(?<![\w+])F2(?!\w)", RegExMatch(todo, "CSMS[^\r\n]*?(?<![\w+])F2(?!\w)") ? "Shift+F2" : "CSMS 탭에서 Shift+F2")
+todo := RegExReplace(todo, "(?<![\w+])F2(?!\w)", RegExMatch(todo, "CSMS[^\r\n]*?(?<![\w+])F2(?!\w)") ? "Shift+F2" : "CSMS 화면에서 Shift+F2")
 StopMacro(reason, { todo: todo, cleanup: F2StopCleanup, els: { hwnd: GetTargetChromeHwnd(), cts: (cts ? cts : 0), focus: focus } })
 }
 F2StopCleanup() {
@@ -9143,12 +9361,13 @@ AiReclickSkipOk(contractNo, aiContract, aiTick, recTick) {
 return (contractNo != "" && aiContract != "" && contractNo == aiContract && aiTick > 0 && recTick > aiTick) ? true : false
 }
 F2CsmsFrontHwnd() {
-h := GetTargetChromeHwnd()
-if (!h || WinActive("A") != h)
+global SoftphoneChromeHwnd
+h := WinActive("ahk_group SfBrowser")
+if (!h || (SoftphoneChromeHwnd && h == SoftphoneChromeHwnd))
 return 0
 t := ""
 try t := WinGetTitle("ahk_id " h)
-return InStr(t, "CSMS") ? h : 0
+return (InStr(t, "CSMS") && !InStr(t, "Softphone")) ? h : 0
 }
 F2CsmsPlan(pk, multi) {
 out := { way: "", why: "", todo: "", no: "", prod: "", n: 0, delOut: 0, delIn: 0, badOut: 0, hidden: false
@@ -9261,7 +9480,7 @@ if !CanStartMacro()
 return
 csmsHwnd := F2CsmsFrontHwnd()
 if (multi && !csmsHwnd) {
-Log("F2   Shift+F2 - CSMS 탭이 앞이 아님 -> 시작 전 거절")
+Log("F2   Shift+F2 - CSMS 화면(탭·창)이 앞이 아님 -> 시작 전 거절")
 KeyQueueCancel("Shift+F2 시작 전 거절", false)
 KeyQ.dupBlock := false
 Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000, , false)
@@ -9466,6 +9685,10 @@ return
 F2Step("상담 창 열기")
 chromeHwnd := GetTargetChromeHwnd()
 if !ActivateWin(chromeHwnd) {
+f := chromeHwnd ? 0 : WinRoleFail("main")
+if (f)
+F2Stop(f.reason, f.todo)
+else
 F2Stop("상담 크롬 창 없음 (활성화 실패)", "Alt+Q로 상담 창 등록 뒤 F2")
 return
 }
@@ -9491,6 +9714,12 @@ return entry.pencil
 }
 uiaPencil := WaitUntil(PencilScan, WaitMs(3000), 100)
 if (!uiaPencil) {
+pt := ""
+try pt := WinGetTitle("ahk_id " chromeHwnd)
+if InStr(pt, "CSMS") {
+Log("F2   ^1 뒤에도 상담 창 제목에 CSMS - 세일즈포스 탭이 이 창에 없을 수 있음 (할 일: Alt+Q로 다시 등록)")
+F2Stop("'구독여부 편집' 단추 못 찾음", "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록", [50000, 50004])
+} else
 F2Stop("'구독여부 편집' 단추 못 찾음", "1번 탭에 상담 화면(구독여부 칸)이 보이게 한 뒤 F2", [50000, 50004])
 return
 }

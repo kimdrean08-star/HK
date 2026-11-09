@@ -24,7 +24,7 @@ Ck(name, cond, detail := "") {
 ; ---------- 가짜 전역 ----------
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := "", StopRecorded := false
 global WaitScale := 0.3   ; 시험을 빠르게 (한도 x 0.3 - 최소 횟수는 그대로)
-global CurrentContractNo := "", CurrentProductGroup := "", CurrentPhoneNumber := "", TargetChromeHwnd := 1
+global CurrentContractNo := "", CurrentProductGroup := "", CurrentPhoneNumber := "", TargetChromeHwnd := 1, SoftphoneChromeHwnd := 0   ; (0.9.0: F2CsmsFrontHwnd가 등록한 소프트폰 창을 뺌)
 global Step3Context := {}, Step3ClipBak := "", Step3ClipBakAll := "", PendingRelease := "", IsWaitingCall := false
 global LastProdSearch := { term: "", sig: "" }, F2RecMenuPending := false
 global AiClickTick := 0, AiClickContract := "", RecShownTick := 0
@@ -261,7 +261,7 @@ class FakeScan {
         this.waitItemQ := [], this.waitArgs := [], this.treeScans := 0
         this.drawerScans := 0, this.tabClickScans := Map(), this.entryRec := false, this.markN := 0
         this.applyFn := 0, this.applyN := 0, this.kept := 0
-        this.modalCalls := 0, this.csmsRes := 0, this.csmsN := 0, this.keptRun := []
+        this.modalCalls := 0, this.csmsRes := 0, this.csmsN := 0, this.csmsH := 0, this.keptRun := []
     }
     static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
         this.drawerScans++
@@ -319,8 +319,8 @@ class FakeScan {
     }
     static modalCalls := 0   ; 0.2.0: 추천 창 확인을 부른 수 (CSMS 탭이 앞이면 건너뜀)
     static IsRecommendModalOpen(h) => (this.modalCalls += 1, this.modalFn ? this.modalFn.Call() : 0)
-    static csmsRes := 0, csmsN := 0   ; 0.2.0: CSMS 계약 목록 읽기 흉내 (결과 = CsmsContractPick + ok / 부른 수)
-    static ScanCsmsContracts(h) => (this.csmsN += 1, this.csmsRes)
+    static csmsRes := 0, csmsN := 0, csmsH := 0   ; 0.2.0: CSMS 계약 목록 읽기 흉내 (결과 = CsmsContractPick + ok / 부른 수 / 0.9.0 읽은 창 번호)
+    static ScanCsmsContracts(h) => (this.csmsN += 1, this.csmsH := h, this.csmsRes)
     static keptRun := []   ; 0.2.0 점검 csms-3: KeptToRun을 부른 때 (이름|태그|작업 중 1·0)
     static KeptToRun(name, tag) => this.keptRun.Push(name "|" tag "|" (IsMacroRunning ? 1 : 0))
     static markN := 0   ; 점검 N1: 흐름이 추천 창을 직접 확인해 켠 횟수 (MarkRecModal)
@@ -1485,12 +1485,31 @@ PopupManager.Close()
 SetupCsms(MkPk([{ no: "25000001", prod: "12345" }], "c1", "1"))
 ProcessStep3_Salesforce()
 Ck("FF8 제품군 칸 숫자 모양 -> 입력 전 멈춤 (저장 안 함)", LastStop().reason == "제품군 칸 숫자·날짜 모양" && LastStop().todo == "CSMS 계약 목록의 제품군 칸 확인 뒤 F2" && SaveN == 0 && ActivateN == 0, LastStop().reason)
+; 0.9.0 (사용자 2026-11-10 '추천대로' - 화면 읽기는 앞에 있는 CSMS 창이면 어느 것이든): F2CsmsFrontHwnd = 앞 크롬 창(가짜 1)이 소프트폰이 아니고 제목에 CSMS
+PopupManager.Close()
+SetupCsms(MkPk(Two, "c1", "2"))
+TargetHwndRet := 7   ; 상담 창은 다른 창 (7) - 앞 창(1)은 따로 띄운 CSMS 창
+ProcessStep3_Salesforce()
+Ck("FF9 따로 띄운 CSMS 창이 앞 (상담 창 7) -> 그 창(1)의 계약 목록 읽기 -> 상담 창 앞으로·1부 완료 (추천 창 확인은 지금처럼 건너뜀·복사 없음)"
+    , LastRun() == "완료(증상 선택 팝업으로)" && FakeScan.csmsN == 1 && FakeScan.csmsH == 1 && FakeScan.applyN == 0 && ActivateN >= 1 && CurrentContractNo == "25000001" && CopyN == 0
+    , LastRun() " / 읽은 창 " FakeScan.csmsH)
+PopupManager.Close()
+SetupCsms(MkPk(Two, "c1", "2"))
+SoftphoneChromeHwnd := 1   ; 앞 창(1)이 등록한 소프트폰 창
+ProcessStep3_Salesforce()
+SoftphoneChromeHwnd := 0
+Ck("FF10 앞 창이 등록한 소프트폰 창이면 제목에 CSMS가 있어도 CSMS 화면이 아님 -> 계약 목록 읽지 않음·추천 창 확인 (지금 길)", FakeScan.csmsN == 0 && FakeScan.applyN == 1, FakeScan.csmsN)
+PopupManager.Close()
+SetupCsms(MkPk(Two, "c1", "2"), "CSMS - LGE 서비스 Softphone")
+ProcessStep3_Salesforce()
+Ck("  앞 창 제목에 'Softphone'이 함께 있으면 CSMS 화면이 아님", FakeScan.csmsN == 0 && FakeScan.applyN == 1, FakeScan.csmsN)
+PopupManager.Close()
 ; ---- 흐름: Shift+F2 ----
 Setup1()
 FakeScan.csmsRes := MkPk(Three, "c1", "3")
 ProcessStep3_Salesforce("multi")
 Ck("FS1 Shift+F2 CSMS 탭이 아님 -> 시작 전 거절 (작업 없음·오류 파일 없음·읽기 없음)", Runs.Length == 0 && Stops.Length == 0 && !IsMacroRunning && FakeScan.csmsN == 0
-    && HasLog("F2   Shift+F2 - CSMS 탭이 앞이 아님 -> 시작 전 거절") && HasTip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2") && FakeScan.applyN == 0
+    && HasLog("F2   Shift+F2 - CSMS 화면(탭·창)이 앞이 아님 -> 시작 전 거절") && HasTip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2") && FakeScan.applyN == 0
     && KQCancels.Length == 1 && KQCancels[1] == "Shift+F2 시작 전 거절", Runs.Length)   ; (0.2.0 점검 gap-1: 남은 선입력 키 취소)
 SetupCsms(MkPk(Three, "", "3"))
 ProcessStep3_Salesforce("multi")
@@ -1542,16 +1561,49 @@ Ck("FS9 (대조) F2 하나 입력 확인 실패 -> 예전 이유·할 일 그대
 SetupCsms(MkPk([{ no: "25000001", prod: "공기청정기" }], "c1", "1"))
 ProcessStep3_Salesforce("multi")
 Ck("FS10 Shift+F2 D4(매핑 없는 제품군) -> 할 일 '… 넣은 뒤 Shift+F2 - …' + 작업 이름 '(Shift+F2)'", LastStop().reason == "제품매핑에 없는 제품군"
-    && LastStop().todo == "물결 [F9] 제품매핑에 넣고 저장 뒤 CSMS 탭에서 Shift+F2" && StrLen(LastStop().todo) <= 40   ; (0.2.1 점검 gap-3 / 0.6.0 UI/UX T9: Shift+F2로 바꾼 글도 40자 안 - 검증 의견)
+    && LastStop().todo == "물결 [F9] 제품매핑에 넣고 저장 뒤 CSMS 화면에서 Shift+F2" && StrLen(LastStop().todo) <= 40   ; (0.2.1 점검 gap-3 / 0.6.0 UI/UX T9: Shift+F2로 바꾼 글도 40자 안 - 검증 의견)
     && Begun.Length == 1 && Begun[1] == "F2 상담입력 1부 (Shift+F2)", LastStop().todo)
 SetupCsms(MkPk(Three, "c1", "3"))
 ActivateRet := false
 ProcessStep3_Salesforce("multi")
-Ck("FS11 Shift+F2 상담 창 활성화 실패 -> 할 일 'Alt+Q로 상담 창 등록 뒤 CSMS 탭에서 Shift+F2' (재점검 csmsfix-1)", LastStop().todo == "Alt+Q로 상담 창 등록 뒤 CSMS 탭에서 Shift+F2", LastStop().todo)
+Ck("FS11 Shift+F2 상담 창 활성화 실패 -> 할 일 'Alt+Q로 상담 창 등록 뒤 CSMS 화면에서 Shift+F2' (재점검 csmsfix-1)", LastStop().todo == "Alt+Q로 상담 창 등록 뒤 CSMS 화면에서 Shift+F2", LastStop().todo)
 Setup1()
 ActivateRet := false
 ProcessStep3_Salesforce()
 Ck("FS11b (대조) F2는 그대로 'Alt+Q로 상담 창 등록 뒤 F2' + 작업 이름 그대로", LastStop().todo == "Alt+Q로 상담 창 등록 뒤 F2" && Begun[1] == "F2 상담입력 1부", LastStop().todo)
+; 0.9.0 점검 gap-2: F2 연필 못 찾음 + ^1 뒤에도 상담 창 제목에 CSMS (세일즈포스 탭을 끌어내 상담 창에 CSMS만 남음) -> 할 일만 'Alt+Q로 … 다시 등록' (키 없이 - Shift+F2도 40자 안)
+SetupCsms(MkPk(Two, "c1", "2"))
+FakeScan.entry := { pencil: 0, drawer: 0, pencilHidden: false, sc: 0 }
+ProcessStep3_Salesforce()
+Ck("FF11 연필 못 찾음 + 상담 창 제목 CSMS -> 할 일 'Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록' · 로그 (동작은 그대로 멈춤)"
+    , LastStop().reason == "'구독여부 편집' 단추 못 찾음" && LastStop().todo == "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록" && HasLog("F2   ^1 뒤에도 상담 창 제목에 CSMS"), LastStop().todo)
+PopupManager.Close()
+SetupCsms(MkPk(Three, "c1", "3"))
+FakeScan.entry := { pencil: 0, drawer: 0, pencilHidden: false, sc: 0 }
+ProcessStep3_Salesforce("multi")
+Ck("  Shift+F2도 같은 할 일 (F2Stop이 키 이름을 붙이지 않음 - 40자 안)", LastStop().todo == "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록" && StrLen(LastStop().todo) <= 40, LastStop().todo)
+Setup1()
+FakeScan.entry := { pencil: 0, drawer: 0, pencilHidden: false, sc: 0 }
+ProcessStep3_Salesforce()
+Ck("  (대조) 제목 세일즈포스 -> 지금 할 일 '1번 탭에 상담 화면(구독여부 칸)이 보이게 한 뒤 F2'", LastStop().todo == "1번 탭에 상담 화면(구독여부 칸)이 보이게 한 뒤 F2" && !HasLog("F2   ^1 뒤에도"), LastStop().todo)
+; 0.9.0 점검 reg-6 + 사용자 선택: 상담 창을 못 정한 까닭별 F2 멈춤 (여럿 / CSMS 화면인 창 있음) - 없음은 지금 글
+Setup1()
+TargetHwndRet := 0, ActivateRet := false   ; (가짜 ActivateWin은 창 번호를 보지 않음 - 실제는 0이면 거짓)
+WinRoleWhy("main", "multi", 2)
+ProcessStep3_Salesforce()
+Ck("FS16 F2 상담 창이 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록'", LastStop().reason == "상담 크롬 창이 여럿 (자동 등록 안 함)" && LastStop().todo == "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록", LastStop().reason " / " LastStop().todo)
+SetupCsms(MkPk(Three, "c1", "3"))
+TargetHwndRet := 0, ActivateRet := false   ; (가짜 ActivateWin은 창 번호를 보지 않음 - 실제는 0이면 거짓)
+WinRoleWhy("main", "csms", 1)
+ProcessStep3_Salesforce("multi")
+Ck("  Shift+F2 CSMS 화면인 창이 있어 못 정함 -> 이유·할 일 '쓸 상담 창을 누르고 Alt+Q [F1]로 등록' (키 이름 안 붙음 - 40자 안)"
+    , LastStop().reason == "CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함" && LastStop().todo == "쓸 상담 창을 누르고 Alt+Q [F1]로 등록" && StrLen(LastStop().todo) <= 40, LastStop().todo)
+Setup1()
+TargetHwndRet := 0, ActivateRet := false   ; (가짜 ActivateWin은 창 번호를 보지 않음 - 실제는 0이면 거짓)
+WinRoleWhy("main", "")
+ProcessStep3_Salesforce()
+Ck("  (대조) 까닭 모름·없음 -> 지금 글 '상담 크롬 창 없음 (활성화 실패)'", LastStop().reason == "상담 크롬 창 없음 (활성화 실패)" && LastStop().todo == "Alt+Q로 상담 창 등록 뒤 F2", LastStop().reason)
+PopupManager.Close()
 F2StopTodo(name, todo) {   ; 작업 이름 name으로 F2Stop -> 남은 할 일
     global IsMacroRunning, MacroName
     ResetAll()
@@ -1560,7 +1612,7 @@ F2StopTodo(name, todo) {   ; 작업 이름 name으로 F2Stop -> 남은 할 일
     return LastStop().todo
 }
 Ck("FS12 F2Stop 바꿈: 1부(Shift+F2)만 · 'F2 다시'·'(F1~F4)' 섞임 · 이미 Shift+F2는 그대로 · 2부·F2는 안 바꿈"
-    , F2StopTodo("F2 상담입력 1부 (Shift+F2)", "추천 메뉴(F1~F4)로 추천 창 처리 뒤 F2 다시") == "추천 메뉴(F1~F4)로 추천 창 처리 뒤 CSMS 탭에서 Shift+F2 다시"
+    , F2StopTodo("F2 상담입력 1부 (Shift+F2)", "추천 메뉴(F1~F4)로 추천 창 처리 뒤 F2 다시") == "추천 메뉴(F1~F4)로 추천 창 처리 뒤 CSMS 화면에서 Shift+F2 다시"
     && F2StopTodo("F2 상담입력 1부 (Shift+F2)", "CSMS 계약 목록의 제품군 칸 확인 뒤 F2") == "CSMS 계약 목록의 제품군 칸 확인 뒤 Shift+F2"   ; ('CSMS'가 든 할 일은 겹치지 않게)
     && F2StopTodo("F2 상담입력 1부 (Shift+F2)", "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2") == "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2"
     && F2StopTodo("F2 상담입력 2부", "제품(소) 직접 선택 뒤 F2 다시") == "제품(소) 직접 선택 뒤 F2 다시"
@@ -1676,7 +1728,7 @@ PopupManager.Close()
 Setup1()
 KeyQ.dupBlock := true
 ProcessStep3_Salesforce("multi")
-Ck("FS15 Shift+F2 CSMS 탭 아님 거절 -> dupBlock 풂", !KeyQ.dupBlock && Runs.Length == 0 && HasLog("CSMS 탭이 앞이 아님 -> 시작 전 거절"))
+Ck("FS15 Shift+F2 CSMS 탭 아님 거절 -> dupBlock 풂", !KeyQ.dupBlock && Runs.Length == 0 && HasLog("CSMS 화면(탭·창)이 앞이 아님 -> 시작 전 거절"))
 SetupCsms(MkPk(Three, "", "3"))
 KeyQ.dupBlock := true
 ProcessStep3_Salesforce("multi")

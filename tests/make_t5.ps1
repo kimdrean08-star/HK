@@ -12,6 +12,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SoftReservePlan', 'RecheckDone', 'For
          'ShiftF1Read', 'F2CsmsFrontHwnd', 'ShiftF1CsmsRead', 'ShiftF1CsmsWait', 'ShiftF1CsmsSame', 'ShiftF1CsmsKind', 'CsmsSubscribeLookup', 'ContactCardPick', 'CsmsPickRow',   # 0.2.0 Shift+F1 (업무예약·콜대기 없이 고객정보 읽기·CSMS 조회) / 0.4.0 CSMS 탭이면 화면만 읽음
          'ForgetCsmsInfo', 'CsmsSetInfo', 'CsmsMainTabReady', 'OneLineText',   # 7.6.0 HUD: F1 시작 때 CSMS 값 비우기 / CSMS 이름·주소 한 줄로
          'class:TipBg', 'PauseTipText',   # 0.6.0 UI/UX T1 바탕 안내 (재확인 끝이 비움) · T4 일시정지 글
+         'CsmsGoTo', 'ChromeRoleCands', 'WinRegNow', 'CsmsRegHwnd', 'WinAutoRegister', 'WinRoleSet', 'WinRoleName', 'WinRoleWhy', 'WinRoleFail',   # 0.9.0 CSMS 화면으로 옮기기 (① 등록한 창 ② 2번 탭 ③ 따로 띄운 창 자동 등록 - 창 목록 ChromeWinList·크롬 확인 SavedBrowserHwnd는 시험 파일 가짜)
          'StartSoftphoneCallWatcher'   # 7.4.0 점검 fix-5: 실제 콜대기 시작 툴팁 (아래에서 RealStartSoftphoneCallWatcher로 이름을 바꾸고 타이머는 셈만 - 시험 파일의 가짜와 겹치지 않게)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }

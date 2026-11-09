@@ -162,6 +162,8 @@ RunClick(name, target, postWait := 50) {
 global FakeMissing := ""
 MissingRegistrations() => FakeMissing
 RegGuideTick() => 0
+global FakeAuto := ""   ; 0.9.0: 시작 때 자동 등록한 역할 이름 (WinAutoRegisterMissing 흉내)
+WinAutoRegisterMissing(quiet := true) => FakeAuto
 
 UIAHelper.SetLabels(["Search", "처리내용", "구독계약번호"])
 
@@ -296,4 +298,15 @@ Check("7.4.0 등록 안내 한 줄", !InStr(Calls[1], "`n"))
 SetTimer(RegGuideTick, 0)
 FakeMissing := ""
 Check("다 있음 -> false", StartupWindowRegistration() == false)
+; 0.9.0 (사용자 2026-11-10 '창 등록은 자동, 필요할 때만 수동'): 안내 전에 빈 등록을 자동으로 채워 봄 (WinAutoRegisterMissing - 시험 t12) -> 자동 등록한 것은 꼬리 ' · … 자동 등록'
+Calls := [], FakeAuto := "상담 창", FakeMissing := "소프트폰", an := "?"
+r := StartupWindowRegistration("", " · HUD 꺼짐 (F7)", &an)
+Check("0.9.0 자동 등록 뒤에도 빠짐 -> 안내 + 자동 등록 꼬리(HUD 꺼짐 앞) / autoNote", r == true && Calls.Length && Calls[1] == "Tip:⚠️ 창 등록 필요: 소프트폰 - 크롬 창 클릭 · 상담 창 자동 등록 · HUD 꺼짐 (F7)" && an == " · 상담 창 자동 등록")
+SetTimer(RegGuideTick, 0)
+Calls := [], FakeAuto := "상담 창·소프트폰 창", FakeMissing := "", an := "?"
+r := StartupWindowRegistration("", "", &an)
+Check("  모두 자동 등록 -> false (안내 없음·툴팁 없음 - 시작 코드가 '준비'에 꼬리) / autoNote", r == false && Calls.Length == 0 && an == " · 상담 창·소프트폰 창 자동 등록")
+FakeAuto := "", an := "?"
+StartupWindowRegistration("", "", &an)
+Check("  자동 등록 없음 -> autoNote 빈 값", an == "")
 ExitApp(0)

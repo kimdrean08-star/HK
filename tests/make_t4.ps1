@@ -4,7 +4,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '생성') | O
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $out = Join-Path $PSScriptRoot '생성\t4_blocks.ahk'
 $names = 'WaitUntil', 'WaitMs', 'OptGet', 'class:ConfigFile', 'IniTextEncode', 'IniTextDecode', 'IniFieldsPack', 'IniFieldsUnpack',
-         'SaveSessionState', 'NoteWriteFail', 'LoadSessionState', 'SavedBrowserHwnd',
+         'SaveSessionState', 'NoteWriteFail', 'LoadSessionState', 'SavedBrowserHwnd', 'WinAutoRegister', 'WinRoleSet', 'WinRoleName', 'WinRoleWhy',   # 0.9.0 자동 등록 뒤 상태 저장
          'SettingsSrc', 'SettingsCurrent', 'SettingsSecInfo', 'SettingsSaved', 'SettingsIniKey', 'SettingsIniSection', 'SettingsOptionText', 'SettingsDefault',
          'ProductRowsParse', 'ApplyProductMap', 'SymptomRowsParse', 'ApplySymptomList', 'SendTextParse', 'ApplySendMessage',
          'HistoryRowsParse', 'ApplyHistoryTemplates', 'OptionSpecs', 'ParseOptions', 'OptionValue',

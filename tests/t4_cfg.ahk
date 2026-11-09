@@ -15,7 +15,12 @@ ErrOut(e, mode) {
 global LogLines := [], TipLines := [], StopCalls := [], Warned := []
 global HudIniFile := A_ScriptDir "\생성\t4_hud.ini", OldHudIniFile := A_ScriptDir "\생성\t4_old_hud.ini", SettingsGen := 1   ; 0.6.0 (HK_config.ini 자리 - 시험 파일)
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentContractNo := "", CurrentProductGroup := ""
-global LastRecordedPhone := "", DummyContractNo := "12345678", TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0
+global LastRecordedPhone := "", DummyContractNo := "12345678", TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0   ; (0.9.0 CSMS 창)
+global RegShowN := 0
+SettingsRegShow() {   ; 0.9.0: 자동 등록이 부르는 설정 창 글 갱신 (가짜 - 부른 수만)
+    global RegShowN
+    RegShowN += 1
+}
 global AiClickContract := "", Step3Context := {}, PrevHwnd := 0
 global SymptomList := [{ name: "계약 관련", keyword: "계약 관련" }]
 global SendTitleText := "기본 제목", SendContentText := "기본 본문"
@@ -374,6 +379,43 @@ Check("없는 창 번호 -> 0", TargetChromeHwnd, 0)
 Check("비상 표시 0으로 돌림", IniRead(HudIniFile, "Session", "EmergencyStopped", "?"), "0")
 Check("두 번째 Load -> false", LoadSessionState(), 0)
 Check("SavedBrowserHwnd 글자 -> 0", SavedBrowserHwnd("abc"), 0)
+; 0.9.0 (사용자 2026-11-10): CSMS 창 번호도 상태 파일에 (CsmsChromeHwnd) - 없는 창·예전 파일(항목 없음)은 0
+try FileDelete(HudIniFile)
+TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 999999
+SaveSessionState()
+Check("0.9.0 CSMS 창 번호 저장 (CsmsChromeHwnd)", IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "(없음)"), "999999")
+LoadSessionState()
+Check("  되살림: 없는 창 번호 -> 0 (SavedBrowserHwnd - 상담·소프트폰과 같은 확인)", CsmsChromeHwnd, 0)
+IniDelete(HudIniFile, "Session", "CsmsChromeHwnd")
+CsmsChromeHwnd := 5
+LoadSessionState()
+Check("  예전 상태 파일(항목 없음) -> 0", CsmsChromeHwnd, 0)
+; 0.9.0 자동 등록 뒤 상태 저장 (WinAutoRegister - 역할 넣기·저장·로그 한 줄·툴팁 / 창 제목은 남기지 않음)
+try FileDelete(HudIniFile)
+TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0, LogLines := [], TipLines := [], RegShowN := 0
+WinAutoRegister(4242, "main", 1)
+Check("자동 등록(상담) -> 전역·상태 파일·로그 'REG  상담 창 자동 등록 (후보 1개)'·툴팁·설정 창 글 갱신 부름"
+    , TargetChromeHwnd "|" IniRead(HudIniFile, "Session", "TargetChromeHwnd", "?") "|" (LogLines.Length ? LogLines[LogLines.Length] : "") "|" (TipLines.Length ? TipLines[TipLines.Length] : "") "|" RegShowN
+    , "4242|4242|REG  상담 창 자동 등록 (후보 1개)|✅ 상담 창 자동 등록|1")
+TipLines := [], IsMacroRunning := true
+WinAutoRegister(5151, "csms", 1)
+IsMacroRunning := false
+Check("  CSMS 자동 등록(작업 중) -> 저장·로그, 툴팁은 미뤄 모아 둠 (TipBg.autoNote - 점검 reg-1)", CsmsChromeHwnd "|" IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "?") "|" LogLines[LogLines.Length] "|" TipLines.Length "|" TipBg.autoNote, "5151|5151|REG  CSMS 창 자동 등록 (후보 1개)|0|CSMS 창")
+TipLines := [], TipBg.autoNote := "", IsConfirming := true
+WinAutoRegister(5252, "main", 1)
+IsConfirming := false
+Check("  확인창·안내창 중(IsConfirming) 자동 등록 -> 툴팁 없이 모음 (재점검 docs-5)", TargetChromeHwnd "|" TipLines.Length "|" TipBg.autoNote, "5252|0|상담 창")
+TipLines := [], TipBg.autoNote := "", TargetChromeHwnd := 4242   ; (아래 '한 창은 한 역할' 시험을 위해 상담 4242로 되돌림)
+WinAutoRegister(6161, "soft", 1, true)
+Check("  소프트폰 자동 등록 quiet -> 툴팁 없음 / 로그 이름 '소프트폰 창'", SoftphoneChromeHwnd "|" IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "?") "|" LogLines[LogLines.Length] "|" TipLines.Length, "6161|6161|REG  소프트폰 창 자동 등록 (후보 1개)|0")
+WinAutoRegister(4242, "csms", 1)
+Check("  한 창은 한 역할: 상담 창 4242를 CSMS로 -> 상담 비움·CSMS 4242 (저장도)", TargetChromeHwnd "|" CsmsChromeHwnd "|" IniRead(HudIniFile, "Session", "TargetChromeHwnd", "?") "|" IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "?"), "0|4242|0|4242")
+WinRoleSet(6161, "main")
+Check("  WinRoleSet: 소프트폰 6161을 상담으로 -> 소프트폰 비움", TargetChromeHwnd "|" SoftphoneChromeHwnd "|" CsmsChromeHwnd, "6161|0|4242")
+Check("  WinRoleName 세 역할 (softphone도 소프트폰 창)", WinRoleName("main") "|" WinRoleName("soft") "|" WinRoleName("softphone") "|" WinRoleName("csms"), "상담 창|소프트폰 창|소프트폰 창|CSMS 창")
+f4s := FileRead(HudIniFile)
+Check("  상태 파일에 창 제목 글이 없음 (번호만)", (InStr(f4s, "Salesforce") || InStr(f4s, "CSMS -")) ? 1 : 0, 0)
+TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0
 try FileDelete(HudIniFile)
 ; 쓰기 실패 -> 로그 매번 + 툴팁 1번 (Q6 답 (나))
 TipLines := [], LogLines := []

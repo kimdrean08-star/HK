@@ -69,7 +69,7 @@ Check '⑨ 기계 검사·실사용판 문법 검사 줄' ($a.out.Contains('실�
 Check '⑨ #Include 0줄 / #Warn 없음' (-not ($lk1 -match '(?m)^#Include') -and -not $lk1.Contains('hk_lib_v7') -and -not $lk1.Contains('#Warn'))
 Check '⑨ 파일 쓰기·logs·오류 파일 없음' (-not ($lk1 -match '(?<![\w.])(FileOpen|FileAppend|FileDelete|DirCreate)\(') -and -not $lk1.Contains('\logs') -and -not $lk1.Contains('WriteErrorFile') -and -not $lk1.Contains('(로그 확인)'))
 Check '⑨ Log 몸통 빔' ($lk1.Contains("`nLog(msg, rawTail := `"`") {`n}`n"))
-Check '⑨ 시작 툴팁 실사용 준비 / 판 줄 같음' ($lk1.Contains('" 실사용 준비" hudOffNote, 3000, , false)') -and ($lk1 -match ('(?m)^global ScriptVersion\s*:=\s*"' + [regex]::Escape($sv) + '"')))
+Check '⑨ 시작 툴팁 실사용 준비 / 판 줄 같음' ($lk1.Contains('" 실사용 준비" autoNote hudOffNote, 3000, , false)') -and ($lk1 -match ('(?m)^global ScriptVersion\s*:=\s*"' + [regex]::Escape($sv) + '"')))
 $chF = LibChunk $hk; $chL = LibChunk $lk1
 Check '⑨ 실사용판 라이브러리 구역 = 전체판 (기계 검사 줄 + 배포본 글자 직접 비교)' (($a.out -match '라이브러리 구역 같음 \d+줄') -and $null -ne $chF -and $chF -ceq $chL) ("{0} / {1}" -f $(if ($chF) { $chF.Length } else { -1 }), $(if ($chL) { $chL.Length } else { -1 }))
 Check '⑨ 실사용판 실행 파일이 더 짧음' ($lk1.Length -lt $hk.Length) ("{0} / {1}" -f $lk1.Length, $hk.Length)

@@ -9,7 +9,7 @@ $liteSrc = Join-Path $env:TEMP 'hk_t11_lite_src.ahk'
 $o = & (Join-Path $W '배포본_만들기.ps1') -LiteSource $liteSrc
 if ($LASTEXITCODE -ne 0) { $o; "임시 실사용 원본을 만들지 못함"; exit 1 }
 $ex = Join-Path $W 'tools\extract_blocks.ps1'
-$names = @('Tip', 'HideTip', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipHideNow', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'class:HudStat', 'OneLineText', 'CanStartMacro', 'MacroShortName', 'BeginMacro', 'SetStep', 'EndMacro', 'Log', 'HandleGlobalError', 'StopMacro',
+$names = @('Tip', 'HideTip', 'class:TipBg', 'AutoNoteTail', 'AutoNoteFlush', 'TipBgShow', 'TipBgEndRun', 'TipHideNow', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'class:HudStat', 'OneLineText', 'CanStartMacro', 'MacroShortName', 'BeginMacro', 'SetStep', 'EndMacro', 'Log', 'HandleGlobalError', 'StopMacro',
     'StopForBgClickFail', 'StopForFocusLost', 'OptGet', 'OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions', 'HudAlphaPick', 'class:KeyQ',
     'FlowScan.lastScanOk', 'FlowScan.treeMixed', 'FlowScan.treeScrolled', 'FlowScan.recModalSeen', 'FlowScan.Keep', 'FlowScan.MarkRecModal', 'FlowScan.KeepTree', 'F3Facts')
 & $ex -Src $liteSrc -Names $names -Out (Join-Path $PSScriptRoot '생성\t11_blocks.ahk') -Fake

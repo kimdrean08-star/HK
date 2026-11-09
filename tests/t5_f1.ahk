@@ -40,8 +40,10 @@ global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", Curre
 global CurrentCsmsPhone := ""   ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호' - 숫자만)
 
 FakeSend(k) {
-    global Sent
+    global Sent, TitleReads, TitleReadsAt2
     Sent.Push(k)
+    if (k == "^2" && TitleReadsAt2 < 0)   ; 0.9.0: ^2(CSMS로 옮기기) 전까지 읽은 제목 수 (1차·2차 제목 판정 시험 - CsmsGoTo가 ^2 뒤 제목을 더 읽음)
+        TitleReadsAt2 := TitleReads
 }
 FakeSendText(k) {
     global FocusVal, EchoText, InputVal, TextMovesFocus, FocusName
@@ -57,13 +59,19 @@ FakeClipWait(*) => ClipWaitRet   ; (7.3.0 점검 f1note-2: 거짓이면 클립�
 FakeToolTip(*) => 0
 FakeMsgBox(*) => ""
 FakeWinExist(*) => WinExistRet
-FakeWinActive(*) => WinActiveRet   ; (점검 r50-g1: 앞 창이 상담 크롬 창인지 - 기본 참)
+FakeWinActive(t := "") => (InStr(t, "ahk_group SfBrowser") && !FrontIsChrome) ? 0 : WinActiveRet   ; (점검 r50-g1: 앞 창이 상담 크롬 창인지 - 기본 참 / 0.9.0: FrontIsChrome 거짓 = 앞 창이 크롬이 아님 - 메모장 등)
+global FrontIsChrome := true
 ; 창 제목 (최적화 F1-3 시험): FakeTitle = 처음 제목 / FakeTitleAfter1 = ^1을 보낸 뒤 제목 ("" = 바뀌지 않음) / TitleReads = 읽은 수
 ;  (1~4절은 1번 탭 제목, 5절 ProcessFirstChromeData·11절 CsmsSearchPhone은 예전처럼 CSMS 제목)
 global FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := "", TitleReads := 0
-FakeWinGetTitle(*) {
-    global FakeTitle, FakeTitleAfter1, Sent, TitleReads
+; 0.9.0 (CsmsGoTo): FakeTitleAfter2 = ^2를 보낸 뒤 상담 창 제목 ("" = 바뀌지 않음 - ③ 따로 띄운 CSMS 창 찾기로) / FakeTitleOf = 창 번호별 제목 (따로 띄운 CSMS 창·앞 창 판정)
+;  TitleReadsAt2 = ^2를 보내기 전까지 읽은 제목 수 (-1 = ^2 안 보냄)
+global FakeTitleAfter2 := "CSMS - 고객 통합 관리", FakeTitleOf := Map(), TitleReadsAt2 := -1
+FakeWinGetTitle(win := "") {
+    global FakeTitle, FakeTitleAfter1, FakeTitleAfter2, FakeTitleOf, Sent, TitleReads
     TitleReads++
+    if (RegExMatch(String(win), "^ahk_id (\d+)$", &m) && FakeTitleOf.Has(Integer(m[1])))
+        return FakeTitleOf[Integer(m[1])]
     ; 점검 v50-d4: 마지막으로 보낸 탭 키(^1·^2)를 따름 (^1 뒤 ^2를 보내면 다시 FakeTitle - 예전: ^1을 한 번이라도 보냈으면 늘 FakeTitleAfter1)
     last := ""
     for k in Sent
@@ -71,6 +79,8 @@ FakeWinGetTitle(*) {
             last := k
     if (FakeTitleAfter1 != "" && last == "^1")
         return FakeTitleAfter1
+    if (FakeTitleAfter2 != "" && last == "^2")
+        return FakeTitleAfter2
     return FakeTitle
 }
 FakeWinGetMinMax(*) => 0
@@ -114,11 +124,18 @@ StopMacro(reason, opt := 0) {
     return "오류_시험.log"
 }
 ReleaseModifiers(*) => 0
-ActivateWin(*) {   ; 7.3.0: 부른 수 (둘째 줄 뒤 상담 크롬 창을 앞으로)
-    global ActN, ActivateRet
+ActivateWin(h := 0, *) {   ; 7.3.0: 부른 수 (둘째 줄 뒤 상담 크롬 창을 앞으로) / 0.9.0: 앞으로 가져온 창 번호 (ActHs)
+    global ActN, ActivateRet, ActHs, ActFail
     ActN++
-    return ActivateRet
+    ActHs.Push(h)
+    return ActivateRet && !ActFail.Has(h)   ; (0.9.0 점검 docs-6: 창 번호별 실패 - ② 상담 창만 / ③ CSMS 창만)
 }
+global ActFail := Map()
+; 0.9.0 창 등록 (CsmsGoTo·CsmsRegHwnd·WinAutoRegister는 실제 블록 - 창 목록·크롬 확인·설정 창 글은 가짜)
+global TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0, FakeWins := [], ActHs := [], CsmsAlive := true, StubH := 0
+ChromeWinList() => FakeWins
+SavedBrowserHwnd(saved) => (CsmsAlive && saved != "0" && IsInteger(saved)) ? Integer(saved) : 0   ; (가짜: CsmsAlive면 그 창이 있고 크롬)
+SettingsRegShow() => 0
 GetTargetChromeHwnd() => TargetRet
 GetSoftphoneChromeHwnd() => SoftHwndRet
 SaveSessionState(*) => 0
@@ -149,8 +166,8 @@ IsSoftphoneInCall(h, &status := "") {
 }
 ; (7.8.0: 업무.txt 첫 줄 기록 흉내 WriteToNotepad를 뺌 - 실행 파일 ExtractCustomerInfo가 부르지 않음)
 CsmsSearchPhoneStub(h, p, &note := "", &out := 0) {   ; 7.3.0: out (CsmsOutRet - 0이면 예전 시험처럼 결과 상태 없음) / 부를 때의 '이미 끝난 일'
-    global CsmsRet, CsmsNoteRet, CsmsCalls, CsmsOutRet, NoteAtCsms, BgStopNote
-    CsmsCalls++
+    global CsmsRet, CsmsNoteRet, CsmsCalls, CsmsOutRet, NoteAtCsms, BgStopNote, StubH
+    CsmsCalls++, StubH := h   ; (0.9.0: 조회할 창 - CsmsGoTo가 고른 CSMS 화면 창)
     NoteAtCsms := BgStopNote
     note := CsmsNoteRet
     out := CsmsOutRet
@@ -210,8 +227,9 @@ CsRes(kind, ready := true, con := "", cust := "") {
 }
 class FakeScan {
     static resFn := 0, resN := 0, resModes := [], resTicks := [], resAny := [], resPhones := []   ; 7.3.0: 결과 읽기 흉내 (resFn(n) - 없으면 늘 결과 있음) / 읽은 수 / 넘겨받은 mode / 읽은 시각 / 0.4.0 anyRow·번호
+    static resHs := []   ; 0.9.0: 결과를 읽은 창 번호
     static ScanCsmsResult(h, phone, mode := "", &sig := 0, anyRow := false, &pickCell := 0) {   ; pickCell: 0.5.0 C (흉내 결과 _cell)
-        this.resN++, this.resModes.Push(mode), this.resTicks.Push(A_TickCount), this.resAny.Push(anyRow), this.resPhones.Push(phone)
+        this.resN++, this.resModes.Push(mode), this.resTicks.Push(A_TickCount), this.resAny.Push(anyRow), this.resPhones.Push(phone), this.resHs.Push(h)
         r := this.resFn ? this.resFn.Call(this.resN) : CsRes("found")
         sig := r.HasOwnProp("_sig") ? r._sig : 0
         pickCell := r.HasOwnProp("_cell") ? r._cell : 0
@@ -223,7 +241,8 @@ class FakeScan {
         this.ticks.Push(A_TickCount)   ; 읽은 시각 (최적화 F1-2 - 보완 첫 읽기가 200ms 쉰 뒤인지)
         return this.seq[Min(this.i, this.seq.Length)]
     }
-    static SoftphoneReserveAndCallWait(h) => this.soft
+    static softN := 0   ; 0.9.0: 업무예약·콜대기를 읽고 누른 수 (상담 창을 못 정하면 0 - 사용자 선택 '콜대기 전에 멈춤')
+    static SoftphoneReserveAndCallWait(h) => (this.softN += 1, this.soft)
     static ScanCsmsPhoneSearch(h) => this.csmsFn ? this.csmsFn.Call() : this.csms
     static cardRet := 0, cardN := 0   ; 0.5.0 D 연락처 카드 '전화번호1' 흉내 (0 = 01055556666 찾음)
     static cardFn := 0   ; (0.5.0 D 보완: 부른 차례마다 다른 결과 - cardFn(n))
@@ -272,7 +291,9 @@ Check(name, got, want) {
 }
 Reset(seq, first := 0) {
     global
-    FakeScan.seq := seq, FakeScan.i := 0, FakeScan.ticks := [], TitleReads := 0
+    FakeScan.seq := seq, FakeScan.i := 0, FakeScan.ticks := [], TitleReads := 0, TitleReadsAt2 := -1
+    FakeTitleAfter2 := "CSMS - 고객 통합 관리", FakeTitleOf := Map(), CsmsChromeHwnd := 0, SoftphoneChromeHwnd := 0, FakeWins := [], ActHs := [], CsmsAlive := true, StubH := 0, FrontIsChrome := true, WinActiveRet := true   ; 0.9.0
+    ActFail := Map(), TipBg.autoNote := "", WinRoleWhy("main", ""), WinRoleWhy("soft", "")   ; 0.9.0 점검
     Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], ReCalls := [], CsmsCalls := 0, StepLog := []
     CsmsRet := "", CsmsNoteRet := "", CsmsLookupOn := true, TargetRet := 1, ActivateRet := true
     CurrentPhoneNumber := "", LastRecordedPhone := "", CallWaitBasePhone := "", CurrentContractNo := "99999999", StopRecorded := false
@@ -295,8 +316,8 @@ Check("  완료 툴팁이 떴고 고객 정보 없음 (번호·이름·ARS) - �
 Check("직전 계약번호 지움 (c97)", CurrentContractNo, "")
 Check("0.6.0 UI/UX H1: 기록 성공 -> '이전' 표시 끔 (시작 때 켬)", HudInPrev ? 1 : 0, 0)
 Check("클립보드 = 전화번호", FakeClipboard, "01011112222")
-Check("고객명 출처 로그 (#37)", Logs.Length && InStr(Logs[Logs.Length], "고객명 출처 인사말") ? 1 : 0, 1)
-Check("1번 탭 제목: 1차 그대로 (제목 판정 1번·읽기 1번 - 최적화 F1-3)", TitleReads "/" FakeScan.i, "1/1")
+Check("고객명 출처 로그 (#37)", LogHas("고객명 출처 인사말"), 1)   ; (0.9.0: 그 뒤 'F1   CSMS 위치' 줄이 붙어 마지막 줄이 아님)
+Check("1번 탭 제목: 1차 그대로 (제목 판정 1번·읽기 1번 - 최적화 F1-3 / ^2 전까지)", TitleReadsAt2 "/" FakeScan.i, "1/1")
 
 Reset([Info(), Info(), Info("01033334444", "나", "", true, false, false, "탭")])
 ExtractCustomerInfo(true, false, Info())   ; preInfo 빈 화면 (preHwnd 0 -> 1차는 스캔)
@@ -376,7 +397,7 @@ ExtractCustomerInfo(true)
 Check("CSMS 탭 앞: 1차 없이 2차 첫 읽기로 끝 (읽기 1번)", FakeScan.i, 1)
 Check("  Ctrl+1 보냄", Sent.Length ? Sent[1] : "", "^1")
 Check("  번호 받음", CurrentPhoneNumber, "01011112222")
-Check("  ^1 뒤 제목 바뀜을 바로 봄 (제목 읽기 = 판정 1 + 바뀜 1)", TitleReads, 2)
+Check("  ^1 뒤 제목 바뀜을 바로 봄 (제목 읽기 = 판정 1 + 바뀜 1 - ^2 전까지)", TitleReadsAt2, 2)
 Reset([Info(), Info("01011112222", "가", "렌탈")])
 FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
 t0 := A_TickCount
@@ -391,7 +412,7 @@ Check("  2차 수동 최소 4회 읽기", FakeScan.i >= 4, 1)
 Reset([Info("01055556666", "다", "해지")])
 FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
 ExtractCustomerInfo(true, false, Info("01055556666", "다", "해지"), 1)
-Check("재확인 틱 화면(preInfo)은 CSMS 제목이어도 그대로 씀 (제목 안 읽음·^1 없음)", TitleReads "/" (HasSent("^1") ? 1 : 0), "0/0")
+Check("재확인 틱 화면(preInfo)은 CSMS 제목이어도 그대로 씀 (제목 안 읽음·^1 없음 - ^2 전까지)", TitleReadsAt2 "/" (HasSent("^1") ? 1 : 0), "0/0")
 FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
 
 Out("4) 7.8.0 업무.txt(메모장)를 건드리지 않음 · CSMS (B1 멈춤 한 길)")
@@ -1182,7 +1203,7 @@ SF1Csms(fr)
 Check("CSMS 탭이 앞 -> 조회 없이 읽기만 (고객정보 추출·CSMS 조회 없음) · 작업 이름 · 결과 '완료'", FakeScan.i "|" CsmsCalls "|" (Runs.Length ? Runs[Runs.Length] : "") "|" FakeScan.resAny[1] "|" FakeScan.resPhones[1] "|" FakeScan.resModes[1], "0|0|완료|1|01098765432|계약자")
 Check("  HUD CSMS·주소·휴대폰·생년월일 바뀜 / 인입 줄(이름·번호·인입유형·본인확인) 그대로 / HUD 갱신", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr "|" CurrentCsmsPhone "|" CurrentBirthDate "|" CurrentCustomerName "|" CurrentPhoneNumber "|" CurrentArsType "|" CurrentArsVerified "|" (HudN > 0)
     , "홍길동|계약자|서울 A동|01098765432|19900101|인입이름|01011112222|렌탈|1|1")
-Check("  로그: 갈래 한 줄 + 결과 줄(글자 수·개수만 - 이름·번호·주소 글자 없음) · 툴팁", (LogHas("F1   Shift+F1 -> CSMS 탭이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)") ? 1 : 0) "|" (LogHas("F1   Shift+F1 CSMS 결과 읽음 (계약자 조회 · 연락처 종류 계약자 · 번호 칸 11자리 · 고객 줄 1개 · 이름 3자") ? 1 : 0)
+Check("  로그: 갈래 한 줄 + 결과 줄(글자 수·개수만 - 이름·번호·주소 글자 없음) · 툴팁", (LogHas("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)") ? 1 : 0) "|" (LogHas("F1   Shift+F1 CSMS 결과 읽음 (계약자 조회 · 연락처 종류 계약자 · 번호 칸 11자리 · 고객 줄 1개 · 이름 3자") ? 1 : 0)
     . "|" (LogHas("홍길동") || LogHas("서울") || LogHas("9876") ? 1 : 0) "|" (Tips.Length ? Tips[Tips.Length].msg : ""), "1|1|0|✅ [Shift+F1] CSMS 계약자 읽음")
 ru := CsRes("found"), ru.groupHit := false, ru.contractHit := true
 SF1Csms(ru, "실사용자연락처")
@@ -1210,11 +1231,12 @@ Check("ShiftF1CsmsSame: 같음 / 고객 다름 / 읽기 실패", ShiftF1CsmsSame
 Reset([Info("01011112222", "가", "렌탈")])
 FakeTitle := "상담 - Salesforce", FakeScan.resN := 0, FakeScan.resFn := 0
 ShiftF1Read()
-Check("상담 탭이 앞(제목에 CSMS 없음) -> 지금 Shift+F1 (고객정보 추출 1번)", FakeScan.i "|" (LogHas("CSMS 탭이 앞") ? 1 : 0) "|" (Runs.Length ? Runs[Runs.Length] : ""), "1|0|완료")
+Check("상담 탭이 앞(제목에 CSMS 없음) -> 지금 Shift+F1 (고객정보 추출 1번)", FakeScan.i "|" (LogHas("CSMS 화면이 앞") ? 1 : 0) "|" (Runs.Length ? Runs[Runs.Length] : ""), "1|0|완료")
 Reset([Info("01011112222", "가", "렌탈")])
-FakeTitle := "CSMS - 고객 통합 관리", TargetRet := 2     ; (앞 창 = 1 - 상담 크롬 창(2)이 아님: 메모장 등)
+FakeTitle := "CSMS - 고객 통합 관리", FrontIsChrome := false     ; (앞 창이 크롬이 아님: 메모장 등 - 0.9.0: 크롬 CSMS 창이면 상담 창이 아니어도 CSMS 읽기 - 18e절)
 ShiftF1Read()
-Check("  다른 창이 앞(제목에 CSMS가 있어도 상담 크롬 창이 아님) -> 메인처럼 지금 Shift+F1", (LogHas("CSMS 탭이 앞") ? 1 : 0) "|" FakeScan.i, "0|1")
+Check("  다른 창이 앞(제목에 CSMS가 있어도 크롬이 아님 - 메모장 등) -> 메인처럼 지금 Shift+F1", (LogHas("CSMS 화면이 앞") ? 1 : 0) "|" FakeScan.i, "0|1")
+FrontIsChrome := true
 FakeTitle := "상담 - Salesforce", TargetRet := 1, FakeScan.resFn := 0
 
 Out("18c) 0.5.0 CSMS 결과 없음 -> 구독 청약 내역조회 (실제 CsmsSubscribeLookup 블록 / 화면은 흉내) - 0.7.0: '조회'만 누르고 끝 (결과는 보지 않음)")
@@ -1678,5 +1700,228 @@ SF1Csms(pkRes)
 Check("C: CSMS 탭 Shift+F1은 고객 줄을 누르지 않음", (InStr(JoinArr(CsmsClicks), "row2") ? 1 : 0) "|" (LogHas("이름 칸 누름") ? 1 : 0), "0|0")
 FakeScan.resFn := 0, FakeTitle := "상담 - Salesforce", CsmsOutRet := 0
 
+
+Out("18g) 0.9.0 CSMS 위치 (CsmsGoTo ① 등록한 창 ② 2번 탭 ③ 따로 띄운 창) · 앞 CSMS 창 판정 (F2CsmsFrontHwnd) · 세일즈포스 탭 없음 할 일 (사용자 2026-11-10)")
+W5(h, t) => ({ hwnd: h, title: t })
+StepsOf(word) {   ; 로그 중 word가 든 줄 수
+    global Logs
+    n := 0
+    for l in Logs
+        if InStr(l, word)
+            n++
+    return n
+}
+; --- 앞 CSMS 창 판정 (화면 읽기 - F2·Shift+F2·Shift+F1이 씀) ---
+Reset([Info()])
+FakeTitle := "CSMS - 고객 통합 관리", WinActiveRet := 1
+a1 := F2CsmsFrontHwnd()
+WinActiveRet := 5, FakeTitleOf := Map(5, "CSMS - 고객 통합 관리")
+a2 := F2CsmsFrontHwnd()
+FrontIsChrome := false
+a3 := F2CsmsFrontHwnd()
+FrontIsChrome := true, SoftphoneChromeHwnd := 5
+a4 := F2CsmsFrontHwnd()
+SoftphoneChromeHwnd := 0, FakeTitleOf := Map(5, "LGE 서비스 Softphone CSMS")
+a5 := F2CsmsFrontHwnd()
+FakeTitleOf := Map(5, "상담 - Salesforce")
+a6 := F2CsmsFrontHwnd()
+Check("F2CsmsFrontHwnd: 상담 창 CSMS 탭(1) / 따로 띄운 CSMS 창(5) / 크롬이 아님(메모장 등) 0 / 등록한 소프트폰 창 0 / 제목에 Softphone 0 / 제목에 CSMS 없음 0 · 등록 안 함"
+    , a1 "|" a2 "|" a3 "|" a4 "|" a5 "|" a6 "|" CsmsChromeHwnd, "1|5|0|0|0|0|0")
+; Shift+F1: 따로 띄운 CSMS 창이 앞 -> 그 창의 CSMS 결과만 읽음 (조회·등록 안 함)
+Reset([Info("01011112222", "가", "렌탈")])
+WinActiveRet := 5, FakeTitleOf := Map(5, "CSMS - 고객 통합 관리"), FakeScan.csms := CsmsBox("계약자연락처", "01098765432"), InputVal := "01098765432"
+FakeScan.resN := 0, FakeScan.resModes := [], FakeScan.resAny := [], FakeScan.resPhones := [], FakeScan.resHs := [], FakeScan.resFn := (n) => CsRes("found")
+ShiftF1Read()
+Check("Shift+F1 따로 띄운 CSMS 창(5)이 앞 -> 그 창 결과만 읽음 (고객정보 추출·조회 없음·등록 안 함) · HUD CSMS 이름"
+    , FakeScan.i "|" CsmsCalls "|" (FakeScan.resHs.Length ? FakeScan.resHs[1] : 0) "|" CurrentCsmsName "|" CsmsChromeHwnd "|" (Runs.Length ? Runs[Runs.Length] : ""), "0|0|5|홍길동|0|완료")
+FakeScan.resFn := 0, WinActiveRet := true, FakeTitleOf := Map(), FakeTitle := "상담 - Salesforce"
+
+; --- F1 CSMS 위치 (CsmsGoTo) - ExtractCustomerInfo 안 (조회는 CsmsSearchPhoneStub - 넘겨받은 창 StubH) ---
+; ① 등록한 CSMS 창이 살아 있고 제목에 CSMS -> 그 창을 앞으로·그 창에서 조회 (^2 없음)
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsChromeHwnd := 5, FakeTitleOf := Map(5, "CSMS - 고객 통합 관리")
+ExtractCustomerInfo(false)
+Check("① 등록한 CSMS 창(5) -> 그 창 앞으로·그 창 조회·^2 없음·로그 'F1   CSMS 위치: 등록한 창' · 결과 완료"
+    , JoinArr(ActHs) "|" StubH "|" JoinArr(Sent) "|" LogHas("F1   CSMS 위치: 등록한 창") "|" (Runs.Length ? Runs[1] : ""), "5|5||1|완료")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsChromeHwnd := 5, CsmsAlive := false   ; 등록 번호의 창이 없거나 크롬이 아님 (SavedBrowserHwnd 0)
+ExtractCustomerInfo(false)
+Check("  등록 창이 없음(닫힘·크롬 아님) -> ② 2번 탭 (지금 길)", JoinArr(ActHs) "|" StubH "|" JoinArr(Sent) "|" LogHas("F1   CSMS 위치: 등록한 창"), "1|1|^2|0")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsChromeHwnd := 5, FakeTitleOf := Map(5, "CSMS - 고객 통합 관리"), CsmsRet := "입력칸 커서를 읽지 못해(판정 불가) 입력하지 않음"
+ExtractCustomerInfo(false)
+Check("  ① 조회 실패 -> 완료(CSMS 조회 못 함) · 오류 파일 요소 정보는 CSMS 창(5)", (Runs.Length ? Runs[1] : "") "|" (Stops.Length ? Stops[1].opt.els.hwnd : ""), "완료(CSMS 조회 못 함)|5")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsChromeHwnd := 5, FakeTitleOf := Map(5, "CSMS - 고객 통합 관리"), ActFail := Map(5, 1)
+ExtractCustomerInfo(false)
+Check("  ① 등록 창을 앞으로 못 가져옴 -> 멈춤 이유 · 조회 안 함 · ^2 없음", (Stops.Length ? Stops[1].reason : "") "|" CsmsCalls "|" (Runs.Length ? Runs[1] : "") "|" JoinArr(Sent), "등록한 CSMS 창을 앞으로 가져오지 못함|0|완료(CSMS 조회 못 함)|")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsChromeHwnd := 5, FakeTitleOf := Map(5, "Gmail - Chrome")   ; 등록 창의 앞 탭이 CSMS가 아님
+ExtractCustomerInfo(false)
+Check("  ① 등록 창에 CSMS 화면 없음 -> 앞으로 가져오지 않고 로그 뒤 ② 2번 탭 · 등록은 그대로 (점검 reg-4·csms-1)"
+    , JoinArr(ActHs) "|" JoinArr(Sent) "|" StubH "|" LogHas("F1   CSMS 위치: 등록한 창에 CSMS 화면 없음 -> 2번 탭 먼저") "|" CsmsChromeHwnd "|" (Runs.Length ? Runs[1] : ""), "1|^2|1|1|5|완료")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsChromeHwnd := 5, FakeTitleOf := Map(5, "Gmail - Chrome"), FakeTitleAfter2 := "", FakeWins := [W5(5, "Gmail - Chrome"), W5(6, "CSMS - 새 창")]
+ExtractCustomerInfo(false)
+Check("  ① 등록 창에 CSMS 없음 + ② 아님 + ③ 따로 창 1개(6) -> 그 창으로 바꿔 등록·조회 (살아 있는 등록 안 바꿈의 예외) · 로그 '(등록 창을 바꿈)'"
+    , CsmsChromeHwnd "|" StubH "|" LogHas("F1   CSMS 위치: 따로 창 자동 등록 (등록 창을 바꿈)") "|" TipBg.autoNote, "6|6|1|CSMS 창")
+; 점검 docs-6: ② 상담 창을 앞으로 못 가져옴 -> ^2 안 보냄 / ③ 자동 등록한 창을 못 가져옴 -> 등록은 남고 멈춤
+Reset([Info("01011112222", "가", "렌탈")])
+ActFail := Map(1, 1)
+ExtractCustomerInfo(false)
+Check("  ② 상담 창 활성화 실패 -> ^2 안 보냄·이유 '상담 창을 앞으로 가져오지 못함'", JoinArr(Sent) "|" (Stops.Length ? Stops[1].reason : "") "|" (Runs.Length ? Runs[1] : ""), "|상담 창을 앞으로 가져오지 못함|완료(CSMS 조회 못 함)")
+Reset([Info("01011112222", "가", "렌탈")])
+FakeTitleAfter2 := "", FakeWins := [W5(5, "CSMS - 고객")], ActFail := Map(5, 1)
+ExtractCustomerInfo(false)
+Check("  ③ 자동 등록한 창 활성화 실패 -> 등록은 남음(5)·이유", CsmsChromeHwnd "|" (Stops.Length ? Stops[1].reason : "") "|" CsmsCalls, "5|자동 등록한 CSMS 창을 앞으로 가져오지 못함|0")
+; ② 2번 탭 (지금과 같음) - ^2 뒤 제목에 CSMS가 생김
+Reset([Info("01011112222", "가", "렌탈")])
+ExtractCustomerInfo(false)
+c2 := 0
+for l in Logs
+    if RegExMatch(l, "^F1   CSMS 위치: 2번 탭 \(\d+ms\)$")
+        c2++
+Check("② 2번 탭 -> 상담 창(1) 앞으로·^2·상담 창에서 조회 · 로그 'F1   CSMS 위치: 2번 탭 (…ms)' 한 줄 · ^1 없음", JoinArr(ActHs) "|" JoinArr(Sent) "|" StubH "|" c2 "|" CsmsChromeHwnd, "1|^2|1|1|0")
+; ③ 2번 탭이 CSMS가 아님 (^2 뒤 제목 그대로) -> ^1로 되돌림 -> 따로 띄운 CSMS 창 후보
+Reset([Info("01011112222", "가", "렌탈")])
+FakeTitleAfter2 := ""
+FakeWins := [W5(1, "상담 - Salesforce"), W5(2, "LGE Softphone - Salesforce"), W5(5, "CSMS - 고객 통합 관리"), W5(8, "Gmail")]
+ExtractCustomerInfo(false)
+Check("③ 후보 1개 -> ^2·^1 -> CSMS 창 자동 등록(5)·그 창 앞으로·그 창 조회 · 결과 완료 · 작업 중이라 툴팁은 미뤄 모음 (TipBg.autoNote - 결과 안내 끝에 붙음, 점검 csms-6)"
+    , JoinArr(Sent) "|" CsmsChromeHwnd "|" JoinArr(ActHs) "|" StubH "|" (Runs.Length ? Runs[1] : "") "|" (InStr(JoinArr2(Tips), "자동 등록") ? 1 : 0) "|" TipBg.autoNote, "^2 ^1|5|1 5|5|완료|0|CSMS 창")
+Reset([Info("01011112222", "가", "렌탈")])
+FakeTitleAfter2 := "", FakeWins := [W5(5, "CSMS - 고객")], WinActiveRet := 0   ; 대기 동안 사용자가 다른 창(엑셀 등)을 누름
+ExtractCustomerInfo(false)
+Check("  ③ 대기 뒤 상담 창이 앞이 아님 -> ^1 안 보냄·로그 (점검 csms-3·docs-2) · 조회는 그대로", JoinArr(Sent) "|" LogHas("F1   CSMS 위치: 상담 창이 앞이 아니라 ^1 안 보냄") "|" StubH, "^2|1|5")
+Check("  로그: '2번 탭 아님 (…ms) -> 후보 1개' · 'REG  CSMS 창 자동 등록 (후보 1개)' · '따로 창 자동 등록' (창 제목 글 없음)"
+    , StepsOf("F1   CSMS 위치: 2번 탭 아님 (") "|" StepsOf("-> 따로 띄운 CSMS 창 후보 1개") "|" LogHas("REG  CSMS 창 자동 등록 (후보 1개)") "|" LogHas("F1   CSMS 위치: 따로 창 자동 등록") "|" (LogHas("고객 통합 관리") || LogHas("Gmail") ? 1 : 0), "1|1|1|1|0")
+Reset([Info("01011112222", "가", "렌탈")])
+FakeTitleAfter2 := "", FakeWins := [W5(1, "CSMS - 상담 창이 CSMS만"), W5(2, "Softphone CSMS - Salesforce"), W5(7, "CSMS 알림")], SoftphoneChromeHwnd := 7
+ExtractCustomerInfo(false)
+Check("  상담 창(1)·제목 Softphone(2)·등록한 소프트폰 창(7)은 CSMS 후보가 아님 -> 0개 -> 멈춤 '2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창도 없음' · 할 일은 지금 글"
+    , (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") : "") "|" (Runs.Length ? Runs[1] : "") "|" CsmsCalls "|" CsmsChromeHwnd
+    , "2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창도 없음|CSMS 조회는 직접 (번호는 클립보드에) - 고객정보는 HUD에 넣음|완료(CSMS 조회 못 함)|0|0")
+Reset([Info("01011112222", "가", "렌탈")])
+FakeTitleAfter2 := "", FakeWins := [W5(5, "CSMS - A"), W5(6, "CSMS - B")]
+ExtractCustomerInfo(false)
+td := Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""
+Check("  후보 여럿 -> 멈춤(완료 꼴) · 할 일 'CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1' (F1도 - 점검 csms-7, 40자 안) · 자동 등록·조회 안 함"
+    , (Stops.Length ? Stops[1].reason : "") "|" td "|" (StrLen(td) <= 40) "|" CsmsChromeHwnd "|" CsmsCalls "|" (Runs.Length ? Runs[1] : "")
+    , "2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창이 2개 (어느 창인지 모름)|CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1|1|0|0|완료(CSMS 조회 못 함)")
+Reset([Info()])
+FakeTitleAfter2 := "", FakeWins := [W5(5, "CSMS - A"), W5(6, "CSMS - B")]
+FakeScan.cardRet := 0
+ShiftF1Read()
+td := Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""
+Check("  Shift+F1도 같은 할 일 (세일즈포스 창에서 - CSMS 창이 앞이면 읽기만으로 감, 점검 gap-1)", td "|" (StrLen(td) <= 40), "CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1|1")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsLookupOn := false, FakeTitleAfter2 := "", FakeWins := [W5(5, "CSMS - 고객")]
+ExtractCustomerInfo(false)
+Check("  [옵션] CSMS조회 끔 -> ③ 옮기기(자동 등록·앞으로)까지만 · 조회 안 함 · 완료", CsmsChromeHwnd "|" JoinArr(ActHs) "|" CsmsCalls "|" (Runs.Length ? Runs[1] : ""), "5|1 5|0|완료")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsLookupOn := false, FakeTitleAfter2 := "", FakeWins := []
+ExtractCustomerInfo(false)
+Check("  [옵션] CSMS조회 끔 + 따로 창 0개 -> ^1 없이 2번 탭에 둔 채 '완료' (0.8.0 '2번 탭 이동까지만'과 같음 - 점검 csms-5) · 로그"
+    , (Runs.Length ? Runs[1] : "") "|" Stops.Length "|" JoinArr(Sent) "|" LogHas("F1   CSMS 위치: CSMS조회 끔 - 2번 탭에 둠 (따로 띄운 CSMS 창 없음)"), "완료|0|^2|1")
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsLookupOn := false, FakeTitleAfter2 := "", FakeWins := [W5(5, "CSMS - A"), W5(6, "CSMS - B")]
+ExtractCustomerInfo(false)
+td := Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""
+Check("  [옵션] CSMS조회 끔 + 따로 창 여럿 -> 할 일 'CSMS 창 Alt+Q [F3] 등록 (이동은 직접)' (조회 끔에 맞게 - 재점검 docs-3, 40자 안) · 완료(2번 탭 이동 못 함)"
+    , td "|" (StrLen(td) <= 40) "|" (Runs.Length ? Runs[1] : ""), "CSMS 창 Alt+Q [F3] 등록 (이동은 직접)|1|완료(2번 탭 이동 못 함)")
+; 다음 F1: ③에서 자동 등록한 창이 살아 있으면 ① (바로 그 창)
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsChromeHwnd := 5, FakeTitleOf := Map(5, "CSMS - 고객"), FakeTitleAfter2 := ""
+ExtractCustomerInfo(false)
+Check("  ③ 다음 F1은 ① 등록한 창 (^2 없음)", JoinArr(Sent) "|" StubH, "|5")
+; 원본 글: ② 기다림 한도 1.5초 x 대기배율 · ③에서만 CSMS 자동 등록 (켤 때·안내 틱은 상담·소프트폰만)
+srcG := ""
+if RegExMatch(FileRead(A_ScriptDir "\생성\t5_blocks.ahk", "UTF-8"), "s)\nCsmsGoTo\(targetHwnd.*?\n\}", &mG)
+    srcG := mG[0]
+Check("원본 CsmsGoTo: ② 'WaitUntil(() => TitleCsms(targetHwnd), WaitMs(1500), 50)' · ③ 후보를 먼저 센 뒤 상담 창이 앞일 때만 Send(`"^1`") · WinAutoRegister(cands[1], `"csms`", 1)"
+    , (InStr(srcG, "WaitUntil(() => TitleCsms(targetHwnd), WaitMs(1500), 50)") && (p0 := InStr(srcG, "ChromeRoleCands(ChromeWinList(), `"csms`", reg)")) && (p1 := InStr(srcG, "if FakeWinActive(`"ahk_id `" targetHwnd)")) && p0 < p1 && p1 < InStr(srcG, "FakeSend(`"^1`")") && InStr(srcG, "WinAutoRegister(cands[1], `"csms`", 1)")) ? 1 : 0, 1)
+
+; --- 세일즈포스 탭 없음 (탭을 끌어내 상담 창에 CSMS만 남음): ^1 뒤에도 상담 창 제목에 CSMS -> 할 일만 'Alt+Q로 … 다시 등록' (동작은 그대로 멈춤) ---
+Reset([Info()])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
+ExtractCustomerInfo(false)
+Check("세일즈포스 탭 없음: F1 ^1 뒤에도 제목 CSMS + 인입번호 없음 -> 같은 멈춤·할 일 'Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1' · 로그 한 줄"
+    , (Stops.Length ? Stops[1].reason "|" Stops[1].opt.todo "|" OptGet(Stops[1].opt, "box", false) : "") "|" LogHas("F1   ^1 뒤에도 상담 창 제목에 CSMS")
+    , "1번 탭 인입번호 못 찾음(기록 안 함)|Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1|1|1")
+Reset([Info()])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := "상담 - Salesforce"
+ExtractCustomerInfo(false)
+Check("  (대조) ^1 뒤 세일즈포스 제목 -> 할 일 지금 글 · 로그 없음", (Stops.Length ? Stops[1].opt.todo : "") "|" LogHas("F1   ^1 뒤에도 상담 창 제목에 CSMS"), "1번 탭 화면을 확인한 뒤 F1을 다시 누르세요|0")
+Reset([Info()])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := "", FrontIsChrome := false   ; (앞 창이 메모장 등 - Shift+F1이 CSMS 읽기로 가지 않게)
+FakeScan.cardRet := { ok: true, phone: "", why: "'전화번호1' 칸 제목 없음", titleN: 0, linkN: 0, pairN: 0 }
+ShiftF1Read()
+FakeScan.cardRet := 0
+td := Stops.Length ? Stops[1].opt.todo : ""
+Check("  Shift+F1 카드 번호 못 찾음 + 제목 CSMS -> 할 일 '… 다시 등록 뒤 Shift+F1' (40자 안)", (Stops.Length ? Stops[1].reason : "") "|" td "|" (StrLen(td) <= 40)
+    , "연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)|Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 Shift+F1|1")
+FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := "", FrontIsChrome := true
+
+; --- 0.9.0 점검 reg-6 + 사용자 선택 (2026-11-10): 창을 못 정한 까닭(없음·여럿·CSMS 화면인 창)별 안내 / F1 콜대기 전에 상담 창을 못 정하면 멈춤 ---
+FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
+Reset([Info()])
+TargetRet := 0, FakeScan.softN := 0, FakeScan.soft := { r: 1, why: "", reservePressed: false }
+ProcessFirstChromeData()
+Check("F1 콜대기 전 상담 창 없음 -> 소프트폰처럼 안내창 멈춤 · 업무예약·콜대기 안 누름(읽지도 않음) · 이미 끝난 일 · 할 일 (사용자 선택 '콜대기 전에 멈춤')"
+    , (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "box", false) "|" OptGet(Stops[1].opt, "boxTitle", "") "|" OptGet(Stops[1].opt, "done", "") "|" OptGet(Stops[1].opt, "todo", "") : "멈춤 없음") "|" FakeScan.softN "|" IsWaitingCall
+    , "상담 크롬 창을 찾지 못함|1|상담 창 등록 필요|아무것도 누르지 않았습니다 (업무예약·콜대기 안 누름)|상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1|0|0")
+Reset([Info()])
+TargetRet := 0, FakeScan.softN := 0
+WinRoleWhy("main", "multi", 2)
+ProcessFirstChromeData()
+td := Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""
+Check("  상담 창이 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록' (40자 안) · 안 누름"
+    , (Stops.Length ? Stops[1].reason : "") "|" td "|" (StrLen(td) <= 40) "|" FakeScan.softN, "상담 크롬 창이 여럿 (자동 등록 안 함)|상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록|1|0")
+Reset([Info()])
+TargetRet := 0, FakeScan.softN := 0
+WinRoleWhy("main", "csms", 1)
+ProcessFirstChromeData()
+td := Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""
+Check("  CSMS 화면인 창이 있어 못 정함 -> 이유·할 일 '쓸 상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1' (40자 안) · 로그 줄"
+    , (Stops.Length ? Stops[1].reason : "") "|" td "|" (StrLen(td) <= 40) "|" FakeScan.softN "|" LogHas("REG  상담 창 자동 등록 안 함 - CSMS 화면인 창이 있음 (후보 1개 - Alt+Q로 고름)")
+    , "CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함|쓸 상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1|1|0|1")
+Reset([Info()])
+SoftHwndRet := 0
+WinRoleWhy("soft", "multi", 2)
+ProcessFirstChromeData()
+Check("  소프트폰 창이 여럿 -> 이유·할 일 '소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록'"
+    , (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") : ""), "소프트폰 창이 여럿 (자동 등록 안 함)|소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록")
+SoftHwndRet := 7
+Reset([Info("01011112222", "가", "렌탈")])
+TargetRet := 0
+WinRoleWhy("main", "csms", 1)
+ExtractCustomerInfo(false, false, 0, 0, "Shift+F1")
+td := Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""
+Check("  고객정보 추출(Shift+F1) 상담 창 못 정함(CSMS 화면인 창) -> 이유·할 일 '… 등록한 뒤 Shift+F1' (40자 안)"
+    , (Stops.Length ? Stops[1].reason : "") "|" td "|" (StrLen(td) <= 40), "CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함|쓸 상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 Shift+F1|1")
+Reset([Info()])
+IsWaitingCall := true, CallWaitSoftMissing := false, SoftHwndRet := 0
+WinRoleWhy("soft", "multi", 2)
+Tips := []
+WatchSoftphoneCall()
+Check("  콜대기 감시: 소프트폰 창이 여럿 -> 경고 '⚠️ [F1] 소프트폰 창이 여럿 - 쓸 창에서 Alt+Q [F2] (감시는 계속)'", (Tips.Length ? Tips[1].msg : "") "|" IsWaitingCall, "⚠️ [F1] 소프트폰 창이 여럿 - 쓸 창에서 Alt+Q [F2] (감시는 계속)|1")
+SetTimer(WatchSoftphoneCall, 0)
+IsWaitingCall := false, CallWaitSoftMissing := false, SoftHwndRet := 7, TargetRet := 1
+WinRoleWhy("main", ""), WinRoleWhy("soft", "")
+; --- 점검 gap-2: 재확인 멈춤에도 '세일즈포스 탭 없음' 할 일 (^1 뒤에도 상담 창 제목에 CSMS) ---
+Reset([Info()])
+FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
+StaleRecheck := { active: true, hwnd: 1, startTick: A_TickCount - 31000, checks: 99, kind: "noPhone", sec: 10 }
+IsMacroRunning := false, IsConfirming := false, FakeIdle := 5000
+StalePhoneRecheckTick()
+Check("재확인 끝(인입번호 없음) + 상담 창 제목 CSMS -> 할 일 'Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1' · 로그 (동작은 그대로 멈춤)"
+    , (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") : "") "|" LogHas("F1   재확인 끝에도 상담 창 제목에 CSMS")
+    , "재확인 10초 동안 인입번호가 보이지 않음|Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1|1")
+Reset([Info()])
+FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
+StaleRecheck := { active: true, hwnd: 1, startTick: A_TickCount - 31000, checks: 99, kind: "noPhone", sec: 10 }
+StalePhoneRecheckTick()
+Check("  (대조) 제목 세일즈포스 -> 지금 할 일 '1번 탭 화면 확인 뒤 F1'", (Stops.Length ? OptGet(Stops[1].opt, "todo", "") : "") "|" LogHas("재확인 끝에도"), "1번 탭 화면 확인 뒤 F1|0")
+SetTimer(StalePhoneRecheckTick, 0)
 Out(fails ? "실패 " fails "건" : "모두 통과")
 ExitApp(fails ? 1 : 0)

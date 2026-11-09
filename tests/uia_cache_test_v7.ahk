@@ -8,7 +8,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 ;    (스위치 stateCacheOK는 이 시험 안에서만 켬 - 원본은 바꾸지 않음)
 ;    · 0.8.0 (한 파일): 라이브러리가 원본 salesforce_auto_v7.ahk [라이브러리 구역]이 되어, 먼저 tests\make_uia_cache.ps1로 그 구역을
 ;      tests\생성\uia_cache_blocks.ahk에 떼어 둔 뒤 그 파일을 불러옴 (본 파일을 통째로 불러오면 단축키·HUD가 시작됨 - 0.7.0까지는 hk_lib_v7.ahk를 통째로 #Include)
-;  - 창: GetTargetChromeHwnd (창 등록 없이 - 제목에 '콜센터'·'Salesforce'가 든 크롬 창, 소프트폰·AI상담비서 제외)
+;  - 창: 제목에 '콜센터'·'Salesforce'가 든 크롬 창 중 첫 창 (창 등록 없이 - 소프트폰·AI상담비서·CSMS 제외 / 0.9.0: 라이브러리 구역의 ChromeRoleCands - GetTargetChromeHwnd는 구역 밖으로 옮김)
 ;  - (1) 상태 캐시 값 vs 실시간 값: 같은 요소를 캐시 길(상태 캐시 스캔의 감싸개 + 스위치 켬)과
 ;        실시간 길(UIAEl.Borrow로 같은 포인터를 sc 없이 감쌈)로 각각 읽어 비교
 ;        · 서랍 목록 행: ScanDrawerTreeColumn과 같은 조건(50024+50032)의 종류 50024 - stateCacheOK를 정하는 기준 (상태 캐시를 쓰는 곳)
@@ -103,7 +103,8 @@ PrintStat(label, st, diffs) {
 ; ---------------- 창 ----------------
 ; 인자 'taskbar' = 크롬 없이 코드 길만 확인 (작업 표시줄 창을 같은 방식으로 읽음 - 서랍 목록 행이 없으므로 판정은 늘 false)
 selfTest := (A_Args.Length && A_Args[1] = "taskbar")
-hwnd := selfTest ? WinExist("ahk_class Shell_TrayWnd") : GetTargetChromeHwnd()
+cands := selfTest ? [] : ChromeRoleCands(ChromeWinList(), "main", { main: 0, soft: 0, csms: 0 })   ; (0.9.0 - 자동 등록 없이 후보만)
+hwnd := selfTest ? WinExist("ahk_class Shell_TrayWnd") : (cands.Length ? cands[1] : 0)
 if (selfTest)
     Out("[자체 확인] 작업 표시줄 창으로 코드 길만 확인 - 판정에 쓰지 않음")
 if (!hwnd) {

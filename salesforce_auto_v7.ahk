@@ -113,10 +113,18 @@ OnError(HandleGlobalError)
 ;    - 라이브러리는 0.1.1 그대로
 ;  - 0.8.0 (사용자 2026-11-09 '하나로 합치기'): 라이브러리 0.1.1(hk_lib_v7.ahk)을 이 파일 [라이브러리 구역]에 그대로 합침 - 동작은 그대로, 업무 PC에는 HK.ahk 하나
 ;    · 두 파일이라 있던 것을 뺌: [판 확인]·HKLibWant·HKLibVersion·라이브러리 인코딩 점검·[약속] 목록·WAIT 줄 '@lib' 표시 / 시작 툴팁 '✅ HK v0.8.0 준비'·로그 시작 줄·오류 파일 머리에서 라이브러리 판을 뺌
+;  - 0.9.0 (사용자 2026-11-10 '추천대로' - CSMS가 상담 창 2번 탭이어도, 따로 띄운 크롬 창이어도 같게 / 창 등록은 자동, 필요할 때만 수동):
+;    · 창 자동 등록: 상담·소프트폰 등록이 비었을 때 맞는 창이 딱 하나면 자동 등록 (0개·여럿이면 지금처럼 '⚠️ 창 등록 필요'·Alt+Q) - '[창 자동 등록]'
+;      (GetTargetChromeHwnd·GetSoftphoneChromeHwnd를 라이브러리 L4에서 구역 밖으로 옮김 - 구역에는 크롬 창 목록·역할별 후보(순수 함수)만 / 여럿일 때 자동 고르기를 뺌)
+;    · CSMS 창 등록(CsmsChromeHwnd - 필수 아님): Alt+Q [F3]·설정 창 '창 등록' 탭 CSMS 줄·상태 저장 / F1·Shift+F1 CSMS 조회는 '탭 먼저' 차례 (CsmsGoTo -
+;      ① 등록한 CSMS 창 ② 상담 창 2번 탭 ③ 따로 띄운 CSMS 창 1개면 자동 등록) / F2·Shift+F2·Shift+F1의 CSMS 화면 읽기는 앞에 있는 CSMS 크롬 창이면 어느 것이든
+;    · 세일즈포스 탭을 끌어내 상담 창에 CSMS만 남으면 F1·Shift+F1 멈춤 할 일을 'Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록'으로 (재확인 멈춤·F2 연필 멈춤도)
+;    · 점검 뒤 사용자 선택 (2026-11-10): 등록 안 된 CSMS 화면인 창이 있으면 상담 창은 자동 등록 안 함 (WinRolePick) / F1은 상담 창을 못 정하면 콜대기 전에 멈춤
+;    · 점검 고침: 작업 중 자동 등록 알림은 결과 안내 끝 꼬리(TipBg.autoNote) / ① 등록 창에 CSMS 없으면 ② / ③ ^1은 상담 창이 앞일 때만 / 못 정한 까닭별 안내(WinRoleFail)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.8.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.9.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -162,7 +170,7 @@ if (Ord("한") != 0xD55C) {
 ; ##########################################################
 ; [HK 라이브러리] (v7 2026-10-24, design_split 4장·6-1 + design_review B11 / 0.7.0까지 원본 hk_lib_v7.ahk -> 배포본 배포\HK_lib.ahk -> 업무 PC HK_lib.ahk)
 ;  - 한 번 세팅하고 거의 안 고치는 기반만 둠: 조건 대기·대기배율·고객 정보 가림·키/클립보드·붙여넣기 확인·커서 확인
-;    ·창/파일/글자 도구·상담 창/소프트폰 창 찾기·SafeClick·화면 읽기 엔진(UIAHelper)·설정 읽기 틀(ConfigFile)·설정 값 한 줄 바꾸기(IniTextEncode/Decode)
+;    ·창/파일/글자 도구·크롬 창 목록·역할별 후보(0.9.0 - 예전 상담 창/소프트폰 창 찾기)·SafeClick·화면 읽기 엔진(UIAHelper)·설정 읽기 틀(ConfigFile)·설정 값 한 줄 바꾸기(IniTextEncode/Decode)
 ;  - 7.5.0 (사용자 2026-10-27): 자주 고치는 화면 글·기록(툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)은 실행 파일 [파트 0]으로 옮김
 ;    -> (0.7.0까지) 툴팁·멈춤 안내·로그를 고쳐도 HK.ahk만 옮기면 됐음 (라이브러리는 L3~L7·조건 대기를 고칠 때만 판을 올림)
 ;  - 0.0.1 (2026-11-02 사용자 '0.0.1부터 다시'): 7.5.0과 내용 같음 - 판 번호만 새로 시작 (실행 파일과 함께 0.0.1)
@@ -182,14 +190,15 @@ global IsMacroRunning      := false
 global MacroName           := ""                     ; 실행 중 매크로 이름 (로그·오류 파일용)
 global MacroStep           := ""                     ; 지금 단계 이름 (SetStep - 멈춤 기록·오류 파일의 '단계')
 global LastPasteTick       := 0                      ; 마지막 붙여넣기(^v)를 보낸 시각 - ^v 직후 비상 중지면 크롬·메모장이 클립보드를 읽을 때까지 복원을 잠시 미룸 (w23)
-global TargetChromeHwnd    := 0                      ; 전담 상담 세일즈포스 크롬 창 고정 ID (Lock-on - 실행 파일 창 등록·LoadSessionState가 넣음)
+global TargetChromeHwnd    := 0                      ; 전담 상담 세일즈포스 크롬 창 고정 ID (Lock-on - 실행 파일 창 등록·자동 등록(0.9.0)·LoadSessionState가 넣음)
 global SoftphoneChromeHwnd := 0                      ; 소프트폰(LGE 서비스 Softphone) 전용 크롬 창 고정 ID (같음)
+;  (0.9.0: 이 구역 안에서는 두 값을 쓰지 않음 - 창 찾기·자동 등록은 구역 밖 '[창 자동 등록]' / 초기값 자리만 예전 그대로 / CSMS 창 CsmsChromeHwnd는 구역 밖 전역)
 global WaitScale           := 1.0                    ; [옵션] 대기배율 (0.5~3.0) - 화면 준비를 기다리는 조건 대기 한도에 곱함 (호출부가 WaitMs로 / 실행 파일 ApplyOptions가 넣음)
 ; [단계 통과 기록] 사용자 요청 (2026-10-24 - 점검 모드 ② '서브 로직이 필요한 곳 가리기'): 작업 중 WaitUntil이 끝날 때 'WAIT' 한 줄 (WaitUntil 설명)
 ;  - 결정 c10(흩어진 측정 로그 빼기)과 다른 점: 공통 대기 한 곳에서만, 서브 로직 판단용으로 사용자가 정함 / [옵션] '단계기록' (실행 파일 ApplyOptions가 넣음)
 global StepLogOn           := true                   ; [옵션] 단계기록 (켜기 = true 기본 / 끄기 = false)
 
-; 허용 브라우저(크롬) 창 조건 "ahk_group SfBrowser" - 창 찾기(GetTargetChromeHwnd·GetSoftphoneChromeHwnd)와 실행 파일 창 등록이 씀 (IsBrowserExe와 같은 기준)
+; 허용 브라우저(크롬) 창 조건 "ahk_group SfBrowser" - 크롬 창 목록(ChromeWinList - 0.9.0, 예전 GetTargetChromeHwnd·GetSoftphoneChromeHwnd)과 실행 파일 창 등록이 씀 (IsBrowserExe와 같은 기준)
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
 
 ; ##########################################################
@@ -410,7 +419,7 @@ SafeRestoreClipboard(clipAll, clipText) {
 
 ; ==========================================================
 ; [붙여넣기 + 반영 확인] 클립보드(text)를 ^v로 붙여넣고, 크롬 입력칸이면 커서가 있는 칸의 값에 text 첫 줄이 들어간 것을 확인
-;  - 이력셋·변수(F4)·F3 내용 공통 / 클립보드는 호출부가 '이 함수가 끝난 뒤' 복원 (확인 전에 복원하면 늦게 처리된 ^v가 이전 클립보드를 붙임)
+;  - 이력셋(F4)·변수(물결 키 메뉴)·F3 내용 공통 / 클립보드는 호출부가 '이 함수가 끝난 뒤' 복원 (확인 전에 복원하면 늦게 처리된 ^v가 이전 클립보드를 붙임)
 ;  - v7 (2026-10-23, 결정 c15 빼기·w25·w26 신호 대기로·w23 줄이기·w27 멈춤으로 / design_base 3.12 + design_review B5): 규칙 하나
 ;    1. 반영을 읽는 방법(PasteReader): 크롬 = 커서 칸 값(UIA) / 그 밖의 창(메모장 포함) = 없음 (메모장 신호는 실측 전 - B5)
 ;    2. 붙이기 전 값을 읽었으면(preOk) 고정 대기 없이 바로 확인 (w25) / 못 읽었거나 읽을 방법이 없으면 minWaitMs를 기다림
@@ -547,12 +556,12 @@ WaitFocus(want, wantCt := 50004, &info := "", timeoutMs := 1000) {
 }
 
 ; ##########################################################
-; ## [라이브러리 L4] 창 · 파일 · 글자 도구 (상담 창·소프트폰 창 찾기 · 창 제목 바뀜)  (0.1.0 전반 점검 D3: 안 쓰이던 메모장 본문 도구 NotePasted·NoteEditCtl·NoteBodyIds를 뺌)
+; ## [라이브러리 L4] 창 · 파일 · 글자 도구 (크롬 창 목록·역할별 후보 · 창 제목 바뀜 - 0.9.0: 상담 창·소프트폰 창 찾기는 구역 밖 [창 자동 등록])  (0.1.0 전반 점검 D3: 안 쓰이던 메모장 본문 도구 NotePasted·NoteEditCtl·NoteBodyIds를 뺌)
 ; ##########################################################
 
 ; ==========================================================
 ; [허용 브라우저] 세일즈포스·소프트폰을 여는 브라우저 = 크롬만
-;  - 창 등록(Alt+Q·시작 시 안내)·등록 창 복원·상담창/소프트폰 자동 탐색·붙여넣기 확인의 창 조건을 크롬 하나로 통일
+;  - 창 등록(Alt+Q·시작 시 안내)·등록 창 복원·상담창/소프트폰/CSMS 자동 등록(0.9.0)·붙여넣기 확인의 창 조건을 크롬 하나로 통일
 ;    (창 조건 "ahk_group SfBrowser"는 시작 초기화에서 GroupAdd로 등록 / 프로세스 이름 비교는 아래 IsBrowserExe)
 ;  - 다른 브라우저(엣지·웨일 등)는 화면 스캔과 접근성 깨우기 경로가 검증되지 않아 넣지 않음
 ;  - v5의 허용 목록 클래스(BrowserCfg, 항목이 크롬 하나뿐)는 v6에서 이 함수 하나로 줄임 (동작 같음)
@@ -591,64 +600,67 @@ GetWinRect(hwnd) {
 }
 
 ; ==========================================================
-; [공통 함수] 세일즈포스 상담 전담 크롬 창 스마트 탐색 & 고정(Lock-on)
-; (오직 Alt+Q / 시작 시 창 등록 안내로만 TargetChromeHwnd가 등록/변경됩니다)
+; [공통 함수] 크롬 창 목록 · 역할별 후보 (0.9.0 - 사용자 2026-11-10 '창 등록은 자동, 필요할 때만 수동')
+;  - 0.8.0까지 이 자리의 GetTargetChromeHwnd·GetSoftphoneChromeHwnd(등록 창 / 없으면 제목으로 임시 탐색)는 자동 등록(상태 저장·툴팁 - 구역 밖 함수)을
+;    해야 해서 구역 밖 창 등록 자리('[창 자동 등록]')로 옮김 - 이 구역에는 후보를 세는 일만 남김 (구역 안에서 두 함수를 부르는 곳은 없었음)
+;  - 예전 임시 탐색의 '주 모니터 보통 크기 창 먼저'(2-0)·'그 외 첫 창'(2-1) 고르기는 뺌 (사용자 결정 2026-11-10: 후보가 여럿이면 자동으로 고르지 않음)
 ; ==========================================================
-GetTargetChromeHwnd() {
-    global TargetChromeHwnd, SoftphoneChromeHwnd
-
-    ; 1) Alt+Q / 시작 시 창 등록 안내로 사용자가 명시적으로 고정한 상담창이 있으면 무조건 1순위 반환
-    if (TargetChromeHwnd != 0 && WinExist("ahk_id " TargetChromeHwnd))
-        return TargetChromeHwnd
-
-    ; 2) 미고정 시 임시 탐색 (TargetChromeHwnd 변수는 임의로 변경하지 않음)
-    ;    창 제목에 '콜센터' 또는 'Salesforce'가 포함된 크롬 창만 후보 (Softphone/AI상담비서 제외)
-    ;    -> Gmail 등 무관한 크롬 창에 F2/F3 입력이 들어가는 사고 방지 (조건에 맞는 창이 없으면 0 반환 -> 호출부에서 Alt+Q 등록 안내)
-    ;   2-0) 정상 크기 + 주 모니터(창 중심 기준)의 상담창 최우선 (기존: X >= -10 = '보조 모니터는 왼쪽' 가정 -> 보조 모니터가 오른쪽인 PC에서도 동작)
-    ;   2-1) 그 외 첫 번째 상담창 (최소화 상태 포함 - 복원은 ActivateWin이 담당)
-    sfMainWin := 0
-    pmL := 0, pmT := 0, pmR := A_ScreenWidth, pmB := A_ScreenHeight   ; 주 모니터 영역 (못 읽으면 주 화면 크기)
-    try MonitorGet(MonitorGetPrimary(), &pmL, &pmT, &pmR, &pmB)
-    for hwnd in WinGetList("ahk_group SfBrowser") {
-        try {
-            title := WinGetTitle("ahk_id " hwnd)
-            if (title == "")
-                continue
-            ; 소프트폰 및 AI상담비서 창은 메인 상담창 후보에서 제외
-            if (hwnd == SoftphoneChromeHwnd || InStr(title, "Softphone") || InStr(title, "AI상담비서"))
-                continue
-            if !(InStr(title, "콜센터") || InStr(title, "Salesforce"))
-                continue
-            if (!sfMainWin)
-                sfMainWin := hwnd
-            if (WinGetMinMax("ahk_id " hwnd) == -1)
-                continue
-            WinGetPos(&X, &Y, &W, &H, "ahk_id " hwnd)
-            cX := X + W // 2, cY := Y + H // 2
-            if (W > 400 && H > 300 && cX >= pmL && cX < pmR && cY >= pmT && cY < pmB)
-                return hwnd
-        }
-    }
-    return sfMainWin
-}
-
-; ==========================================================
-; [공통 함수] 소프트폰 크롬 창 탐색
-; 1순위: 창 등록 메뉴(Alt+Q·시작 시 안내) [F2]로 등록한 창 / 2순위: 제목에 'Softphone'이 포함된 크롬 창 (변수는 임의 변경하지 않음)
-; ==========================================================
-GetSoftphoneChromeHwnd() {
-    global SoftphoneChromeHwnd
-    if (SoftphoneChromeHwnd != 0 && WinExist("ahk_id " SoftphoneChromeHwnd))
-        return SoftphoneChromeHwnd
-    ; 허용 브라우저 창 목록을 Z 순서 위쪽부터 확인 (= 기존 WinExist("Softphone ahk_exe chrome.exe")와 같은 우선순위)
-    ;  - 제목 조건과 ahk_group을 한 조건에 섞지 않음 (ahk_group은 조건을 넓히는 용도라 좁히는 동작이 보장되지 않음)
+; [크롬 창 목록] 허용 브라우저(ahk_group SfBrowser) 창을 Z 순서 위쪽부터 [{ hwnd, title }] (제목을 못 읽으면 "")
+;  - 제목은 고르기에만 씀 - 로그에 남기지 않음 (고객 이름이 들 수 있음)
+ChromeWinList() {
+    wins := []
     for h in WinGetList("ahk_group SfBrowser") {
         t := ""
         try t := WinGetTitle("ahk_id " h)
-        if InStr(t, "Softphone", true)       ; 기존 제목 조건처럼 대소문자 구분
-            return h
+        wins.Push({ hwnd: h, title: t })
     }
-    return 0
+    return wins
+}
+
+; [역할별 후보] 순수 함수 (창·전역을 건드리지 않음 - 흉내 시험 t12) - wins: ChromeWinList 꼴 / role: "main" 상담 · "soft" 소프트폰 · "csms" CSMS
+;  - reg: { main, soft, csms } 지금 살아 있는 등록 창 번호 (없으면 0) - 다른 역할로 등록된 창은 후보에서 뺌 (한 창은 한 역할 - RegisterLockedWindow와 같음)
+;  - 반환: 조건에 맞는 창 번호 배열 (Z 순서) - 몇 개인지로 자동 등록을 정하는 것은 부르는 쪽 (WinRolePick - 1개일 때만 / CsmsGoTo ③)
+;  - 조건 (사용자 사실 2026-11-10 업무 PC: 상담 창 제목 'Salesforce'만 / 소프트폰 창 'Salesforce'와 'Softphone' 둘 다 / CSMS 창 'CSMS')
+;    · main: 제목 있음 + 'Salesforce' 또는 '콜센터' + 'Softphone'·'AI상담비서'·'CSMS' 없음 (최소화된 창도 후보 - 예전 임시 탐색처럼, 앞으로 가져오기는 ActivateWin이 복원)
+;      ('Softphone'·'콜센터'·'Salesforce'는 예전처럼 대소문자 무시 / 'CSMS' 뺌은 0.9.0 - CSMS 탭이 앞인 상담 창·따로 띄운 CSMS 창을 상담 창으로 잡지 않게)
+;    · soft: 제목에 'Softphone' (예전 GetSoftphoneChromeHwnd처럼 대소문자 구분)
+;    · csms: 제목에 'CSMS' + 'Softphone' 없음 (F1 CSMS 조회 ③ 따로 띄운 CSMS 창 - 상담 창은 부르는 쪽이 reg.main으로 뺌)
+ChromeRoleCands(wins, role, reg) {
+    out := []
+    for w in wins {
+        h := w.hwnd, t := w.title
+        if (t == "")
+            continue
+        if ((role != "main" && h == reg.main) || (role != "soft" && h == reg.soft) || (role != "csms" && h == reg.csms))
+            continue
+        if (role == "main")
+            ok := (InStr(t, "Salesforce") || InStr(t, "콜센터")) && !InStr(t, "Softphone") && !InStr(t, "AI상담비서") && !InStr(t, "CSMS")
+        else if (role == "soft")
+            ok := InStr(t, "Softphone", true)
+        else
+            ok := InStr(t, "CSMS") && !InStr(t, "Softphone")
+        if (ok)
+            out.Push(h)
+    }
+    return out
+}
+
+; [역할 창 자동 고르기] 순수 함수 (흉내 시험 t12) - 자동 등록할 창 하나와 못 정한 까닭
+;  - 반환 { hwnd: 자동 등록할 창 (0 = 못 정함), n: 후보 수, why: "" 정함 / "none" 후보 없음 / "multi" 여럿 / "csms" CSMS 화면인 창이 있음 }
+;  - 0.9.0 사용자 선택 (2026-11-10 'CSMS 창이 있으면 자동 안 함' - 점검 reg-2·csms-2): 상담 창(main)은 등록 안 된 크롬 창 가운데
+;    제목에 'CSMS'가 든 창이 있으면 자동으로 정하지 않음 ('여럿'과 같게 0 - 안내로 직접 고름)
+;    · 등록 안 된 창 = 살아 있는 등록 CSMS 창(reg.csms)도 소프트폰 창(reg.soft)도 아닌 창 (제목 'Softphone'도 뺌 - csms 후보 조건)
+;    · 까닭: 탭 방식에서 CSMS 탭이 앞인 상담 창이 '여분 세일즈포스 창' 대신 등록 대상이어야 함 -> 세일즈포스 탭을 앞에 두면 그때 자동 등록
+;    · 소프트폰(soft)에는 이 조건을 넣지 않음
+WinRolePick(wins, role, reg) {
+    cands := ChromeRoleCands(wins, role, reg)
+    n := cands.Length
+    if (role == "main") {
+        for h in ChromeRoleCands(wins, "csms", reg)
+            if (h != reg.csms)
+                return { hwnd: 0, n: n, why: "csms" }
+    }
+    return (n == 1) ? { hwnd: cands[1], n: 1, why: "" } : { hwnd: 0, n: n, why: (n == 0) ? "none" : "multi" }
 }
 
 ; 창 제목이 t0와 달라졌는지 (창이 사라졌으면 true -> 대기 종료)
@@ -666,7 +678,7 @@ ToIndex(v, def := 1) {
 }
 
 ; [한 줄 표시용 자르기] 개선사항 2번 (2026-10-22 사용자 요청: 추천대로) - 팝업 행 글이 두 줄로 접혀 아래 행과 겹치지 않도록
-;  - 줄바꿈·탭은 빈칸으로 바꾸고(엑셀 셀 안 줄바꿈 등), maxLen자를 넘으면 (maxLen - 1)자 + '…' (잘린 끝 빈칸은 지움 - '870L …' 대신 '870L…')
+;  - 줄바꿈·탭은 빈칸으로 바꾸고(표 칸 안 줄바꿈 등), maxLen자를 넘으면 (maxLen - 1)자 + '…' (잘린 끝 빈칸은 지움 - '870L …' 대신 '870L…')
 ;  - 글자 수 기준: 한글 1자(맑은 고딕 s9 약 12px)가 영문·숫자보다 넓으므로 한글 기준으로 잡은 maxLen이면 영문이 섞여도 넘치지 않음
 FitOneLine(s, maxLen) {
     s := Trim(RegExReplace(String(s), "[\r\n\t]+", " "))
@@ -708,7 +720,7 @@ SafeClick(target, postWait := 50) {
     if (!IsMacroRunning)            ; 매크로 중단 시 즉시 탈출
         return false
     activeBefore := WinActive("A")
-    ; [앞 창 확인] 누르기 전에 앞 창이 크롬인지 확인 (진행 중 사용자가 엑셀 등을 눌러 앞 창이 바뀐 경우)
+    ; [앞 창 확인] 누르기 전에 앞 창이 크롬인지 확인 (진행 중 사용자가 다른 프로그램을 눌러 앞 창이 바뀐 경우)
     ;  -> 다른 프로그램 화면을 훑지 않고 바로 '다른 창이 앞에 있음'으로 멈춤 (검토 확정 지적 2026-10-22)
     ;  - 0.1.1: 앞 창이 '없음'이면 먼저 최대 0.5초 기다려 다시 읽음 (위 머리 주석)
     exe := ClickFrontExe(activeBefore)
@@ -2588,7 +2600,7 @@ UIAHelper.stateCacheOK := false
 
 ; ==========================================================
 ; [전역 변수 - 최상단 일괄 선언 (슈퍼글로벌)]
-;  - 라이브러리 함수가 쓰는 전역(IsMacroRunning·MacroName·MacroStep·LastPasteTick·TargetChromeHwnd·SoftphoneChromeHwnd·WaitScale·StepLogOn)은
+;  - 라이브러리 함수가 쓰는 전역(IsMacroRunning·MacroName·MacroStep·LastPasteTick·WaitScale·StepLogOn)과 초기값 자리만 구역에 있는 TargetChromeHwnd·SoftphoneChromeHwnd(0.9.0부터 구역은 쓰지 않음 - 창 찾기는 구역 밖 [창 자동 등록])는
 ;    라이브러리 구역 맨 위에서 초기값을 줌 -> 구역 밖에서 'global 이름 := 값'으로 다시 쓰지 않음 (함수 안 'global 이름'으로 값만 바꿈)
 ;  - [파트 0]이 쓰는 전역(LogDir·LogEnabled·BgStopNote·IsConfirming·TipSeq 등 12개 - 0.6.0 A7에서 StopFactsFn을 뺌)은 맨 위 [화면 글·기록 전역] (7.5.0 - 라이브러리 구역 위)
 ; ==========================================================
@@ -2768,6 +2780,9 @@ global RecommendWatchActive    := false   ; 감시 중 여부 (감시를 끈 뒤
 ;  (6.3.0: 제품(중)마다 제품(소) 목록을 기억하던 SubListMemo·[SubLists]는 '이전 선택 참조 로직을 쓰지 마'(사용자 요청 2026-10-23)로 뺌 - 상태 파일의 옛 [SubLists] 구역은 읽지 않고 그대로 둠)
 global LastProdSearch    := { term: "", sig: "" }
 global RegGuide          := { active: false, startTick: 0, lastHwnd: 0 }   ; 시작 시 창 등록 안내 상태 (v7: 남은 창 안내 기억은 뺌 - c8)
+; [CSMS 창 등록] 0.9.0 (사용자 2026-11-10 - CSMS를 상담 창 2번 탭이 아니라 따로 띄운 크롬 창으로도 씀): Alt+Q [F3]·설정 창 '창 등록' 탭·F1 CSMS 조회 ③ 자동 등록이 넣음
+;  - 상태 파일 [Session] CsmsChromeHwnd로 저장·복원 (SaveSessionState·LoadSessionState - 상담·소프트폰 창과 같은 방식) / 필수 아님 (탭으로 쓰면 0 그대로)
+global CsmsChromeHwnd    := 0
 
 ; 증상 목록 (F2 증상 선택 팝업 F1~F11 - 설정 창 증상 탭 / 기본 6종은 SettingsDefault - 시작 때 Configs.Symptom.Load가 넣음)
 global SymptomList := []
@@ -2877,12 +2892,15 @@ CreateHudGui()
 ;    (0.8.0 한 파일: 시작은 '✅ HK v판 준비' - 라이브러리 판을 뺌)
 ;    (오류 파일 이름은 뺌 - 기록이 있으면 '(로그 확인)'만 / 창 등록 안내와 함께면 ' · '로 이어 한 줄)
 ;  - 0.6.0 F7 (사용자 2026-11-07): HUD를 끈 채 시작하면 안내 끝에 ' · HUD 꺼짐 (F7)' (HUD가 숨어 툴팁으로 보임)
+;  - 0.9.0 (사용자 2026-11-10 '창 등록은 자동, 필요할 때만 수동'): StartupWindowRegistration이 빈 상담·소프트폰 등록을 먼저 자동으로 채워 봄 (후보 1개일 때만)
+;    -> 자동 등록한 것이 있으면 안내 끝(HUD 꺼짐 안내 앞)에 ' · 상담 창·소프트폰 창 자동 등록' 꼴 (autoNote - 창 등록 안내에도 같은 꼬리)
 stopLine := wasStopped ? "⚠️ 비상 중지 - 다시 시작" ((stopFile != "") ? " (로그 확인)" : "") : ""   ;@실사용 대신: stopLine := wasStopped ? "⚠️ 비상 중지 - 다시 시작" : ""
 hudOffNote := HudOff ? " · HUD 꺼짐 (F7)" : ""
 if (stopLine != "")   ; (점검 F2 - 사용자 선택 C7: 비상 중지는 멈춤 결과 -> 마지막 결과로 기억 / '준비'·'창 등록' 안내는 기억 안 함)
     HudStatusRemember(stopLine)
-if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNote)
-    Tip((stopLine != "") ? stopLine hudOffNote : "✅ HK v" ScriptVersion " 준비" hudOffNote, 3000, , false)   ;@실사용 대신: Tip((stopLine != "") ? stopLine hudOffNote : "✅ HK v" ScriptVersion " 실사용 준비" hudOffNote, 3000, , false)
+autoNote := ""
+if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNote, &autoNote)
+    Tip((stopLine != "") ? stopLine autoNote hudOffNote : "✅ HK v" ScriptVersion " 준비" autoNote hudOffNote, 3000, , false)   ;@실사용 대신: Tip((stopLine != "") ? stopLine autoNote hudOffNote : "✅ HK v" ScriptVersion " 실사용 준비" autoNote hudOffNote, 3000, , false)
 
 ; ==========================================================
 ; [메인 단축키 (F1 ~ F4 · F8 단독 실행 + 팝업 오픈 시 F1 ~ F12 선택 자동 전환)]
@@ -2903,7 +2921,7 @@ if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNot
 ; F9 ~ F11      : (기본 기능 유지 - F10 메뉴 / 크롬 F11 전체 화면 등, 선택 팝업이 열려 있을 때만 9~11번 항목 선택)
 ;                 (F5~F7·F9~F11 포함 모든 F키는 자동화 진행 중에만 막음 - 진행 중 새로 고침·메뉴 열림 방지)
 ;                 (7.7.0 선입력: 막는 동안 누른 F키는 줄에 담아 다음 단계에 넣음 - 남은 키가 있는 동안(추천 기다림 최대 추천대기초 포함)도 막고 담음)
-; Alt+Q         : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창) - 평소에는 시작 시 등록 안내로 등록 (F6 단축키는 없앰)
+; Alt+Q         : 크롬 창 등록 팝업 ([F1] 메인 상담창 / [F2] 소프트폰 창 / [F3] CSMS 창 - 0.9.0) - 평소에는 자동 등록(0.9.0 - 맞는 창이 하나일 때)·시작 시 등록 안내로 등록 (F6 단축키는 없앰)
 ; F8            : 자동화 일시정지 / 활성화 토글 + HUD 숨김 / 표시 (기존 F7 HUD 토글을 합침, HUD는 드래그로 위치 이동)
 ;                 (0.6.0: F7로 끈 HUD는 F8 다시 켜기로 보이지 않음 - F7로 켬)
 ; F12           : 스크립트 새로고침 (Reload)
@@ -2932,10 +2950,11 @@ LockTargetChrome() {
 }
 
 ; ==========================================================
-; [창 등록 팝업 (Alt+Q / 시작 시 등록 안내)] 현재 활성 크롬 창을 메인 상담창 또는 소프트폰 창으로 등록
+; [창 등록 팝업 (Alt+Q / 시작 시 등록 안내)] 현재 활성 크롬 창을 메인 상담창·소프트폰 창·CSMS 창으로 등록
+;  - 0.9.0 (사용자 2026-11-10): [F3] CSMS 창 줄을 더함 (CSMS를 따로 띄운 크롬 창으로 쓸 때 - 상담 창 2번 탭으로 쓰면 등록하지 않아도 됨)
 ; ==========================================================
 ShowWindowLockMenu(hwnd) {
-    global TargetChromeHwnd, SoftphoneChromeHwnd
+    global TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 
     title := ""
     try title := WinGetTitle("ahk_id " hwnd)
@@ -2943,69 +2962,224 @@ ShowWindowLockMenu(hwnd) {
 
     mainState := !(TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) ? "미등록" : (TargetChromeHwnd == hwnd) ? "현재 창" : "등록됨"
     softState := !(SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd)) ? "미등록" : (SoftphoneChromeHwnd == hwnd) ? "현재 창" : "등록됨"
+    csmsState := !CsmsRegHwnd() ? "미등록" : (CsmsChromeHwnd == hwnd) ? "현재 창" : "등록됨"
+    ; 0.9.0 점검 reg-7: 메뉴 대상이 지금 등록된 상담 창이면 [F3] 줄에 표시 (탭 방식에서 CSMS 탭이 앞인 상담 창을 CSMS 창으로 잘못 등록하면 상담 창 등록이 빠짐)
+    ;  - 막지는 않음 (상담 창 안에 CSMS만 남은 경우 등 그 창을 CSMS 창으로 쓰려는 때가 있음) / 글이 길어 이때만 팝업을 넓힘 (한 줄에 들게)
+    isMain := (TargetChromeHwnd && TargetChromeHwnd == hwnd && WinExist("ahk_id " hwnd))
+    ;  - 0.9.0 재점검 docs-2: 상담 창 등록이 비어 있는데 대상 창 제목에 'CSMS'가 있으면(창 등록 안내 중 CSMS 탭이 앞인 상담 창 - 자동 등록이 막힘)
+    ;    '(상담 창이면 [F1] - 2번 탭이면 누르지 않음)' (그 창을 CSMS 창으로 등록하면 상담 후보에서 빠지고 안내 틱도 메뉴를 다시 띄우지 않음)
+    mainEmpty := (mainState == "미등록" && InStr(title, "CSMS"))
+    csmsNote := isMain ? "지금 상담 창 - 2번 탭이면 누르지 않음" : mainEmpty ? "상담 창이면 [F1] - 2번 탭이면 누르지 않음" : csmsState
+    isMain := isMain || mainEmpty   ; (팝업 너비 - 긴 표시가 한 줄에 들게)
 
     PopupManager.Show({
         id: "winlock",
         title: "크롬 창 등록",
         header: "=== 📌 크롬 창 등록 ===",
-        width: 380,
-        footer: "[F1 / F2] 선택   |   [Esc] 닫기",
+        width: isMain ? 500 : 380,
+        footer: "[F1 / F2 / F3] 선택   |   [Esc] 닫기",
         rows: [
             { text: "대상: " shortTitle, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
             { key: "F1", text: "[F1]  📌 메인 상담창으로 등록  (" mainState ")", color: "81C784", stepY: 30, action: (*) => RegisterLockedWindow(hwnd, "main") },
-            { key: "F2", text: "[F2]  📞 소프트폰 창으로 등록  (" softState ")", color: "4FC3F7", stepY: 32, action: (*) => RegisterLockedWindow(hwnd, "softphone") }
+            { key: "F2", text: "[F2]  📞 소프트폰 창으로 등록  (" softState ")", color: "4FC3F7", stepY: 30, action: (*) => RegisterLockedWindow(hwnd, "softphone") },
+            { key: "F3", text: "[F3]  🔍 CSMS 창으로 등록  (" csmsNote ")", color: "FFB74D", stepY: 32, action: (*) => RegisterLockedWindow(hwnd, "csms") }
         ]
     })
 }
 
-; kind: "main" = 메인 상담창 / "softphone" = 소프트폰 창
+; kind: "main" = 메인 상담창 / "softphone" = 소프트폰 창 / "csms" = CSMS 창 (0.9.0)
 RegisterLockedWindow(hwnd, kind) {
-    global TargetChromeHwnd, SoftphoneChromeHwnd
     if (!hwnd || !WinExist("ahk_id " hwnd)) {
-        Tip("⚠️ 등록할 창 없음 - 다시 시도", 2000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 3개)
+        Tip("⚠️ 등록할 창 없음 - 다시 시도", 2000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 3개 / 0.9.0 CSMS 하나 더)
         return
     }
-    if (kind == "main") {
+    WinRoleSet(hwnd, kind)   ; 같은 창을 두 역할로 중복 등록 방지 (그 창의 다른 역할은 비움 - WinRoleSet)
+    SaveSessionState()
+    Tip((kind == "main") ? "✅ 메인 상담창 등록 완료" : (kind == "csms") ? "✅ CSMS 창 등록 완료" : "✅ 소프트폰 창 등록 완료", 2000, , false)   ; (0.6.0 UI/UX 기호 정리: 📌 -> ✅)
+}
+
+; [역할 넣기] 0.9.0 - 수동 등록(RegisterLockedWindow)·자동 등록(WinAutoRegister) 공통: 한 창은 한 역할
+;  - 이 창이 다른 역할로 등록돼 있으면 그 역할을 비운 뒤(예전 RegisterLockedWindow의 중복 막기와 같음) 이 역할에 넣음 / 저장은 부르는 쪽
+;  - kind: "main" / "softphone"("soft"도 같음) / "csms"
+WinRoleSet(hwnd, kind) {
+    global TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
+    if (TargetChromeHwnd == hwnd)
+        TargetChromeHwnd := 0
+    if (SoftphoneChromeHwnd == hwnd)
+        SoftphoneChromeHwnd := 0
+    if (CsmsChromeHwnd == hwnd)
+        CsmsChromeHwnd := 0
+    if (kind == "main")
         TargetChromeHwnd := hwnd
-        if (SoftphoneChromeHwnd == hwnd)   ; 같은 창을 두 역할로 중복 등록 방지
-            SoftphoneChromeHwnd := 0
-        SaveSessionState()
-        Tip("✅ 메인 상담창 등록 완료", 2000, , false)   ; (0.6.0 UI/UX 기호 정리: 📌 -> ✅)
-    } else {
+    else if (kind == "csms")
+        CsmsChromeHwnd := hwnd
+    else
         SoftphoneChromeHwnd := hwnd
-        if (TargetChromeHwnd == hwnd)
-            TargetChromeHwnd := 0
-        SaveSessionState()
-        Tip("✅ 소프트폰 창 등록 완료", 2000, , false)
+    if (kind != "csms")   ; 0.9.0 점검 gap-4: 그 역할이 등록됨 -> 못 정한 까닭 기억을 지움 (다음에 등록이 비면 같은 까닭이어도 로그를 다시 적음)
+        WinRoleWhy((kind == "main") ? "main" : "soft", "")
+}
+
+; [역할 이름] 로그·툴팁용 고정 낱말 (0.9.0) - role: "main" / "soft"·"softphone" / "csms"
+WinRoleName(role) => (role == "main") ? "상담 창" : (role == "csms") ? "CSMS 창" : "소프트폰 창"
+
+; ==========================================================
+; [창 자동 등록] 0.9.0 (사용자 2026-11-10 '추천대로' - 창 등록은 자동, 필요할 때만 수동)
+;  - 등록이 비어 있을 때(처음·창이 닫혀 번호가 없어짐) 맞는 창이 딱 하나면 그 창을 등록 / 0개·여럿이면 등록하지 않음
+;    -> 지금처럼 '⚠️ 창 등록 필요' 안내·Alt+Q로 사용자가 직접 고름
+;       (여럿일 때 '주 모니터 보통 크기 창 먼저' 같은 자동 고르기는 하지 않음 - 0.8.0까지 GetTargetChromeHwnd 임시 탐색의 2-0·2-1을 뺌)
+;    · 수동(Alt+Q·설정 창)·자동으로 이미 등록한 창이 살아 있는 동안은 바꾸지 않음
+;    · 후보 조건은 ChromeRoleCands (라이브러리 L4 - 순수 함수) / 다른 역할로 등록된 창은 후보가 아님 (한 창은 한 역할)
+;  - 언제: 상담·소프트폰 = 창이 필요할 때(GetTargetChromeHwnd·GetSoftphoneChromeHwnd)·시작(StartupWindowRegistration - 먼저 자동 시도)·창 등록 안내 중(RegGuideTick 틱마다)
+;          CSMS = F1·Shift+F1 CSMS 조회 ③에서만 (CsmsGoTo - 켤 때·안내 중에는 하지 않음: 탭으로 쓰는 중 생긴 여분 CSMS 창을 잡지 않게)
+;  - 알림: 늘 로그 'REG  상담 창 자동 등록 (후보 1개)' 꼴 (창 제목은 남기지 않음 - 고객 이름이 들 수 있음)
+;          + 작업·확인창 중이 아니고 quiet가 아니면 툴팁 '✅ 상담 창 자동 등록'
+;          + 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중·확인창 중·작업 시작 직전 진행 안내 중(TipBg.run)이면 툴팁을 바로 띄우지 않고 모아 두었다가(TipBg.autoNote)
+;            그 뒤 첫 결과 안내(완료·멈춤 - '✅·⚠️·❌ [작업] …') 첫 줄 끝에 ' · 상담 창 자동 등록' 꼴로 한 번 붙임 (Tip - 실사용판도 보임 / 결과 안내를 가리지 않게)
+;            (재점검 code-1·code-2: 결과로 기억하는 툴팁(mem 참)·StopMacro 안내창·새로고침 안내창 첫 줄에도 / 결과 안내 없이 끝난 작업은 EndMacro 0.3초 뒤 짧은 툴팁 - AutoNoteTail·AutoNoteFlush)
+;  - 0.9.0 사용자 선택 (2026-11-10 'CSMS 창이 있으면 자동 안 함'): 상담 창은 등록 안 된 크롬 창 가운데 제목에 'CSMS'가 든 창이 있으면 자동 등록하지 않음
+;    (WinRolePick - 까닭 'csms' / 소프트폰은 이 조건 없음) / 못 정한 까닭(없음·여럿·CSMS 화면인 창 있음)은 WinRoleWhy가 기억 -> 호출처 안내(WinRoleFail)·로그
+;  - 상태 파일에 바로 저장 (SaveSessionState - Alt+Q 등록과 같음) / 설정 창이 열려 있으면 창 등록 탭 글도 바꿈 (SettingsRegShow)
+;  - 0.8.0까지 GetTargetChromeHwnd·GetSoftphoneChromeHwnd는 라이브러리 L4에 있었음 (등록 창 / 없으면 등록하지 않고 제목으로 임시 탐색)
+;    -> 자동 등록(상태 저장·툴팁 - 구역 밖 함수)을 해야 해서 이 자리로 옮김 (라이브러리 구역 안에서 두 함수를 부르는 곳은 없었음)
+; ==========================================================
+; [상담 창] 살아 있는 등록 창 / 없으면 후보 1개를 자동 등록 / 아니면 0 (호출부가 'Alt+Q로 등록' 안내)
+GetTargetChromeHwnd() {
+    return WinRoleHwnd("main")
+}
+
+; [소프트폰 창] 같음 (후보 = 제목에 'Softphone' - 대소문자 구분, 예전 2순위 탐색과 같은 조건)
+GetSoftphoneChromeHwnd() {
+    return WinRoleHwnd("soft")
+}
+
+; [등록한 CSMS 창] 등록 번호의 창이 있고 크롬일 때만 그 번호 (SavedBrowserHwnd와 같은 확인 - 크롬을 다시 켠 뒤 같은 번호를 받은 다른 창 막기) / 아니면 0
+;  - 자동 등록은 하지 않음 (F1 CSMS 조회 ③ CsmsGoTo에서만)
+CsmsRegHwnd() {
+    global CsmsChromeHwnd
+    return CsmsChromeHwnd ? SavedBrowserHwnd(String(CsmsChromeHwnd)) : 0
+}
+
+; [지금 살아 있는 등록 창] { main, soft, csms } (없거나 닫힌 역할은 0) - 후보 고르기(ChromeRoleCands)에 넘김
+WinRegNow() {
+    global TargetChromeHwnd, SoftphoneChromeHwnd
+    return { main: (TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) ? TargetChromeHwnd : 0
+           , soft: (SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd)) ? SoftphoneChromeHwnd : 0
+           , csms: CsmsRegHwnd() }
+}
+
+; [역할 창 찾기·자동 등록] role: "main" / "soft" (CSMS는 CsmsRegHwnd·CsmsGoTo)
+;  - 반환: 살아 있는 등록 창 번호 / 등록이 비었고 후보가 딱 1개면 그 창을 자동 등록하고 그 번호 / 아니면 0
+;  - quiet: 툴팁 없이 (시작 안내·창 등록 안내가 한 줄로 모아 알림) / &auto: 이번에 자동 등록했으면 참
+WinRoleHwnd(role, quiet := false, &auto := false) {
+    global TargetChromeHwnd, SoftphoneChromeHwnd
+    auto := false
+    h := (role == "main") ? TargetChromeHwnd : SoftphoneChromeHwnd
+    if (h && WinExist("ahk_id " h)) {   ; 등록 창이 살아 있으면 그대로 (바꾸지 않음 - 예전 1순위와 같음)
+        WinRoleWhy(role, "")            ; (0.9.0 점검 gap-4: 살아 있는 등록 -> 못 정한 까닭 기억을 지움)
+        return h
     }
+    p := WinRolePick(ChromeWinList(), role, WinRegNow())   ; (0.9.0 사용자 선택: 상담 창은 CSMS 화면인 창이 있으면 자동 안 함)
+    WinRoleWhy(role, p.why, p.n)
+    if (!p.hwnd)
+        return 0
+    WinAutoRegister(p.hwnd, role, 1, quiet)
+    auto := true
+    return p.hwnd
+}
+
+; [자동 등록] 역할 넣기 + 상태 저장 + 로그 한 줄 (+ 알림) - 위 [창 자동 등록] 설명 / n: 후보 수 (로그용 - 늘 1)
+;  - 알림: quiet면 없음 (부른 쪽이 모아 알림) / 작업 중·확인창 중·작업 시작 직전 진행 안내 중이면 모아 둠(TipBg.autoNote - 그 작업 결과 안내 끝에 붙음, 없으면 작업 끝 뒤 짧은 툴팁 - AutoNoteFlush) / 그 밖은 바로 툴팁
+WinAutoRegister(hwnd, role, n, quiet := false) {
+    global IsMacroRunning, IsConfirming
+    WinRoleSet(hwnd, role)
+    SaveSessionState()
+    Log("REG  " WinRoleName(role) " 자동 등록 (후보 " n "개)")
+    if (!quiet) {
+        nm := WinRoleName(role)
+        if (IsMacroRunning || IsConfirming || TipBg.run != "") {   ; (0.9.0 점검 reg-1·csms-6·reg-5: 결과 안내·진행 안내를 가리지 않게 미룸)
+            if !InStr("·" TipBg.autoNote "·", "·" nm "·")
+                TipBg.autoNote .= ((TipBg.autoNote != "") ? "·" : "") nm
+        } else
+            Tip("✅ " nm " 자동 등록", 2000, , false)
+    }
+    SettingsRegShow()   ; (설정 창이 닫혀 있으면 아무것도 안 함)
+}
+
+; [못 정한 까닭] 0.9.0 (점검 reg-6·gap-4 + 사용자 선택 2026-11-10) - 역할(main·soft)마다 마지막 까닭 기억
+;  - 읽기: WinRoleWhy(role) -> "" (등록됨·자동 등록함·아직 모름) / "none" 후보 없음 / "multi" 여럿 / "csms" CSMS 화면인 창이 있음(상담 창만)
+;  - 쓰기: WinRoleWhy(role, why, n) - 까닭(또는 후보 수)이 바뀔 때만 로그 한 줄 (감시 타이머도 자주 부름 - 같은 줄이 쌓이지 않게)
+;    · 그 역할이 등록되면(수동·자동 - WinRoleSet / 살아 있는 등록 - WinRoleHwnd) "" -> 다음에 등록이 비면 같은 까닭이어도 다시 적음 (점검 gap-4)
+;  - 로그 (고정 낱말·수만): 'REG  상담 창 후보 0개 - 자동 등록 안 함' / '… 후보 2개 - 자동 등록 안 함 (여럿 - Alt+Q로 고름)'
+;    / 'REG  상담 창 자동 등록 안 함 - CSMS 화면인 창이 있음 (후보 n개 - Alt+Q로 고름)'
+WinRoleWhy(role, why := "?", n := 0) {
+    static last := Map(), lastKey := Map()
+    if (why == "?")
+        return last.Has(role) ? last[role] : ""
+    k := (why == "") ? "" : why "|" n
+    if (k != "" && !(lastKey.Has(role) && lastKey[role] == k))
+        Log((why == "csms") ? "REG  " WinRoleName(role) " 자동 등록 안 함 - CSMS 화면인 창이 있음 (후보 " n "개 - Alt+Q로 고름)"
+            : "REG  " WinRoleName(role) " 후보 " n "개 - 자동 등록 안 함" ((why == "multi") ? " (여럿 - Alt+Q로 고름)" : ""))
+    last[role] := why, lastKey[role] := k
+}
+
+; [못 정함 안내] 0.9.0 점검 reg-6 + 사용자 선택 (2026-11-10) - GetTargetChromeHwnd·GetSoftphoneChromeHwnd가 0일 때 까닭에 맞는 멈춤 이유·할 일 (고정 낱말)
+;  - 반환: 여럿·CSMS 화면인 창이면 { reason, todo } / 없음·모름이면 0 (호출처가 지금 글 그대로 - '…창을 찾지 못함')
+;  - key: 할 일 끝 '…등록한 뒤 키' (CSMS 갈래만 - 여럿은 키 없이: 실사용판 툴팁 둘째 줄 40자 안)
+WinRoleFail(role, key := "") {
+    w := WinRoleWhy(role)
+    if (w == "multi")
+        return (role == "main") ? { reason: "상담 크롬 창이 여럿 (자동 등록 안 함)", todo: "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록" }
+                                : { reason: "소프트폰 창이 여럿 (자동 등록 안 함)", todo: "소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록" }
+    if (w == "csms" && role == "main")
+        return { reason: "CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함", todo: "쓸 상담 창을 누르고 Alt+Q [F1]로 등록" ((key != "") ? "한 뒤 " key : "") }
+    return 0
+}
+
+; [빈 등록 자동 채우기] 상담·소프트폰 (CSMS는 넣지 않음 - F1 CSMS 조회 ③에서만) - 시작·창 등록 안내 틱이 부름
+;  - 반환: 이번에 자동 등록한 역할 이름 ('상담 창' / '소프트폰 창' / '상담 창·소프트폰 창' / "")
+WinAutoRegisterMissing(quiet := true) {
+    s := ""
+    for role in ["main", "soft"] {
+        a := false
+        WinRoleHwnd(role, quiet, &a)
+        if (a)
+            s .= ((s != "") ? "·" : "") WinRoleName(role)
+    }
+    return s
 }
 
 ; ==========================================================
 ; [시작 시 창 등록 안내] 등록은 창 고유 번호(핸들)로 저장되므로 재부팅·크롬 재시작 후에는 다시 등록해야 함
 ;  - 메인 상담창 / 소프트폰 창 중 등록이 빠진 것이 있으면 스크립트 시작 직후 안내 시작
-;  - 크롬 창을 클릭(활성화)하는 즉시 창 등록 메뉴를 띄움 (F1: 메인 상담창 / F2: 소프트폰)
+;  - 크롬 창을 클릭(활성화)하는 즉시 창 등록 메뉴를 띄움 (F1: 메인 상담창 / F2: 소프트폰 / F3: CSMS 창 - 0.9.0)
 ;  - 둘 다 등록되면 자동 종료 / Esc: 안내 끄기(나중에 Alt+Q로 직접 등록) / 5분이 지나면 자동 종료
 ;  - 같은 창에서 메뉴를 Esc로 닫으면 그 창은 다시 묻지 않음 (다른 크롬 창을 클릭하면 다시 안내)
 ;  - F12 새로고침·비상 중지처럼 창이 그대로면 등록이 복원되므로 묻지 않음
+;  - 0.9.0 (사용자 2026-11-10 '창 등록은 자동, 필요할 때만 수동'): 안내 전에 빈 상담·소프트폰 등록을 자동으로 채워 봄 (WinAutoRegisterMissing - 후보 1개일 때만, 툴팁 없이)
+;    -> 그래도 빠진 것만 안내 / CSMS 창은 필수가 아님 (MissingRegistrations에 넣지 않음 - 탭으로 쓰면 CSMS 창이 없음)
 ; ==========================================================
 ;  - v7 (2026-10-23, 결정 c8 두기·w22 빼기 / design_base 3.8): 시작 코드가 타이머 없이 바로 부름 -> 반환 true = 안내를 띄움 / false = 모두 등록됨
 ;    · prefix: 안내 툴팁 앞에 붙일 글 (비상 중지 뒤 다시 시작 안내 - 툴팁이 겹치지 않게 한 개로)
 ;    · '하나 등록되면 남은 창 안내'는 뺌 (c8 note '세부 안내는 줄임')
 ;    · 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '⚠️ 창 등록 필요: 빠진 창 - 크롬 창 클릭' (8초 -> 6초 / 0.6.0 UI/UX 기호 📌 -> ⚠️)
 ;    · suffix: 안내 끝에 붙일 글 (0.6.0 F7 - HUD를 끈 채 시작하면 ' · HUD 꺼짐 (F7)')
-StartupWindowRegistration(prefix := "", suffix := "") {
+;    · &autoNote (0.9.0): 자동 등록한 것이 있으면 ' · 상담 창·소프트폰 창 자동 등록' 꼴 (없으면 "") - 안내 툴팁에는 suffix 앞에 붙이고, 시작 코드가 '준비' 툴팁에 붙임
+StartupWindowRegistration(prefix := "", suffix := "", &autoNote := "") {
     global RegGuide
+    auto := WinAutoRegisterMissing(true)
+    autoNote := (auto != "") ? " · " auto " 자동 등록" : ""
     missing := MissingRegistrations()
     if (missing == "")
         return false
     RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }
     Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
-    Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" suffix, 6000, , false)
+    Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" autoNote suffix, 6000, , false)
     SetTimer(RegGuideTick, 300)
     return true
 }
 
 ; 등록이 빠진 창 이름 ("" = 모두 등록됨) - 제목으로 찾는 예비 경로는 등록으로 치지 않음
+;  (0.9.0: CSMS 창은 넣지 않음 - 필수 아님 / 자동 등록은 WinAutoRegisterMissing이 먼저 해 봄)
 MissingRegistrations() {
     global TargetChromeHwnd, SoftphoneChromeHwnd
     s := ""
@@ -3024,8 +3198,11 @@ StopRegGuide(msg := "") {
         Tip(msg, 3000, , false)
 }
 
+;  - 0.9.0 (사용자 2026-11-10): 틱마다 빈 상담·소프트폰 등록을 자동으로 채워 봄 (탭 방식에서 켤 때 CSMS 탭이 앞이라 상담 창을 못 알아봐도, 세일즈포스 탭을 앞에 두면 그때 등록됨)
+;    · 자동 등록되면 툴팁 '✅ 상담 창 자동 등록' (모두 등록돼 안내가 끝나면 '✅ 창 등록 완료 (상담 창 자동)' 한 줄)
+;    · 자동·수동으로 등록된 창(CSMS 창 포함)을 앞에 두어도 메뉴를 띄우지 않음
 RegGuideTick() {
-    global RegGuide, IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd
+    global RegGuide, IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
     if (!RegGuide.active) {
         SetTimer(RegGuideTick, 0)
         return
@@ -3035,18 +3212,21 @@ RegGuideTick() {
     ;  - 0.6.0 확인 점검 z60-r2 (개발 결정): 설정 창 [다시 등록]을 기다리는 동안(SetWin.reg)도 쉼 - 두 등록 길이 부딪혀 창이 안 받아지는 길 막기 (5분 시간은 그대로 감)
     if (PopupManager.IsOpen || IsMacroRunning || IsConfirming || A_IsSuspended || IsObject(SetWin.reg))
         return
+    auto := WinAutoRegisterMissing(true)   ; (툴팁은 아래에서 한 번 - 모두 끝났으면 '창 등록 완료'에 붙임)
     missing := MissingRegistrations()
     if (missing == "") {
         Log("REG  창 등록 완료")
-        StopRegGuide("✅ 창 등록 완료")   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+        StopRegGuide("✅ 창 등록 완료" ((auto != "") ? " (" auto " 자동)" : ""))   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return
     }
+    if (auto != "")
+        Tip("✅ " auto " 자동 등록", 2000, , false)
     if ((A_TickCount - RegGuide.startTick) > 300000) {
         StopRegGuide("❌ 창 등록 안내 끝 - 필요하면 Alt+Q")
         return
     }
     hwnd := WinActive("ahk_group SfBrowser")
-    if (!hwnd || hwnd == RegGuide.lastHwnd || hwnd == TargetChromeHwnd || hwnd == SoftphoneChromeHwnd)
+    if (!hwnd || hwnd == RegGuide.lastHwnd || hwnd == TargetChromeHwnd || hwnd == SoftphoneChromeHwnd || hwnd == CsmsChromeHwnd)
         return
     RegGuide.lastHwnd := hwnd
     ShowWindowLockMenu(hwnd)
@@ -3445,8 +3625,13 @@ PopupFKey(k, checkUp := false, releaseUp := false) {
 ;    · 결과 글(✅·⚠️·❌ + ms > 0)은 HUD가 안 보여도 마지막 결과로 기억 (HudStatusRemember) / TipSeq는 예전처럼 Tip마다 +1 (콜대기 경고 되돌리기 판정 그대로)
 ;    · 0.6.0 사용자 선택 (2026-11-07 상태 줄 점검 뒤 C7 '작업 결과만 남김'): 넷째 인자 mem 거짓 = 마지막 결과로 기억하지 않음
 ;      (거절·준비·등록 안내 - '⚠️ 다른 작업 중'·'⚠️ [변수] 값 없음'·시작 안내 등은 정한 시간만 보임 / 작업 결과(완료·멈춤·취소·콜대기 끝)만 기억)
+;  - 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중에 자동 등록한 창 알림(TipBg.autoNote)이 있으면 결과 안내(짧은 툴팁 + '✅·⚠️·❌ [작업]'으로 시작)
+;    첫 줄 끝에 ' · 상담 창 자동 등록' 꼴로 한 번 붙이고 비움 (완료·멈춤 안내를 가리지 않게 - 실사용판 멈춤 둘째 줄(할 일)은 그대로 둘째 줄 - AutoNoteTail)
+;    · 재점검 code-1·docs-1: 결과로 기억하는 툴팁(mem 참)에만 - 거절·경고(mem 거짓 - '⚠️ [변수] 값 없음'·콜대기 소프트폰 경고 등)에는 붙이지 않음
 Tip(msg, ms := 2000, bg := "", mem := true) {
     global TipSeq, IsMacroRunning, MacroStartTick
+    if (ms > 0 && mem && TipBg.autoNote != "" && RegExMatch(msg, "^(✅|⚠️|❌) \["))
+        msg := AutoNoteTail(msg)
     TipSeq += 1   ; 툴팁 순번 (3차 점검 T1 - 모양·동작은 그대로, 순번만 셈)
     TipShowNow(msg, (ms > 0) ? "tip" : "bg")
     if (ms > 0) {
@@ -3501,6 +3686,36 @@ class TipBg {
     static shown   := ""
     static tipText := ""   ; 0.6.0 점검 A3: 지금 짧은 안내 글 (Tip(글, ms > 0))
     static tipUntil := 0   ;  그 안내가 끝날 시각 (A_TickCount / 0 = 없음 - HideTip·TipHideNow·바탕 안내가 0으로)
+    static autoNote := ""  ; 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중에 자동 등록한 창 이름 ('상담 창·CSMS 창' 꼴 - WinAutoRegister가 모음, 다음 결과 안내에 Tip이 붙이고 비움)
+}
+
+; [자동 등록 알림 꼬리] 0.9.0 재점검 code-1·docs-1 (공통 도우미 - Tip·StopMacro 안내창·새로고침 길·AutoNoteFlush)
+;  - 모아 둔 알림(TipBg.autoNote)이 있으면 msg 첫 줄 끝에 ' · 상담 창·CSMS 창 자동 등록' 꼴을 붙이고 알림을 비움 (없으면 msg 그대로)
+;  - &tail: 붙인 꼬리 (없으면 "") - StopMacro가 안내창 첫 줄에도 같은 꼬리를 붙임 / 둘째 줄(실사용판 할 일 40자)은 건드리지 않음
+AutoNoteTail(msg, &tail := "") {
+    tail := ""
+    if (TipBg.autoNote == "")
+        return msg
+    tail := " · " TipBg.autoNote " 자동 등록"
+    TipBg.autoNote := ""
+    p := InStr(msg, "`n")
+    return p ? SubStr(msg, 1, p - 1) tail SubStr(msg, p) : msg tail
+}
+
+; [남은 자동 등록 알림] 0.9.0 재점검 code-2·docs-1 - 작업이 결과 툴팁 없이 끝났을 때(F1 업무예약·콜대기 -> 콜대기 바탕 안내, F2 1부 -> 증상 팝업 등)
+;  EndMacro가 0.3초 뒤로 걸어 둠 -> 그사이 결과 안내가 알림을 가져가지 않았으면 짧은 툴팁 '✅ 상담 창 자동 등록' 꼴 2초 한 번 (끝나면 HideTip이 콜대기 등 바탕 안내로 되돌림)
+;  - 다음 작업이 이미 돌면 그 작업 결과 안내에 붙도록 둠 / 확인창·안내창이 떠 있으면 0.5초 뒤 다시 봄
+AutoNoteFlush() {
+    global IsMacroRunning, IsConfirming
+    if (TipBg.autoNote == "" || IsMacroRunning)
+        return
+    if (IsConfirming) {
+        SetTimer(AutoNoteFlush, -500)
+        return
+    }
+    note := TipBg.autoNote
+    TipBg.autoNote := ""
+    Tip("✅ " note " 자동 등록", 2000, , false)
 }
 
 ; [맞는 바탕 안내 다시 띄우기] 작업 진행 > 재확인 > 콜대기 차례로 지금도 맞는 것 하나를 ToolTip으로 (Tip을 거치지 않아 TipSeq가 그대로 -> 콜대기 소프트폰 경고 되돌리기 판정과 부딪히지 않음)
@@ -3666,6 +3881,8 @@ EndMacro(result := "") {
     MacroStep      := ""
     BgStopNote     := ""
     TipBgEndRun()   ; 0.6.0 UI/UX T1: 작업 진행 바탕 안내를 비움 (진행 안내가 그대로 보이면 콜대기·재확인 안내로)
+    if (TipBg.autoNote != "")   ; 0.9.0 재점검 code-2: 결과 안내가 아직 가져가지 않은 자동 등록 알림 -> 0.3초 뒤 남아 있으면 짧은 툴팁 (AutoNoteFlush)
+        SetTimer(AutoNoteFlush, -300)
     if (first) {   ; 7.7.0 선입력 (오류가 나면 남은 키를 버림 - 작업 끝 처리는 그대로)
         try KeyQueueOnEnd(name, result)
         catch Any as e
@@ -4099,6 +4316,7 @@ StopMacro(reason, opt := 0) {
             ;  (안내창이 떠 있는 동안 Esc·F12도 비상 중지 - 기록은 StopRecorded라 다시 쓰지 않음)
             ;  7.4.0 점검 (사용자 2026-10-27): 둘째 줄 = 이미 끝난 일(예: F2 '[저장] 이미 누름 - 다시 저장하지 마세요'), 없으면 할 일(opt.todo)
             ;   / '확인 = 다시 시작'은 창 제목 끝에 (예: '작업 멈춤 - 확인 = 다시 시작') - 오류 파일 이름은 로그·오류 파일에
+            tipText := AutoNoteTail(tipText, &nt), boxLine .= nt   ; 0.9.0 재점검 code-1: 작업 중 자동 등록 알림을 안내창 첫 줄·마지막 결과에 (새로고침으로 사라지지 않게)
             HudStatusRemember(tipText)   ; (0.6.0 점검 A1: 툴팁을 띄우지 않는 길 - 이번 멈춤을 마지막 결과로, 앞 작업 '✅ 완료'가 남지 않게)
             TipHideNow()   ; (0.6.0 상태 줄: 툴팁과 상태 줄의 진행 안내를 함께 지움 - 예전 ToolTip())
             LogRelease()   ;@실사용 빼기 - 7.4.0 (사용자 2026-10-27): 안내창이 떠 있는 동안 로그 파일을 메모장으로 열 수 있게 (실행 중 표시는 켠 채 - 다음 Log가 다시 엶)
@@ -4120,6 +4338,9 @@ StopMacro(reason, opt := 0) {
         }
         ; 0.6.0 점검 A1·C8: 이번 멈춤을 마지막 결과로 먼저 기억 (안내창 길은 Tip을 부르지 않음) + 작업 끝(EndMacro)이 진행 안내 자리에 옛 결과를 한 번 그리지 않게
         ;  (곧 이 멈춤 안내가 덮음 - 옛 결과가 2줄이면 HUD가 커졌다 줄며 화면 안으로 옮겨질 수 있었음)
+        ; 0.9.0 재점검 code-1·docs-1: 작업 중 자동 등록 알림을 이번 멈춤 안내에 붙이고 비움 (툴팁·안내창 첫 줄·마지막 결과 - EndMacro 앞이라 AutoNoteFlush가 따로 띄우지 않음)
+        ;  - 예: 13번 '상담 창 등록 필요' 안내창에 ' · 소프트폰 창 자동 등록' (소프트폰은 이미 등록됐음을 바로 알게)
+        tipText := AutoNoteTail(tipText, &nt), boxLine .= nt
         HudStatusRemember(tipText)
         TipBg.shown := ""
         if (IsMacroRunning)
@@ -6977,7 +7198,7 @@ class FlowScan {
 ;    (업무.txt 기록을 빼서 이 값이 남는 곳이 없어짐 -> Esc 비상 중지·F12 뒤에도 HUD·물결 메뉴에 그대로 / 지울 때(새 F1의 ForgetCsmsInfo·변수삭제)도 저장)
 SaveSessionState(isEmergencyStopped := false) {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
     global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
     pairs := ""
     for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
@@ -6986,6 +7207,7 @@ SaveSessionState(isEmergencyStopped := false) {
              , ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
              , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr], ["CsmsPhone", CurrentCsmsPhone]
              , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
+             , ["CsmsChromeHwnd", String(CsmsChromeHwnd)]   ; 0.9.0 CSMS 창 (따로 띄운 CSMS 창을 등록했을 때 - 아니면 0)
              , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
         pairs .= (A_Index > 1 ? "`n" : "") kv[1] "=" RegExReplace(kv[2], "[\r\n]+", " ")
     try IniWrite(pairs, HudIniFile, "Session")
@@ -7011,7 +7233,7 @@ NoteWriteFail(what) {
 ;  - 결정 c62 두기: 저장된 창 번호는 그 창이 있고 크롬일 때만 되살림 (SavedBrowserHwnd - v6와 같은 확인을 한 함수로)
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd
+    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
     global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
     wasStopped := false
     if !FileExist(HudIniFile)
@@ -7032,6 +7254,7 @@ LoadSessionState() {
         CurrentCsmsPhone    := IniRead(HudIniFile, "Session", "CsmsPhone", CurrentCsmsPhone)   ; 0.0.1 계약자 전화번호 (7.8.x 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
         TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
         SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
+        CsmsChromeHwnd      := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "0"))        ; 0.9.0 (0.8.x 이전 상태 파일은 항목 없음 -> 0)
         if (IniRead(HudIniFile, "Session", "EmergencyStopped", "0") == "1") {
             wasStopped := true
             IniWrite("0", HudIniFile, "Session", "EmergencyStopped")
@@ -10413,7 +10636,11 @@ SettingsBuild(g, st, tab) {
     Lab(28, 112, "소프트폰")
     c["r_soft"] := g.Add("Text", "x28 y134 w600", "")
     g.Add("Button", "x660 y120 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("softphone"))
-    Hint(28, 180, 820, 40, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q)")
+    ; 0.9.0 (사용자 2026-11-10): CSMS 창 줄 (따로 띄운 CSMS 창으로 쓸 때만 - 필수 아님: 미등록은 빨강 대신 회색 '2번 탭으로 씀')
+    Lab(28, 180, "CSMS 창", "따로 띄운 CSMS 창일 때만", 300)
+    c["r_csms"] := g.Add("Text", "x28 y202 w600", "")
+    g.Add("Button", "x660 y188 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("csms"))
+    Hint(28, 248, 820, 60, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q) 맞는 창이 하나뿐이면 저절로 등록됩니다.`n2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요 (등록한 창에 CSMS가 없으면 2번 탭을 먼저 씀).")   ; (0.9.0 점검 docs-3: 등록을 지우는 단추는 두지 않음 - 할 수 있는 말로)
     SettingsRegShow()
 
     ; ---------- 아래 줄 ----------
@@ -10928,14 +11155,16 @@ SettingsOptName(key) {
 }
 
 ; ---------- 창 등록 탭 ----------
+;  - 0.9.0 (사용자 2026-11-10): CSMS 창 줄(r_csms - CsmsRegHwnd: 창이 있고 크롬일 때만 등록됨) / 미등록은 필수가 아니라 회색 '– 미등록 - 2번 탭으로 씀 …'
 SettingsRegShow() {
     global TargetChromeHwnd, SoftphoneChromeHwnd
     if (SetWin.gui == "")
         return
-    for k, h in Map("r_main", TargetChromeHwnd, "r_soft", SoftphoneChromeHwnd) {
-        txt := SettingsRegText(h)
+    for k, h in Map("r_main", TargetChromeHwnd, "r_soft", SoftphoneChromeHwnd, "r_csms", CsmsRegHwnd()) {
+        opt := (k == "r_csms" && !h)
+        txt := opt ? "– 미등록 - 2번 탭으로 씀 (따로 띄운 CSMS 창이면 [다시 등록])" : SettingsRegText(h)
         try {
-            SetWin.c[k].SetFont("c" ((SubStr(txt, 1, 1) == "✓") ? UiCol.SetRegOk : UiCol.SetRegNo))   ; 0.6.0 UI/UX S8 ④: 색과 기호를 함께 (색약도 구분)
+            SetWin.c[k].SetFont("c" ((SubStr(txt, 1, 1) == "✓") ? UiCol.SetRegOk : opt ? UiCol.SetHint : UiCol.SetRegNo))   ; 0.6.0 UI/UX S8 ④: 색과 기호를 함께 (색약도 구분)
             SetWin.c[k].Value := txt
         }
     }
@@ -10961,7 +11190,7 @@ SettingsRegStart(kind) {
 }
 
 SettingsRegTick() {
-    global IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd
+    global IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
     r := SetWin.reg
     if (!IsObject(r) || SetWin.gui == "") {
         SetTimer(SettingsRegTick, 0)
@@ -10988,18 +11217,25 @@ SettingsRegTick() {
     hwnd := WinActive("ahk_group SfBrowser")
     if (!hwnd || hwnd == SetWin.gui.Hwnd || hwnd == r.skip)
         return
-    other := (r.kind == "main") ? SoftphoneChromeHwnd : TargetChromeHwnd
+    ; 다른 역할로 이미 등록된 창인지 (0.9.0: 세 역할 - 메인 상담창·소프트폰·CSMS 창 중 이 역할이 아닌 것)
+    other := 0, otherName := ""
+    for k, h in Map("main", TargetChromeHwnd, "softphone", SoftphoneChromeHwnd, "csms", CsmsChromeHwnd)
+        if (k != r.kind && h && hwnd == h)
+            other := h, otherName := SettingsRegKindName(k)
     if (other && hwnd == other) {   ; 다른 역할로 이미 등록된 창 -> 등록하지 않음 (그 역할이 지워지지 않게)
         r.skip := hwnd
-        SettingsNote("⚠️ 이 창은 이미 " ((r.kind == "main") ? "소프트폰" : "메인 상담창") "으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q", 2500)   ; (확인 점검 z60-r3: 두 창 역할이 서로 바뀐 때 고치는 길)
+        SettingsNote("⚠️ 이 창은 이미 " otherName "으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q", 2500)   ; (확인 점검 z60-r3: 두 창 역할이 서로 바뀐 때 고치는 길)
         return
     }
     SetTimer(SettingsRegTick, 0)
     SetWin.reg := ""
     RegisterLockedWindow(hwnd, r.kind)   ; 툴팁 '등록 완료' + 상태 저장 (Alt+Q와 같음)
-    try Log("SET  설정 창 다시 등록 (" ((r.kind == "main") ? "메인 상담창" : "소프트폰") ")")
+    try Log("SET  설정 창 다시 등록 (" SettingsRegKindName(r.kind) ")")
     SettingsRegShow()
 }
+
+; [역할 이름] 설정 창 안내·로그용 (예전 글 그대로 '메인 상담창'·'소프트폰' + 0.9.0 'CSMS 창')
+SettingsRegKindName(kind) => (kind == "main") ? "메인 상담창" : (kind == "csms") ? "CSMS 창" : "소프트폰"
 
 ; ---------- 값 모으기·검사·저장·닫기 ----------
 ; [칸 값 모으기] -> state (SettingsPlan·SettingsCheck가 받는 모양)
@@ -11400,8 +11636,21 @@ ProcessFirstChromeData() {
         SetStep("소프트폰 창 찾기")
         softHwnd := GetSoftphoneChromeHwnd()
         if (!softHwnd) {
-            StopMacro("소프트폰 창을 찾지 못함", { step: "소프트폰 창 찾기", box: true, boxTitle: "소프트폰 등록 필요"
-                , todo: "소프트폰 창을 누르고 Alt+Q → [F2]로 등록한 뒤 F1" })   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
+            f := WinRoleFail("soft")   ; 0.9.0 점검 reg-6: 소프트폰 창이 여럿이면 그 이유·할 일 (없음은 지금 글)
+            StopMacro(f ? f.reason : "소프트폰 창을 찾지 못함", { step: "소프트폰 창 찾기", box: true, boxTitle: "소프트폰 등록 필요"
+                , todo: f ? f.todo : "소프트폰 창을 누르고 Alt+Q → [F2]로 등록한 뒤 F1" })   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
+            return
+        }
+        ; [상담 창 찾기] 0.9.0 사용자 선택 (2026-11-10 '콜대기 전에 멈춤' - 점검 reg-3): 업무예약·콜대기를 누르기 전에 상담 창을 정하지 못하면(0)
+        ;  소프트폰을 못 찾았을 때와 같은 꼴로 멈춤 (안내창 · 아무것도 누르지 않음) - 예전: 콜대기를 누른 뒤 통화가 오면 고객정보 추출에서야 '상담 크롬 창을 찾지 못함'
+        ;  - 이유·할 일은 까닭대로 (WinRoleFail - 여럿·CSMS 화면인 창 있음 / 없음은 '상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1')
+        SetStep("상담 창 찾기")
+        sfHwnd := GetTargetChromeHwnd()
+        if (!sfHwnd) {
+            f := WinRoleFail("main", "F1")
+            StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "상담 창 등록 필요"
+                , done: "아무것도 누르지 않았습니다 (업무예약·콜대기 안 누름)"
+                , todo: f ? f.todo : "상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1" })
             return
         }
         ; [바로 보이는 안내] 2026-10-22 사용자 보고 - F1을 누르고 툴팁이 늦게 뜸 -> 누르자마자 진행 안내 (5초 뒤 저절로 사라짐)
@@ -11415,8 +11664,7 @@ ProcessFirstChromeData() {
         ;  - [CSMS 탭이면 읽지 않음] 2026-10-22 사용자 보고(F1 툴팁이 늦게 뜸) - 창 제목에 CSMS가 있으면(2번 탭이 앞) 읽어도 인입번호가 없으므로
         ;    화면 전체 읽기를 건너뜀 (결과는 예전과 같은 빈 값 / F1이 끝날 때 CSMS 탭을 앞에 두므로 F2 없이 다음 F1을 누르면 이 경우)
         CallWaitBasePhone := ""
-        sfHwnd := GetTargetChromeHwnd()
-        minMax := -1, sfTitle := ""
+        minMax := -1, sfTitle := ""   ; (sfHwnd: 위 [상담 창 찾기]에서 정함 - 0.9.0)
         if (sfHwnd) {
             try minMax := WinGetMinMax("ahk_id " sfHwnd)
             try sfTitle := WinGetTitle("ahk_id " sfHwnd)
@@ -11465,6 +11713,7 @@ ShiftF1Read() {
     if !CanStartMacro()
         return
     ; 0.4.0 (사용자 2026-11-06): 상담 크롬 창(TargetChromeHwnd)이 앞이고 제목에 'CSMS'(CSMS 탭 - F2CsmsFrontHwnd와 같은 판정)면 CSMS 화면만 읽음
+    ;  - 0.9.0 (사용자 2026-11-10): 상담 창의 CSMS 탭뿐 아니라 앞에 있는 CSMS 크롬 창이면 어느 것이든 (따로 띄운 CSMS 창 - F2CsmsFrontHwnd, 등록은 하지 않음)
     ;  - 그 밖(상담 탭이 앞 / 다른 창(메모장 등)이 앞 - 사용자 선택 '메인처럼')은 아래 지금 Shift+F1
     if (csmsH := F2CsmsFrontHwnd()) {
         ShiftF1CsmsRead(csmsH)
@@ -11510,7 +11759,7 @@ ShiftF1CsmsRead(h) {
     BeginMacro("F1 CSMS 결과 읽기 (Shift+F1)")
     runResult := ""
     try {
-        Log("F1   Shift+F1 -> CSMS 탭이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)")
+        Log("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)")   ; (0.9.0 점검 docs-7: 따로 띄운 CSMS 창에도 - 예전 'CSMS 탭이 앞')
         SetStep("CSMS 결과 읽기")
         ; 0.5.0 점검 r50-g3: 처음 읽기도 CsmsSearchPhone처럼(0.6.0 C3부터 같은 도우미 CsmsMainTabReady) - 하단 '고객 통합 관리' 탭이 보이고 선택 상태가 0(다른 탭) 또는 1(+ 번호 칸)일 때까지 (3초 x 대기배율)
         ;  / 끝내 못 가리면 결과를 읽지 않고 툴팁 '고객 통합 관리 탭에서 Shift+F1' + 로그(탭 찾음·선택·번호 칸 숫자) - 값은 바꾸지 않음 (예전: 한 번 읽어 바로 판정 -> 청약 화면을 읽어 '결과 없음')
@@ -11722,7 +11971,8 @@ WatchSoftphoneCall() {
             CallWaitSoftMissing := true
             CallWaitAfterCnt := 0   ; 직접 대기 취소: 못 찾는 틈이 끼면 '후처리' 연속 횟수를 처음부터 (다시 찾은 뒤 연달아 2번이어야 끝)
             Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시는 계속")
-            Tip("⚠️ [F1] 소프트폰 창 없음 - 감시는 계속", 4000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+            ; 0.9.0 점검 reg-6: 등록이 비었고 'Softphone' 창이 여럿이면(자동 등록 안 함) 그 할 일을 보임 (그대로면 감시가 통화 연결을 끝내 못 봄)
+            Tip((WinRoleWhy("soft") == "multi") ? "⚠️ [F1] 소프트폰 창이 여럿 - 쓸 창에서 Alt+Q [F2] (감시는 계속)" : "⚠️ [F1] 소프트폰 창 없음 - 감시는 계속", 4000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
             CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick, CallWaitSoftWarn.seq := TipSeq   ; 경고 순번 (Tip 뒤)
         }
         return
@@ -11875,10 +12125,19 @@ StalePhoneRecheckTick() {
         StopStalePhoneRecheck()
         ; [멈춤 기록] 작업 없는 타이머 -> run 이름으로 기록 (EndMacro 없음)
         ;  (점검 뒤 공통 고침: StopRecord의 '두 번째 파일 안 씀'은 기록한 작업 이름이 같을 때만 -> 앞 작업의 기록 표시를 따로 비우지 않음)
+        ;  - 0.9.0 점검 gap-2 (사용자 결정 '세일즈포스 탭을 끌어낸 경우 안내'를 이 멈춤에도): 인입번호가 끝내 안 보였고 상담 창 제목에 아직 'CSMS'면
+        ;    (자동 감지 F1의 2차가 ^1을 보낸 뒤 - 등록된 상담 창에 CSMS만 남았을 수 있음) 할 일만 'Alt+Q로 … 다시 등록 뒤 F1' + 로그 한 줄 (동작은 그대로)
+        sfGone := false
+        if (rc.kind == "noPhone") {
+            t := ""
+            try t := WinGetTitle("ahk_id " rc.hwnd)
+            if (sfGone := InStr(t, "CSMS") ? true : false)
+                Log("F1   재확인 끝에도 상담 창 제목에 CSMS - 세일즈포스 탭이 이 창에 없을 수 있음 (할 일: Alt+Q로 다시 등록)")
+        }
         StopMacro((rc.kind == "noPhone") ? "재확인 " rc.sec "초 동안 인입번호가 보이지 않음" : "재확인 " rc.sec "초 동안 화면이 직전 고객 번호 그대로"
             , { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "고객정보를 HUD에 넣지 않았습니다"
               , els: { hwnd: rc.hwnd, cts: [50007, 50019] }   ; 7.4.0: 화면 안내는 툴팁 한 줄 '⚠️ [F1] 멈춤 (로그 확인)'
-              , todo: (rc.kind == "noPhone") ? "1번 탭 화면 확인 뒤 F1" : "같은 고객 재인입이면 F1" })   ; 7.4.0 점검 wrap-1: 할 일은 로그 'TODO [F1] …'
+              , todo: (rc.kind != "noPhone") ? "같은 고객 재인입이면 F1" : sfGone ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1" : "1번 탭 화면 확인 뒤 F1" })   ; 7.4.0 점검 wrap-1: 할 일은 로그 'TODO [F1] …'
         return
     }
     ; 스캔 도중 끼어든 Esc(취소)·F1(수동 기록)·다른 작업이 재확인을 끝냈거나 바꿨으면 이 주기는 그냥 끝냄
@@ -12001,8 +12260,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         SetStep("상담 창 찾기")
         targetHwnd := GetTargetChromeHwnd()
         if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
-            StopMacro("상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
-                , todo: "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })   ; (0.2.0 점검 key-4: Shift+F1이면 Shift+F1)
+            ; 0.9.0 점검 reg-6 + 사용자 선택 (2026-11-10): 못 정한 까닭(여럿·CSMS 화면인 창 있음)이면 그 이유·할 일 (WinRoleFail) / 없음은 지금 글
+            f := targetHwnd ? 0 : WinRoleFail("main", keyName)
+            StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
+                , todo: f ? f.todo : "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })   ; (0.2.0 점검 key-4: Shift+F1이면 Shift+F1)
             return
         }
 
@@ -12044,6 +12305,20 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ;  - 최적화 F1-3 (2026-10-24): 창 제목에 CSMS가 있으면(2번 탭이 앞) 1차 읽기를 건너뛰고 바로 2차 (읽어도 인입번호가 없음 - 콜대기 전 기준 번호 읽기와 같은 판정)
         ;    (재확인 틱이 방금 읽은 화면(preInfo)은 그대로 씀 / 최소화 조건은 넣지 않음 - 최소화된 창도 웹 문서 길로 읽혀 1차가 될 수 있음)
         csmsTitle := ""   ; CSMS 탭이 앞일 때의 창 제목 (2차가 ^1 뒤 제목이 바뀌는지 비교만 - 로그에 남기지 않음)
+        sent1 := false    ; 0.9.0: 2차에서 ^1을 보냈는지 (아래 SfTabGone)
+        ; [세일즈포스 탭 없음 짐작] 0.9.0 (사용자 2026-11-10 - 세일즈포스 탭을 끌어낸 경우 안내): ^1을 보냈는데도 상담 창 제목에 아직 'CSMS'
+        ;  -> 세일즈포스 탭을 끌어내 등록된 상담 창에 CSMS만 남은 경우일 수 있음 -> 인입번호·카드 번호를 못 찾았을 때 할 일만 'Alt+Q로 … 다시 등록'으로 (동작은 그대로 멈춤)
+        ;  (제목은 비교만 - 로그에 남기지 않음)
+        SfTabGone() {
+            if (!sent1)
+                return false
+            t := ""
+            try t := WinGetTitle("ahk_id " targetHwnd)
+            if !InStr(t, "CSMS")
+                return false
+            Log("F1   ^1 뒤에도 상담 창 제목에 CSMS - 세일즈포스 탭이 이 창에 없을 수 있음 (할 일: Alt+Q로 다시 등록)")
+            return true
+        }
         if (IsObject(preInfo) && preHwnd == targetHwnd) {
             uiaInfo := preInfo
         } else {
@@ -12064,6 +12339,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             }
             Sleep(wasActive ? 20 : 50)
             Send("^1")
+            sent1 := true
             ; 최적화 F1-3: CSMS 탭에서 왔으면 크롬이 ^1을 처리할 때까지(창 제목이 바뀔 때까지) 최대 60ms 본 뒤 첫 읽기 (F2 ^1 뒤와 같은 방식 - 첫 읽기가 CSMS 화면을 읽지 않게)
             if (csmsTitle != "")
                 WaitUntil(() => WinTitleChanged(targetHwnd, csmsTitle), 60, 10, 1)
@@ -12090,7 +12366,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             Log("F1   Shift+F1 연락처 카드 번호 못 찾음 - " cWhy " (제목 " card.titleN "개 · 링크 " card.linkN "개 · 짝 " card.pairN "개)")
             StopMacro("연락처 카드 번호 못 찾음 (" cWhy ")", { step: "연락처 카드 번호 읽기", box: true, boxTitle: "알림"
                 , els: { hwnd: targetHwnd, cts: [50005], want: ["전화하려면 클릭"] }   ; (점검 v50-k3·d1: 제목 글자는 라벨 목록 밖이라 늘 '없음' - 링크 앞부분만, 번호는 길이만)
-                , todo: "세일즈포스 연락처 카드 확인 뒤 Shift+F1" })
+                , todo: SfTabGone() ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 Shift+F1" : "세일즈포스 연락처 카드 확인 뒤 Shift+F1" })   ; (0.9.0 세일즈포스 탭 없음 안내 - 39자)
             return
         }
         if (phoneNum == "") {
@@ -12115,7 +12391,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             if (same)
                 opt.todo := "같은 고객 재인입이면 F1 한 번 더"
             else
-                opt.box := true, opt.boxTitle := "알림", opt.todo := "1번 탭 화면을 확인한 뒤 " keyName "을 다시 누르세요"   ; (0.2.0 점검 key-4)
+                opt.box := true, opt.boxTitle := "알림", opt.todo := SfTabGone() ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 " keyName : "1번 탭 화면을 확인한 뒤 " keyName "을 다시 누르세요"   ; (0.2.0 점검 key-4 / 0.9.0 세일즈포스 탭 없음 안내)
             StopMacro(why, opt)
             return
         }
@@ -12206,18 +12482,22 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ;  - 1차(백그라운드 읽기)로 끝났으면 상담 창이 앞 창이 아닐 수 있음 (7.7.x까지는 업무.txt 메모장에서 상담 창으로 '다시' 활성화)
         ;  - 상담 창 활성화에 실패하면 소프트폰 등 다른 크롬 창에 Ctrl+2가 들어가지 않도록 탭 이동 생략
         ;  - v7 결정 c82: Ctrl+2 뒤 창 제목 바뀜 대기(0.2초)와 그 기록 줄을 뺌 - CsmsSearchPhone의 3초(x 대기배율) 대기가 'CSMS 탭'을 확인함
+        ;    (0.9.0: ② 2번 탭 갈래가 ^2 뒤 제목에 'CSMS'가 생기는지 다시 봄 - 생기지 않으면 따로 띄운 CSMS 창을 찾아야 해서 / 아래)
         ;  - [옵션] CSMS조회 = 끄기 (Q3 답 (가)): 2번 탭으로 옮기기까지만 하고 조회는 건너뜀
         ;    (2번 탭 이동은 CSMS 조회가 생기기 전부터 있던 F1 동작 '메모장 기록 -> 2번 탭 이동' - 7.8.0부터 '추출 -> 2번 탭 이동')
+        ;  - 0.9.0 (사용자 2026-11-10 '추천대로' - CSMS가 따로 띄운 크롬 창이어도 같게): 옮기기는 CsmsGoTo 하나로 ('탭 먼저' 차례 - ① 등록한 CSMS 창 ② 2번 탭 ③ 따로 띄운 CSMS 창 1개면 자동 등록)
+        ;    · csmsHwnd = CSMS 화면이 앞인 창 (탭이면 상담 창 / 따로 창이면 그 창) - 조회(CsmsSearchPhone)·청약 조회·실패 기록의 요소 정보가 이 창을 읽음
+        ;    · 못 옮기면 지금처럼 '완료(CSMS 조회 못 함)'(조회 끔이면 '완료(2번 탭 이동 못 함)') 멈춤 - 이유는 CsmsGoTo가 정함, 할 일은 후보가 여럿일 때만 CsmsGoTo의 글
+        ;    · 결과 글('완료(…)')은 선입력 판정(KeyQueueExpect)이 보므로 그대로 (바뀐 것은 이유·할 일 글뿐)
         SetStep(CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동")
         csmsErr := "", csmsNote := ""   ; csmsNote: 조회는 했지만 연락처 종류를 '계약자연락처'로 못 바꾼 경우의 안내 (2026-10-22 사용자 선택: 그래도 조회)
         csms := 0                       ; 7.3.0: CsmsSearchPhone의 out ('조회' 누름·결과 있음/없음·이름·생년월일·주소)
-        if ActivateWin(targetHwnd) {
-            Sleep(80)
-            Send("^2")
-            if (CsmsLookupOn)
-                csmsErr := CsmsSearchPhone(targetHwnd, phoneNum, &csmsNote, &csms)
-        } else
-            csmsErr := "상담 창을 앞으로 가져오지 못함"
+        go := CsmsGoTo(targetHwnd)
+        csmsHwnd := go.hwnd ? go.hwnd : targetHwnd   ; (못 옮겼으면 상담 창 - 실패 기록의 요소 정보용)
+        if (!go.hwnd)
+            csmsErr := go.err
+        else if (CsmsLookupOn)
+            csmsErr := CsmsSearchPhone(csmsHwnd, phoneNum, &csmsNote, &csms)
 
         if (csmsErr != "") {
             ; [CSMS 부분 실패] 고객정보 추출(HUD)은 끝남 -> 결과는 '완료(…)' + 오류 파일 (design_f1 5장 제안 1 - 남은 일(조회)을 사용자가 해야 하므로 '멈추면 기록')
@@ -12229,14 +12509,16 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             pressed := IsObject(csms) && csms.pressed
             opt := { result: !CsmsLookupOn ? "완료(2번 탭 이동 못 함)" : pressed ? "완료(CSMS 결과 확인 못 함)" : "완료(CSMS 조회 못 함)"
                 , done: pressed ? BgStopNote : "고객정보는 HUD에 넣었습니다" (phoneClip ? " (전화번호는 클립보드에)" : "")   ; 조회 뒤면 그때 단계의 '이미 끝난 일' (CsmsSearchPhone이 정함 - 점검 f1note-4)
-                , els: pressed ? { hwnd: targetHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }
-                               : { hwnd: targetHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
+                , els: pressed ? { hwnd: csmsHwnd, cts: [50029, 50026, 50004, 50000, 50003], want: ["구독고객명", "생년월일/사업자번호", "조회결과가 없습니다"] }   ; (0.9.0: CSMS 화면이 있는 창 - 따로 창이면 그 창)
+                               : { hwnd: csmsHwnd, cts: [50019, 50004, 50000, 50003, 50007] }
                 ; 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 고객정보 추출은 끝났으므로 툴팁은 완료 꼴 '⚠️ [F1] 완료 - CSMS 못 함 (로그 확인)'(0.6.0 T3 - 직접 할 일이 남아 ⚠️)
                 ;  (결과가 '완료(…)'라 멈춤 도우미가 완료 꼴로 - 7.7.x까지는 '멈춤'을 보고 F1을 다시 눌러 업무.txt에 같은 줄을 또 적지 않게) / 할 일은 로그 'TODO [F1] …'
                 ;  - 7.8.0: 할 일 꼬리 '기록은 끝남, F1 다시 누르지 않기'(업무.txt 중복 막기) -> '고객정보는 HUD에 넣음' / '조회' 뒤 할 일에서 '업무.txt 둘째·셋째 줄'을 뺌
                 , tipWord: (!CsmsLookupOn ? "2번 탭 이동 못 함" : pressed ? "CSMS 결과 확인 못 함" : "CSMS 못 함") (phoneClip ? "" : " · 클립보드 확인")   ; (점검 z50-f2·r3: 청약 길처럼 첫 줄에 클립보드 꼬리)
                 , todo: (!CsmsLookupOn ? "2번 탭 이동은 직접" : pressed ? "CSMS 결과 확인은 직접" : "CSMS 조회는 직접" (phoneClip ? " (번호는 클립보드에)" : ""))
                     . (phoneClip ? "" : " - 클립보드 확인") " - 고객정보는 HUD에 넣음" }   ; (z50-f2: 실사용판 둘째 줄 40자 안 - 가장 긴 꼴 39자, 예전 '(전화번호는 클립보드에)'는 41자라 잘렸음)
+            if (!go.hwnd && go.todo != "")   ; 0.9.0: 따로 띄운 CSMS 창이 여럿 -> 할 일 'CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1' (CsmsGoTo - 39자, F1도 같음 - 점검 csms-7·gap-1)
+                opt.todo := go.todo
             if (!pressed)
                 opt.step := CsmsLookupOn ? "CSMS 조회" : "2번 탭 이동"
             StopMacro(csmsErr, opt)
@@ -12283,7 +12565,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             } else if (sub && sub.state == "fail") {
                 StopMacro("구독 청약 내역조회 못 함 - " sub.why, { result: "완료(청약 조회 못 함)", step: "CSMS 청약 내역조회"
                     , done: "고객정보는 HUD에 넣었고 CSMS 조회(계약자·실사용자 모두 결과 없음)는 끝났습니다"
-                    , els: { hwnd: targetHwnd, cts: [50019, 50004, 50000], want: ["구독 청약 내역조회", "YYYY.MM.DD", "입력하세요", "조회"] }   ; (점검 v50-s3·d1: 실제로 읽히는 이름)
+                    , els: { hwnd: csmsHwnd, cts: [50019, 50004, 50000], want: ["구독 청약 내역조회", "YYYY.MM.DD", "입력하세요", "조회"] }   ; (점검 v50-s3·d1: 실제로 읽히는 이름 / 0.9.0: CSMS 화면이 있는 창)
                     , tipWord: "청약 조회 못 함 - 직접 확인" (phoneClip ? "" : " · 클립보드 확인")   ; (점검 r50-f3: 첫 줄은 자르지 않아 실사용판에도 보임)
                     , todo: "구독 청약 내역조회는 직접 확인" (phoneClip ? " (전화번호는 클립보드에)" : " - 클립보드 확인") })   ; (점검 v50-s2 꼬리 / r50-f3: 실사용판 둘째 줄 40자 안 - '고객정보는 HUD에 넣음'은 done에)
                 return
@@ -12304,7 +12586,91 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 }
 
 ; ==========================================================
-; [F1 마무리] 2번 탭(CSMS) 전화번호 입력칸에 인입번호 입력 -> '조회' 단추 클릭 (2026-10-21 사용자 요청)
+; [CSMS 화면으로 옮기기] 0.9.0 (사용자 2026-11-10 '추천대로' - CSMS가 상담 창 2번 탭이어도, 따로 띄운 크롬 창이어도 같게 / 탭을 끌어내 따로 창으로 만드는 일도 있음)
+;  - F1·Shift+F1 메인 길(ExtractCustomerInfo) CSMS 조회 앞 - 0.8.0까지의 'ActivateWin(상담 창) -> Send("^2") -> CsmsSearchPhone(상담 창)' 자리를 이 도우미 하나로 ('탭 먼저' 차례)
+;    ① 등록한 CSMS 창이 살아 있고(크롬인지도 확인 - CsmsRegHwnd) 제목에 'CSMS'가 있으면 그 창을 앞으로 -> 그 창에서 조회
+;       · 0.9.0 점검 reg-4·csms-1: 등록 창 제목에 'CSMS'가 없으면(다른 탭이 앞·탭 방식으로 돌아감 등) 그 창을 앞으로 가져오지 않고 로그 한 줄 뒤 ② (등록은 그대로)
+;    ② 없으면 지금처럼 상담 창을 앞으로 -> ^2 -> 상담 창 제목에 'CSMS'가 생기는지 최대 1.5초 x 대기배율 (짐작 값 - 걸린 ms를 로그에 남겨 업무 PC에서 맞춤)
+;       -> 생기면 지금과 똑같이 2번 탭에서 조회 (CsmsSearchPhone의 3초 대기가 하단 탭·입력칸을 기다리는 것은 그대로)
+;    ③ 안 생기면 따로 띄운 CSMS 창 후보(크롬, 제목에 'CSMS', 상담 창·소프트폰 창 아님 - ChromeRoleCands)를 먼저 셈
+;       · [옵션] CSMS조회 끔이고 후보 0개 -> ^1 없이 상담 창(2번 탭)에 둔 채 '옮김'으로 돌려줌 (0.8.0 '2번 탭 이동까지만'과 같은 끝 - 점검 csms-5)
+;       · 그 밖은 ^1로 상담 창 세일즈포스 탭을 되돌려 놓음 - 단 상담 창이 아직 앞일 때만 (대기 동안 사용자가 다른 창을 눌렀으면 보내지 않고 로그 - 점검 csms-3·docs-2)
+;       · 1개 -> CSMS 창으로 자동 등록(WinAutoRegister - 로그 'REG  CSMS 창 자동 등록 (후보 1개)', 작업 중이라 결과 안내 끝에 ' · CSMS 창 자동 등록') 뒤 그 창을 앞으로 -> 그 창에서 조회
+;         (①에서 등록 창이 CSMS를 보여 주지 않았으면 이 창으로 바꿔 등록 - 결정 1 '살아 있는 등록은 안 바꿈'의 예외: 등록 창이 CSMS가 아닐 때만, 점검 reg-4)
+;       · 여럿 -> 멈춤 (할 일: 'CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1' - F1·Shift+F1 모두, 점검 csms-7·gap-1:
+;         F1을 다시 누르면 통화가 끝났을 때 업무예약·콜대기를 누르고, CSMS 창이 앞인 채 Shift+F1은 화면 읽기로 감) / 0개 -> 멈춤
+;    · CSMS 창 자동 등록은 ③에서만 (켤 때·창 등록 안내 중에는 하지 않음 - 탭으로 쓰는 중 생긴 여분 CSMS 창을 잡지 않게)
+;  - 상담 창을 앞으로 가져오지 못하면 지금처럼 ^2를 보내지 않음 (소프트폰 등 다른 크롬 창에 Ctrl+2가 들어가지 않게)
+;  - [옵션] CSMS조회 = 끄기여도 이 도우미까지는 함 (예전 '2번 탭 이동까지만'과 같은 뜻 - 조회만 건너뜀, 호출부)
+;  - 반환 { hwnd: CSMS 화면이 앞인 창 (0 = 못 옮김), err: 못 옮긴 이유 (고정 낱말 - 호출부가 '완료(CSMS 조회 못 함)' 꼴로 멈춤), todo: 할 일 (후보 여럿일 때만 - 아니면 "") }
+;    / 중지(Esc)면 err '중지됨'
+;  - 로그 (창 제목은 남기지 않음 - 고객 이름이 들 수 있음): 'F1   CSMS 위치: 등록한 창' / 'F1   CSMS 위치: 등록한 창에 CSMS 화면 없음 -> 2번 탭 먼저'
+;    / 'F1   CSMS 위치: 2번 탭 (…ms)' / 'F1   CSMS 위치: 2번 탭 아님 (…ms) -> 따로 띄운 CSMS 창 후보 n개' / 'F1   CSMS 위치: 따로 창 자동 등록'
+;    / 'F1   CSMS 위치: 상담 창이 앞이 아니라 ^1 안 보냄' / 'F1   CSMS 위치: CSMS조회 끔 - 2번 탭에 둠 (따로 띄운 CSMS 창 없음)'
+; ==========================================================
+CsmsGoTo(targetHwnd) {
+    global IsMacroRunning, CsmsLookupOn
+    Fail(err, todo := "") => ({ hwnd: 0, err: err, todo: todo })
+    TitleCsms(h) {
+        t := ""
+        try t := WinGetTitle("ahk_id " h)
+        return InStr(t, "CSMS") ? true : false
+    }
+    ; ① 등록한 CSMS 창 (제목에 CSMS가 있을 때만 - 점검 reg-4·csms-1)
+    stale := false
+    if (h := CsmsRegHwnd()) {
+        if TitleCsms(h) {
+            if !ActivateWin(h)
+                return Fail("등록한 CSMS 창을 앞으로 가져오지 못함")
+            Log("F1   CSMS 위치: 등록한 창")
+            return { hwnd: h, err: "", todo: "" }
+        }
+        stale := true
+        Log("F1   CSMS 위치: 등록한 창에 CSMS 화면 없음 -> 2번 탭 먼저")
+    }
+    ; ② 상담 창 2번 탭 (예전 그대로 - 활성화 실패면 ^2를 보내지 않음)
+    if !ActivateWin(targetHwnd)
+        return Fail("상담 창을 앞으로 가져오지 못함")
+    Sleep(80)
+    Send("^2")
+    t0 := A_TickCount
+    ok := WaitUntil(() => TitleCsms(targetHwnd), WaitMs(1500), 50)
+    ms := A_TickCount - t0
+    if (!IsMacroRunning)
+        return Fail("중지됨")
+    if (ok) {
+        Log("F1   CSMS 위치: 2번 탭 (" ms "ms)")
+        return { hwnd: targetHwnd, err: "", todo: "" }
+    }
+    ; ③ 따로 띄운 CSMS 창 (2번 탭이 CSMS가 아님 - 탭을 끌어내 따로 창으로 만든 경우 등) - 후보를 먼저 셈
+    reg := WinRegNow()
+    reg.main := targetHwnd, reg.csms := 0   ; (등록한 CSMS 창은 ①에서 봄 - CSMS를 보여 주지 않는 등록 창은 제목 조건으로 후보가 아님 / 상담 창은 늘 뺌)
+    cands := ChromeRoleCands(ChromeWinList(), "csms", reg)
+    n := cands.Length
+    Log("F1   CSMS 위치: 2번 탭 아님 (" ms "ms) -> 따로 띄운 CSMS 창 후보 " n "개")
+    if (n == 0 && !CsmsLookupOn) {   ; 점검 csms-5: 조회 끔 + 따로 창 없음 -> 0.8.0처럼 2번 탭에 둔 채 끝 (^1 안 보냄)
+        Log("F1   CSMS 위치: CSMS조회 끔 - 2번 탭에 둠 (따로 띄운 CSMS 창 없음)")
+        return { hwnd: targetHwnd, err: "", todo: "" }
+    }
+    if WinActive("ahk_id " targetHwnd)   ; 점검 csms-3·docs-2: 대기 동안 앞 창이 바뀌었으면 ^1이 그 창(엑셀·소프트폰 등)에 들어가지 않게
+        Send("^1")   ; 상담 창의 세일즈포스 탭을 되돌려 놓음 (^2가 다른 탭으로 옮겼을 수 있음)
+    else
+        Log("F1   CSMS 위치: 상담 창이 앞이 아니라 ^1 안 보냄")
+    if (n == 1) {
+        WinAutoRegister(cands[1], "csms", 1)   ; (stale: CSMS를 보여 주지 않는 등록 창 대신 이 창으로 바꿈 - 위 머리 ③ 예외)
+        if !ActivateWin(cands[1])
+            return Fail("자동 등록한 CSMS 창을 앞으로 가져오지 못함")
+        Log("F1   CSMS 위치: 따로 창 자동 등록" (stale ? " (등록 창을 바꿈)" : ""))
+        return { hwnd: cands[1], err: "", todo: "" }
+    }
+    ; (재점검 docs-3: [옵션] CSMS조회 끔이면 할 일은 조회 끔에 맞게 - Shift+F1은 고객정보를 다시 읽어 조회까지 함)
+    if (n > 1)
+        return Fail("2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창이 " n "개 (어느 창인지 모름)", CsmsLookupOn ? "CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1" : "CSMS 창 Alt+Q [F3] 등록 (이동은 직접)")
+    return Fail("2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창도 없음")
+}
+
+; ==========================================================
+; [F1 마무리] 2번 탭(CSMS) 전화번호 입력칸에 인입번호 입력 -> '조회' 단추 클릭 (2026-10-21 사용자 요청) (0.9.0: 따로 띄운 CSMS 창이어도 - 아래)
 ;  - 화면 읽기(UIA)로 찾은 탭·칸·단추만 누름 (FlowScan.ScanCsmsPhoneSearch)
 ;  - 창 제목에 CSMS가 있을 때만 (2번 탭으로 바뀌지 않았으면 다른 화면에 입력하지 않음)
 ;  - (v7: 클릭 전 화면 배율 점검은 뺌 - 결정 c18, 업무 PC 배율 1.0만)
@@ -12327,6 +12693,9 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;    (name·birth·addr는 고객 정보 - 호출부가 HUD 값(CSMS 이름·종류·주소)·생년월일 변수에만 씀, 로그에는 글자 수만 / 7.7.x까지는 업무.txt 둘째·셋째 줄에도)
 ;    (phone 0.0.1: 오른쪽 고객 정보 '휴대폰번호' 묶음 번호 - ScanCsmsResult custPhone, 보이는 그대로 / 호출부가 숫자만 계약자 전화번호(CurrentCsmsPhone)에, 로그에는 글자 수·묶음 개수만
 ;     / 점검 gap-1: 묶음 번호가 조회 번호와 같거나(groupHit) 실사용자 다시 조회(again)로 결과가 난 때만 - 그 밖은 빈 값)
+;  - 0.9.0 (사용자 2026-11-10 - CSMS가 따로 띄운 크롬 창이어도): targetHwnd = CSMS 화면이 앞인 창 (CsmsGoTo가 고름 - 탭이면 상담 창, 따로 창이면 그 창)
+;    · 안쪽(하단 탭·연락처 종류·번호·'조회'·결과·청약 조회)은 모두 이 창을 읽고 누름 / IsCsmsTab(넘긴 창 제목에 'CSMS')은 따로 창에도 맞음
+;    · 그 판정이 틀리면 돌려주는 이유 '2번 탭이 CSMS가 아님'을 'CSMS 화면이 아님 (창 제목에 CSMS 없음)'으로 (따로 창에도 맞는 말 - CsmsKindAndSearch도 같음)
 ; ==========================================================
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     global IsMacroRunning, BgStopNote
@@ -12347,7 +12716,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         if (!IsMacroRunning)
             return "중지됨"
         if !IsCsmsTab()
-            return "2번 탭이 CSMS가 아님"
+            return "CSMS 화면이 아님 (창 제목에 CSMS 없음)"
         if (!IsObject(sc) || !sc.tab)
             return "하단 '고객 통합 관리' 탭을 찾지 못함"
         if (sc.tabSel != 1)
@@ -12391,7 +12760,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         BgStopNote := "고객정보 추출·CSMS 계약자연락처 조회(결과 없음)는 끝났습니다. 실사용자연락처 조회·결과 확인은 직접 해 주세요" clipTail
         s := 0
         if !WaitUntil(() => (IsCsmsTab() && (s := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s : 0, WaitMs(1500), 100)
-            return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
+            return IsMacroRunning ? (IsCsmsTab() ? "다시 조회할 전화번호 입력칸·조회 단추를 찾지 못함" : "CSMS 화면이 아님 (창 제목에 CSMS 없음)") : "중지됨"
         note2 := ""
         if ((r := CsmsKindAndSearch(targetHwnd, phoneNum, s, "실사용자연락처", true, IsCsmsTab, &note2, &kindVal, &pre, &preSig)) != "")
             return (r == "중지됨") ? r : "'계약자연락처' 결과 없음 -> 다시 조회 못 함: " r
@@ -12899,7 +13268,7 @@ CsmsKindAndSearch(targetHwnd, phoneNum, pair, want, again, isCsms, &note := "", 
         Changed() => (IsCsmsTab() && (s2 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input && s2.comboVal == want) ? s2 : 0
         ; 키보드로 고르기 (7.0.3: 유일한 길)
         if !IsCsmsTab()                                                ; 그 사이 탭이 바뀜 -> 다른 탭 콤보를 누르지 않고 멈춤 (검토 지적 2026-10-22 - 6.1.0과 같게)
-            return "2번 탭이 CSMS가 아님"
+            return "CSMS 화면이 아님 (창 제목에 CSMS 없음)"
         touched := true
         r := CsmsKeyPick(targetHwnd, want, pair.combo, pair.comboVal, IsCsmsTab)   ; 넷째 = 처음 읽은 콤보 값 (커서 확인용)
         if (SubStr(r, 1, 1) == "!")                                    ; 클릭 실패·중지·창 바뀜 -> 조회하지 않음
@@ -12922,7 +13291,7 @@ CsmsKindAndSearch(targetHwnd, phoneNum, pair, want, again, isCsms, &note := "", 
         if (touched) {
             s3 := 0
             if !WaitUntil(() => (IsCsmsTab() && (s3 := FlowScan.ScanCsmsPhoneSearch(targetHwnd)).input) ? s3 : 0, WaitMs(1500), 100)
-                return IsMacroRunning ? (IsCsmsTab() ? "연락처 종류를 못 바꾼 뒤 전화번호 입력칸·조회 단추를 다시 찾지 못함" : "2번 탭이 CSMS가 아님") : "중지됨"
+                return IsMacroRunning ? (IsCsmsTab() ? "연락처 종류를 못 바꾼 뒤 전화번호 입력칸·조회 단추를 다시 찾지 못함" : "CSMS 화면이 아님 (창 제목에 CSMS 없음)") : "중지됨"
             pair := s3
         }
         if (pair.combo && pair.comboVal == want) {                     ; 값이 늦게 반영됨 -> 바뀐 것으로 봄
@@ -13110,9 +13479,9 @@ F2Stop(reason, todo := "", cts := 0, focus := false) {
     if (todo == "" && InStr(MacroName, "2부") && BgStopNote == "")
         todo := "증상 선택과 [저장]은 직접"
     if (todo != "" && InStr(MacroName, "(Shift+F2)"))
-        todo := RegExReplace(todo, "(?<![\w+])F2(?!\w)", RegExMatch(todo, "CSMS[^\r\n]*?(?<![\w+])F2(?!\w)") ? "Shift+F2" : "CSMS 탭에서 Shift+F2")   ; (이미 'Shift+F2'인 글은 그대로 - 앞 글자 '+')
+        todo := RegExReplace(todo, "(?<![\w+])F2(?!\w)", RegExMatch(todo, "CSMS[^\r\n]*?(?<![\w+])F2(?!\w)") ? "Shift+F2" : "CSMS 화면에서 Shift+F2")   ; (이미 'Shift+F2'인 글은 그대로 - 앞 글자 '+')
         ; 0.2.0 재점검 csmsfix-1: 1부 멈춤 대부분은 ^1 뒤(세일즈포스 탭이 앞)라 그대로 Shift+F2를 누르면 'CSMS 탭이 앞이 아님'으로 거절됨
-        ;  -> 'CSMS 탭에서 Shift+F2' (할 일에서 'CSMS'가 F2보다 앞에 있으면 - 'CSMS 계약 목록의 … 뒤 F2' - 붙이지 않음, 겹치지 않게)
+        ;  -> 'CSMS 화면에서 Shift+F2' (0.9.0 점검 docs-7: 따로 띄운 CSMS 창에도 - 예전 'CSMS 탭에서') (할 일에서 'CSMS'가 F2보다 앞에 있으면 - 'CSMS 계약 목록의 … 뒤 F2' - 붙이지 않음, 겹치지 않게)
         ;  - 0.2.1 점검 gap-3: 'CSMS'가 F2 뒤에만 있으면(제품매핑 멈춤 '…넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인' - 키를 누를 곳이 아니라 확인할 곳) 붙임
         ;    (메모장에서 설정을 고친 뒤 그대로 누르면 'CSMS 탭이 앞이 아님'으로 거절되던 것)
         ;  - 한계: 실사용판(로그 없음) 멈춤 툴팁 둘째 줄은 할 일을 40자에서 자름 - 긴 할 일은 끝이 '…'로 잘릴 수 있음 (첫 줄 머리 '[Shift+F2]'로 키는 보임)
@@ -13161,15 +13530,20 @@ AiReclickSkipOk(contractNo, aiContract, aiTick, recTick) {
 }
 ;  (0.2.0 Shift+F2: 계약번호가 '번호 번호 …'(띄어쓰기)여도 같은 글끼리만 같은 계약 - 넣은 번호 묶음이 하나라도 다르면 'AI 추천'을 누름, 시험 t6)
 
-; [CSMS 탭이 앞인지] 0.2.0 (사용자 2026-11-04 'CSMS면 화면 읽기') - 앞 창이 상담 크롬 창이고 창 제목에 'CSMS'가 있음 (F1과 같은 판정 - 2번 탭)
+; [CSMS 화면이 앞인지] 0.2.0 (사용자 2026-11-04 'CSMS면 화면 읽기') - 앞 창 제목에 'CSMS'가 있음 (F1과 같은 판정)
+;  - 0.9.0 (사용자 2026-11-10 '추천대로' - 화면 읽기는 앞에 있는 CSMS 창이면 어느 것이든): 앞 창이 크롬(SfBrowser)이고 소프트폰이 아니며(등록한 소프트폰 창·제목 'Softphone' 아님) 제목에 'CSMS'
+;    · 상담 창의 CSMS 탭(지금과 같음)·따로 띄운 CSMS 창(등록했든 안 했든)·여분 CSMS 창 모두 됨 / 메모장 등 크롬이 아닌 창은 안 됨
+;    · 읽기만 하므로 등록은 하지 않음 (F2·Shift+F2 계약 목록 읽기·Shift+F1 CSMS 결과 읽기가 씀)
+;    · 예전(0.8.0까지): 앞 창이 상담 창(GetTargetChromeHwnd)일 때만 - 따로 띄운 CSMS 창은 'CSMS 탭이 앞이 아님'
 ;  - 반환: 그 창 번호 (아니면 0) / 제목은 비교만 하고 로그에 남기지 않음 (고객 이름이 들 수 있음)
 F2CsmsFrontHwnd() {
-    h := GetTargetChromeHwnd()
-    if (!h || WinActive("A") != h)
+    global SoftphoneChromeHwnd
+    h := WinActive("ahk_group SfBrowser")
+    if (!h || (SoftphoneChromeHwnd && h == SoftphoneChromeHwnd))
         return 0
     t := ""
     try t := WinGetTitle("ahk_id " h)
-    return InStr(t, "CSMS") ? h : 0
+    return (InStr(t, "CSMS") && !InStr(t, "Softphone")) ? h : 0
 }
 
 ; ==========================================================
@@ -13346,12 +13720,13 @@ ProcessStep3_Salesforce(mode := "") {
     if !CanStartMacro()   ; 다른 매크로 진행 중이면 안내 후 중단 (동시 실행으로 인한 입력 꼬임 차단)
         return
     ; [CSMS 탭이 앞인지] 0.2.0 - 앞 창이 상담 크롬 창이고 제목에 CSMS (F1과 같은 판정) / Shift+F2는 CSMS 탭이 앞일 때만
+    ;  - 0.9.0 (사용자 2026-11-10): 앞 창이 CSMS 크롬 창이면 어느 것이든 (상담 창 CSMS 탭·따로 띄운 CSMS 창 - F2CsmsFrontHwnd) / 거절 로그도 'CSMS 화면(탭·창)이 앞이 아님'
     ;  - 아니면 작업 시작 전 거절: 툴팁 + 로그 한 줄, 오류 파일 없음 (제품매핑 0개 거절과 같은 급 - 사용자 2026-11-04) / 아무것도 바꾸지 않음
     csmsHwnd := F2CsmsFrontHwnd()
     ;  - 0.2.0 점검 gap-1: 시작 전 거절 갈래 모두 남은 선입력 키 취소 (작업 시작·끝(KeyQueueOnEnd)을 거치지 않아, 그사이 담긴 키가 거절 뒤 F1~F4로 따로 돌던 것
     ;    - 툴팁 없음(거절 툴팁을 덮지 않게), 로그 'KEY  선입력 취소 - Shift+F2 시작 전 거절 (버린 키: …)')
     if (multi && !csmsHwnd) {
-        Log("F2   Shift+F2 - CSMS 탭이 앞이 아님 -> 시작 전 거절")
+        Log("F2   Shift+F2 - CSMS 화면(탭·창)이 앞이 아님 -> 시작 전 거절")
         KeyQueueCancel("Shift+F2 시작 전 거절", false)
         KeyQ.dupBlock := false   ; 0.2.1 점검 gap-4: 거절은 작업 끝(KeyQueueOnEnd)을 거치지 않음 - '같은 키 두 번 뒤 미리 누른 키 안 받음'을 풂 (키 누름 없이 시작되는 다음 작업 - 콜대기 자동 기록 등 - 에서 미리 누른 키를 버리지 않게)
         Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000, , false)
@@ -13369,6 +13744,7 @@ ProcessStep3_Salesforce(mode := "") {
     ;    · 결정 읽기 기억(FlowScan.kept)은 읽은 뒤 되돌림 (작업 시작 전 읽기 - 예전 IsRecommendModalOpen처럼 기억을 바꾸지 않음 / 읽는 사이 끼어든 작업이 있으면 두지 않음)
     ;  - 0.6.0 사용자 선택 C5: 등록 창이 없으면 앞 크롬 창(WinActive SfBrowser) 대신 GetTargetChromeHwnd (제목이 콜센터·Salesforce인 크롬 - 소프트폰·AI상담비서 창은 뺌) / 0이면 건너뜀
     ;  - 0.2.0 (개발 결정): CSMS 탭이 앞이면 건너뜀 - 크롬은 앞 탭만 읽혀 1번 탭(세일즈포스)의 추천 창은 이때 보이지 않음(늘 '아님')
+    ;    (0.9.0: 따로 띄운 CSMS 창이 앞이어도 지금처럼 건너뜀 - 개발 결정: CSMS에서 계약을 고르고 누른 F2라 지금 동작 유지, 가려진 상담 창은 읽어도 비기 쉬움 / 뒤 클릭 전 가림 확인이 다시 봄)
     if (!csmsHwnd) {
         chkHwnd := GetTargetChromeHwnd()
         recOpen := false
@@ -13651,7 +14027,7 @@ ProcessStep3_Salesforce(mode := "") {
             ;  - 7.4.0 점검 fix-1 (2026-10-27): 할 일(TODO 로그·오류 파일)은 고정 문구만 - 제품군 원문은 선택한 표 칸·클립보드 글이라 고객 정보가 섞일 수 있음
             ;    (원문은 CSMS 계약 목록 제품군 칸에서 확인 - 0.2.0 말 고침 / 0.0.1 (사용자 2026-11-02)부터 HUD에 제품군이 안 보여 예전 할 일 끝 '제품군은 HUD에서 확인'을 바꿈)
             ;  - 0.6.0 UI/UX T9 (사용자 선택 2026-11-07): 할 일을 40자 안으로 (실사용판·로그 끄기 툴팁 둘째 줄이 40자에서 잘려 '[저장] 뒤 F2'가 안 보였음)
-            ;    · Shift+F2면 F2Stop이 'F2'를 'CSMS 탭에서 Shift+F2'로 바꿔 39자 (시험 t6) / 예전 끝 '제품군은 CSMS 계약 목록에서 확인'은 뺌 (제품군은 그 화면에 보임)
+            ;    · Shift+F2면 F2Stop이 'F2'를 'CSMS 화면에서 Shift+F2'로 바꿔 40자(0.9.0 - 예전 'CSMS 탭에서' 39자) (시험 t6) / 예전 끝 '제품군은 CSMS 계약 목록에서 확인'은 뺌 (제품군은 그 화면에 보임)
             F2Stop("제품매핑에 없는 제품군", "물결 [F9] 제품매핑에 넣고 저장 뒤 F2")
             return
         }
@@ -13663,7 +14039,12 @@ ProcessStep3_Salesforce(mode := "") {
         F2Step("상담 창 열기")
         chromeHwnd := GetTargetChromeHwnd()
         if !ActivateWin(chromeHwnd) {
-            F2Stop("상담 크롬 창 없음 (활성화 실패)", "Alt+Q로 상담 창 등록 뒤 F2")
+            ; 0.9.0 점검 reg-6 + 사용자 선택 (2026-11-10): 상담 창을 못 정한 까닭이 여럿·CSMS 화면인 창이면 그 이유·할 일 (키 없이 - Shift+F2 바꿈에도 40자 안)
+            f := chromeHwnd ? 0 : WinRoleFail("main")
+            if (f)
+                F2Stop(f.reason, f.todo)
+            else
+                F2Stop("상담 크롬 창 없음 (활성화 실패)", "Alt+Q로 상담 창 등록 뒤 F2")
             return
         }
         Sleep(50)   ; 활성화 뒤 ^1 키 입력이 들어갈 준비 (개선사항 4번 A 검증 의견: 조건 대기와 겹치는 대기가 아님)
@@ -13700,7 +14081,15 @@ ProcessStep3_Salesforce(mode := "") {
         }
         uiaPencil := WaitUntil(PencilScan, WaitMs(3000), 100)   ; 렌더링이 끝나 단추가 보이는 즉시 진행 (평소엔 첫 스캔)
         if (!uiaPencil) {
-            F2Stop("'구독여부 편집' 단추 못 찾음", "1번 탭에 상담 화면(구독여부 칸)이 보이게 한 뒤 F2", [50000, 50004])
+            ; 0.9.0 점검 gap-2 (사용자 결정 '세일즈포스 탭을 끌어낸 경우 안내'를 F2에도): ^1 뒤에도 상담 창 제목에 'CSMS'면 할 일만 'Alt+Q로 … 다시 등록' (동작은 그대로 멈춤)
+            ;  - 키 이름은 넣지 않음 (Shift+F2면 F2Stop이 키 이름을 'CSMS 화면에서 Shift+F2'로 늘려 실사용판 둘째 줄 40자를 넘음)
+            pt := ""
+            try pt := WinGetTitle("ahk_id " chromeHwnd)
+            if InStr(pt, "CSMS") {
+                Log("F2   ^1 뒤에도 상담 창 제목에 CSMS - 세일즈포스 탭이 이 창에 없을 수 있음 (할 일: Alt+Q로 다시 등록)")
+                F2Stop("'구독여부 편집' 단추 못 찾음", "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록", [50000, 50004])
+            } else
+                F2Stop("'구독여부 편집' 단추 못 찾음", "1번 탭에 상담 화면(구독여부 칸)이 보이게 한 뒤 F2", [50000, 50004])
             return
         }
         ; (v7 결정 c118·c18: 화면 환경(ENV) 로그 줄과 첫 클릭 전 배율 점검을 뺌 - 멈추면 오류 파일 머리의 '창' 줄에 창 크기·DPI)

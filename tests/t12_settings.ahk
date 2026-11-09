@@ -23,7 +23,7 @@ class ConfigNotice {
 }
 ; 0.6.0 확인 점검 z60-f2: t12m_blocks(창·타이머·확인창을 가짜로 바꾼 실제 블록)가 부르는 것 - 창을 만들거나 앞으로 가져오지 않음
 ;  MAct = 지금 앞 창 / MChrome = 크롬 창 번호 / MHud = HUD 자리 / HudSeq = HUD 크기·옮김·저장 차례 / MsgConf = 확인창 동안 IsConfirming
-global IsMacroRunning := false, IsConfirming := false, TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, HudGui := "", HudAlpha := 225
+global IsMacroRunning := false, IsConfirming := false, TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0, HudGui := "", HudAlpha := 225   ; (0.9.0 CSMS 창)
 global RegGuide := { active: false, startTick: 0, lastHwnd: 0 }
 global MAct := 0, MChrome := Map(), MHud := [0, 0], MRet := "Yes", MsgConf := "", Regs := [], Tips12 := [], LockMenus := [], HudSeq := []
 class PopupManager {
@@ -53,7 +53,8 @@ FakeMsgBox(text := "", title := "", opt := "") {
     MsgConf := IsConfirming ? 1 : 0
     return MRet
 }
-FakeWinExist(t := "") => 1
+global DeadWins := Map()   ; 0.9.0 점검 docs-5: 닫힌 창 번호 (FakeWinExist가 0 - 등록 번호는 있으나 창 없음)
+FakeWinExist(t := "") => (RegExMatch(String(t), "^ahk_id (\d+)$", &m) && DeadWins.Has(Integer(m[1]))) ? 0 : 1
 FakeWinActivate(*) => 0
 FakeWinSetTransparent(*) => 0
 SaveHudPosition() {
@@ -68,14 +69,16 @@ HudTip(msg, ms := 1500) {
     global Tips12
     Tips12.Push(msg)
 }
-RegisterLockedWindow(hwnd, kind) {
-    global Regs
-    Regs.Push(kind ":" hwnd)
-}
-SettingsRegShow() => 0
+; (0.9.0 점검 docs-5: RegisterLockedWindow·SettingsRegShow는 실제 블록 (t12m) - 등록은 저장 가짜(SaveSessionState)가 Regs에 '상담·소프트폰·CSMS' 번호를 남김)
 SettingsLookApply() => 0
-MissingRegistrations() => "소프트폰"
-StopRegGuide(msg := "") => 0
+global FakeWins := [], TipsT := [], SaveN := 0   ; 0.9.0 15절: 가짜 크롬 창 목록 (ChromeWinList) · 툴팁 · 저장 수 (11절 안내 틱도 창 목록을 읽음 - 빈 목록)
+global MissingFake := "소프트폰"   ; 0.9.0: "auto"면 지금 등록 전역으로 셈 (15절 안내 틱 자동 등록)
+MissingRegistrations() => (MissingFake != "auto") ? MissingFake : (!TargetChromeHwnd ? "메인 상담창" : "") ((!TargetChromeHwnd && !SoftphoneChromeHwnd) ? " / " : "") (!SoftphoneChromeHwnd ? "소프트폰" : "")
+global StopMsgs := []
+StopRegGuide(msg := "") {   ; (0.9.0: 안내 끝 글을 남김 - 15절)
+    global StopMsgs
+    StopMsgs.Push(msg)
+}
 ShowWindowLockMenu(hwnd) {
     global LockMenus
     LockMenus.Push(hwnd)
@@ -365,7 +368,7 @@ SettingsRegTick()
 s3 := SetWin.reg.skip
 MAct := 111                           ; 사용자가 직접 111을 누름
 SettingsRegTick()
-Check("x4 작업 중 busy -> 끝난 첫 순간 앞 창 111은 건너뜀(skip) -> 그대로면 계속 건너뜀 -> 다른 창으로 바뀌면 풀림 -> 직접 누르면 등록·기다림 끝", b1 "|" s1 "|" s2 "|" s3 "|" Join(Regs) "|" (SetWin.reg == ""), "1|111|0|0|0|softphone:111|1")
+Check("x4 작업 중 busy -> 끝난 첫 순간 앞 창 111은 건너뜀(skip) -> 그대로면 계속 건너뜀 -> 다른 창으로 바뀌면 풀림 -> 직접 누르면 등록·기다림 끝 (0.9.0 점검 docs-5: 실제 RegisterLockedWindow - 저장 때 상담·소프트폰·CSMS 번호)", b1 "|" s1 "|" s2 "|" s3 "|" Join(Regs) "|" (SetWin.reg == ""), "1|111|0|0|0|m0 s111 c0|1")
 TargetChromeHwnd := 222, Regs := [], Tips12 := []
 SettingsRegStart("softphone")
 MAct := 222
@@ -375,7 +378,7 @@ SetWin.reg.tick := A_TickCount - 31000
 SettingsRegTick()
 Check("  30초 지남 -> 기다림 끝·툴팁", (SetWin.reg == "") "|" Tips12[Tips12.Length], "1|❌ 등록 안 함 (30초 지남)")   ; (0.6.0 UI/UX 툴팁 기호: 취소·끝 ❌)
 ; r2: 설정 창 [다시 등록]을 기다리는 동안 시작 창 등록 안내는 쉼 (등록 팝업 안 띄움)
-RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }, TargetChromeHwnd := 0, LockMenus := []
+RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }, TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, LockMenus := []   ; (0.9.0: x4가 실제 RegisterLockedWindow로 111을 소프트폰에 넣음 - 비움)
 SettingsRegStart("main")
 MAct := 111
 RegGuideTick()
@@ -779,5 +782,177 @@ Check("  점검 B2·F4: 아래 안내 줄 칸 옵션 +0x408C / 실제 칸 스타
     , (IsObject(errC) && InStr(errC.opt, "+0x408C") ? 1 : 0) "|" Format("0x{:X}", hst & 0x40FF) "|" (lw[1] > errC.w ? 1 : 0) "|" (InStr(longErr, "122번째 줄") ? 1 : 0), "1|0x408C|1|1")
 SetWin.gui := "", SetWin.c := Map(), SetWin.le := Map(), SetWin.adv := [], SetWin.hist := [], SetWin.send := ""
 
+
+; ---------- 15) 0.9.0 창 자동 등록 (사용자 2026-11-10 '추천대로' - 창 등록은 자동, 필요할 때만 수동 / CSMS 창 등록) ----------
+;  - 실제 블록: ChromeRoleCands·WinRolePick(라이브러리 L4 순수 함수)·WinRoleHwnd·WinAutoRegister·WinRoleSet·WinRoleWhy·WinRoleFail·WinAutoRegisterMissing·WinRegNow·CsmsRegHwnd
+;    ·GetTargetChromeHwnd·GetSoftphoneChromeHwnd·RegisterLockedWindow·SettingsRegShow·SettingsRegText·RegGuideTick·SettingsRegTick
+;  - 가짜: 크롬 창 목록 ChromeWinList(FakeWins) · 창 있음(FakeWinExist - DeadWins만 없음) · 저장(SaveSessionState - 수·번호) · 툴팁 Tip(TipsT) · 크롬 확인 SavedBrowserHwnd(그대로)
+Out("15) 0.9.0 창 자동 등록·CSMS 창 등록")
+W(h, t) => ({ hwnd: h, title: t })
+wins := [W(1, "상담 홈 - Salesforce - Chrome"), W(2, "LGE 서비스 Softphone - Salesforce"), W(3, "CSMS - 고객 통합 관리"), W(4, "Gmail - Chrome"), W(5, "")
+    , W(6, "AI상담비서 - Salesforce"), W(7, "콜센터 공지"), W(8, "softphone 소문자 - Chrome"), W(9, "CSMS 계약 - Salesforce")]
+reg0 := { main: 0, soft: 0, csms: 0 }
+Check("후보 조건: 상담 = Salesforce·콜센터 / Softphone·AI상담비서·CSMS·빈 제목 뺌 · 소프트폰 = 'Softphone'(대소문자 구분) · CSMS = 'CSMS'(Softphone 뺌)"
+    , Join(ChromeRoleCands(wins, "main", reg0), ",") "|" Join(ChromeRoleCands(wins, "soft", reg0), ",") "|" Join(ChromeRoleCands(wins, "csms", reg0), ","), "1,7|2|3,9")
+Check("  다른 역할로 등록된 창은 후보 아님 (상담 7이 CSMS 등록·CSMS 3이 상담 등록·소프트폰 2가 CSMS 등록)"
+    , Join(ChromeRoleCands(wins, "main", { main: 0, soft: 0, csms: 7 }), ",") "|" Join(ChromeRoleCands(wins, "csms", { main: 3, soft: 0, csms: 0 }), ",") "|" Join(ChromeRoleCands(wins, "soft", { main: 0, soft: 0, csms: 2 }), ","), "1|9|")
+Check("  자기 역할로 등록된 창은 그대로 후보 (부르는 쪽이 등록 창을 먼저 봄)", Join(ChromeRoleCands(wins, "main", { main: 1, soft: 2, csms: 3 }), ","), "1,7")
+Check("  빈 목록 -> 후보 0개", ChromeRoleCands([], "main", reg0).Length, 0)
+; WinRolePick (사용자 선택 2026-11-10 'CSMS 창이 있으면 자동 안 함' - 점검 reg-2·csms-2)
+PickTxt(p) => p.hwnd "|" p.n "|" p.why
+Check("WinRolePick 상담: 1개·CSMS 창 없음 -> 그 창 / 0개 -> none / 여럿 -> multi", PickTxt(WinRolePick([W(11, "A - Salesforce")], "main", reg0)) " / " PickTxt(WinRolePick([W(4, "Gmail")], "main", reg0)) " / " PickTxt(WinRolePick([W(11, "A - Salesforce"), W(12, "B - Salesforce")], "main", reg0))
+    , "11|1| / 0|0|none / 0|2|multi")
+Check("  등록 안 된 CSMS 화면인 창이 있으면 -> 0 · csms (상담 후보 1개여도 - CSMS 탭이 앞인 상담 창 + 여분 세일즈포스 창)", PickTxt(WinRolePick([W(41, "CSMS - 고객"), W(45, "다른 - Salesforce")], "main", reg0)), "0|1|csms")
+Check("  살아 있는 등록 CSMS 창·소프트폰 창·'Softphone' 제목은 막지 않음 -> 자동", PickTxt(WinRolePick([W(43, "CSMS - 고객"), W(45, "다른 - Salesforce"), W(46, "CSMS Softphone")], "main", { main: 0, soft: 0, csms: 43 })) " / " PickTxt(WinRolePick([W(47, "CSMS 알림"), W(45, "다른 - Salesforce")], "main", { main: 0, soft: 47, csms: 0 }))
+    , "45|1| / 45|1|")
+Check("  소프트폰은 CSMS 창이 있어도 자동 (조건 없음)", PickTxt(WinRolePick([W(41, "CSMS - 고객"), W(42, "Softphone - Salesforce")], "soft", reg0)), "42|1|")
+
+FakeWins := [], TipsT := [], SaveN := 0
+ChromeWinList() => FakeWins
+SavedBrowserHwnd(saved) => (saved != "0" && IsInteger(saved) && !DeadWins.Has(Integer(saved))) ? Integer(saved) : 0   ; (가짜: 닫힌 창 말고는 있고 크롬이라고 봄)
+SaveSessionState(isEmergencyStopped := false) {   ; (저장 수 + 그때 등록 번호 - 실제 RegisterLockedWindow·WinAutoRegister가 부름)
+    global SaveN, Regs
+    SaveN += 1
+    Regs.Push("m" TargetChromeHwnd " s" SoftphoneChromeHwnd " c" CsmsChromeHwnd)
+}
+Tip(msg, ms := 2000, bg := "", mem := true) {
+    global TipsT
+    TipsT.Push(msg)
+}
+class TipBg {   ; (가짜: 작업 시작 직전 진행 안내·작업 중 자동 등록 알림 모음 - 실제는 [파트 0])
+    static run := "", autoNote := ""
+}
+LastLog() => LogLines.Length ? LogLines[LogLines.Length] : ""
+; 1개 -> 자동 등록 + 저장 + 로그 + 툴팁 (살아 있는 등록 CSMS 창 13은 막지 않음)
+TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 13, IsMacroRunning := false, IsConfirming := false
+FakeWins := [W(11, "상담 - Salesforce"), W(12, "Softphone - Salesforce"), W(13, "CSMS - 고객")], LogLines := [], TipsT := [], SaveN := 0
+h := GetTargetChromeHwnd()
+Check("상담 후보 1개(등록 CSMS 창은 막지 않음) -> 자동 등록·저장 1번·로그 'REG  상담 창 자동 등록 (후보 1개)'·툴팁 '✅ 상담 창 자동 등록' (창 제목 글 없음)"
+    , h "|" TargetChromeHwnd "|" SaveN "|" LastLog() "|" (TipsT.Length ? TipsT[1] : ""), "11|11|1|REG  상담 창 자동 등록 (후보 1개)|✅ 상담 창 자동 등록")
+CsmsChromeHwnd := 0
+FakeWins := [W(21, "다른 - Salesforce")], LogLines := []
+Check("  이미 등록한 창이 살아 있으면 그대로 (후보가 바뀌어도 자동으로 바꾸지 않음 - 수동·자동 등록 우선)", GetTargetChromeHwnd() "|" TargetChromeHwnd "|" LogLines.Length, "11|11|0")
+; 점검 docs-5: 등록 번호는 있으나 창이 닫힘 -> 후보 1개면 다시 자동 등록
+DeadWins := Map(11, 1), FakeWins := [W(21, "다른 - Salesforce")], LogLines := []
+Check("  등록 창(11)이 닫힘 -> 후보 1개(21) 다시 자동 등록", GetTargetChromeHwnd() "|" TargetChromeHwnd "|" LastLog(), "21|21|REG  상담 창 자동 등록 (후보 1개)")
+DeadWins := Map()
+TargetChromeHwnd := 0, FakeWins := [W(21, "A - Salesforce"), W(22, "B - Salesforce")], LogLines := [], TipsT := [], SaveN := 0
+h1 := GetTargetChromeHwnd(), l1 := LastLog(), h2 := GetTargetChromeHwnd()
+Check("  후보 여럿 -> 0 (자동 고르기 없음 - 예전 '주 모니터 먼저'를 뺌)·등록 안 함·로그 한 줄 (같은 까닭이면 다시 안 적음) · 까닭 multi"
+    , h1 "|" h2 "|" TargetChromeHwnd "|" SaveN "|" l1 "|" LogLines.Length "|" TipsT.Length "|" WinRoleWhy("main"), "0|0|0|0|REG  상담 창 후보 2개 - 자동 등록 안 함 (여럿 - Alt+Q로 고름)|1|0|multi")
+f := WinRoleFail("main", "F1")
+Check("  WinRoleFail 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록' (40자 안)", f.reason "|" f.todo "|" (StrLen(f.todo) <= 40), "상담 크롬 창이 여럿 (자동 등록 안 함)|상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록|1")
+; 점검 gap-4: 수동 등록 -> 그 창이 닫혀 다시 여럿 -> 같은 줄을 다시 적음
+RegisterLockedWindow(21, "main")
+DeadWins := Map(21, 1), LogLines := []
+GetTargetChromeHwnd()
+Check("  수동 등록(Alt+Q) 뒤 그 창이 닫혀 다시 여럿 -> 같은 '후보 2개' 줄을 다시 적음 (등록되면 까닭 기억을 지움 - 점검 gap-4)", LogLines.Length "|" LastLog(), "1|REG  상담 창 후보 2개 - 자동 등록 안 함 (여럿 - Alt+Q로 고름)")
+DeadWins := Map(), TargetChromeHwnd := 0
+FakeWins := [], LogLines := []
+Check("  후보 0개 -> 0 · 로그 '후보 0개' (까닭이 바뀌어 한 줄) · WinRoleFail 0 (호출처는 지금 글)", GetTargetChromeHwnd() "|" LastLog() "|" WinRoleFail("main"), "0|REG  상담 창 후보 0개 - 자동 등록 안 함|0")
+; 사용자 선택 'CSMS 창이 있으면 자동 안 함' (reg-2·csms-2): 탭 방식 CSMS 탭이 앞인 상담 창(41) + 여분 세일즈포스 창(45)
+FakeWins := [W(41, "CSMS - 고객"), W(45, "다른 - Salesforce")], LogLines := []
+h := GetTargetChromeHwnd()
+f := WinRoleFail("main", "F1")
+Check("CSMS 화면인 창이 있음 -> 자동 안 함(여분 창 45를 잡지 않음) · 로그 · 이유 'CSMS 화면인 창이 있어 …' · 할 일 '쓸 상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1'"
+    , h "|" TargetChromeHwnd "|" LastLog() "|" f.reason "|" f.todo "|" (StrLen(f.todo) <= 40)
+    , "0|0|REG  상담 창 자동 등록 안 함 - CSMS 화면인 창이 있음 (후보 1개 - Alt+Q로 고름)|CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함|쓸 상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1|1")
+FakeWins := [W(41, "상담 - Salesforce")]   ; 세일즈포스 탭을 앞에 둠 (여분 창이 없을 때)
+Check("  탭 방식: 세일즈포스 탭을 앞에 두면 다음 호출에서 자동 등록", GetTargetChromeHwnd() "|" TargetChromeHwnd, "41|41")
+TargetChromeHwnd := 0
+FakeWins := [W(31, "Softphone - Salesforce")], LogLines := [], TipsT := [], IsMacroRunning := true, TipBg.autoNote := ""
+h := GetSoftphoneChromeHwnd()
+IsMacroRunning := false
+Check("  소프트폰 1개 (작업 중) -> 자동 등록·로그, 툴팁은 미룸 (TipBg.autoNote '소프트폰 창' - 점검 reg-1)", h "|" SoftphoneChromeHwnd "|" LastLog() "|" TipsT.Length "|" TipBg.autoNote, "31|31|REG  소프트폰 창 자동 등록 (후보 1개)|0|소프트폰 창")
+TipBg.autoNote := "", SoftphoneChromeHwnd := 0, TipBg.run := "🚀 [F2] 상담 입력 중...", TipsT := []
+GetSoftphoneChromeHwnd()
+Check("  작업 시작 직전 진행 안내 중(TipBg.run) -> 툴팁 미룸 (진행 안내를 지우지 않게 - 점검 reg-5)", TipsT.Length "|" TipBg.autoNote, "0|소프트폰 창")
+TipBg.run := "", TipBg.autoNote := ""
+SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 31, FakeWins := [W(31, "Softphone - Salesforce")]
+Check("  CSMS 창으로 등록된 창은 소프트폰 후보가 아님 -> 0", GetSoftphoneChromeHwnd() "|" SoftphoneChromeHwnd, "0|0")
+FakeWins := [W(31, "Softphone - Salesforce"), W(32, "Softphone 2 - Salesforce")], CsmsChromeHwnd := 0
+GetSoftphoneChromeHwnd()
+f := WinRoleFail("soft")
+Check("  소프트폰 여럿 -> WinRoleFail 이유·할 일 '소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록' (40자 안)", f.reason "|" f.todo "|" (StrLen(f.todo) <= 40), "소프트폰 창이 여럿 (자동 등록 안 함)|소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록|1")
+; 빈 등록 채우기 (시작·안내 틱) - CSMS는 넣지 않음 / 등록 안 된 CSMS 창(43)이 있으면 상담 창은 자동 안 함
+TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0, TipsT := []
+FakeWins := [W(41, "상담 - Salesforce"), W(42, "Softphone - Salesforce"), W(43, "CSMS - 고객")]
+Check("WinAutoRegisterMissing -> 등록 안 된 CSMS 창(43)이 있어 상담 창은 안 함 · 소프트폰만 (quiet - 툴팁 없음) / CSMS 창은 자동 등록 안 함"
+    , WinAutoRegisterMissing(true) "|" TargetChromeHwnd "|" SoftphoneChromeHwnd "|" CsmsChromeHwnd "|" TipsT.Length, "소프트폰 창|0|42|0|0")
+CsmsChromeHwnd := 43
+Check("  43을 CSMS 창으로 등록한 뒤 -> 상담 창 자동", WinAutoRegisterMissing(true) "|" TargetChromeHwnd, "상담 창|41")
+Check("  이미 모두 등록 -> 빈 값", WinAutoRegisterMissing(true), "")
+; 창 등록 안내 틱 (RegGuideTick)
+MissingFake := "auto", StopMsgs := []
+RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }, TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0
+FakeWins := [W(41, "상담 - Salesforce"), W(42, "Softphone - Salesforce")]
+LockMenus := [], StopMsgs := [], TipsT := [], LogLines := [], MAct := 41, MChrome := Map(41, 1, 42, 1, 43, 1, 44, 1, 45, 1)
+RegGuideTick()
+Check("안내 틱: 상담·소프트폰 둘 다 1개 -> 자동 등록 -> 안내 끝 '✅ 창 등록 완료 (상담 창·소프트폰 창 자동)' · 메뉴 안 띄움"
+    , TargetChromeHwnd "|" SoftphoneChromeHwnd "|" Join(StopMsgs) "|" LockMenus.Length "|" TipsT.Length, "41|42|✅ 창 등록 완료 (상담 창·소프트폰 창 자동)|0|0")
+RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }, TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0
+FakeWins := [W(41, "CSMS - 고객"), W(42, "Softphone - Salesforce")], StopMsgs := [], TipsT := [], LockMenus := [], MAct := 41
+RegGuideTick()
+r1 := TargetChromeHwnd "|" SoftphoneChromeHwnd "|" Join(TipsT) "|" Join(LockMenus)
+FakeWins := [W(41, "상담 - Salesforce"), W(42, "Softphone - Salesforce")], TipsT := []   ; 사용자가 메뉴를 Esc로 닫고 세일즈포스 탭을 앞에 둠 (탭 방식에서 켤 때 CSMS 탭이 앞이던 경우)
+RegGuideTick()
+Check("  탭 방식: 켤 때 CSMS 탭이 앞(CSMS 화면인 창 - 자동 안 함) -> 소프트폰만 자동·툴팁·그 창(41)에 메뉴 / 세일즈포스 탭을 앞에 두면 다음 틱에 상담 창 자동 -> 안내 끝"
+    , r1 " / " TargetChromeHwnd "|" Join(StopMsgs), "0|42|✅ 소프트폰 창 자동 등록|41 / 41|✅ 창 등록 완료 (상담 창 자동)")
+RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }, TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0
+FakeWins := [W(41, "CSMS - 고객"), W(45, "다른 - Salesforce"), W(42, "Softphone - Salesforce")], StopMsgs := [], LockMenus := [], MAct := 44
+RegGuideTick()
+Check("  탭 방식 + 여분 세일즈포스 창(45): 상담 창 자동 안 함 (여분 창을 잡지 않음 - 사용자 선택) · 소프트폰은 자동", TargetChromeHwnd "|" SoftphoneChromeHwnd "|" Join(LockMenus), "0|42|44")
+RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }, TargetChromeHwnd := 0, SoftphoneChromeHwnd := 42, CsmsChromeHwnd := 43
+FakeWins := [W(44, "A - Salesforce"), W(45, "B - Salesforce"), W(43, "CSMS - 고객")], LockMenus := [], StopMsgs := [], MAct := 43
+RegGuideTick()
+l1 := Join(LockMenus)
+MAct := 44
+RegGuideTick()
+Check("  상담 후보 여럿 -> 자동 안 함 / 등록된 CSMS 창(43)이 앞이면 메뉴 안 띄움 / 다른 크롬 창(44)이면 지금처럼 메뉴", TargetChromeHwnd "|" l1 "|" Join(LockMenus) "|" StopMsgs.Length, "0||44|0")
+RegGuide := { active: false, startTick: 0, lastHwnd: 0 }, MissingFake := "소프트폰", CsmsChromeHwnd := 0, SoftphoneChromeHwnd := 0, TargetChromeHwnd := 0
+; 설정 창 [다시 등록] - CSMS 줄 (한 창은 한 역할: 다른 역할 창이면 등록 안 함·역할 이름 안내) / 실제 RegisterLockedWindow (점검 docs-5)
+SetWin.gui := { Hwnd: 999 }, MChrome := Map(111, 1, 222, 1, 333, 1), Regs := [], Tips12 := [], LogLines := [], TipsT := []
+TargetChromeHwnd := 222, CsmsChromeHwnd := 333
+SettingsRegStart("csms")
+MAct := 222
+SettingsRegTick()
+n1 := Regs.Length "|" (Tips12.Length ? Tips12[Tips12.Length] : "")
+SetWin.reg := ""
+SettingsRegStart("main")
+MAct := 333
+SettingsRegTick()
+n2 := Regs.Length "|" (Tips12.Length ? Tips12[Tips12.Length] : "")
+SetWin.reg := ""
+SettingsRegStart("csms")
+MAct := 111
+SettingsRegTick()
+Check("[다시 등록] CSMS: 메인 창(222) -> 안 함·'이미 메인 상담창' / 메인 등록에 CSMS 창(333) -> 안 함·'이미 CSMS 창' / 새 창(111) -> CSMS 등록(저장 1번)·툴팁·로그 'SET  설정 창 다시 등록 (CSMS 창)'"
+    , n1 " / " n2 " / " Join(Regs) "|" (TipsT.Length ? TipsT[TipsT.Length] : "") "|" LastLog() "|" (SetWin.reg == "")
+    , "0|⚠️ 이 창은 이미 메인 상담창으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q / 0|⚠️ 이 창은 이미 CSMS 창으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q / m222 s0 c111|✅ CSMS 창 등록 완료|SET  설정 창 다시 등록 (CSMS 창)|1")
+Regs := []
+RegisterLockedWindow(111, "main")
+Check("  실제 RegisterLockedWindow: CSMS 창(111)을 상담으로 -> CSMS 비움 (한 창 한 역할) · 툴팁", Join(Regs) "|" TipsT[TipsT.Length], "m111 s0 c0|✅ 메인 상담창 등록 완료")
+; 실제 SettingsRegShow: CSMS 미등록은 회색 '– 미등록 - 2번 탭으로 씀 …' (빨강 아님) / 등록되면 초록 (점검 docs-5)
+class FakeRegCtl {
+    __New() => (this.Value := "", this.col := "")
+    SetFont(opt) => (this.col := opt)
+}
+SetWin.c := Map("r_main", FakeRegCtl(), "r_soft", FakeRegCtl(), "r_csms", FakeRegCtl())
+TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0
+SettingsRegShow()
+s1 := SetWin.c["r_csms"].Value "|" SetWin.c["r_csms"].col "|" SetWin.c["r_main"].col
+CsmsChromeHwnd := 333
+SettingsRegShow()
+Check("  설정 창 CSMS 줄: 미등록 회색(SetHint)·상담 미등록 빨강 / 등록 -> '✓ 등록됨'·초록"
+    , s1 " / " (InStr(SetWin.c["r_csms"].Value, "✓ 등록됨") == 1 ? 1 : 0) "|" SetWin.c["r_csms"].col
+    , "– 미등록 - 2번 탭으로 씀 (따로 띄운 CSMS 창이면 [다시 등록])|c" UiCol.SetHint "|c" UiCol.SetRegNo " / 1|c" UiCol.SetRegOk)
+SetWin.gui := "", SetWin.reg := "", SetWin.c := Map(), TargetChromeHwnd := 0, CsmsChromeHwnd := 0, SoftphoneChromeHwnd := 0
+; 원본 글 확인 (창을 띄우지 않고): Alt+Q 메뉴 [F3] 줄·발판·상담 창 표시 / 설정 창 CSMS 줄·[다시 등록]·안내 / 필수 아님(MissingRegistrations에 없음)
+mm := Body("ShowWindowLockMenu(hwnd) {"), ms := Body("MissingRegistrations() {"), bd2 := Body("SettingsBuild(g, st, tab) {")
+Check("원본: Alt+Q 메뉴 [F3] CSMS 창 줄·'[F1 / F2 / F3] 선택'·대상이 상담 창이면 '(지금 상담 창 - 2번 탭이면 누르지 않음)'(점검 reg-7)·상담 미등록 + 제목 CSMS면 '(상담 창이면 [F1] - 2번 탭이면 누르지 않음)'(재점검 docs-2) / 설정 창 CSMS 줄·[다시 등록](csms)·'닫으세요' 안내 / CSMS는 필수 등록 아님"
+    , (InStr(mm, "{ key: `"F3`", text: `"[F3]  🔍 CSMS 창으로 등록  (`" csmsNote `")`"") && InStr(mm, "RegisterLockedWindow(hwnd, `"csms`")") && InStr(mm, "footer: `"[F1 / F2 / F3] 선택   |   [Esc] 닫기`"")
+        && InStr(mm, "csmsNote := isMain ? `"지금 상담 창 - 2번 탭이면 누르지 않음`" : mainEmpty ? `"상담 창이면 [F1] - 2번 탭이면 누르지 않음`" : csmsState")
+        && InStr(mm, "mainEmpty := (mainState == `"미등록`" && InStr(title, `"CSMS`"))") && InStr(mm, "width: isMain ? 500 : 380")
+        && InStr(bd2, "c[`"r_csms`"]") && InStr(bd2, "SettingsRegStart(`"csms`")") && InStr(bd2, "2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요") && !InStr(bd2, "CSMS 창은 비워 둡니다") && !InStr(ms, "Csms")) ? 1 : 0, 1)
 Out((Fails == 0) ? "t12_settings: 통과 " Passes " / 실패 0" : "t12_settings: 통과 " Passes " / 실패 " Fails)
 ExitApp(Fails ? 1 : 0)

@@ -16,11 +16,12 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 #  - 이 블록 파일에서만 창·타이머·확인창 함수를 가짜로 바꿈 (WinActive·WinGetPos·WinMove·SetTimer·MsgBox·WinExist·WinActivate·WinSetTransparent -> Fake…, 시험 본문이 정의)
 $outM = Join-Path $PSScriptRoot '생성\t12m_blocks.ahk'
 #  - 0.6.0 UI/UX S2·S4·S12·S1: 표 Lv 함수 여섯 곳(번호 열 +1)·지우기 묻기·이력셋 새 항목·검사 오류 칸으로 (가짜 표 FakeLv2·가짜 칸 - SendMessage도 가짜)
-& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names 'SettingsRegStart', 'SettingsRegTick', 'SettingsMsg', 'SettingsClose', 'SettingsLvSelect', 'SettingsLvShow', 'RegGuideTick', 'OnHudExitSizeMove',
+& (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names 'SettingsRegStart', 'SettingsRegTick', 'SettingsRegKindName', 'SettingsMsg', 'SettingsClose', 'SettingsLvSelect', 'SettingsLvShow', 'RegGuideTick', 'OnHudExitSizeMove',
     'SettingsLvFill', 'SettingsLvChange', 'SettingsLvAdd', 'SettingsLvDel', 'SettingsLvMove', 'SettingsLvRows', 'SettingsLvRenum', 'SettingsFocusEdit', 'SettingsGoErr',
     'SettingsHistFill', 'SettingsHistShow', 'SettingsHistAdd', 'SettingsHistDel', 'SettingsSendShow', 'SettingsTabDefault', 'SettingsNote', 'SettingsNoteEnd', 'SettingsLineSet', 'SettingsWinFront',
     'SettingsBuild', 'SettingsListBuild', 'SettingsTabChanged', 'SettingsAlphaSlide', 'SettingsFontSlide', 'SettingsPctSlide', 'SettingsPopupSlide', 'SettingsAdvToggle',
-    'SettingsHistSelect', 'SettingsHistEdit', 'SettingsHistMove', 'SettingsSendSelect', 'SettingsSendEdit', 'SettingsSave', 'SettingsCancelEvt', 'SettingsCancel' -Out $outM   # (0.6.0 설정 창 배치 시험: 가짜 창 FakeGuiG로 실제 SettingsBuild - 이벤트 함수는 이름만 있으면 됨)
+    'SettingsHistSelect', 'SettingsHistEdit', 'SettingsHistMove', 'SettingsSendSelect', 'SettingsSendEdit', 'SettingsSave', 'SettingsCancelEvt', 'SettingsCancel',
+    'ChromeRoleCands', 'WinRolePick', 'WinRoleHwnd', 'WinAutoRegister', 'WinRoleSet', 'WinRoleName', 'WinRoleWhy', 'WinRoleFail', 'WinAutoRegisterMissing', 'WinRegNow', 'CsmsRegHwnd', 'GetTargetChromeHwnd', 'GetSoftphoneChromeHwnd', 'RegisterLockedWindow', 'SettingsRegShow', 'SettingsRegText' -Out $outM   # 0.9.0 창 자동 등록 (t12 15절 - 창 목록 ChromeWinList는 시험 본문 가짜) / (0.6.0 설정 창 배치 시험: 가짜 창 FakeGuiG로 실제 SettingsBuild - 이벤트 함수는 이름만 있으면 됨)
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)
 $tm = [IO.File]::ReadAllText($outM, $enc)
