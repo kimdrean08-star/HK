@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.10.0"
+global ScriptVersion        := "0.11.0"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -2757,7 +2757,7 @@ KeyQueueCancel("같은 키 짧게 두 번", false)
 KeyQ.dupBlock := true
 Log("KEY  같은 키 두 번 -> 이번 작업 동안 미리 누른 키 안 받음")
 Tip("❌ 같은 키 두 번 - 선입력 멈춤", 2500, , false)
-UpdateHud()
+KeyQTipUpdate()
 }
 return true
 }
@@ -2778,7 +2778,7 @@ return true
 KeyQ.list.Push(k)
 KeyQueueHeld(b, "q", k)
 Log("KEY  담음 " lab " (줄: " KeyQueueText() ")")
-UpdateHud()
+KeyQTipUpdate()
 SetTimer(KeyQueueTick, 50, -1)
 return true
 }
@@ -2811,7 +2811,7 @@ KeyQ.list := []
 KeyQ.expect := ""
 SetTimer(KeyQueueTick, 0)
 Log("KEY  선입력 취소 - " why " (버린 키: " left ")")
-UpdateHud()
+KeyQTipUpdate()
 if (showTip)
 Tip("❌ 선입력 취소", 2000, , false)
 return true
@@ -2864,7 +2864,7 @@ k := ""
 KeyQ.list := [], KeyQ.expect := ""
 SetTimer(KeyQueueTick, 0)
 try Log("KEY  선입력 오류로 남은 키 버림: " e.Message)
-try UpdateHud()
+try KeyQTipUpdate()
 }
 if (k == "")
 return
@@ -2914,7 +2914,7 @@ return (KeyQueueCancel("팝업이 없을 때 " KeyLabel(KeyQ.list[1]) "는 넣�
 k := KeyQ.list.RemoveAt(1)
 KeyQ.expect := ""
 Log("KEY  꺼냄 " KeyLabel(k) " -> " ((popId != "") ? KeyQueuePopupName(popId) " 팝업" : KeyShortName(KeyJobOf(k))) (KeyQ.list.Length ? " (남은 키: " KeyQueueText() ")" : ""))
-UpdateHud()
+KeyQTipUpdate()
 if ((PopupManager.IsOpen ? PopupManager.ActiveId : "") != popId) {
 KeyQ.list.InsertAt(1, k)
 KeyQueueCancel("넣기 직전 창이 바뀜")
@@ -2922,6 +2922,142 @@ popId := ""
 return ""
 }
 return k
+}
+class KeyQTip {
+static gui    := ""
+static txt    := ""
+static shown  := ""
+static w      := 0
+static h      := 0
+static bw     := 2
+static bh     := 2
+static mx     := ""
+static my     := ""
+static broken := false
+static ms     := 50
+static dx     := 16
+static dy     := 20
+static back   := 6
+static padX   := 8
+static padY   := 3
+static pt     := 12
+static alpha  := 240
+}
+KeyQTipWant(n, hudHidden, keys) => (n > 0 && !hudHidden) ? "⏳ 선입력  " keys : ""
+KeyQTipUpdate() {
+global HudPaused, HudOff
+prevCrit := A_IsCritical
+Critical
+try {
+hidden := false
+try hidden := (HudPaused || HudOff)
+want := KeyQTip.broken ? "" : KeyQTipWant(KeyQ.list.Length, hidden, KeyQueueText())
+if (want == KeyQTip.shown)
+return
+if (want == "")
+KeyQTipHide()
+else
+KeyQTipShow(want)
+} finally {
+Critical(prevCrit)
+}
+}
+KeyQTipShow(text) {
+try {
+KeyQTipDraw(text)
+} catch Any as e {
+KeyQTipBroken(e)
+return
+}
+KeyQTip.shown := text
+SetTimer(KeyQTipFollow, KeyQTip.ms)
+}
+KeyQTipHide() {
+SetTimer(KeyQTipFollow, 0)
+KeyQTip.shown := ""
+if IsObject(KeyQTip.gui)
+try KeyQTip.gui.Hide()
+}
+KeyQTipBroken(e) {
+KeyQTip.broken := true
+KeyQTipHide()
+try Log("KEY  선입력 표시 오류: " e.Message " (이 실행 동안 표시 안 함)")
+}
+KeyQTipMake() {
+if IsObject(KeyQTip.gui)
+return KeyQTip.gui
+g := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Owner +E0x08000020", "HK 선입력")
+g.BackColor := UiCol.HudBg
+g.SetFont("s" KeyQTip.pt " bold c" UiCol.QTipText, "Malgun Gothic")
+KeyQTip.txt := g.Add("Text", "x" KeyQTip.padX " y" KeyQTip.padY " w200 +0x80")
+g.Show("Hide w100 h30")
+WinGetPos(, , &ow, &oh, g.Hwnd)
+WinGetClientPos(, , &cw, &ch, g.Hwnd)
+KeyQTip.bw := ow - cw, KeyQTip.bh := oh - ch
+WinSetTransparent(KeyQTip.alpha, g.Hwnd)
+KeyQTip.gui := g
+return g
+}
+KeyQTipDraw(text) {
+g := KeyQTipMake()
+sz := KeyQTipSize(text)
+KeyQTipCursor()
+p := KeyQTipAt()
+g.Show("x" p[1] " y" p[2] " w" sz[1] " h" sz[2] " NA")
+KeyQTipMoveTo(p)
+}
+KeyQTipSize(text) {
+t := KeyQTip.txt, s := A_ScreenDPI / 96
+t.Value := text
+w := HudTextW(t, text)
+if (w <= 0)
+w := StrLen(text) * KeyQTip.pt * 4 // 3
+w += 4
+h := HudTextH(t, "-", 2000, KeyQTip.pt)
+t.Move(KeyQTip.padX, KeyQTip.padY, w, h)
+cw := w + 2 * KeyQTip.padX, ch := h + 2 * KeyQTip.padY
+KeyQTip.w := Round(cw * s) + KeyQTip.bw, KeyQTip.h := Round(ch * s) + KeyQTip.bh
+return [cw, ch]
+}
+KeyQTipFollow() {
+if (KeyQTip.shown == "") {
+SetTimer(KeyQTipFollow, 0)
+return
+}
+px := KeyQTip.mx, py := KeyQTip.my
+if (!KeyQTipCursor() || (KeyQTip.mx == px && KeyQTip.my == py))
+return
+try KeyQTipMoveTo(KeyQTipAt())
+catch Any as e
+KeyQTipBroken(e)
+}
+KeyQTipCursor() {
+pt := Buffer(8, 0)
+if !DllCall("GetCursorPos", "Ptr", pt)
+return false
+KeyQTip.mx := NumGet(pt, 0, "Int"), KeyQTip.my := NumGet(pt, 4, "Int")
+return true
+}
+KeyQTipAt() {
+mx := KeyQTip.mx, my := KeyQTip.my
+if (mx == "" || my == "")
+mx := A_ScreenWidth // 2, my := A_ScreenHeight // 2
+a := HudMonitorWorkArea(mx, my), s := A_ScreenDPI / 96
+return KeyQTipPos(mx, my, KeyQTip.w, KeyQTip.h, a[1], a[2], a[3], a[4], Round(KeyQTip.dx * s), Round(KeyQTip.dy * s), Round(KeyQTip.back * s), KeyQTipNearTip())
+}
+KeyQTipNearTip() => !HudStatusOn()
+KeyQTipPos(mx, my, w, h, l, t, r, b, dx, dy, back, above := false) {
+x := mx + dx, y := above ? my - back - h : my + dy
+if (x + w > r)
+x := mx - back - w
+if (above && y < t)
+y := my + dy
+if (y + h > b)
+y := my - back - h
+return [Max(l, Min(x, r - w)), Max(t, Min(y, b - h))]
+}
+KeyQTipMoveTo(p) {
+DllCall("SetWindowPos", "Ptr", KeyQTip.gui.Hwnd, "Ptr", -1, "Int", p[1], "Int", p[2], "Int", 0, "Int", 0, "UInt", 0x211)
 }
 class KeyTbl {
 static bind   := Map()
@@ -5996,6 +6132,7 @@ return 0
 class UiCol {
 static HudClickBar  := "9575CD"
 static HudPrevLabel := "FFD54F"
+static QTipText     := "FFD54F"
 static HudPrevValue := "7A8089"
 static HudBg        := "16181B"
 static HudLabel     := "86A9C1"
@@ -6489,6 +6626,8 @@ c.color := UiCol.HudPrevValue
 HudEmptyGray(r.cells)
 rows.Push(r)
 endT := OneLineText(CurrentContractEnd)
+if RegExMatch(endT, "^[-\s]+$")
+endT := ""
 showPhone := (kind == "실사용자" || HudPhoneShow(CurrentCsmsPhone, CurrentPhoneNumber))
 r := { label: "CSMS", filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind) || (showPhone && HudAnyVal(CurrentCsmsPhone)) }
 r.cells := [{ t: csmsT, copy: OneLineText(CurrentCsmsName), name: "CSMS 이름", color: csmsColor }]
@@ -6496,15 +6635,13 @@ if (showPhone)
 r.cells.Push({ t: cPhoneT, copy: OneLineText(CurrentCsmsPhone), name: "계약자 전화번호", color: HudPhonesDiffer(CurrentCsmsPhone, CurrentPhoneNumber) ? yellow : "" })
 r.cells.Push({ t: kindT, copy: kind, name: "CSMS 구분" })
 if (endT != "")
-r.cells.Push({ t: "종료 " endT, copy: endT, name: "계약종료일" })
+r.cells.Push({ t: endT, copy: endT, name: "계약종료일" })
 r.text := HudCellsJoin(r.cells)
 HudEmptyGray(r.cells)
 rows.Push(r)
 r := { label: "주소", text: addrT, filled: HudAnyVal(CurrentCsmsAddr), cells: [{ t: addrT, copy: OneLineText(CurrentCsmsAddr), name: "주소" }] }
 HudEmptyGray(r.cells)
 rows.Push(r)
-if (KeyQ.list.Length)
-rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F", labelBold: true })
 return rows
 }
 HudEmptyGray(cells) {
@@ -6996,7 +7133,7 @@ return ""
 mem[label] := st
 return ok ? "HUD  줄바꿈 (" label " 줄 " lines "줄)" : "HUD  글 너비 못 잼 (" label " 줄 - 한 칸에 기본색으로)"
 }
-HudTextH(ctrl, text, w) {
+HudTextH(ctrl, text, w, pt := 0) {
 global HudFontNow
 scale := A_ScreenDPI / 96
 h := 0
@@ -7012,7 +7149,7 @@ if (old)
 DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
 DllCall("ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
 }
-return (h > 0) ? Ceil(h / scale) : Round(18 * HudFontNow / 10)
+return (h > 0) ? Ceil(h / scale) : Round(18 * (pt ? pt : HudFontNow) / 10)
 }
 HudTextW(ctrl, text) {
 scale := A_ScreenDPI / 96
@@ -7041,6 +7178,7 @@ want := (!HudPaused && !HudOff)
 if (HudGui == "") {
 if (want)
 CreateHudGui()
+try KeyQTipUpdate()
 return
 }
 if (want) {
@@ -7056,6 +7194,7 @@ SaveHudPosition()
 HudHiddenByUser := true
 HudGui.Hide()
 }
+try KeyQTipUpdate()
 }
 HudKeyIdle(hk := "") => (!KeyQueueCapturing() && !PopupManager.IsOpen && !KeyHeldQ((hk != "") ? hk : KeyTbl.bind["HUD"]))
 HudUserToggle(key := "") {

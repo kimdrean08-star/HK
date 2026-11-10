@@ -95,6 +95,37 @@ d14 := HudDims(14, 100)
 Check("7) 점검 F3: HudLayout 길 오류 -> 바탕 안내를 1번 툴팁으로 · 고장 표시 · HUD 줄 3개는 그림 · 높이에 상태 줄 몫 없음",
     (Tips.Length ? Tips[1] : "") "|" HudStat.broken "|" HudRowCtrls.Length "|" HudCellMap.Length "|" (hL == HudTotalH(14, [rl := HudTextH(HudRowCtrls[1][2], "-", 500), rl, rl]) ? 1 : 0) "|" (InStr(LogLines.Length ? LogLines[LogLines.Length] : "", "HUD  상태 줄 그리기 오류: ") ? 1 : 0)
     , "1:📞 [F1] 콜대기 중 (F1: 기록 / Esc 두 번: 취소)|1|3|3|1|1")
+; 8) 0.11.0 점검 hd-3: 선입력 표시 창 - 숨은 창으로 실제 KeyQTipMake·KeyQTipSize·KeyQTipMoveTo (화면에 안 뜸)
+;  - KeyQTipMake는 Show('Hide') · KeyQTipSize는 크기만 · 크기 적용은 Show('Hide w h') · KeyQTipMoveTo는 보이게 하는 깃발(SWP_SHOWWINDOW) 없는 SetWindowPos
+;  - 보이게 하는 KeyQTipDraw(Show … NA)는 돌리지 않음 (창이 사용자 화면에 뜸 - 그 줄은 t10 16절 원본 글 확인)
+Bits(v, m) => (v & m) ? 1 : 0
+qg := KeyQTipMake()
+ex := DllCall("GetWindowLongPtr", "Ptr", qg.Hwnd, "Int", -20, "Ptr"), st := DllCall("GetWindowLongPtr", "Ptr", qg.Hwnd, "Int", -16, "Ptr")
+Check("8) 점검 hd-3: KeyQTipMake 숨은 창 - 안 보임 · 마우스 통과 0x20·활성 안 됨 0x08000000·반투명 0x80000·늘 위 0x8·작업 표시줄 없음 0x80·테두리 0x800000 · 주인 창 · 테두리 몫 > 0 · 두 번 불러도 같은 창"
+    , DllCall("IsWindowVisible", "Ptr", qg.Hwnd) "|" Bits(ex, 0x20) Bits(ex, 0x08000000) Bits(ex, 0x80000) Bits(ex, 0x8) Bits(ex, 0x80) Bits(st, 0x800000) "|" (DllCall("GetWindow", "Ptr", qg.Hwnd, "UInt", 4, "Ptr") ? 1 : 0) "|" ((KeyQTip.bw > 0 && KeyQTip.bh > 0) ? 1 : 0) "|" ((KeyQTipMake() == qg) ? 1 : 0)
+    , "0|111111|1|1|1")
+qt := "⏳ 선입력  F2 → F4 → F3", sc := A_ScreenDPI / 96
+sz := KeyQTipSize(qt)
+tw := HudTextW(KeyQTip.txt, qt), th := HudTextH(KeyQTip.txt, "-", 2000)
+Check("  KeyQTipSize: 글 칸 글 · 잰 너비 > 0 · 안쪽 = 잰 너비 + 4 + 여백 8 x 2 / 한 줄 높이 + 여백 3 x 2 · 바깥 = 배율 곱 + 테두리 몫 · 숨은 채"
+    , (KeyQTip.txt.Value == qt ? 1 : 0) "|" (tw > 0 ? 1 : 0) "|" ((sz[1] == tw + 4 + 16 && sz[2] == th + 6) ? 1 : 0) "|" ((KeyQTip.w == Round(sz[1] * sc) + KeyQTip.bw && KeyQTip.h == Round(sz[2] * sc) + KeyQTip.bh) ? 1 : 0) "|" DllCall("IsWindowVisible", "Ptr", qg.Hwnd)
+    , "1|1|1|1|0")
+qg.Show("Hide w" sz[1] " h" sz[2])   ; (KeyQTipDraw의 Show와 같은 크기 - 숨은 채)
+WinGetPos(, , &qw, &qh, qg.Hwnd)
+Check("  창 바깥 크기 = KeyQTip.w·h (자리 계산이 쓰는 크기 - 1px 안)", ((Abs(qw - KeyQTip.w) <= 1 && Abs(qh - KeyQTip.h) <= 1) ? 1 : 0) "|" DllCall("IsWindowVisible", "Ptr", qg.Hwnd), "1|0")
+KeyQTipMoveTo([-3200, -3100])
+WinGetPos(&qx, &qy, &qw2, &qh2, qg.Hwnd)
+ex2 := DllCall("GetWindowLongPtr", "Ptr", qg.Hwnd, "Int", -20, "Ptr")
+Check("  KeyQTipMoveTo: 숨은 창을 옮겨도 안 보임 · 그 자리 · 크기 그대로 · 늘 위 그대로", DllCall("IsWindowVisible", "Ptr", qg.Hwnd) "|" qx "," qy "|" ((qw2 == qw && qh2 == qh) ? 1 : 0) "|" Bits(ex2, 0x8), "0|-3200,-3100|1|1")
+; 점검 g-1: 높이를 못 재면(없어진 창 - GetDC 실패) 표시 글자 12로 어림 (예전: HUD 글자 HudFontNow)
+gx := Gui(), deadHwnd := gx.Hwnd
+gx.Destroy()
+Check("  점검 g-1: 높이를 못 잼 -> 표시 글자 12로 어림 22 / pt 없이(HUD 칸)는 HUD 글자 14로 25 (그대로)", HudTextH({ Hwnd: deadHwnd }, "-", 2000, KeyQTip.pt) "|" HudTextH({ Hwnd: deadHwnd }, "-", 2000), "22|25")
+qg.Destroy(), KeyQTip.gui := ""
+; 점검 qt-1: 상태 줄 그리기 오류(HudStat.broken)로 안내가 마우스 옆 툴팁으로 뜨는 길 -> 선입력 표시는 커서 위로 (KeyQTipNearTip = !HudStatusOn)
+n1 := KeyQTipNearTip() ? 1 : 0
+HudStat.broken := false
+Check("  점검 qt-1: 상태 줄 고장(툴팁 길) -> 커서 위로 / 상태 줄 정상 -> 보통 자리", n1 "|" (KeyQTipNearTip() ? 1 : 0), "1|0")
 HudGui.Destroy()
 Out((Fails == 0) ? "t13_status: 통과 " Passes " / 실패 0" : "t13_status: 통과 " Passes " / 실패 " Fails)
 ExitApp(Fails ? 1 : 0)

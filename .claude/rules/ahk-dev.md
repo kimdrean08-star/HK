@@ -46,6 +46,7 @@ if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
   - 맨 앞에 `#NoTrayIcon`, `#Warn All, Off`, 오류를 출력하고 끝내는 `OnError`를 넣습니다.
   - 실행 전 `/validate`, 실행 때 시간 제한.
   - 창(GUI)을 띄우지 않습니다. uia_test.ahk를 그대로 실행하면 창이 뜹니다.
+  - AutoHotkey64.exe를 스크립트 경로 없이(판 확인용 포함) 부르지 않습니다. 2026-11-10 점검 에이전트가 Git Bash에서 `"/c/Program Files/AutoHotkey/v2/AutoHotkey64.exe"`만 불러 사용자 화면에 'Script file not found' 창이 떴습니다. 판은 `(Get-Item …\AutoHotkey64.exe).VersionInfo`로 읽습니다.
 
 ## AHK v2 함정
 

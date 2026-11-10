@@ -6,7 +6,8 @@ ErrOut(e, mode) {
     ExitApp(2)
 }
 #Requires AutoHotkey v2.0
-; [7.7.0 조작키 선입력 흉내 실행] make_t10.ps1이 실제 실행 파일에서 뗀 블록(t10_blocks.ahk)으로 담기·꺼내기·취소·HUD 줄을 돌려 봄
+; [7.7.0 조작키 선입력 흉내 실행] make_t10.ps1이 실제 실행 파일에서 뗀 블록(t10_blocks.ahk)으로 담기·꺼내기·취소·마우스 옆 선입력 표시를 돌려 봄
+;  - 0.11.0: 예전 HUD '선입력' 줄 대신 마우스 옆 표시 (KeyQTip - 창·커서·옮기기는 아래 가짜, 숨은 창으로 돌리는 시험은 t13 8절)
 ;  - 창·키·타이머 없음: 키 상태(FakeGetKeyState)·타이머(FakeSetTimer)는 가짜 / 꺼내기 타이머는 시험 본문이 KeyQueueTick()을 직접 부름
 ;  - 팝업은 실제 PopupManager.HandleKey·Close·Cancel (Show 대신 OpenPopup이 ActiveId·KeyMap을 직접 넣음 - 창을 만들지 않음)
 ;  - 작업은 가짜 (BeginTask -> 실제 EndMacro) / F1~F4 작업 함수는 부른 것만 적음 (GlobalHooks로 팝업을 띄우는 흉내)
@@ -17,7 +18,7 @@ global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroSte
 global RecommendWatchActive := false, F2RecMenuPending := false, RecommendWaitSec := 20
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := false
 global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentBirthDate := "", CurrentContractEnd := ""   ; (0.0.1 계약자 전화번호 / 0.4.0 HUD CSMS 줄 생년월일 -> 0.10.0 계약종료일)
-global LogLines := [], TipLines := [], HudN := 0, HudSeen := [], Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
+global LogLines := [], TipLines := [], HudN := 0, Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
 global LogHook := 0, GlobalHooks := Map()
 global PressAt := 0   ; 7.7.1 같은 키 짧게 두 번 시험: 다음 누름의 '누른 때' (0이면 A_TickCount)
 KeyPressTick() => (PressAt ? PressAt : A_TickCount)   ; (실제는 GetMessageTime - 시험은 값을 정해 넣음)
@@ -36,11 +37,41 @@ Tip(msg, ms := 2000, bg := "", mem := true) {   ; (0.6.0 T1: 셋째 인자 바�
     TipLines.Push(msg)
 }
 LogRelease() => 0
-UpdateHud() {   ; 실제 UpdateHud 대신: 부른 수 + 그때 HUD 줄 (4번째 줄 '라벨:값' / 없으면 '-')
-    global HudN, HudSeen
+UpdateHud() {   ; 실제 UpdateHud 대신: 부른 수만 (0.11.0: 선입력은 UpdateHud를 부르지 않음 - 마우스 옆 표시 KeyQTipUpdate, 아래 가짜)
+    global HudN
     HudN++
-    rows := HudRows()
-    HudSeen.Push(rows.Length >= 4 ? rows[4].label ":" rows[4].text : "-")
+}
+; 0.11.0 마우스 옆 선입력 표시 (실제 KeyQTipUpdate·Show·Hide·Follow·At·Pos + 창·커서·옮기기·작업 영역 가짜 - 창 없음)
+global HudPaused := false, HudOff := false   ; HUD 숨김 (F8 일시정지·F7 끔 - KeyQTipUpdate가 봄)
+global QTipDraws := [], QTipMoves := [], QTipFail := false, QTipCur := { ok: true, x: 500, y: 400 }
+KeyQTipDraw(text) {   ; 그리기 가짜: 실제처럼 커서를 읽고 그린 글만 적음 (QTipFail 참 = 그리다 오류)
+    global QTipDraws, QTipFail
+    if (QTipFail)
+        throw Error("시험 오류")
+    KeyQTipCursor()
+    QTipDraws.Push(text)
+}
+KeyQTipCursor() {     ; 커서 읽기 가짜 (QTipCur.ok 거짓 = 못 읽음 - 보안 화면 등)
+    global QTipCur
+    if (!QTipCur.ok)
+        return false
+    KeyQTip.mx := QTipCur.x, KeyQTip.my := QTipCur.y
+    return true
+}
+KeyQTipMoveTo(p) {    ; 옮기기 가짜: 자리만 적음
+    global QTipMoves
+    QTipMoves.Push(p[1] "," p[2])
+}
+HudMonitorWorkArea(x, y) => [0, 0, 1920, 1040]   ; 작업 영역 가짜 (1920x1080 - 작업 표시줄 40)
+global QTipNear := false
+KeyQTipNearTip() => QTipNear   ; 점검 qt-1 '툴팁 길인지' 가짜 (실제는 !HudStatusOn() - 참이면 커서 위로)
+QTipNow() => (KeyQTip.shown != "") ? KeyQTip.shown : "-"   ; 지금 보이는 선입력 표시 글 (숨음 '-')
+TimerLast(name) {     ; 그 함수의 마지막 타이머 기록 ('KeyQTipFollow:50' 꼴 - 다른 타이머가 뒤에 와도)
+    global Timers
+    Loop Timers.Length
+        if (InStr(Timers[Timers.Length - A_Index + 1], name ":") == 1)
+            return Timers[Timers.Length - A_Index + 1]
+    return ""
 }
 FakeGetKeyState(k, mode := "") => (KeysDown.Has(k) && KeysDown[k])
 FakeKeyWait(k, opt := "") {   ; (반환: KeyWaitRet - 1 = 뗌 / 0 = 한도 넘김 - 0.0.1 점검)
@@ -121,8 +152,10 @@ Reset() {
     KeyQ.list := [], KeyQ.held := Map(), KeyQ.expect := "", KeyQ.endTick := 0, KeyQ.starting := 0, KeyQ.errHold := false, KeyQ.dupMs := 0   ; (같은 키 짧게 두 번은 18절에서만 켬)
     PopupManager.Close(), PopupManager.BusyCount := 0, PopupManager.ActionKey := ""
     IsMacroRunning := false, IsConfirming := false, MacroName := "", RecommendWatchActive := false, F2RecMenuPending := false
-    LogLines := [], TipLines := [], HudN := 0, HudSeen := [], Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
+    LogLines := [], TipLines := [], HudN := 0, Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
     LogHook := 0, GlobalHooks := Map()
+    KeyQTip.shown := "", KeyQTip.broken := false, KeyQTip.mx := "", KeyQTip.my := "", HudPaused := false, HudOff := false   ; 0.11.0 선입력 표시
+    QTipDraws := [], QTipMoves := [], QTipFail := false, QTipCur := { ok: true, x: 500, y: 400 }, QTipNear := false
     KeysSet(KeysDefaultBind())   ; 0.10.0 단축키 표를 기본값으로 (20절이 바꿈)
 }
 LastLog() => LogLines.Length ? LogLines[LogLines.Length] : ""
@@ -150,7 +183,7 @@ Check(name, got, want) {
 }
 
 ; ---------- 1) 담기 ----------
-Out("1) 담기 - 작업 중 누름 / 자동 반복은 한 번 / 뗀 뒤 새로 누름 / HUD 줄")
+Out("1) 담기 - 작업 중 누름 / 자동 반복은 한 번 / 뗀 뒤 새로 누름 / 선입력 표시 (0.11.0 - HUD 줄은 3개 그대로)")
 Reset()
 KeysDown["F2"] := true
 FKeyDown("F2")
@@ -165,7 +198,7 @@ KeysDown["F1"] := true
 FKeyDown("F1")
 Check("작업 중 F1 -> 담음", KeyQueueText(), "F1")
 Check("  로그 'KEY  담음' (키 이름만)", LastLog(), "KEY  담음 F1 (줄: F1)")
-Check("  HUD '선입력' 줄 생김", HudSeen.Length ? HudSeen[HudSeen.Length] : "", "선입력:F1")
+Check("  0.11.0 마우스 옆 선입력 표시 생김 (예전 HUD '선입력' 줄) · 따라다니기 타이머 켬 50ms", QTipNow() "|" TimerLast("KeyQTipFollow"), "⏳ 선입력  F1|KeyQTipFollow:50")
 Check("  꺼내기 타이머 켬 (50ms)", Timers[Timers.Length], "KeyQueueTick:50")
 FKeyDown("F1")
 Check("F1 자동 반복 -> 한 번으로 셈", KeyQueueText(), "F1")
@@ -173,11 +206,11 @@ KeysDown["F1"] := false, KeyQueueHeldTick()
 Press("F1"), Press("F9"), Press("F4")
 Check("뗀 뒤 새로 누른 F1·작업 중 F9(예전엔 버림)·F4 -> 누른 순서대로", KeyQueueText(), "F1 → F1 → F9 → F4")
 r := HudRows()
-Check("HudRows 4줄: '선입력' · 'F1 → F1 → F9 → F4' · 라벨 노랑 · 값 있음", r.Length "|" r[4].label "|" r[4].text "|" r[4].labelColor "|" r[4].filled, "4|선입력|F1 → F1 → F9 → F4|FFD54F|1")
+Check("0.11.0 HudRows는 남은 키가 있어도 3줄 (선입력 줄 없음 - HUD 높이 그대로) · 표시 글 'F1 → F1 → F9 → F4' · 담을 때마다 다시 그림 (4번)", r.Length "|" QTipNow() "|" QTipDraws.Length "|" HudN, "3|⏳ 선입력  F1 → F1 → F9 → F4|4|0")
 KeyQueueCancel("시험")
-Check("취소 -> HudRows 3줄 (선입력 줄 사라짐)", HudRows().Length "|" HudSeen[HudSeen.Length], "3|-")
+Check("취소 -> 선입력 표시 숨김 · 따라다니기 타이머 끔", QTipNow() "|" TimerLast("KeyQTipFollow"), "-|KeyQTipFollow:0")
 Check("  취소 툴팁·로그 이유와 버린 키", TipLines[TipLines.Length] "|" LastLog(), "❌ 선입력 취소|KEY  선입력 취소 - 시험 (버린 키: F1 → F1 → F9 → F4)")
-Check("  꺼내기 타이머 끔", Timers[Timers.Length], "KeyQueueTick:0")
+Check("  꺼내기 타이머 끔", TimerLast("KeyQueueTick"), "KeyQueueTick:0")
 Check("남은 키 없을 때 취소 -> 아무것도 안 함 (로그·툴팁 없음)", (n := LogLines.Length, t := TipLines.Length, KeyQueueCancel("없음"), (LogLines.Length - n) "|" (TipLines.Length - t)), "0|0")
 
 ; ---------- 2) 담는 때 ----------
@@ -227,9 +260,9 @@ PopupManager.HeldKeys := Map("F1", true)   ; 증상 팝업이 뜰 때 F1을 누�
 KeyQueueTick()
 Check("꺼내기 -> 증상 팝업 [F1] (팝업 HeldKeys를 거치지 않음)", CallsText() "|" KeyQueueText(), "증상:F1|F3")
 Check("  로그 'KEY  꺼냄 F1 -> 증상 팝업 (남은 키: F3)'", LastLog(), "KEY  꺼냄 F1 -> 증상 팝업 (남은 키: F3)")
-Check("  HUD 줄 'F3'", HudSeen[HudSeen.Length], "선입력:F3")
+Check("  선입력 표시 'F3' (꺼낸 뒤 남은 키)", QTipNow(), "⏳ 선입력  F3")
 KeyQueueTick()
-Check("팝업이 닫히고 기다릴 창 없음 -> F3 작업으로", CallsText() "|" KeyQ.list.Length "|" HudSeen[HudSeen.Length], "증상:F1 | F3 작업|0|-")
+Check("팝업이 닫히고 기다릴 창 없음 -> F3 작업으로 · 다 썼으면 표시 숨김", CallsText() "|" KeyQ.list.Length "|" QTipNow(), "증상:F1 | F3 작업|0|-")
 KeyQueueTick()
 Check("줄이 비면 타이머 스스로 끔", Timers[Timers.Length], "KeyQueueTick:0")
 
@@ -273,7 +306,7 @@ RecommendWatchActive := false   ; 감시가 한도(추천대기초)에 닿아 �
 KeyQ.endTick := A_TickCount - 25000
 KeyQueueTick()
 Check("감시가 끝났는데 메뉴 없음 -> 취소 (툴팁·이유)", KeyQ.list.Length "|" TipLines[TipLines.Length] "|" LastLog(), "0|❌ 선입력 취소|KEY  선입력 취소 - 추천 메뉴가 안 뜸 (추천대기초 20초) (버린 키: F1)")
-Check("  HUD 줄 사라짐", HudSeen[HudSeen.Length], "-")
+Check("  선입력 표시 사라짐", QTipNow(), "-")
 Reset()
 BeginTask("F2 상담입력 2부"), Press("F1"), F2RecMenuPending := true   ; 저장 확인 때 추천 창이 이미 떠 있음 (작업 정리 뒤 메뉴)
 EndMacro("완료")
@@ -360,7 +393,7 @@ KeyQueueTick()
 Check("Busy 끝 -> F1 작업으로", CallsText(), "F1 작업")
 
 ; ---------- 12) 넣기 직전 창이 바뀜 ----------
-Out("12) 로그·HUD를 고치는 사이 팝업이 바뀜 -> 넣지 않고 취소")
+Out("12) 로그·선입력 표시를 고치는 사이 팝업이 바뀜 -> 넣지 않고 취소")
 Reset()
 BeginTask("F2 상담입력 1부"), Press("F1")
 OpenPopup("symptom", Map("F1", Pick("증상", "F1")))
@@ -534,7 +567,7 @@ KeyQueueTick()                       ; 줄 빔 -> 타이머 끔
 Check("누른 순서대로 들어감", CallsText(), "F2 작업 | 증상:F1 | 추천:F1 | 이력셋:F4 | F3 작업 | 발송:F3")
 Check("  꺼냄 로그 5줄·취소 없음", (n := 0, StrReplace(KeyLogs(), "KEY  꺼냄", "", , &n), n) "|" InStr(KeyLogs(), "취소"), "5|0")
 Check("  꺼냄 로그 차례 (팝업 이름·키 이름만)", RegExReplace(KeyLogs(), "KEY  담음[^/]*/ ", ""), "KEY  꺼냄 F1 -> 증상 팝업 (남은 키: F1 → F4 → F3 → F3) / KEY  꺼냄 F1 -> 추천 팝업 (남은 키: F4 → F3 → F3) / KEY  꺼냄 F4 -> 이력셋 팝업 (남은 키: F3 → F3) / KEY  꺼냄 F3 -> F3 작업 (남은 키: F3) / KEY  꺼냄 F3 -> 발송 팝업")
-Check("  끝: 줄 빔·HUD 줄 사라짐·타이머 끔", KeyQ.list.Length "|" HudSeen[HudSeen.Length] "|" Timers[Timers.Length], "0|-|KeyQueueTick:0")
+Check("  끝: 줄 빔·선입력 표시 사라짐·타이머 끔 (꺼내기·따라다니기)", KeyQ.list.Length "|" QTipNow() "|" TimerLast("KeyQueueTick") "|" TimerLast("KeyQTipFollow"), "0|-|KeyQueueTick:0|KeyQTipFollow:0")
 
 ; ---------- 17) 7.7.0 점검 고침 ----------
 Out("17) 점검 고침 - 넣는 중 틈(cap2·cap4) / 수식키(cap3) / 뗌(cap5) / 팝업에 없는 키(deq2) / 작업 끝 취소 툴팁(deq8)")
@@ -758,6 +791,18 @@ Check("설정 확인창 함수 없음 (0.6.0 - 경고는 로그만)", (!InStr(sr
 f2 := Body("ProcessStep3_Salesforce(mode := `"`") {")   ; (0.2.0: mode 인자)
 Check("계약번호 확인창 -> 띄우기 전에 취소", (InStr(f2, "KeyQueueCancel(`"계약번호 확인창`")") && InStr(f2, "KeyQueueCancel(`"계약번호 확인창`")") < InStr(f2, "answer := MsgBox(")) ? 1 : 0, 1)
 Check("UpdateHud는 Critical로 감싸고 되돌림", (InStr(Body("UpdateHud() {"), "Critical`n") && InStr(Body("UpdateHud() {"), "Critical(prevCrit)")) ? 1 : 0, 1)
+Check("0.11.0 줄이 바뀌는 곳(담기·취소·꺼내기·꺼내기 오류)은 UpdateHud 대신 KeyQTipUpdate / HudRows에 선입력 줄 없음 / KeyQTipUpdate도 Critical로 감싸고 되돌림"
+    , (InStr(Body("KeyQueueTake(k) {"), "KeyQTipUpdate()") && !InStr(Body("KeyQueueTake(k) {"), "UpdateHud()") && InStr(Body("KeyQueueCancel(why, showTip := true) {"), "KeyQTipUpdate()") && !InStr(Body("KeyQueueCancel(why, showTip := true) {"), "UpdateHud()")
+    && InStr(Body("KeyQueueNext(&popId) {"), "KeyQTipUpdate()") && !InStr(Body("KeyQueueNext(&popId) {"), "UpdateHud()") && InStr(Body("KeyQueueTick() {"), "try KeyQTipUpdate()") && !InStr(Body("KeyQueueTick() {"), "UpdateHud()")
+    && !InStr(Body("HudRows() {"), "KeyQ.") && !InStr(Body("HudRows() {"), "label: `"선입력`"") && InStr(Body("KeyQTipUpdate() {"), "Critical`n") && InStr(Body("KeyQTipUpdate() {"), "Critical(prevCrit)")) ? 1 : 0, 1)
+hva := Body("HudVisibleApply() {")
+Check("0.11.0 HUD 보임이 바뀌면(HudVisibleApply - F7·F8) 선입력 표시도 함께 (HUD 없음 갈래·보임/숨김 갈래 끝 두 곳)", (n := 0, StrReplace(hva, "try KeyQTipUpdate()", "", , &n), n), 2)
+qtm := Body("KeyQTipMake() {"), qtd := Body("KeyQTipDraw(text) {")
+;  - 점검 hd-3: 창 옵션(마우스 통과·활성 안 됨·반투명·늘 위)·크기·옮기기는 t13 8절이 숨은 창으로 실제로 봄 -> 여기는 보이게 하는 KeyQTipDraw(창이 떠서 시험에서 못 돌림)의 글만
+Check("0.11.0 선입력 표시 그리기(KeyQTipDraw - 시험에서 돌리지 않는 유일한 함수): 크기는 KeyQTipSize · 보일 때 NA · 맨 위로 KeyQTipMoveTo / 옮기기는 보이게 하는 깃발 없는 SetWindowPos 0x211 (WinMove 안 씀)"
+    , (InStr(qtd, "sz := KeyQTipSize(text)") && InStr(qtd, " NA`")") && InStr(qtd, "KeyQTipMoveTo(p)")
+    && InStr(Body("KeyQTipMoveTo(p) {"), "DllCall(`"SetWindowPos`"") && InStr(Body("KeyQTipMoveTo(p) {"), "`"UInt`", 0x211)") && !InStr(src, "WinMove(KeyQTip") && !InStr(Body("KeyQTipFollow() {"), "WinMove(")) ? 1 : 0, 1)
+Check("  색: 바탕 HUD 바탕(16181B) · 글 노랑 굵게(FFD54F - 예전 선입력 줄 이름표) · 맑은 고딕 12", UiCol.HudBg "|" UiCol.QTipText "|" KeyQTip.pt "|" (InStr(qtm, "g.SetFont(`"s`" KeyQTip.pt `" bold c`" UiCol.QTipText, `"Malgun Gothic`")") ? 1 : 0), "16181B|FFD54F|12|1")
 Check("HudLayout 줄 라벨 글색 (labelColor)", InStr(Body("HudLayout() {"), "row.HasOwnProp(`"labelColor`")") > 0, 1)
 
 ; 0.6.0 (사용자 2026-11-06 Q5): 통합 설정 창이 앞이면 팝업 밖 F1~F4 작업을 하지 않고 툴팁만 / Esc는 설정 창 [취소]만
@@ -1392,6 +1437,60 @@ KeyTbl.note := "단축키 설정이 맞지 않아 기본 키로"
 ConfigNotice.AddWarnings("설정 [옵션]", ["3번째 줄: 키_팝업1 값 'Num1'은(는) 고를 수 없는 키라 기본값 F1을(를) 씁니다"])
 Check("rk3-1 모르는 '키_마이크'·같은 줄 두 번 -> 안내 없음 (로그만) / 등록 실패·표 전체 기본값 안내는 그대로", "[" a1 "]|" a2 "|" KeyTbl.note, "[]|단축키 등록 실패 - 기본 키로|단축키 설정이 맞지 않아 기본 키로")
 KeyTbl.note := ""
+Reset()
+
+; ---------- 23) 0.11.0 마우스 옆 선입력 표시 ----------
+Out("23) 0.11.0 마우스 옆 선입력 표시 (사용자 2026-11-10) - 보일 글·자리(순수 함수)·보임/숨김·글 같으면 다시 안 그림·HUD 숨김(F7·F8)·따라다니기·오류")
+Check("KeyQTipWant: 키 있음·HUD 보임 -> '⏳ 선입력  …' / 키 없음 -> 숨김 / HUD 숨김 -> 숨김", KeyQTipWant(2, false, "F2 → F4") "|" KeyQTipWant(0, false, "") "|" KeyQTipWant(1, true, "F2"), "⏳ 선입력  F2 → F4||")
+QP(mx, my, w := 200, h := 30, l := 0, t := 0, r := 1920, b := 1040) => (p := KeyQTipPos(mx, my, w, h, l, t, r, b, 16, 20, 6), p[1] "," p[2])
+Check("KeyQTipPos (영역 0,0~1920,1040 · 창 200x30 · 떨어짐 16·20·접을 때 6): 보통 오른쪽 아래 / 오른쪽 끝 -> 커서 왼쪽 / 아래 끝 -> 커서 위 / 오른쪽 아래 구석 -> 왼쪽 위 / 끝에 딱 맞음은 그대로"
+    , QP(500, 400) " " QP(1800, 400) " " QP(500, 1030) " " QP(1900, 1035) " " QP(1704, 990), "516,420 1594,420 516,994 1694,999 1720,1010")
+Check("  왼쪽 모니터(음수 자리 -1920~0) 오른쪽 끝 -> 그 모니터 안 커서 왼쪽 / 창이 영역보다 넓음 -> 왼쪽 끝 맞춤 / 영역 위·왼쪽 밖 커서 -> 영역 안으로"
+    , QP(-100, 400, , , -1920, 0, 0, 1040) " " QP(500, 400, 3000) " " QP(-50, -40), "-306,420 0,420 0,0")
+QA(mx, my) => (p := KeyQTipPos(mx, my, 200, 30, 0, 0, 1920, 1040, 16, 20, 6, true), p[1] "," p[2])
+Check("점검 qt-1 툴팁 길(above): 커서 오른쪽 위 (툴팁은 오른쪽 아래) / 위 끝 넘음 -> 오른쪽 아래 / 오른쪽 끝 -> 커서 왼쪽 위", QA(500, 400) " " QA(500, 20) " " QA(1800, 400), "516,364 516,40 1594,364")
+; 보임·숨김·다시 그림
+Reset(), BeginTask("F2 상담입력 1부")
+Press("F2")
+d1 := QTipDraws.Length
+KeyQTipUpdate(), KeyQTipUpdate()
+Check("담음 -> 한 번 그림 · 같은 글로 다시 맞추면 다시 안 그림 (깜박임 없음)", d1 "|" QTipDraws.Length "|" QTipNow(), "1|1|⏳ 선입력  F2")
+Press("F4")
+Check("  키가 더해짐 -> 바로 새 글로", QTipDraws.Length "|" QTipDraws[QTipDraws.Length], "2|⏳ 선입력  F2 → F4")
+HudOff := true, KeyQTipUpdate()
+Check("HUD 숨김(F7 끔 HudOff) -> 표시도 숨김 · 따라다니기 타이머 끔 · 남은 키는 그대로", QTipNow() "|" TimerLast("KeyQTipFollow") "|" KeyQueueText(), "-|KeyQTipFollow:0|F2 → F4")
+Press("F3")
+Check("  숨은 동안 키가 더해져도 안 그림", QTipDraws.Length "|" QTipNow(), "2|-")
+HudOff := false, KeyQTipUpdate()
+Check("HUD 다시 켬 -> 지금 남은 키로 다시 보임 · 타이머 켬", QTipNow() "|" QTipDraws.Length "|" TimerLast("KeyQTipFollow"), "⏳ 선입력  F2 → F4 → F3|3|KeyQTipFollow:50")
+HudPaused := true, KeyQTipUpdate()
+hp := QTipNow()
+HudPaused := false, KeyQTipUpdate()
+Check("F8 일시정지 숨김(HudPaused)도 같음 -> 숨김 / 풀면 다시 보임", hp "|" QTipNow(), "-|⏳ 선입력  F2 → F4 → F3")
+; 따라다니기 (커서 500,400에서 그림 - KeyQTipDraw 가짜가 커서를 읽음)
+QTipMoves := []
+KeyQTipFollow()
+Check("따라다니기: 커서 그대로 -> 안 옮김", QTipMoves.Length, 0)
+QTipCur.x := 600
+KeyQTipFollow()
+sc := A_ScreenDPI / 96
+Check("  커서 움직임 -> 커서 오른쪽 아래로 (떨어짐 16·20 x 화면 배율)", QTipMoves.Length "|" (QTipMoves.Length ? QTipMoves[1] : ""), "1|" (600 + Round(16 * sc)) "," (400 + Round(20 * sc)))
+QTipCur.ok := false, QTipCur.x := 900
+KeyQTipFollow()
+Check("  마우스를 못 읽음(보안 화면 등) -> 마지막 자리 그대로 (안 옮김)", QTipMoves.Length "|" KeyQTip.mx, "1|600")
+QTipCur.ok := true, QTipCur.x := 700, QTipNear := true
+KeyQTipFollow()
+Check("  점검 qt-1: 작업 안내가 마우스 옆 툴팁으로 뜨는 길(상태 줄 못 씀) -> 커서 위로 옮김 (창 높이 0 - 가짜 그리기)", QTipMoves.Length "|" QTipMoves[QTipMoves.Length], "2|" (700 + Round(16 * sc)) "," (400 - Round(6 * sc)))
+QTipNear := false
+KeyQueueCancel("시험", false)
+KeyQTipFollow()
+Check("  줄 빔 -> 숨김 · 타이머 끔 · 그 뒤 틱은 안 옮김", QTipNow() "|" TimerLast("KeyQTipFollow") "|" QTipMoves.Length, "-|KeyQTipFollow:0|2")
+; 그리기 오류 -> 이 실행 동안 표시 안 함 + 로그 한 줄 (선입력 담기는 그대로)
+Reset(), BeginTask("F2 상담입력 1부"), QTipFail := true
+Press("F2")
+QTipFail := false
+Press("F4")
+Check("그리기 오류 -> 표시 안 함 · 로그 한 줄 · 그 뒤 키가 더해져도 다시 안 그림 · 선입력은 그대로", QTipNow() "|" KeyQTip.broken "|" (InStr(KeyLogs(), "KEY  선입력 표시 오류: 시험 오류 (이 실행 동안 표시 안 함)") ? 1 : 0) "|" QTipDraws.Length "|" KeyQueueText(), "-|1|1|0|F2 → F4")
 Reset()
 Out("== 합계: 통과 " Passes " / 실패 " Fails " ==")
 Out(Fails ? "실패 " Fails "건" : "모두 통과")

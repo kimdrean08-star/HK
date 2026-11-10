@@ -51,6 +51,13 @@ UpdateHud() {
     UpdateHudN += 1
     LastAnchor := IsObject(HudEdgeAnchor) ? HudEdgeAnchor.right "/" HudEdgeAnchor.minX : ""
 }
+; 0.11.0 마우스 옆 선입력 표시: 그리기·따라다니기는 가짜 (창 없음 - 실제 KeyQTipUpdate·Show·Hide가 HudVisibleApply(F7·F8)에서 불림, F7 절)
+global QTipDrawN := 0
+KeyQTipDraw(text) {
+    global QTipDrawN
+    QTipDrawN += 1
+}
+KeyQTipFollow() => 0   ; (실제 SetTimer가 50ms마다 부름 - 아무것도 안 함, 숨기면 꺼짐)
 HudKeepOnScreen(oldW := 0, oldH := 0) {
     global KeepOnScreenN
     KeepOnScreenN += 1
@@ -713,26 +720,31 @@ Check("  확인 아님 -> 이름만", HudRows()[1].text, "홍길동 | 010-1234-5
 Check("HudBirthView: 8자리 -> 생년월일 꼴 / 10자리 -> 사업자번호 3-2-5 (사업자 글자 없음) / 하이픈 섞인 원문 / 빈 값·다른 자릿수·숫자 없음 -> 없음"
     , (b := HudBirthView("19850101")).t "=" b.copy "=" b.name " / " (b := HudBirthView("1234567890")).t "=" b.copy "=" b.name " / " HudBirthView("123-45-67890").t " / " (HudBirthView("") ? 1 : 0) (HudBirthView("8501011") ? 1 : 0) (HudBirthView("abc") ? 1 : 0)
     , "1985-01-01=19850101=생년월일 / 123-45-67890=1234567890=사업자번호 / 123-45-67890 / 000")
-; 0.10.0 (사용자 2026-11-10 'HUD 생년월일이나 사업자번호 들어가는 자리에 … 계약종료일' · 'HUD에서만 빼기'): CSMS 줄 맨 끝 = '종료 ' + 계약종료일 (CurrentContractEnd)
+; 0.10.0 (사용자 2026-11-10 'HUD 생년월일이나 사업자번호 들어가는 자리에 … 계약종료일' · 'HUD에서만 빼기'): CSMS 줄 맨 끝 = 계약종료일 (CurrentContractEnd)
+;  - 0.11.0 (사용자 2026-11-10 'HUD에 종료 글자는 빼자'): 0.10.0의 앞 글자 '종료 '를 뺌 - 보이는 글 = 날짜만 (복사 값·칸 이름·툴팁 그대로)
 SetAllHud()
 CurrentContractEnd := "2027-03-31"
 r := HudRows()
-Check("0.10.0 CSMS 줄 맨 끝 계약종료일 칸 '종료 2027-03-31' (기본색 - 색 조각 뒤 글) · 칸 '계약종료일' 보이는 날짜 그대로 복사", r[2].text "|" PartsText(r[2]) "|" CellsText(r[2])
-    , "홍길동 | 010-9876-5432 | 실사용자 | 종료 2027-03-31|[홍길동]{69F0AE}[ | ][010-9876-5432]{FFD740}[ | 실사용자 | 종료 2027-03-31]|CSMS 이름=홍길동 / 계약자 전화번호=01098765432 / CSMS 구분=실사용자 / 계약종료일=2027-03-31")
+Check("0.10.0 CSMS 줄 맨 끝 계약종료일 칸 '2027-03-31' (0.11.0: '종료 ' 없이 날짜만 · 기본색 - 색 조각 뒤 글) · 칸 '계약종료일' 보이는 날짜 그대로 복사", r[2].text "|" PartsText(r[2]) "|" CellsText(r[2])
+    , "홍길동 | 010-9876-5432 | 실사용자 | 2027-03-31|[홍길동]{69F0AE}[ | ][010-9876-5432]{FFD740}[ | 실사용자 | 2027-03-31]|CSMS 이름=홍길동 / 계약자 전화번호=01098765432 / CSMS 구분=실사용자 / 계약종료일=2027-03-31")
 CurrentBirthDate := "19850101"
-Check("  생년월일이 있어도 HUD에는 안 보임 (HUD에서만 빼기 - 값·물결 메뉴 [F5] 붙일 값은 그대로)", HudRows()[2].text "|" SessionVarText("birth"), "홍길동 | 010-9876-5432 | 실사용자 | 종료 2027-03-31|19850101")
+Check("  생년월일이 있어도 HUD에는 안 보임 (HUD에서만 빼기 - 값·물결 메뉴 [F5] 붙일 값은 그대로)", HudRows()[2].text "|" SessionVarText("birth"), "홍길동 | 010-9876-5432 | 실사용자 | 2027-03-31|19850101")
 CurrentBirthDate := "123-45-67890", CurrentCsmsKind := "계약자", CurrentCsmsName := "(주)가나다", CurrentCsmsPhone := "01012345678"   ; (0.10.0: 번호를 인입번호와 같게 - 계약자 번호 칸 없음)
 r := HudRows()
 cp := HudCopyPlan([{ label: "CSMS", cells: r[2].cells }], { r: 1, c: 3 }, false)
 Check("  사업자번호 고객 + 계약자 -> 사업자번호 칸 없음 · 맨 끝 계약종료일 · 복사 '2027-03-31' · 툴팁 '📋 계약종료일 복사'", r[2].text "|" CellsText(r[2]) "|" cp.text "|" cp.tip
-    , "(주)가나다 | 계약자 | 종료 2027-03-31|CSMS 이름=(주)가나다 / CSMS 구분=계약자 / 계약종료일=2027-03-31|2027-03-31|📋 계약종료일 복사")
+    , "(주)가나다 | 계약자 | 2027-03-31|CSMS 이름=(주)가나다 / CSMS 구분=계약자 / 계약종료일=2027-03-31|2027-03-31|📋 계약종료일 복사")
 CurrentContractEnd := ""
 Check("  계약종료일 빈 값 -> 칸 없음 (0.9.0까지 생년월일이 없을 때와 같음)", HudRows()[2].text, "(주)가나다 | 계약자")
+CurrentContractEnd := "-"
+e1 := HudRows()[2].text "|" HudRows()[2].cells.Length
+CurrentContractEnd := " - -`n"
+Check("  0.11.0 점검 hd-2: 값이 '-'·빈칸뿐 -> 빈 값과 같게 칸 없음 (회색 '-' 칸을 눌러 '-'가 복사되지 않게)", e1 " / " HudRows()[2].text, "(주)가나다 | 계약자|2 / (주)가나다 | 계약자")
 CurrentContractEnd := " 2027-03-31`r`n"
-Check("  값 앞뒤 빈칸·줄바꿈 -> 한 줄로 고른 값 (OneLineText)", HudRows()[2].text "|" CellsText(HudRows()[2]), "(주)가나다 | 계약자 | 종료 2027-03-31|CSMS 이름=(주)가나다 / CSMS 구분=계약자 / 계약종료일=2027-03-31")
+Check("  값 앞뒤 빈칸·줄바꿈 -> 한 줄로 고른 값 (OneLineText)", HudRows()[2].text "|" CellsText(HudRows()[2]), "(주)가나다 | 계약자 | 2027-03-31|CSMS 이름=(주)가나다 / CSMS 구분=계약자 / 계약종료일=2027-03-31")
 CurrentContractEnd := "2027-03-31", CurrentCsmsName := "홍길동", CurrentCsmsKind := "실사용자", CurrentCsmsPhone := "01098765432"
 fb := HudFlow(HudRowUnits(HudRows()[2]), 300, FakeW10)
-Check("  좁은 칸(300)에서 계약종료일 칸이 다음 줄 맨 앞으로 (칸 단위 줄바꿈 - 0.3.0)", fb.lines "|" fb.segs[fb.segs.Length].line ":" fb.segs[fb.segs.Length].x "[" fb.segs[fb.segs.Length].t "]", "2|2:0[종료 2027-03-31]")
+Check("  좁은 칸(300)에서 계약종료일 칸이 다음 줄 맨 앞으로 (칸 단위 줄바꿈 - 0.3.0)", fb.lines "|" fb.segs[fb.segs.Length].line ":" fb.segs[fb.segs.Length].x "[" fb.segs[fb.segs.Length].t "]", "2|2:0[2027-03-31]")
 SetAllHud()
 ; 색 글자 조각 - 0.2.2 표 (사용자 2026-11-06 'CSMS 이름이 인입 이름과 같고 인입이 빨간색인 경우 CSMS도 빨간색으로' + '주황은 시인성 좋게' + '확인 안 됨 + 같음을 둘 다 초록으로')
 ;  확인+같음 빨강/빨강 · 확인+다름 빨강/노랑 FFD740 · 미확인+같음 초록 69F0AE/초록 · 미확인+다름 기본/노랑 · 한쪽 빔 인입(확인 빨강·아니면 기본)/CSMS 기본
@@ -808,7 +820,7 @@ Check("  긴 주소 (칸 하나·칸 120) -> 칸 안에서 띄어쓰기로 세 �
 flw := HudFlow([{ t: "ABCDEFGHIJ", color: "", cell: 1 }, { t: "x", color: "", cell: 2 }], 105, FakeW10)
 Check("  점검 layout-2: 칸 글이 값 칸 안(100 <= 105)이면 뒤 ' |'가 넘쳐도 쪼개지 않음 -> 다음 칸만 다음 줄", flw.lines "|" SegsText(flw), "2|1:0[ABCDEFGHIJ]#1 1:100[ | ] 2:0[x]#2")
 flw := HudFlow([{ t: "F1 → F4", color: "", cell: 0 }], 520, FakeW10)
-Check("  칸 없는 줄('선입력') -> 조각 하나 (칸 번호 0)", flw.lines "|" SegsText(flw), "1|1:0[F1 → F4]")
+Check("  칸 없는 줄 -> 조각 하나 (칸 번호 0 - 0.10.0까지 '선입력' 줄, 지금 HUD 줄은 모두 칸이 있음 · 대비 길)", flw.lines "|" SegsText(flw), "1|1:0[F1 → F4]")
 Check("  글 너비를 못 잼 -> ok 거짓 (예전 한 칸으로)", HudFlow(U3, 520, (t) => 0).ok, 0)
 ; HudSplitText: 띄어쓰기에서 / 한 낱말이 길면 글자 단위 / '(확인)'은 한 덩어리
 JoinSplit(a) {
@@ -831,8 +843,8 @@ Check("HudTotalH: 세 줄 한 줄씩 - 글자 14·8·24 / 글자 14 둘째 줄�
 ; HudRowUnits: 칸마다 (색은 칸의 color) / 칸 없는 줄은 줄 글 하나
 SetAllHud()
 CurrentArsVerified := true
-ru := HudRowUnits(HudRows()[1]), rs := HudRowUnits({ label: "선입력", text: "F1 → F4" })
-Check("HudRowUnits: 인입 줄 3칸 (이름 칸 빨강 - 0.2.2 표) / 선입력 줄 하나(칸 0)", ru.Length "|" ru[1].t "{" ru[1].color "}#" ru[1].cell "|" ru[2].t "#" ru[2].cell "{" ru[2].color "}|" rs.Length "|" rs[1].t "#" rs[1].cell
+ru := HudRowUnits(HudRows()[1]), rs := HudRowUnits({ label: "칸없음", text: "F1 → F4" })
+Check("HudRowUnits: 인입 줄 3칸 (이름 칸 빨강 - 0.2.2 표) / 칸 없는 줄 하나(칸 0 - 0.10.0까지 '선입력' 줄)", ru.Length "|" ru[1].t "{" ru[1].color "}#" ru[1].cell "|" ru[2].t "#" ru[2].cell "{" ru[2].color "}|" rs.Length "|" rs[1].t "#" rs[1].cell
     , "3|홍길동(확인){FF6B6B}#1|010-1234-5678#2{}|1|F1 → F4#0")
 SetAllHud()
 ; H3 값 있음 표시 (모든 칸 '-'인 줄만 false -> HudLayout이 회색 777777)
@@ -993,7 +1005,7 @@ SetAllHud()
 KeyQ.list := ["F1", "F4"]
 r := HudRows()
 Check("cells: 인입 줄 (이름·숫자만 번호·인입유형)", CellsText(r[1]), "인입 이름=홍길동 / 전화번호=01012345678 / 인입유형=렌탈해지")
-Check("  CSMS 줄 실사용자 (이름·계약자 전화번호 숫자만·구분) / 주소 줄 하나 / 선입력 줄 칸 없음", CellsText(r[2]) "|" CellsText(r[3]) "|" CellsText(r[4]), "CSMS 이름=홍길동 / 계약자 전화번호=01098765432 / CSMS 구분=실사용자|주소=서울 강남구 테헤란로 1 A동 101호|(칸 없음)")
+Check("  CSMS 줄 실사용자 (이름·계약자 전화번호 숫자만·구분) / 주소 줄 하나 / 0.11.0: 남은 선입력 키가 있어도 줄 3개 (선입력 줄 없음 - 마우스 옆 표시)", CellsText(r[2]) "|" CellsText(r[3]) "|" r.Length, "CSMS 이름=홍길동 / 계약자 전화번호=01098765432 / CSMS 구분=실사용자|주소=서울 강남구 테헤란로 1 A동 101호|3")
 Check("  칸 글을 ' | '로 이으면 줄 글과 같음 (세 줄)", (CellsJoin(r[1]) == r[1].text) (CellsJoin(r[2]) == r[2].text) (CellsJoin(r[3]) == r[3].text), "111")
 KeyQ.list := []
 CurrentArsVerified := true, CurrentCsmsKind := "계약자", CurrentCsmsName := "김철수", csmsPhoneKeep := CurrentCsmsPhone, CurrentCsmsPhone := CurrentPhoneNumber   ; (0.10.0: 번호를 인입번호와 같게 - 계약자 번호 칸 없음)
@@ -1013,12 +1025,12 @@ MapEntry(row, top, valW, lineH := 25) {
 }
 SetAll()
 r := HudRows()
-m := [MapEntry(r[1], 8, 520), MapEntry(r[2], 36, 520), MapEntry(r[3], 64, 520), MapEntry({ label: "선입력", text: "F1" }, 117, 520)]
-Check("HudCellRects: 인입 줄 ('홍길동' 0~30 · ' | ' 가운데 45 · 번호 ~190 · ' | ' 가운데 205 · 끝 칸은 값 칸 끝 520) · 주소 줄 한 칸 전체 · 선입력 줄 없음"
+m := [MapEntry(r[1], 8, 520), MapEntry(r[2], 36, 520), MapEntry(r[3], 64, 520), MapEntry({ label: "칸없음", text: "F1" }, 117, 520)]   ; (넷째 = 칸 없는 줄 - 0.10.0까지 '선입력' 줄, 대비 길)
+Check("HudCellRects: 인입 줄 ('홍길동' 0~30 · ' | ' 가운데 45 · 번호 ~190 · ' | ' 가운데 205 · 끝 칸은 값 칸 끝 520) · 주소 줄 한 칸 전체 · 칸 없는 줄 없음"
     , m[1].rects.Length "|" m[1].rects[2].x2 "|" m[1].rects[3].x1 "|" m[1].rects[7].x2 "|" m[3].rects.Length "|" m[3].rects[1].x2 "|" m[4].rects.Length "|" m[1].label m[1].top m[1].bottom, "7|45|45|520|1|520|0|인입833")
 CellAt(x, y) => (t := HudCellHit(m, x, y), t.r ":" t.c)
 Check("HudCellHit: 이름·경계 바로 앞·경계·번호·인입유형·값 칸 끝 넘음", CellAt(90, 10) " " CellAt(124, 10) " " CellAt(125, 10) " " CellAt(284, 10) " " CellAt(285, 10) " " CellAt(599, 10) " " CellAt(600, 10), "1:1 1:1 1:2 1:2 1:3 1:3 1:0")
-Check("  라벨 칸·줄 사이·주소 줄·선입력 줄·HUD 아래", CellAt(50, 10) " " CellAt(90, 34) " " CellAt(300, 70) " " CellAt(100, 120) " " CellAt(100, 300), "1:0 0:0 3:1 4:0 0:0")
+Check("  라벨 칸·줄 사이·주소 줄·칸 없는 줄·HUD 아래", CellAt(50, 10) " " CellAt(90, 34) " " CellAt(300, 70) " " CellAt(100, 120) " " CellAt(100, 300), "1:0 0:0 3:1 4:0 0:0")
 mw := [MapEntry(r[1], 8, 200)]   ; 인입 줄이 칸 200에서 두 줄로 (번호부터 둘째 줄)
 CellAtW(x, y) => (t := HudCellHit(mw, x, y), t.r ":" t.c)
 Check("  줄 바꿈 된 인입 줄: 첫 줄 이름·첫 줄 끝 빈자리(앞 칸)·둘째 줄 번호·' | ' 가운데 앞뒤·인입유형 (예전: 둘째 줄은 알 수 없음)"
@@ -1484,7 +1496,8 @@ try FileDelete(HudIniFile)
 
 ; ---------- 14) 0.6.0 HUD 디자인 A·여백 줄임·상태 줄·F7 (사용자 선택 2026-11-07) ----------
 Out("14) HUD 디자인 A·상태 줄·F7")
-; 이름표 칸: 글자 8~24에서 '선입력'·'이전'(굵게)·'CSMS'(보통)가 이름표 칸 안 (창 없이 화면 DC에 글꼴만 골라 잼 - 개발 PC 배율, 실제 HUD 글 칸도 같은 GDI)
+; 이름표 칸: 글자 8~24에서 '이전'(굵게)·'CSMS'(보통)가 이름표 칸 안 (창 없이 화면 DC에 글꼴만 골라 잼 - 개발 PC 배율, 실제 HUD 글 칸도 같은 GDI)
+;  - 0.11.0: '선입력' 줄은 HUD에서 빠져(마우스 옆 표시) 재지 않음 - 이름표 칸 너비 규칙(HudDims)은 그대로라 아래 칸 너비 값도 그대로
 GdiW(text, pt, bold) {
     hdc := DllCall("GetDC", "Ptr", 0, "Ptr")
     hf := DllCall("CreateFont", "Int", -Round(pt * A_ScreenDPI / 72), "Int", 0, "Int", 0, "Int", 0, "Int", bold ? 700 : 400, "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 1, "UInt", 0, "UInt", 0, "UInt", 5, "UInt", 0, "Str", "Malgun Gothic", "Ptr")
@@ -1498,7 +1511,7 @@ labBad := "", labPts := "", labWs := ""
 Loop 17 {
     f := A_Index + 7, d := HudDims(f, 100)
     labPts .= d.labPt " ", labWs .= d.labW " "
-    for t in [["선입력", 1], ["이전", 1], ["CSMS", 0], ["인입", 0], ["주소", 0]]
+    for t in [["이전", 1], ["CSMS", 0], ["인입", 0], ["주소", 0]]
         if (GdiW(t[1], d.labPt, t[2]) > d.labW)
             labBad .= f ":" t[1] " "
 }
@@ -1591,6 +1604,29 @@ HudUserToggle()
 ft2 := HudOff "|" IniRead(HudIniFile, "HUD", "Off", "없음") "|" HudHiddenByUser "|" ShowN "|" TipLines[TipLines.Length] "|" LogLines[LogLines.Length]
 Check("F7 HudUserToggle: 끔 -> [HUD] Off=1·숨김·누른 채 'q'·안내·로그 / 켬 -> Off 지움·보임"
     , ft1 " # " ft2, "1|1|1|1|q|ℹ️ HUD 꺼짐 (F7: 켜기)|HUD  F7 끔 # 0|없음|0|1|ℹ️ HUD 켜짐 (F7: 끄기)|HUD  F7 켬")
+; 0.11.0 (사용자 2026-11-10 'HUD 숨김 적용 시 그 툴팁도 같이 숨겨줘야 돼'): HUD가 숨으면(F7 끔·F8 일시정지) 마우스 옆 선입력 표시도 숨김 / 다시 보이면 다시 보임
+;  - 실제 HudVisibleApply·HudUserToggle·SetHudVisible -> 실제 KeyQTipUpdate (그리기 KeyQTipDraw는 가짜 - 부른 수 QTipDrawN)
+QS() => (KeyQTip.shown != "") ? KeyQTip.shown : "-"
+KeyQ.list := ["F2", "F4"], KeyQTip.shown := "", KeyQTip.broken := false, QTipDrawN := 0, KeyQ.held := Map(), HudOff := false, HudPaused := false, HudHiddenByUser := false
+HudVisibleApply()
+q1 := QS() "|" QTipDrawN
+HudUserToggle()
+q2 := QS() "|" HudOff
+KeyQ.held := Map()
+HudUserToggle()
+q3 := QS() "|" QTipDrawN
+SetHudVisible(false)
+q4 := QS()
+SetHudVisible(true)
+q5 := QS() "|" QTipDrawN
+HudVisibleApply()
+q6 := QTipDrawN
+KeyQ.list := []
+HudVisibleApply()
+Check("0.11.0 선입력 표시 + HUD 숨김: 보임 -> F7 끔 숨김 -> F7 켬 다시 보임 -> F8 일시정지 숨김 -> 다시 켬 보임 -> 같은 상태로 다시 맞춤은 안 그림 -> 줄 빔 숨김"
+    , q1 " # " q2 " # " q3 " # " q4 " # " q5 " # " q6 " # " QS(), "⏳ 선입력  F2 → F4|1 # -|1 # ⏳ 선입력  F2 → F4|2 # - # ⏳ 선입력  F2 → F4|3 # 3 # -")
+KeyQ.held := Map(), HudOff := false, HudPaused := false, HudHiddenByUser := false
+try FileDelete(HudIniFile)
 ; 점검 A6: F7도 '같은 키 짧게 두 번' 막기 (KeyQueueDup - 같은키간격 0.15초) - 둘째는 버리고 로그 한 줄·누른 채 'q'
 KeyQ.dupMs := 150, KeyQ.held := Map(), LogLines := [], HudOff := false, HudHiddenByUser := false
 KeyQueueDup("F99")   ; (앞 시험의 F7 누름 기억을 다른 키로 비움)

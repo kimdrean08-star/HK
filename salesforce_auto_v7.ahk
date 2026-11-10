@@ -123,10 +123,13 @@ OnError(HandleGlobalError)
 ;    · 세일즈포스 탭을 끌어내 상담 창에 CSMS만 남으면 F1·Shift+F1 멈춤 할 일을 'Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록'으로 (재확인 멈춤·F2 연필 멈춤도)
 ;    · 점검 뒤 사용자 선택 (2026-11-10): 등록 안 된 CSMS 화면인 창이 있으면 상담 창은 자동 등록 안 함 (WinRolePick) / F1은 상담 창을 못 정하면 콜대기 전에 멈춤
 ;    · 점검 고침: 작업 중 자동 등록 알림은 결과 안내 끝 꼬리(TipBg.autoNote) / ① 등록 창에 CSMS 없으면 ② / ③ ^1은 상담 창이 앞일 때만 / 못 정한 까닭별 안내(WinRoleFail)
+;  - 0.11.0 (사용자 2026-11-10 '그 선입력은 … 마우스 툴팁에다 표시를 해 줘' · 'HUD 숨김 적용 시 그 툴팁도 같이 숨겨줘야 돼' · 'HUD에 종료 글자는 빼자'):
+;    · 남은 선입력 키를 HUD 줄 대신 마우스 커서 오른쪽 아래 노랑 표시 '⏳ 선입력  F2 → F4 → F3'로 (따라다님·마우스 통과·HUD가 숨으면 함께 숨음 - [파트 0-1] [선입력 표시] KeyQTip)
+;    · HUD CSMS 줄 맨 끝 계약종료일은 날짜만 ('종료 ' 뺌 - 복사 값·칸 이름 그대로, HudRows)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.10.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.11.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -2674,7 +2677,7 @@ global CurrentBirthDate     := ""
 ;         (같으면 계약자는 숨김 / 두 번호가 모두 있고 다르면 노랑 - HudRows·HudPhoneShow·HudPhonesDiffer) / 물결 메뉴 [F4] 계약자 전화번호 (숫자 그대로 붙임)
 ;      CurrentCsmsAddr와 같은 때 비우고·저장함 (ForgetCsmsInfo·변수삭제·상태 파일 'CsmsPhone')
 ;  - CurrentContractEnd: 0.10.0 (사용자 2026-11-10 'HUD 생년월일·사업자번호 자리에 계약종료일' · '주소와 같은 계약') F1 CSMS 결과·Shift+F1 CSMS 읽기의 계약 목록 '계약종료일'
-;      (주소를 고른 계약과 같은 계약 - FlowScan.ScanCsmsResult endDate, 보이는 그대로 예 2027-03-31) -> HUD 'CSMS' 줄 맨 끝 '종료 2027-03-31' (HudRows)
+;      (주소를 고른 계약과 같은 계약 - FlowScan.ScanCsmsResult endDate, 보이는 그대로 예 2027-03-31) -> HUD 'CSMS' 줄 맨 끝 '2027-03-31' (HudRows - 0.11.0부터 앞 글자 '종료 ' 없음)
 ;      CurrentCsmsAddr와 같은 때 넣고(CsmsSetInfo)·비우고(ForgetCsmsInfo·변수삭제)·저장함 (상태 파일 'CsmsEnd') / 물결 메뉴 줄은 없음 (HUD 칸을 누르면 복사)
 global CurrentArsType       := ""
 global CurrentCsmsName      := ""
@@ -2943,7 +2946,8 @@ if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNot
 ;                 (v7 c94: 키 반복 구분을 뺌 - 미룬 통화가 없으면 Esc를 0.5초 넘게 누르고 있어도 취소될 수 있음
 ;                  / 기록을 미룬 통화가 있으면 두 번 눌러도 취소하지 않고 안내만 - Q1 답 (나))
 ; 선입력        : 7.7.0 (사용자 2026-10-27) - 작업이 도는 동안 누른 F키(F12 빼고)는 버리지 않고 누른 순서대로 담아 두었다가
-;                 다음 단계(팝업이 뜨거나 앞 작업이 끝남)가 준비될 때마다 하나씩 그때 누른 것과 똑같이 넣음 (HUD 아래 '선입력' 줄 / [파트 0-1])
+;                 다음 단계(팝업이 뜨거나 앞 작업이 끝남)가 준비될 때마다 하나씩 그때 누른 것과 똑같이 넣음 ([파트 0-1] / 0.11.0: 남은 키는 마우스 옆 노랑 표시
+;                 '⏳ 선입력  F2 → F4' - HUD가 보일 때만, 0.10.0까지 HUD 아래 '선입력' 줄)
 ;                 F12·Esc는 지금처럼 + 남은 키 취소 / F8은 담음 (점검 뒤 사용자 2026-10-27 - 남은 키가 있는 동안 일시정지는 먼저 Esc)
 ;  (v5의 Ctrl+F6 자가 진단 점검표는 v6에서 없앰 - 동작 기록은 logs 폴더 실행 로그로 확인)
 ; ==========================================================
@@ -4517,7 +4521,9 @@ StopForFocusLost(nowHwnd, beforeClick := false) {
 ;    (애매하면 취소 - 사용자 2026-10-27 '안전하고 단순')
 ;  - 되돌릴 수 없는 선택(증상 [Fn] = 서랍 [저장]까지, 발송 [F3]·[F4] = 처리결과 [저장]·보내기·변수삭제)도 미리 눌러 둘 수 있음 (사용자 선택)
 ;    -> 그래서 키는 평소 흐름 팝업이 실제로 떠 있을 때나 작업·팝업·확인창이 없을 때만 넣음 (F3 안의 [저장]·보내기 앞뒤 확인은 그대로)
-;  - 로그 'KEY  담음 / 꺼냄 / 선입력 취소' - 키 이름만 (고객 값 없음) / HUD 맨 아래 '선입력' 줄은 남은 키가 있을 때만 (HudRows)
+;  - 로그 'KEY  담음 / 꺼냄 / 선입력 취소' - 키 이름만 (고객 값 없음)
+;  - 0.11.0 (사용자 2026-11-10): 남은 키는 마우스 옆 노랑 표시 '⏳ 선입력  F2 → F4 → F3' (아래 [선입력 표시] KeyQTip - HUD가 보일 때만)
+;    / 7.7.0~0.10.0의 HUD 맨 아래 '선입력' 줄(HudRows)은 뺌 - 줄이 바뀌는 곳은 UpdateHud 대신 KeyQTipUpdate를 부름
 class KeyQ {
     static list    := []      ; 담은 키 (누른 순서) - "F1" 꼴
     static held    := Map()   ; 아직 안 뗀 키 -> "q" (줄에 담은 누름) / "d" (지금처럼 바로 쓴 누름) - 뗄 때까지 같은 키 누름은 자동 반복
@@ -4750,7 +4756,7 @@ KeyQueueTake(k) {
             KeyQ.dupBlock := true
             Log("KEY  같은 키 두 번 -> 이번 작업 동안 미리 누른 키 안 받음")
             Tip("❌ 같은 키 두 번 - 선입력 멈춤", 2500, , false)
-            UpdateHud()
+            KeyQTipUpdate()   ; (0.11.0: 예전 UpdateHud - 선입력 줄은 마우스 옆 표시로)
         }
         return true
     }
@@ -4771,7 +4777,7 @@ KeyQueueTake(k) {
     KeyQ.list.Push(k)
     KeyQueueHeld(b, "q", k)
     Log("KEY  담음 " lab " (줄: " KeyQueueText() ")")
-    UpdateHud()
+    KeyQTipUpdate()   ; 0.11.0 마우스 옆 선입력 표시 (예전 UpdateHud - HUD 선입력 줄)
     SetTimer(KeyQueueTick, 50, -1)   ; 우선순위 -1 (꺼내기 - 위 설명)
     return true
 }
@@ -4796,7 +4802,7 @@ KeyQueueHeldTick() {
         SetTimer(KeyQueueHeldTick, 0)
 }
 
-; [남은 키 글] 'F1 → F4 → F3' (HUD 줄·로그 공통 - 0.10.0: 키 화면 이름 KeyLabel, 기본 F키는 같은 글)
+; [남은 키 글] 'F1 → F4 → F3' (선입력 표시·로그 공통 - 0.10.0: 키 화면 이름 KeyLabel, 기본 F키는 같은 글 / 0.11.0: 예전 HUD 줄 대신 마우스 옆 표시 KeyQTipWant)
 KeyQueueText() {
     s := ""
     for k in KeyQ.list
@@ -4807,7 +4813,7 @@ KeyQueueText() {
 ; [남은 키 모두 취소] why: 로그 이유 (고정 낱말·키 이름만) / showTip: 툴팁 '❌ 선입력 취소'(0.6.0 - 예전 '⏹ 선입력 취소됨') (새로고침 직전 등은 false)
 ;  - 남은 키가 없으면 아무것도 안 함 (false) / 뗄 때까지 기억(KeyQ.held)은 그대로 - 담았던 누름의 자동 반복은 계속 버림
 ;  - 작업 끝(멈춤·경고 붙은 완료 - KeyQueueOnEnd)·F3 끝 경고·클립보드 못 되돌림·전역 오류에서 부를 때는 showTip false
-;    (그 작업의 완료·경고·멈춤 안내를 덮지 않게 - 점검 deq8 / 취소는 로그·HUD 줄이 사라지는 것으로 앎)
+;    (그 작업의 완료·경고·멈춤 안내를 덮지 않게 - 점검 deq8 / 취소는 로그·마우스 옆 선입력 표시가 사라지는 것으로 앎 - 0.10.0까지 HUD 줄)
 KeyQueueCancel(why, showTip := true) {
     if (!KeyQ.list.Length)
         return false
@@ -4816,7 +4822,7 @@ KeyQueueCancel(why, showTip := true) {
     KeyQ.expect := ""
     SetTimer(KeyQueueTick, 0)
     Log("KEY  선입력 취소 - " why " (버린 키: " left ")")
-    UpdateHud()
+    KeyQTipUpdate()   ; 0.11.0 선입력 표시 숨김 (예전 UpdateHud)
     if (showTip)   ; (인자 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
         Tip("❌ 선입력 취소", 2000, , false)
     return true
@@ -4836,7 +4842,7 @@ KeyQueueOnEnd(name, result) {
     KeyQ.endTick := A_TickCount
     if (SubStr(nx, 1, 3) == "취소:") {
         KeyQ.expect := ""
-        KeyQueueCancel(SubStr(nx, 4), false)   ; 점검 deq8: 취소 툴팁 없음 - 작업이 띄운 완료·경고 툴팁을 덮지 않게 (취소는 로그·HUD 선입력 줄이 사라지는 것으로)
+        KeyQueueCancel(SubStr(nx, 4), false)   ; 점검 deq8: 취소 툴팁 없음 - 작업이 띄운 완료·경고 툴팁을 덮지 않게 (취소는 로그·선입력 표시가 사라지는 것으로)
         return
     }
     KeyQ.expect := nx
@@ -4895,7 +4901,7 @@ KeyQueueTick() {
             KeyQ.list := [], KeyQ.expect := ""
             SetTimer(KeyQueueTick, 0)
             try Log("KEY  선입력 오류로 남은 키 버림: " e.Message)
-            try UpdateHud()
+            try KeyQTipUpdate()   ; (0.11.0: 예전 UpdateHud)
         }
         if (k == "")
             return
@@ -4913,7 +4919,7 @@ KeyQueueTick() {
 ;  - 평소 흐름 팝업이 떠 있음 -> 그 팝업에 / 흐름 밖 팝업(창 등록·물결 키 메뉴) -> 취소
 ;  - 작업·팝업 없음 -> 앞 작업 끝이 정한 다음 단계: 'recommend' 추천 감시가 도는 동안 기다림(한도 = [옵션] 추천대기초, 끝났는데 메뉴가 없으면 취소)
 ;    / 'popup' 3초 안에 팝업이 안 뜨면 취소 / '' F1~F4 작업으로 (F5~F11은 팝업 밖에서 넣지 않고 취소 - 앱으로 보내지 않음)
-;  - 꺼낸 키는 로그('KEY  꺼냄')·HUD를 고친 뒤 넣기 직전에 팝업을 다시 보고, 그 사이 바뀌었으면(다른 스레드가 끼어든 드문 때) 넣지 않고 취소
+;  - 꺼낸 키는 로그('KEY  꺼냄')·선입력 표시(0.11.0 - 예전 HUD 줄)를 고친 뒤 넣기 직전에 팝업을 다시 보고, 그 사이 바뀌었으면(다른 스레드가 끼어든 드문 때) 넣지 않고 취소
 KeyQueueNext(&popId) {
     global IsMacroRunning, IsConfirming, RecommendWatchActive, RecommendWaitSec
     popId := ""
@@ -4953,7 +4959,7 @@ KeyQueueNext(&popId) {
     k := KeyQ.list.RemoveAt(1)
     KeyQ.expect := ""
     Log("KEY  꺼냄 " KeyLabel(k) " -> " ((popId != "") ? KeyQueuePopupName(popId) " 팝업" : KeyShortName(KeyJobOf(k))) (KeyQ.list.Length ? " (남은 키: " KeyQueueText() ")" : ""))
-    UpdateHud()
+    KeyQTipUpdate()   ; 0.11.0 선입력 표시 (남은 키 글로 / 다 썼으면 숨김 - 예전 UpdateHud)
     if ((PopupManager.IsOpen ? PopupManager.ActiveId : "") != popId) {
         KeyQ.list.InsertAt(1, k)
         KeyQueueCancel("넣기 직전 창이 바뀜")
@@ -4961,6 +4967,207 @@ KeyQueueNext(&popId) {
         return ""
     }
     return k
+}
+
+; ==========================================================
+; [선입력 표시] 0.11.0 (사용자 2026-11-10 '그 선입력은 좀 더 시인성이 좋은 곳에 … 선입력 해 놓은 거는 마우스 툴팁에다 표시를 해 줘'
+;  -> 선택 '마우스 옆으로 옮김' · '마우스를 따라다님' · '어두운 바탕 노랑 글' / 이어서 'HUD 숨김 적용 시 그 툴팁도 같이 숨겨줘야 돼')
+;  - 무엇: 남은 선입력 키(KeyQ.list)를 마우스 커서 오른쪽 아래 작은 창에 '⏳ 선입력  F2 → F4 → F3' (글 KeyQTipWant - 키 이름은 KeyQueueText, 0.10.0 바뀐 키 이름)
+;    · 7.7.0~0.10.0의 HUD 맨 아래 '선입력' 줄(키가 남았을 때만 생기던 4번째 줄)을 대신함 - HUD 높이가 선입력 때문에 바뀌지 않음
+;    · 모양: HUD 바탕 UiCol.HudBg + 노랑 굵은 글 UiCol.QTipText (FFD54F - 예전 선입력 줄 이름표 노랑) · 맑은 고딕 12 굵게 · 얇은 테두리 · 불투명도 240
+;      (12 까닭: 커서 옆에 붙어 다니므로 HUD 기본 글자 14보다 조금 작게, 보통 툴팁 9보다 크게 - 개발 결정, 설정으로 두지 않음)
+;  - 보이는 때: 남은 키가 있고 HUD가 보일 때 (F8 일시정지 HudPaused·F7 끔 HudOff면 숨김 = HudVisibleApply의 HUD 보임과 같은 조건 - 예전 HUD 줄이 보이던 때)
+;    · 다시 맞추는 곳 (KeyQTipUpdate): 줄이 바뀌는 곳(담기 KeyQueueTake·꺼내기 KeyQueueNext·취소 KeyQueueCancel·꺼내기 오류 KeyQueueTick - 예전 그 자리의 UpdateHud)
+;      + HUD 보임이 바뀌는 곳(HudVisibleApply - F7·F8) / 보일 글이 지금과 같으면(숨음 포함) 아무것도 안 함 - 깜박임 없음
+;  - 따라다니기 (KeyQTipFollow): 보이는 동안만 50ms 타이머 (숨으면 끔 - HUD 숨김 동안도 쉼)
+;    · 50ms 까닭: 초당 20번이면 따라오는 것이 끊겨 보이지 않고(100ms는 늦게 따라옴), 커서가 그대로면 커서 자리만 읽고 끝나 작업을 거의 늦추지 않음
+;      (작업 중에 보이는 표시라 우선순위 0 - 꺼내기 타이머처럼 -1이면 작업이 도는 동안 따라가지 않음)
+;    · 옮기기는 SetWindowPos (KeyQTipMoveTo - WinMove의 창 대기 SetWinDelay 10ms를 타지 않게, 작업 스레드를 늦추지 않음)
+;    · 자리 (KeyQTipPos - 순수 함수, t10): 커서에서 오른쪽 16·아래 20 (논리 px x 화면 배율 - 화살표·글자 커서를 가리지 않는 거리, 개발 결정)
+;      / 커서가 있는 모니터 작업 영역(HudMonitorWorkArea)의 오른쪽을 넘으면 커서 왼쪽으로, 아래를 넘으면 커서 위로 접음 (6 떨어짐) + 그래도 넘으면 영역 안으로
+;      / 점검 qt-1: 상태 줄을 못 써 작업 안내가 마우스 옆 툴팁(커서 오른쪽 아래)으로 뜨는 길이면 커서 오른쪽 위에 둠 (KeyQTipNearTip - 겹쳐 가리지 않게)
+;    · 마우스를 못 읽으면(보안 화면 등 GetCursorPos 실패) 마지막 자리 그대로 (한 번도 못 읽었으면 주 모니터 가운데)
+;    · 표시는 늘 커서 끝점에서 떨어져 따라다녀 보통 누르는 자리에 오지 않음 - 마우스 통과는 표시가 늦게 따라올 때(작업이 바빠 타이머가 늦음)를 위한 것
+;  - 클릭을 막지 않음: 마우스 통과(WS_EX_TRANSPARENT 0x20 + 반투명 창 WinSetTransparent - HUD 클릭 통과와 같은 방법) · 눌러도 활성 창이 되지 않음(WS_EX_NOACTIVATE) · 보일 때 NA
+;    · 늘 위(AlwaysOnTop) + 보일 때·글이 바뀔 때·옮길 때 맨 위로 (나중에 뜬 팝업·설정 창·확인창 위에도 보임 - 마우스 통과라 그 창을 누르는 것은 막지 않음)
+;  - Tip(HUD 상태 줄·툴팁)과 따로 놂 (Windows ToolTip 번호를 쓰지 않는 작은 Gui 창) / 로그 없음 - 만들기·그리기 오류만 'KEY  선입력 표시 오류: …' 한 줄
+;    (그 실행 동안 표시 안 함 - KeyQTip.broken, F12로 다시 / 선입력 담기·꺼내기·취소는 그대로)
+;  - 짐작 (업무 PC 사진으로 확인): ⏳ 기호는 글 칸(GDI)이 글꼴 대체로 한 색으로 그림 (HUD 상태 줄 기호와 같은 방식) / 잰 너비에 4px 여유 (기호 너비가 1~2px 다를 수 있음)
+; ==========================================================
+class KeyQTip {
+    static gui    := ""      ; 표시 창 (처음 보일 때 한 번 만듦 - KeyQTipMake)
+    static txt    := ""      ; 글 칸
+    static shown  := ""      ; 지금 보이는 글 ("" = 숨음)
+    static w      := 0       ; 창 바깥 크기 (실제 px - 자리 계산 KeyQTipAt)
+    static h      := 0
+    static bw     := 2       ; 테두리 몫 (바깥 - 안쪽, 실제 px - 만들 때 잼)
+    static bh     := 2
+    static mx     := ""      ; 마지막으로 읽은 커서 자리 (실제 px / "" = 아직 못 읽음)
+    static my     := ""
+    static broken := false   ; 만들기·그리기 오류가 한 번 남 -> 이 실행 동안 표시 안 함
+    static ms     := 50      ; 따라다니기 타이머 간격 (위 까닭)
+    static dx     := 16      ; 커서에서 오른쪽 (논리 px)
+    static dy     := 20      ; 커서에서 아래 (논리 px)
+    static back   := 6       ; 접을 때 커서와 떨어짐 (논리 px)
+    static padX   := 8       ; 글 둘레 여백 (논리 px)
+    static padY   := 3
+    static pt     := 12      ; 글자 크기 (맑은 고딕 굵게)
+    static alpha  := 240     ; 불투명도 (마우스 통과에 반투명 창이 필요 - 거의 불투명)
+}
+
+; [보일 글] 순수 함수 (t10) - n: 남은 키 수 / hudHidden: HUD가 숨음(F7·F8) / keys: KeyQueueText -> 보일 글 ("" = 숨김)
+KeyQTipWant(n, hudHidden, keys) => (n > 0 && !hudHidden) ? "⏳ 선입력  " keys : ""
+
+; [표시 맞추기] 지금 줄·HUD 보임으로 보일 글을 정해 보이거나 숨김 - 같으면 아무것도 안 함 (위 머리 '다시 맞추는 곳')
+;  - 맞추는 동안 Critical (다른 스레드의 담기·꺼내기가 끼어들어 옛 글을 그리지 않게 - UpdateHud와 같은 방법, 부른 스레드의 원래 값으로 되돌림)
+KeyQTipUpdate() {
+    global HudPaused, HudOff
+    prevCrit := A_IsCritical
+    Critical
+    try {
+        hidden := false
+        try hidden := (HudPaused || HudOff)
+        want := KeyQTip.broken ? "" : KeyQTipWant(KeyQ.list.Length, hidden, KeyQueueText())
+        if (want == KeyQTip.shown)
+            return
+        if (want == "")
+            KeyQTipHide()
+        else
+            KeyQTipShow(want)
+    } finally {
+        Critical(prevCrit)
+    }
+}
+
+; [보이기] 글을 그리고(KeyQTipDraw - 창·크기·자리) 따라다니기 타이머를 켬 / 그리다 오류면 KeyQTipBroken (표시만 끔)
+KeyQTipShow(text) {
+    try {
+        KeyQTipDraw(text)
+    } catch Any as e {
+        KeyQTipBroken(e)
+        return
+    }
+    KeyQTip.shown := text
+    SetTimer(KeyQTipFollow, KeyQTip.ms)
+}
+
+; [숨기기] 타이머를 끄고 창을 숨김 (창을 아직 안 만들었으면 표시만)
+KeyQTipHide() {
+    SetTimer(KeyQTipFollow, 0)
+    KeyQTip.shown := ""
+    if IsObject(KeyQTip.gui)
+        try KeyQTip.gui.Hide()
+}
+
+; [그리기 오류] 이 실행 동안 표시 안 함 + 로그 한 줄 (오류 글만 - 고객 값 없음) / 선입력 자체는 그대로
+KeyQTipBroken(e) {
+    KeyQTip.broken := true
+    KeyQTipHide()
+    try Log("KEY  선입력 표시 오류: " e.Message " (이 실행 동안 표시 안 함)")
+}
+
+; [창 만들기] 처음 보일 때 한 번 - HUD와 같은 꼴(+AlwaysOnTop -Caption +Border +ToolWindow +Owner) + 마우스 통과 0x20 + 활성 안 됨 0x08000000
+KeyQTipMake() {
+    if IsObject(KeyQTip.gui)
+        return KeyQTip.gui
+    g := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Owner +E0x08000020", "HK 선입력")   ; E0x08000020 = WS_EX_NOACTIVATE | WS_EX_TRANSPARENT
+    g.BackColor := UiCol.HudBg
+    g.SetFont("s" KeyQTip.pt " bold c" UiCol.QTipText, "Malgun Gothic")
+    KeyQTip.txt := g.Add("Text", "x" KeyQTip.padX " y" KeyQTip.padY " w200 +0x80")   ; SS_NOPREFIX ('&' 그대로) / SS_NOTIFY 없음
+    g.Show("Hide w100 h30")   ; (숨은 채 크기만 - 테두리 몫을 재려고)
+    WinGetPos(, , &ow, &oh, g.Hwnd)
+    WinGetClientPos(, , &cw, &ch, g.Hwnd)
+    KeyQTip.bw := ow - cw, KeyQTip.bh := oh - ch
+    WinSetTransparent(KeyQTip.alpha, g.Hwnd)   ; 반투명(layered) 창이어야 0x20이 누름을 뒤 창으로 보냄
+    KeyQTip.gui := g
+    return g
+}
+
+; [그리기] 글 -> 크기 맞추기(KeyQTipSize) -> 커서 옆 자리에 NA로 보이고 맨 위로
+;  - 이 함수만 창을 보이게 함 (시험은 가짜 - 창을 띄우지 않으려고 / 크기·창 옵션·옮기기는 t13이 숨은 창으로 실제로 돌림, 점검 hd-3)
+KeyQTipDraw(text) {
+    g := KeyQTipMake()
+    sz := KeyQTipSize(text)
+    KeyQTipCursor()
+    p := KeyQTipAt()
+    g.Show("x" p[1] " y" p[2] " w" sz[1] " h" sz[2] " NA")
+    KeyQTipMoveTo(p)
+}
+
+; [크기 맞추기] 글 칸에 글을 넣고 잰 크기로 칸을 옮김 -> [안쪽 너비, 안쪽 높이] (논리 px - Show의 w·h) + KeyQTip.w·h (바깥 실제 px - 자리 계산)
+;  - 너비 = 잰 너비 + 4 여유 (못 재면(HudTextW 0) 글자 수 x 글자 크기 x 4/3 어림 - 잘리지 않게 넉넉히)
+;  - 높이 = 한 줄 높이 (못 재면 표시 글자 크기로 어림 18 x 12 / 10 - 점검 g-1: 예전 HUD 글자 크기로 어림해 HUD 글자 8이면 잘림)
+;  - 창은 보이게 하지 않음 (숨은 창이면 그대로 숨음)
+KeyQTipSize(text) {
+    t := KeyQTip.txt, s := A_ScreenDPI / 96
+    t.Value := text
+    w := HudTextW(t, text)
+    if (w <= 0)
+        w := StrLen(text) * KeyQTip.pt * 4 // 3
+    w += 4
+    h := HudTextH(t, "-", 2000, KeyQTip.pt)
+    t.Move(KeyQTip.padX, KeyQTip.padY, w, h)
+    cw := w + 2 * KeyQTip.padX, ch := h + 2 * KeyQTip.padY
+    KeyQTip.w := Round(cw * s) + KeyQTip.bw, KeyQTip.h := Round(ch * s) + KeyQTip.bh
+    return [cw, ch]
+}
+
+; [따라다니기 타이머] 50ms (보이는 동안만) - 커서가 움직였을 때만 옮김 / 못 읽으면 그대로 / 옮기다 오류면 KeyQTipBroken
+KeyQTipFollow() {
+    if (KeyQTip.shown == "") {
+        SetTimer(KeyQTipFollow, 0)
+        return
+    }
+    px := KeyQTip.mx, py := KeyQTip.my
+    if (!KeyQTipCursor() || (KeyQTip.mx == px && KeyQTip.my == py))
+        return
+    try KeyQTipMoveTo(KeyQTipAt())
+    catch Any as e
+        KeyQTipBroken(e)
+}
+
+; [커서 자리 읽기] GetCursorPos (실제 px - WinGetPos·MonitorGet과 같은 기준) -> KeyQTip.mx·my / 못 읽으면 false (마지막 자리 그대로)
+KeyQTipCursor() {
+    pt := Buffer(8, 0)
+    if !DllCall("GetCursorPos", "Ptr", pt)
+        return false
+    KeyQTip.mx := NumGet(pt, 0, "Int"), KeyQTip.my := NumGet(pt, 4, "Int")
+    return true
+}
+
+; [지금 둘 자리] 마지막 커서 자리(없으면 주 모니터 가운데)·창 크기·그 모니터 작업 영역 -> KeyQTipPos (떨어짐은 화면 배율을 곱함)
+;  - 점검 qt-1: 작업 안내가 마우스 옆 툴팁으로 뜨는 길(KeyQTipNearTip)이면 커서 위로 (툴팁은 커서 오른쪽 아래에 뜸 - 겹쳐 가리지 않게)
+KeyQTipAt() {
+    mx := KeyQTip.mx, my := KeyQTip.my
+    if (mx == "" || my == "")
+        mx := A_ScreenWidth // 2, my := A_ScreenHeight // 2
+    a := HudMonitorWorkArea(mx, my), s := A_ScreenDPI / 96
+    return KeyQTipPos(mx, my, KeyQTip.w, KeyQTip.h, a[1], a[2], a[3], a[4], Round(KeyQTip.dx * s), Round(KeyQTip.dy * s), Round(KeyQTip.back * s), KeyQTipNearTip())
+}
+
+; [툴팁 길인지] 점검 qt-1 (2026-11-10) - HUD 상태 줄을 쓸 수 없음(HudStatusOn 거짓)이면 Tip·HudTip 안내가 마우스 옆 Windows 툴팁(커서 오른쪽 아래)으로 뜸
+;  - 표시가 보이는 동안 이 길은 상태 줄 그리기 오류(HudStat.broken - 그 실행 동안)뿐 (F7·F8로 HUD가 숨으면 표시도 숨음 / HudGui는 시작 때 만듦) - 드문 길이라 자리만 바꿈
+;    (숨기지 않음: 선입력을 볼 곳이 없어지므로 - 점검 반박 의견)
+KeyQTipNearTip() => !HudStatusOn()
+
+; [표시 자리] 순수 함수 (t10) - 커서(mx, my)·창 바깥 크기(w, h)·모니터 작업 영역(l, t, r, b)·떨어짐(dx 오른쪽 · dy 아래 · back 접을 때)·above -> [x, y] (모두 실제 px)
+;  - 보통 커서 오른쪽 아래 (mx + dx, my + dy) / 오른쪽 끝 r을 넘으면 커서 왼쪽 (mx - back - w) / 아래 끝 b를 넘으면 커서 위 (my - back - h)
+;  - above 참(점검 qt-1 툴팁 길): 처음부터 커서 오른쪽 위 (my - back - h) - 위 끝 t를 넘으면 오른쪽 아래로 (툴팁과 겹쳐도 보이는 쪽)
+;  - 접어도 영역 밖이면(창이 영역보다 큼·커서가 영역 밖) 영역 안으로 (영역보다 크면 왼쪽·위 끝을 맞춤 - HudGrowInside와 같은 규칙)
+KeyQTipPos(mx, my, w, h, l, t, r, b, dx, dy, back, above := false) {
+    x := mx + dx, y := above ? my - back - h : my + dy
+    if (x + w > r)
+        x := mx - back - w
+    if (above && y < t)
+        y := my + dy
+    if (y + h > b)
+        y := my - back - h
+    return [Max(l, Min(x, r - w)), Max(t, Min(y, b - h))]
+}
+
+; [옮기기·맨 위로] SetWindowPos HWND_TOPMOST(-1) · 크기 그대로 0x1 · 활성 안 함 0x10 · 주인 창 순서 그대로 0x200 (창 대기 없음 - 위 머리 '따라다니기')
+KeyQTipMoveTo(p) {
+    DllCall("SetWindowPos", "Ptr", KeyQTip.gui.Hwnd, "Ptr", -1, "Int", p[1], "Int", p[2], "Int", 0, "Int", 0, "UInt", 0x211)
 }
 
 ; ##########################################################
@@ -9500,7 +9707,7 @@ NotepadBodyFocused(hwnd) {
 ;    · 누름: 누른 채 끌기 거리(보통 4px)를 넘게 움직이면 지금처럼 HUD를 옮기고, 움직이지 않고 떼면 그 칸 글을 클립보드에 + 툴팁 '📋 전화번호 복사'
 ;      (HUD 창 메시지로 판정 OnHudLButtonDown·OnHudMouseMove·OnHudLButtonUp -> HudClickCell / 칸 = 값 칸에서 ' | '로 나뉜 한 조각 - HudRows의 cells, 자리는 HudLayout이 HudCellMap에)
 ;      / 툴팁은 2번 툴팁 (HudTip - 콜대기·작업 진행 안내를 지우지 않게) -> 0.6.0: HUD가 보이면 HUD 맨 아래 상태 줄 (HudStatus…)
-;      / 라벨(인입·CSMS·주소·선입력)·'선입력' 줄·빈 칸('-')·작업 중은 복사 안 함 (HudCopyPlan)
+;      / 라벨(인입·CSMS·주소)·빈 칸('-')·작업 중은 복사 안 함 (HudCopyPlan - 0.10.0까지 '선입력' 줄도, 0.11.0부터 그 줄은 마우스 옆 표시)
 ;    · 우클릭: 설정 창 화면 탭 (0.6.0 - 예전 작은 'HUD 설정' 창 / [파트 5-1] SettingsOpen) / 물결(~) 메뉴 [F9]로도 엶
 ;  - 0.6.0 (사용자 선택 2026-11-07): 디자인 A(색·굵기·여백 줄임 - UiCol) · 맨 아래 상태 줄(툴팁 대신 - [HUD 상태 줄] 머리 주석) · F7 = HUD 끄기·켜기(HudUserToggle - F8 일시정지와 나눔)
 ;    · 기억: 슬라이더 투명도·클릭 통과는 HK_config.ini [HUD] Alpha·ClickThrough (0.6.0 설정 창 [저장] 때) (HUD 위치처럼 - F12·다시 켜도 그대로 / 0.6.0: 예전 [옵션] HUD투명도는 뺌)
@@ -9509,11 +9716,12 @@ NotepadBodyFocused(hwnd) {
 ; [화면 색 이름] 0.6.0 UI/UX (사용자 선택 2026-11-07) - 이번에 넣은 표시의 색을 한곳에 (모양 디자인이 바뀌면 여기만 고침 - 그 밖의 예전 색은 그대로 각 자리에)
 class UiCol {
     static HudClickBar  := "9575CD"   ; H3 클릭 통과가 켜져 있으면 HUD 왼쪽 끝 3px 띠 (HUD에서 쓰지 않던 보라)
-    static HudPrevLabel := "FFD54F"   ; H1 '인입' 줄이 앞 고객이면 이름표 '이전' (선입력 줄 이름표와 같은 노랑)
+    static HudPrevLabel := "FFD54F"   ; H1 '인입' 줄이 앞 고객이면 이름표 '이전' (선입력 표시 글과 같은 노랑 - 0.10.0까지 선입력 줄 이름표)
+    static QTipText     := "FFD54F"   ; 0.11.0 마우스 옆 선입력 표시 글 (바탕은 HudBg - 사용자 선택 2026-11-10 '어두운 바탕 노랑 글', 예전 선입력 줄 이름표 노랑 / [선입력 표시] KeyQTip)
     static HudPrevValue := "7A8089"   ; H1 앞 고객 인입 줄 값 (빈 값 회색과 같음 - 디자인 A: 예전 777777)
     ; 디자인 A (사용자 선택 2026-11-07 'HUD 디자인 A + 여백 줄임') - 뜻·너비·투명도·클릭 통과·+Border는 그대로, 색·굵기만
     static HudBg        := "16181B"   ; HUD 바탕 (예전 141414 - 살짝 푸른 중립)
-    static HudLabel     := "86A9C1"   ; 줄 이름표 '인입'·'CSMS'·'주소' (보통 굵기·작은 글자 - 예전 4FC3F7 굵게) / '선입력'·'이전' 노랑 이름표는 그대로 굵게
+    static HudLabel     := "86A9C1"   ; 줄 이름표 '인입'·'CSMS'·'주소' (보통 굵기·작은 글자 - 예전 4FC3F7 굵게) / '이전' 노랑 이름표는 그대로 굵게 (0.10.0까지 '선입력'도)
     static HudSep       := "5F656E"   ; 칸 사이 ' | ' (보통 굵기 - 장식선 정도)
     static HudEmpty     := "7A8089"   ; 빈 값 '-' (그 줄에 값이 있어도 - 사용자 승인 2026-11-07, 7.6.0 H3 '값 있으면 흰색' 규칙을 바꿈) · 줄 전체가 빈 회색 (예전 777777)
     static HudNameRed   := "FF6B6B"   ; 본인확인 이름 빨강 (예전 FF5252 - 사용자 승인 2026-11-07, 조금 밝게) / 노랑 FFD740·초록 69F0AE는 HudRows 그대로
@@ -10013,7 +10221,7 @@ HudClickCell(x, y) {
 }
 
 ; [HUD 누른 칸] 0.1.0 - 칸 자리 표(HudCellMap - HudLayout)와 누른 자리(x·y - HUD 안쪽 논리 px) -> { r: 줄 번호, c: 칸 번호 } (순수 함수 - t4 10절)
-;  - c > 0 = 그 칸 / c = 0 = 칸 아님 (라벨·여백·줄 사이·칸이 없는 '선입력' 줄·줄 끝 빈자리 - 아무것도 안 함)
+;  - c > 0 = 그 칸 / c = 0 = 칸 아님 (라벨·여백·줄 사이·칸이 없는 줄(0.10.0까지 '선입력' - 지금 HUD 줄은 모두 칸이 있음)·줄 끝 빈자리 - 아무것도 안 함)
 ;  - c = -1 = 칸을 알 수 없음: 칸이 여럿인 줄인데 글 너비를 못 재어 칸 자리가 없음 (rects 빈 표)
 ;  - 0.3.0: 칸 자리는 HudCellRects (줄이 바뀐 칸·긴 이름 둘째 줄도 그 칸 - 예전 '둘째 줄부터는 알 수 없음'을 뺌) / 칸이 하나인 줄(주소)은 값 칸 전체가 그 칸
 HudCellHit(map, x, y) {
@@ -10105,6 +10313,7 @@ HudPosOnScreen(x, y) {
 ;  - 7.6.0 H1: 크기는 안쪽 크기로 맞춤 (HudSetClientSize - 테두리 때문에 Gui.Move를 쓰지 않음)
 ;  - 7.7.0 (점검 지적 - 선입력): 그리는 동안 Critical (다른 스레드의 UpdateHud가 끼어들어 칸 만들기·y 누적이 섞이지 않게)
 ;    · 선입력 키 단축키 스레드가 작업 스레드의 HudLayout 도중에 끼어들 수 있음 -> 그리는 몇 ms 동안만 끼어들기를 막고, 부른 스레드의 원래 값으로 되돌림
+;      (0.11.0부터 선입력은 UpdateHud 대신 KeyQTipUpdate를 부르지만, 다른 스레드(타이머·HUD 누름·설정 창 등)도 부르므로 그대로)
 ;      (되돌리지 않으면 작업 스레드 전체가 Critical이 되어 Esc 비상 중지가 끼어들지 못함)
 UpdateHud() {
     global HudGui, HudWidth, HudClickBar
@@ -10140,9 +10349,11 @@ HudSetClientSize(w, h) {
 
 ; [HUD 줄 글] 7.6.0 (사용자 2026-10-27) - 전역 값 -> HUD 줄 배열 [{ label, text, filled[, labelColor, cells] }] (순수 함수 - 화면 없이 시험, t4 10절)
 ;  - 줄 1 '인입': 이름 | 전화번호 | 인입유형('ARS 구분') - F1 고객정보 기록 때 채워짐
-;  - 줄 2 'CSMS': CSMS 이름 | 계약자 / CSMS 이름 | 휴대폰번호 | 실사용자 - F1 CSMS 결과 (0.10.0: 맨 끝 ' | 종료 2027-03-31' - 계약종료일, 아래)
+;  - 줄 2 'CSMS': CSMS 이름 | 계약자 / CSMS 이름 | 휴대폰번호 | 실사용자 - F1 CSMS 결과 (0.10.0: 맨 끝 ' | 2027-03-31' - 계약종료일, 아래)
 ;    · 0.10.0 (사용자 2026-11-10 'HUD 생년월일이나 사업자번호 들어가는 자리에 … 계약종료일을 넣어줘' · '주소와 같은 계약' · 'HUD에서만 빼기'):
-;      맨 끝 칸 = CSMS 계약 목록 '계약종료일'(CurrentContractEnd - 주소 줄과 같은 계약, ScanCsmsResult endDate) '종료 ' + 보이는 날짜 그대로 / 값이 비면 칸 없음 / 색은 기본색
+;      맨 끝 칸 = CSMS 계약 목록 '계약종료일'(CurrentContractEnd - 주소 줄과 같은 계약, ScanCsmsResult endDate) 보이는 날짜 그대로 / 값이 비면 칸 없음 / 색은 기본색
+;      (0.11.0 사용자 2026-11-10 'HUD에 종료 글자는 빼자': 0.10.0의 앞 글자 '종료 '를 뺌 - 복사 값·칸 이름 '계약종료일'·복사 툴팁은 그대로
+;       / 점검 hd-2: 값이 '-'·빈칸뿐이면 빈 값으로 보아 칸 없음 - 빈 값과 같게, 회색 '-' 칸을 눌러 '-'가 복사되지 않게)
 ;      (0.4.0~0.9.0은 이 자리에 생년월일·사업자번호(HudBirthView) - 값은 그대로 읽어 CurrentBirthDate에 두고 물결 메뉴 [F5]로 붙임, HUD에서만 뺌)
 ;    · 0.0.1 (사용자 2026-11-02): 계약번호·제품군(괄호)을 HUD에서 뺌 (값·F2·물결 메뉴·붙여넣기는 그대로 - 보이는 것만)
 ;      / '실사용자' 결과면 이름 옆에 CSMS 화면 '휴대폰번호'(CurrentCsmsPhone - 숫자만 저장, HudPhone으로 하이픈) / '계약자'면 번호 칸 없음 (조회한 번호와 같음)
@@ -10150,11 +10361,11 @@ HudSetClientSize(w, h) {
 ;    · 개발 결정: 실사용자인데 번호를 못 읽었으면 '이름 | - | 실사용자' / 종류를 모르면(빈 값) '이름 | -' (예전처럼 이름 | 종류 두 칸 - 0.10.0: 번호가 인입번호와 다르거나 인입번호가 비었으면 '이름 | 번호 | -')
 ;  - 줄 3 '주소': 실사용자 주소 (F1 CSMS 결과) - 길면 HUD가 값 칸 안에서 줄을 바꿈 (HudLayout)
 ;  - 빈 값은 '-' / 칸 사이는 ' | ' / 값 안 줄바꿈·탭·빈칸 여럿은 빈칸 하나 (OneLineText)
-;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 UiCol.HudLabel - 0.6.0 디자인 A, 예전 하늘색 4FC3F7) · labelBold(선택): 굵은 이름표 (노랑 '선입력'·'이전')
+;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 UiCol.HudLabel - 0.6.0 디자인 A, 예전 하늘색 4FC3F7) · labelBold(선택): 굵은 이름표 (노랑 '이전' - 0.10.0까지 '선입력'도)
 ;  - 색: 칸(cells)의 color (0.3.0부터 HudLayout이 칸 색으로 그림 - 칸 단위 줄바꿈) / color 없는 칸은 줄 기본색(흰색·회색)
 ;    · (0.6.0 전반 점검 B5: 0.0.1의 줄 색 조각 parts·HudPartsRow를 뺌 - 시험만 읽었음 / 줄 글 text = 칸 글을 ' | '로 이은 것, HudCellsJoin)
-;  - 줄 4 '선입력' (7.7.0 사용자 2026-10-27 - HUD 점검 H12): 남은 선입력 키가 있을 때만 'F1 → F4 → F3' (라벨 노랑 FFD54F - 추천 메뉴 [F4] 줄과 같은 색)
-;    · 다 쓰거나 취소되면 줄이 사라지고 HUD가 원래 높이로 (라벨 '선입력' 폭: 맑은 고딕 10 굵게 39px < 라벨 칸 44px - 개발 PC GDI 잼 2026-10-27)
+;  - 0.11.0 (사용자 2026-11-10 '그 선입력은 … 마우스 툴팁에다 표시를 해 줘' -> '마우스 옆으로 옮김'): 7.7.0~0.10.0의 줄 4 '선입력'(남은 키가 있을 때만 생기던 노랑 이름표 줄)을 뺌
+;    -> 마우스 옆 노랑 표시 ([파트 0-1] [선입력 표시] KeyQTip) / HUD는 늘 세 줄 + 상태 줄 (선입력 때문에 높이가 늘었다 줄었다 하지 않음)
 ;  - HUD 개선 (사용자 선택 2026-10-27 - 보이는 것만, 붙이는 값은 그대로):
 ;    · H6: 인입 줄 전화번호만 하이픈으로 보임 (HudPhone - 물결 메뉴 [F2] 미리보기·붙이는 값은 숫자만 그대로) / 0.0.1 CSMS 줄 휴대폰번호도
 ;    · H7: ARS 본인확인 고객(CurrentArsVerified)이면 인입 줄 이름 뒤 '(확인)' (7.8.0 점검 gap3: 이름을 못 읽었으면 '(확인)'만)
@@ -10177,8 +10388,8 @@ HudSetClientSize(w, h) {
 ;  - cells (0.1.0 사용자 2026-11-02 - 칸을 누르면 클립보드로): 줄의 칸 [{ t: 보이는 글, copy: 넣을 글, name: 칸 이름[, color] }] - t를 ' | '로 이은 것이 text (HudCellsJoin)
 ;    · 인입 줄: 인입 이름('(확인)'을 뺀 이름만) · 전화번호(숫자만 - 물결 메뉴 [F2]와 같은 값) · 인입유형
 ;    · CSMS 줄: CSMS 이름 · (실사용자이거나 번호가 인입번호와 다르면 - 0.10.0) 계약자 전화번호(숫자만 - [F4]와 같은 값) · CSMS 구분(계약자/실사용자)
-;      · (값이 있으면 - 0.10.0) 계약종료일 (보이는 날짜 그대로 - '종료 ' 없이, 칸 이름 '계약종료일' -> 툴팁 '📋 계약종료일 복사') / 주소 줄: 주소 하나 (보이는 그대로 - 한 줄로 고른 값)
-;    · 빈 값('-')은 copy가 "" (HudCopyPlan이 복사하지 않음) / '선입력' 줄은 cells 없음 (복사 안 함)
+;      · (값이 있으면 - 0.10.0) 계약종료일 (보이는 날짜 그대로, 칸 이름 '계약종료일' -> 툴팁 '📋 계약종료일 복사') / 주소 줄: 주소 하나 (보이는 그대로 - 한 줄로 고른 값)
+;    · 빈 값('-')은 copy가 "" (HudCopyPlan이 복사하지 않음)
 ;  - 0.6.0 UI/UX H1 (사용자 선택 2026-11-07): '인입' 줄이 앞 고객 값이면(HudInPrev - F1이 새 고객을 읽는 동안·그 전에 멈춘 뒤) 이름표 '이전'(노랑 UiCol.HudPrevLabel)
 ;    + 값·' | '를 모두 회색(UiCol.HudPrevValue - 위 이름 색 표보다 먼저) + row.prev (HudCopyPlan 복사 툴팁에 '이전 고객') / 값이 하나도 없으면 '인입' 그대로
 ;    · 예: '이전  홍길동 | 010-1234-5678 | 렌탈해지' (모두 회색) / 복사 값은 그대로
@@ -10216,6 +10427,8 @@ HudRows() {
     HudEmptyGray(r.cells)
     rows.Push(r)
     endT := OneLineText(CurrentContractEnd)   ; 0.10.0 CSMS 줄 맨 끝 계약종료일 (빈 값이면 칸 없음 - 예전 생년월일 칸 자리)
+    if RegExMatch(endT, "^[-\s]+$")           ; 0.11.0 점검 hd-2: '-'·빈칸뿐인 값도 빈 값 -> 칸 없음 (날짜만 보이게 되어 회색 '-' 빈 칸 모양인데 누르면 '-'를 복사하던 어긋남)
+        endT := ""
     showPhone := (kind == "실사용자" || HudPhoneShow(CurrentCsmsPhone, CurrentPhoneNumber))   ; (0.10.0 - 아래 번호 칸 머리 주석)
     r := { label: "CSMS", filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind) || (showPhone && HudAnyVal(CurrentCsmsPhone)) }   ; (0.10.0 점검 txt-10: 보이는 번호도 셈 - 이름·종류가 비고 번호만 보이면 회색으로 그려지던 것 / 숨긴 번호는 세지 않음)
     r.cells := [{ t: csmsT, copy: OneLineText(CurrentCsmsName), name: "CSMS 이름", color: csmsColor }]
@@ -10228,15 +10441,14 @@ HudRows() {
         r.cells.Push({ t: cPhoneT, copy: OneLineText(CurrentCsmsPhone), name: "계약자 전화번호", color: HudPhonesDiffer(CurrentCsmsPhone, CurrentPhoneNumber) ? yellow : "" })   ; 숫자만 (물결 메뉴 [F4]와 같은 값)
     r.cells.Push({ t: kindT, copy: kind, name: "CSMS 구분" })
     if (endT != "")
-        r.cells.Push({ t: "종료 " endT, copy: endT, name: "계약종료일" })   ; 0.10.0 보이는 날짜 그대로 복사 ('📋 계약종료일 복사') / 색 없음 = 줄 기본색
+        r.cells.Push({ t: endT, copy: endT, name: "계약종료일" })   ; 0.10.0 보이는 날짜 그대로 복사 ('📋 계약종료일 복사') / 색 없음 = 줄 기본색 / 0.11.0: 앞 글자 '종료 ' 뺌 (사용자 2026-11-10)
     r.text := HudCellsJoin(r.cells)
     HudEmptyGray(r.cells)
     rows.Push(r)
     r := { label: "주소", text: addrT, filled: HudAnyVal(CurrentCsmsAddr), cells: [{ t: addrT, copy: OneLineText(CurrentCsmsAddr), name: "주소" }] }
     HudEmptyGray(r.cells)
     rows.Push(r)
-    if (KeyQ.list.Length)   ; 7.7.0 선입력: 남은 키가 있을 때만 (0.1.0: 칸 없음 - 누르면 복사 안 함) / 0.6.0 디자인 A: 노랑 이름표는 굵게 그대로 (labelBold)
-        rows.Push({ label: "선입력", text: KeyQueueText(), filled: true, labelColor: "FFD54F", labelBold: true })
+    ; (0.11.0: 예전 줄 4 '선입력'은 뺌 - 마우스 옆 표시 KeyQTip, 위 머리 주석)
     return rows
 }
 
@@ -10340,7 +10552,7 @@ HudPhone(p) {
 ; [한 줄 글] 줄바꿈·탭은 빈칸으로, 빈칸 여럿은 하나로, 앞뒤 빈칸 지움 (7.6.0 - HUD 칸·CSMS 이름·주소 저장)
 OneLineText(s) => Trim(RegExReplace(RegExReplace(String(s), "[\r\n\t]+", " "), " {2,}", " "))
 
-; [HUD 줄 배치] 7.6.0 (사용자 2026-10-27) - HudRows의 줄마다 라벨 칸(왼쪽 - 0.6.0 디자인 A: 작은 글자·보통 굵기 86A9C1·세로 가운데 / '선입력'·'이전'은 노랑 굵게)·값 칸(오른쪽, 흰색 굵게, 왼쪽 맞춤)을 놓음
+; [HUD 줄 배치] 7.6.0 (사용자 2026-10-27) - HudRows의 줄마다 라벨 칸(왼쪽 - 0.6.0 디자인 A: 작은 글자·보통 굵기 86A9C1·세로 가운데 / '이전'은 노랑 굵게 - 0.10.0까지 '선입력'도)·값 칸(오른쪽, 흰색 굵게, 왼쪽 맞춤)을 놓음
 ;  - 0.6.0 상태 줄: 맨 아래에 상태 줄 (HudStatusDraw - 반환 높이에 더함)
 ;  - 반환: HUD 전체 높이 (논리 px) / 글 칸은 줄 수만큼 처음 한 번 만들고(HudRowCtrls) 다음부터는 글·자리만 바꿈 / 줄이 줄면 남는 칸은 숨김
 ;  - 글 칸은 '&'를 그대로 보임 (SS_NOPREFIX 0x80) / 글 칸에 SS_NOTIFY가 없어 클릭은 HUD 창으로 감 (끌어 옮기기 그대로)
@@ -10378,8 +10590,8 @@ HudLayout() {
     for i, row in rows {
         lab := HudRowCtrls[i][1], val := HudRowCtrls[i][2], pcs := HudRowCtrls[i][5], pcols := HudRowCtrls[i][6], pbold := HudRowCtrls[i][8]
         lineH := HudTextH(val, "-", valW)
-        ; 7.7.0 (사용자 2026-10-27): 줄마다 라벨 글색 (row.labelColor - 없으면 기본 이름표 색 / '선입력' 줄은 노랑) - 색·굵기가 바뀔 때만 글꼴을 다시 정함
-        ;  - 0.6.0 디자인 A: 기본 이름표 86A9C1 보통 굵기 / 노랑 이름표('선입력'·'이전' - row.labelBold)는 지금처럼 굵게, 같은 크기 (경고 뜻 - 사용자 선택)
+        ; 7.7.0 (사용자 2026-10-27): 줄마다 라벨 글색 (row.labelColor - 없으면 기본 이름표 색 / '이전' 줄은 노랑 - 0.10.0까지 '선입력' 줄도) - 색·굵기가 바뀔 때만 글꼴을 다시 정함
+        ;  - 0.6.0 디자인 A: 기본 이름표 86A9C1 보통 굵기 / 노랑 이름표('이전' - row.labelBold, 0.10.0까지 '선입력'도)는 지금처럼 굵게, 같은 크기 (경고 뜻 - 사용자 선택)
         wantLab := row.HasOwnProp("labelColor") ? row.labelColor : UiCol.HudLabel
         wantLabBold := row.HasOwnProp("labelBold") && row.labelBold
         if (HudRowCtrls[i][4] != wantLab || HudRowCtrls[i][7] != wantLabBold) {
@@ -10462,6 +10674,7 @@ HudLayout() {
 ;    · 이름표 칸은 '선입력'(굵게 - 가장 긴 이름표)이 안 잘리게 Max(글자 비율, 4 x labPt + 4) (개발 PC GDI 잼 2026-11-07: 맑은 고딕 굵게 '선입력' = 8pt 33·9pt 36·11pt 45·19pt 75px
 ;      -> 4 x labPt + 1~3 / 글자 8~13·15~17·22에서 비율보다 넓어짐 - 시험 t4가 글자 8~24 모두 잰 너비와 비교)
 ;    · 그 너비만큼 값 칸이 넓어짐 (전체 너비는 그대로)
+;    · 0.11.0: '선입력' 줄은 HUD에서 빠졌지만(마우스 옆 표시) 이 규칙은 그대로 (개발 결정 - 인입·CSMS·주소 줄 자리·줄바꿈이 0.10.0과 같게 / t4는 '이전'·'CSMS'·'인입'·'주소'를 잼)
 ;  - 상태 줄 (0.6.0 사용자 선택 '툴팁 -> HUD 상태 줄'): 위 여백 stPadT 3 · 아래 stPadB 4 · 기호·[작업]·글 사이 stGap 6 (글자 14 기준 - 글자 비율, 아래 한도 2·3·4)
 ;  - lineH = 한 줄 높이 어림값 (18 x 글자/10 - 글꼴로 못 잴 때 HudTextH가 쓰는 값과 같음) / 높이는 글자 크기로만 (너비 배율은 높이를 바꾸지 않음)
 HudDims(font, pct) {
@@ -10763,7 +10976,7 @@ HudStatusDraw(top := "") {
 }
 
 ; [HUD 줄 -> 칸 조각] 0.3.0 - HudRows의 줄 하나 -> HudFlow 칸 [{ t, color, cell }] (순수 함수 - t4)
-;  - 칸(cells)이 있으면 칸마다 (보이는 글 t·색 = 칸의 color - HudRows 0.2.2 표, 없으면 "") / 칸이 없는 줄('선입력')은 줄 글 하나 (cell 0 - 누르면 아무것도 안 함)
+;  - 칸(cells)이 있으면 칸마다 (보이는 글 t·색 = 칸의 color - HudRows 0.2.2 표, 없으면 "") / 칸이 없는 줄은 줄 글 하나 (cell 0 - 누르면 아무것도 안 함 / 0.10.0까지 '선입력' 줄 - 지금 HUD 줄은 모두 칸이 있음, 대비로 둠)
 HudRowUnits(row) {
     units := []
     if (row.HasOwnProp("cells") && row.cells.Length) {
@@ -10902,7 +11115,8 @@ HudWrapLogText(label, lines, mem, ok := true) {
 ;  - 계산만 (DrawText DT_CALCRECT - 화면에 그리지 않음) / 글 칸(Text, SS_LEFT·SS_NOPREFIX)이 그릴 때와 같은 규칙: 낱말 단위 줄 바꿈 + 탭 펼침 + '&' 그대로
 ;  - DrawText는 실제 픽셀이라 화면 배율(A_ScreenDPI / 96)로 바꿔 넘기고 받음 (Gui 자리·크기는 배율 전 논리 px)
 ;  - 계산을 못 하면 18 x 글자 크기 비율 (한 줄 - 주소가 길면 아래가 잘려 보일 수 있음)
-HudTextH(ctrl, text, w) {
+;    · pt: 어림에 쓸 글자 크기 (0 = HUD 글자 HudFontNow - HUD 칸 / 0.11.0 점검 g-1: 선입력 표시는 제 글자 12를 넘김 - KeyQTipSize)
+HudTextH(ctrl, text, w, pt := 0) {
     global HudFontNow
     scale := A_ScreenDPI / 96
     h := 0
@@ -10918,7 +11132,7 @@ HudTextH(ctrl, text, w) {
             DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
         DllCall("ReleaseDC", "Ptr", ctrl.Hwnd, "Ptr", hdc)
     }
-    return (h > 0) ? Ceil(h / scale) : Round(18 * HudFontNow / 10)
+    return (h > 0) ? Ceil(h / scale) : Round(18 * (pt ? pt : HudFontNow) / 10)
 }
 
 ; [HUD 글 너비] 0.0.1 - 글 칸(ctrl)의 글꼴로 text를 줄 바꿈 없이 한 줄로 그렸을 때의 너비 (논리 px) - HudLayout 색 조각 칸
@@ -10956,12 +11170,15 @@ SetHudVisible(show) {
 ;  - HudHiddenByUser = 지금 숨음 (누름·끌기·가장자리·상태 줄 판정 - 0.3.0 점검 edge-1의 'F8 숨김 표시'에 F7 끔을 더함)
 ;  - 보일 때: 투명도·클릭 통과·줄 다시 그림 + 상태 줄을 바탕 안내 또는 마지막 결과로 (숨은 동안 띄운 툴팁은 지움 - HudStatusRefresh)
 ;  - 숨길 때: 보이던 HUD면 자리 저장 (이미 숨었으면 그대로)
+;  - 0.11.0 (사용자 2026-11-10 'HUD 숨김 적용 시 그 툴팁도 같이 숨겨줘야 돼'): 마우스 옆 선입력 표시도 HUD와 함께 숨김·보임 (KeyQTipUpdate - 같은 조건 HudPaused·HudOff,
+;    숨은 동안은 따라다니기 타이머도 쉼 / 다시 보이고 남은 키가 있으면 다시 보임)
 HudVisibleApply() {
     global HudGui, HudAlpha, HudHiddenByUser, HudPaused, HudOff
     want := (!HudPaused && !HudOff)
     if (HudGui == "") {
         if (want)
             CreateHudGui()
+        try KeyQTipUpdate()   ; 0.11.0 (위)
         return
     }
     if (want) {
@@ -10977,6 +11194,7 @@ HudVisibleApply() {
         HudHiddenByUser := true    ; 0.3.0 점검 edge-1
         HudGui.Hide()
     }
+    try KeyQTipUpdate()   ; 0.11.0 선입력 표시도 HUD와 함께 (위 머리 주석)
 }
 
 ; [F7 HUD 끄기·켜기] 0.6.0 (사용자 2026-11-07 'HUD 끄고 켜는 것은 F7로') - 자동화는 그대로 돌고 HUD만 숨김·보임

@@ -8,6 +8,7 @@ $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $out = Join-Path $PSScriptRoot '생성\t10_blocks.ahk'
 $names = 'class:KeyQ', 'KeyQueueCapturing', 'FKeyDown', 'KeyDispatch', 'KeyQueueStar', 'KeyQueueUp', 'KeyQueueDup', 'KeyQueueErrHoldEnd', 'KeyGlobalAction', 'KeyQueueTake', 'KeyQueueHeld', 'KeyQueueHeldTick', 'KeyQueueText',
          'KeyQueueCancel', 'KeyQueueOnEnd', 'KeyQueueExpect', 'KeyQueueFlowPopup', 'KeyQueuePopupName', 'KeyQueueTick', 'KeyQueueNext',
+         'class:KeyQTip', 'KeyQTipWant', 'KeyQTipUpdate', 'KeyQTipShow', 'KeyQTipHide', 'KeyQTipBroken', 'KeyQTipFollow', 'KeyQTipAt', 'KeyQTipPos',   # 0.11.0 마우스 옆 선입력 표시 (창·커서·옮기기 KeyQTipDraw·KeyQTipCursor·KeyQTipMoveTo·작업 영역은 시험 본문 가짜 / SetTimer는 아래 가짜)
          'EndMacro', 'LogRunEnd', 'FmtMs', 'WaitSelectKeysUp', 'PopupFKey', 'class:TipBg', 'TipBgShow', 'TipBgEndRun', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'class:HudStat',   # 0.6.0 상태 줄 · F7 / 0.6.0 UI/UX T1 바탕 안내 (EndMacro가 부름)
          'HudRows', 'HudEmptyGray', 'HudVal', 'HudAnyVal', 'HudPhone', 'OneLineText', 'HudCellsJoin', 'HudNamesDiffer', 'HudPhonesDiffer', 'HudPhoneShow', 'HudNamesSame', 'HudBirthView', 'class:UiCol',   # (0.6.0 H1 '이전' 색 이름)   # 0.0.1 HudRows 색 조각 (0.2.2 같음)
          'ShiftFKeyDown', 'ShiftFKeyBlockWhy',   # 0.2.0 Shift+F1·Shift+F2 받는 때·버리는 때
