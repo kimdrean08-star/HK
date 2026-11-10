@@ -277,10 +277,75 @@ if (DllCall("GetACP") == 949) {   ; 옛 파일이 ANSI(CP949)로 저장된 PC �
     Out("  (이 PC 코드 페이지가 949가 아님 - ANSI 옛 파일 시험 건너뜀)")
 
 ; ---------- 9) 작은 순수 함수 ----------
+; 0.10.0 단축키 탭 (사용자 2026-11-10 '모든 단축키를 바꿀 수 있게') - 검사·저장 계획·이름
+Out("7-k) 0.10.0 단축키 탭 - 검사(탭 8·칸)·저장 계획(바꾼 것만)·이름")
+st := DefState()
+st.opt["키_F2작업"] := "F1", st.opt["키_팝업9"] := "F9", st.opt["키_비상중지"] := "F9"
+ks := SettingsCheck(st), kat := ""
+for e in ks
+    kat .= e.at.key " "
+Check("겹침 -> 저장 안 함 (탭 8·고칠 칸): 기능 키끼리 · 팝업 번호 = 비상 중지", ErrsText(st) "|" Trim(kat), "8:F2 작업 F1 - F1 작업 키와 같음 / 8:팝업 9번 F9 - 비상 중지 키와 같음|키_F2작업 키_팝업9")
+st := DefState()
+st.opt["키_F2작업"] := "!F4"
+Check("막는 키 (Alt+F4) -> 저장 안 함", ErrsText(st), "8:F2 작업 - Alt+F4 = 창 닫기")
+st := DefState()
+st.opt["키_F2작업"] := "^F2"
+Loop 12
+    st.opt["키_팝업" A_Index] := ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="][A_Index]
+Check("옮긴 작업 키·숫자 팝업 번호 키 -> 틀린 것 없음", "[" ErrsText(st) "]", "[]")
+op1 := SettingsPlan(st)[1]
+Check("  저장 계획: [Option]에 바꾼 단축키만 '키_…=키 글자' (기본과 같은 키는 안 씀)", (op1.HasOwnProp("pairs") && InStr(op1.pairs, "키_F2작업=^F2") && InStr(op1.pairs, "키_팝업1=1") && InStr(op1.pairs, "키_팝업12==") && !InStr(op1.pairs, "키_F1작업")) ? 1 : 0, 1)
+Check("  기본 표 -> [Option] 지움 그대로 (0.9.0과 같은 파일)", SettingsPlan(DefState())[1].HasOwnProp("del") ? 1 : 0, 1)
+Check("SettingsOptName·SettingsKeySpec: 단축키 이름", SettingsOptName("키_F2작업") "|" SettingsOptName("키_팝업3") "|" SettingsKeySpec("키_비상중지").def, "F2 작업|팝업 3번|Esc")
+Check("SettingsKeyModTexts·SettingsKeyBaseTexts (창 등록은 Q · 물결은 ` · 비상 중지는 Esc · 팝업은 숫자·Num)", SettingsKeyModTexts().Length "|" SettingsKeyBaseTexts("REG")[13] "|" SettingsKeyBaseTexts("TILDE")[13] "|" SettingsKeyBaseTexts("STOP")[1] "|" SettingsKeyBaseTexts("P1")[13] "|" SettingsKeyBaseTexts("P1")[34], "7|Q|``|Esc|1|Num0")
+r := ParseOptions("키_F2작업 = ^F2`n키_팝업1 = 1`n키_창등록 = ^a")
+Check("ParseOptions 단축키: 맞는 키는 그대로 · 고를 수 없는 키는 경고 + 기본 키", r.data["키_F2작업"] "|" r.data["키_팝업1"] "|" r.data["키_창등록"] "|" r.warnings.Length "|" (InStr(r.warnings[1], "키_창등록 값 '^a'은(는) 고를 수 없는 키라 기본값 Alt+Q") ? 1 : 0), "^F2|1|!q|1|1")
+; 0.10.0 Shift+F4 재통화 문구 (사용자 2026-11-10 '[재통화] {오늘날자} 고객요청 · 설정에서 바꿀 수 있게')
+Out("7-r) 0.10.0 Shift+F4 재통화 문구 - 날짜·붙일 글·빈 문구·저장·읽기")
+Check("RecallPasteText: {오늘} = MM/dd (01/05·11/10·12/31) + 줄바꿈 + 이력셋 / 빈 문구·빈칸만 -> 이력셋만"
+    , RecallPasteText("[재통화] {오늘} 고객요청", "본문", "20260105") "#" RecallPasteText("{오늘}", "b", "20261110") "#" RecallPasteText("{오늘}", "b", "20261231") "#" RecallPasteText("", "본문") "#" RecallPasteText("  ", "본문")
+    , "[재통화] 01/05 고객요청`n본문#11/10`nb#12/31`nb#본문#본문")
+st := DefState()
+Check("  기본 문구 '[재통화] {오늘} 고객요청' · 기본이면 [Option]에 안 씀 · 이력셋 탭(5)·이름", OptionValue(Map(), "재통화문구") "|" (SettingsPlan(st)[1].HasOwnProp("del") ? 1 : 0) "|" SettingsOptTab("재통화문구") "|" SettingsOptName("재통화문구"), "[재통화] {오늘} 고객요청|1|5|재통화 문구")
+Clean()
+st.opt["재통화문구"] := ""
+op1 := SettingsPlan(st)[1]
+bad := SettingsWrite(SettingsPlan(st))
+rd := ParseOptions(SettingsOptionText()).data
+Check("  비운 문구 -> '재통화문구=' 저장 · 다시 읽어도 빈 값 (Shift+F4 = 이력셋만)", (op1.HasOwnProp("pairs") && InStr(op1.pairs, "재통화문구=") ? 1 : 0) "|" bad.Length "|[" (rd.Has("재통화문구") ? rd["재통화문구"] : "없음") "]", "1|0|[]")
+st.opt["재통화문구"] := "[재통화] {오늘} 고객요청 - 지난 상담 뒤 다시 연락 · 처리 결과 확인 · 다음 안내 날짜 정함 (재통화)"
+Check("  60자 넘음 -> 저장 안 함 (이력셋 탭)", ErrsText(st), "5:재통화 문구 - 60자까지")
+; 셋째 점검 sf-6 ⑤: 따옴표·|·\·=·세미콜론·%·앞뒤 빈칸이 든 문구 -> HK_config.ini에 쓰고 다시 읽어도 같은 글 (앞뒤 빈칸은 지움 - ParseOptions)
+rbad := ""
+for v in ["[재통화] `"따옴표`" {오늘}", "가|나|다", "C:\경로\a.txt", "끝 \", "  앞뒤 빈칸  ", "a = b = c", "{오늘}" Chr(32) Chr(59) " 세미콜론", "%A_Now% 글자", "[재통화] {오늘} {고객명}"] {
+    Clean()
+    st.opt["재통화문구"] := v
+    bad := SettingsWrite(SettingsPlan(st))
+    rv := ParseOptions(SettingsOptionText()).data
+    got := rv.Has("재통화문구") ? rv["재통화문구"] : "(없음)"
+    if (bad.Length || got !== Trim(v))
+        rbad .= "[" v "]->[" got "] "
+}
+Check("  문구 저장·읽기 왕복 (따옴표·|·\·=·세미콜론·%·앞뒤 빈칸 9가지)", "[" Trim(rbad) "]", "[]")
+Clean()
+; 점검 set-4 ③: ini 왕복 - [저장] 계획을 HK_config.ini에 쓰고 다시 읽어(SettingsOptionText -> ParseOptions -> KeysFromOpt) 같은 표
+Clean()
+st := DefState(), want := KeysDefaultBind()
+for kv in [["키_F2작업", "J2", "^F2"], ["키_ShiftF1", "SF1", "!+F9"], ["키_물결", "TILDE", "^SC029"], ["키_비상중지", "STOP", "^F10"], ["키_창등록", "REG", "^q"], ["키_팝업11", "P11", "-"], ["키_팝업12", "P12", "="], ["키_팝업1", "P1", "Numpad1"]]
+    st.opt[kv[1]] := kv[3], want[kv[2]] := kv[3]
+Check("  (왕복 시험 표 검사 통과)", "[" ErrsText(st) "]", "[]")
+bad := SettingsWrite(SettingsPlan(st))
+rb := KeysFromOpt(ParseOptions(SettingsOptionText()).data), rdiff := ""
+for id in KeyIds()
+    if (rb[id] != want[id])
+        rdiff .= id ":" rb[id] "≠" want[id] " "
+Check("ini 왕복: 바꾼 단축키(보조키·`·-·=·Num1)가 쓰고 다시 읽어도 같음 / 쓰기 실패 없음", bad.Length "|[" Trim(rdiff) "]|" KeyTbl.badOpt, "0|[]|")
+Clean()
+KeysSet(KeysDefaultBind())
 Out("9) 창 자리·탭·이름")
 XY(a) => a[1] "," a[2]
 Check("SettingsWinPos: 1920x1040 가운데 / 영역보다 큼 -> 왼쪽 위 / 보조 모니터", XY(SettingsWinPos(880, 622, 0, 0, 1920, 1040)) " " XY(SettingsWinPos(2000, 1200, 0, 0, 1920, 1040)) " " XY(SettingsWinPos(880, 622, -1920, 0, 0, 1040)), "520,209 0,0 -1400,209")
-Check("SettingsOptTab·SettingsTabName", SettingsOptTab("팝업투명도") SettingsOptTab("납부방법줄") SettingsOptTab("상담사") "|" SettingsTabName(7) "|" SettingsTabName(8), "162|창 등록|")
+Check("SettingsOptTab·SettingsTabName", SettingsOptTab("팝업투명도") SettingsOptTab("납부방법줄") SettingsOptTab("상담사") SettingsOptTab("키_F1작업") "|" SettingsTabName(7) "|" SettingsTabName(8) "|" SettingsTabName(9), "1628|창 등록|단축키|")   ; (0.10.0: 8번째 단축키 탭)
 
 ; ---------- 10) 0.6.0 점검 고침 (w4iba53q8) ----------
 Out("10) 점검 고침")
@@ -647,7 +712,7 @@ SettingsNote("✅ 닫힌 뒤 안내", 1500)
 Check("SettingsNote: 설정 창이 앞 -> 안내 줄 회색 (툴팁 없음) / 끝 -> S1 빨간 줄로 / 빨간 줄 없으면 빈 줄 / 크롬이 앞(가려짐) -> HudTip / 창이 닫혀 있으면 HudTip"
     , n1 " # " n2 " # " n3 " # " n4 " # " Join(Tips12), "⚠️ 증상은 11개까지 (F1~F11)|555555|0 # ⚠ 저장 안 함 1건: [증상] 증상이 비어 있음 - 한 줄 이상|D32F2F # []|D32F2F # [] # ⚠️ 이 창은 이미 소프트폰으로 등록됨 - 역할을 바꾸려면 그 창에서 Alt+Q|✅ 닫힌 뒤 안내")
 Check("  설정 창 안 짧은 안내 11곳은 SettingsNote (HudTip 아님 - 저장 성공 '✅ 설정 저장'은 창을 닫은 뒤라 HudTip)"
-    , (InStr(sv, "SettingsNote(`"⚠️ 작업 중 - 끝난 뒤 저장`", 1500)") && InStr(sv, "HudTip(`"✅ 설정 저장 - 바로 반영`", 1500)") && InStr(sv, "SetWin.errText := SettingsErrLine(errs)")
+    , (InStr(sv, "SettingsNote(`"⚠️ 작업 중 - 끝난 뒤 저장`", 1500)") && InStr(sv, "HudTip((kn != `"`") ? `"⚠️ 설정 저장`" kn : `"✅ 설정 저장 - 바로 반영`", (kn != `"`") ? 4000 : 1500)") && InStr(sv, "SetWin.errText := SettingsErrLine(errs)")
     && InStr(Body("SettingsLvAdd(sec, *) {"), "SettingsNote(") && InStr(Body("SettingsRegTick() {"), "SettingsNote(`"❌ 등록 안 함 (30초 지남)`", 2000)") && InStr(Body("SettingsKeyBlocked(name) {"), "SettingsNote(")) ? 1 : 0, 1)
 
 ; ---------- 14) 0.6.0 설정 창 디자인 A·여백 줄임 - 배치 시험 ----------
@@ -709,7 +774,7 @@ class FakeCtlG extends FakeLv2 {   ; 칸 흉내 (표 동작은 FakeLv2 그대로
         if (w == "")
             w := (type == "Text") ? GdiM(String(text), this.size, this.bold)[1] : 100
         if (h == "")
-            h := (type == "Edit") ? 25 : (type == "Text") ? GdiM(String(text), this.size, this.bold, w)[2] : 20
+            h := (type == "Edit") ? 25 : (type == "DropDownList") ? 26 : (type == "Text") ? GdiM(String(text), this.size, this.bold, w)[2] : 20   ; (0.10.0 점검 set-4: 드롭다운은 맑은 고딕 s10 높이쯤 26 - 짐작, 예전 20)
         this.x := x, this.y := y, this.w := w, this.h := h
     }
     OnEvent(*) => 0
@@ -762,8 +827,72 @@ Loop 7
 Out("   탭별 맨 아래 y (탭 본문 끝 " inner[4] "): " ys " / 칸 " gG.ctls.Length "개")
 Check("배치: 창 880x558 (예전 880x622 - 약 10% 낮음) · 탭 h504 / 칸이 탭 본문·창 밖으로 안 나감 / 같은 탭 칸 겹침 없음 / 글이 칸에 듦 (GDI 잼)"
     , sz[1] "x" sz[2] "|" tabC.h "|[" Trim(outS) "]|[" Trim(overS) "]|[" Trim(fitS) "]", "880x558|504|[]|[]|[]")
-Check("  디자인 A: 안내 띠 6개(탭 1·3·4·5·6·7 - 이력셋 개수 글은 띠 없음) · 값 칩 4개 · 표·목록 Explorer 테마 · [저장] 굵게 · 아래 줄 단추 h30"
-    , bars "|" chips "|" ((InStr(bd, "uxtheme\SetWindowTheme") && InStr(bd, "g.SetFont(`"s10 bold`")`n    g.Add(`"Button`", `"x672 y520 w96 h30`", `"저장(&S)`")") && !InStr(bd, " h28`"")) ? 1 : 0), "6|4|1")
+Check("  디자인 A: 안내 띠 9개(탭 1·3·4·6·7 + 이력셋 탭 2 - 셋째 점검 sf-3 재통화 안내 + 0.10.0 단축키 탭 2 - 이력셋 개수 글은 띠 없음) · 값 칩 4개 · 표·목록 Explorer 테마 · [저장] 굵게 · 아래 줄 단추 h30"
+    , bars "|" chips "|" ((InStr(bd, "uxtheme\SetWindowTheme") && InStr(bd, "g.SetFont(`"s10 bold`")`n    g.Add(`"Button`", `"x672 y520 w96 h30`", `"저장(&S)`")") && !InStr(bd, " h28`"")) ? 1 : 0), "9|4|1")
+; 0.10.0 점검 set-4: 단축키 탭 칸 왕복 (실제 SettingsBuild가 만든 칸으로 - 보이기 SettingsKeyShow -> 모으기 SettingsKeyCollect)
+kr := 0, kbad := ""
+for s in OptionSpecs() {
+    if (s.kind != "key")
+        continue
+    mods := RegExMatch(s.act, "^P\d+$") ? [""] : ["", "^", "!", "+", "^!", "^+", "!+"]
+    for md in mods
+        for bk in KeyChoices(s.act) {
+            sp := md bk, kr++
+            SettingsKeyShow(s.key, sp)
+            if (SettingsKeyCollect(s) != sp)
+                kbad .= s.key ":" sp " "
+        }
+}
+Check("단축키 탭 칸 왕복: 기능 키 13개 x 보조키 7 x 키 · 팝업 번호 12개 x 키 34 -> 보이기 뒤 모으기가 같은 키 글자 (" kr "가지)", "[" Trim(kbad) "]", "[]")
+SetWin.gui := { Hwnd: 999 }, MAct := 999
+SettingsKeyPopSet(2)
+kp := ""
+Loop 12
+    kp .= SettingsKeyCollect(SettingsKeySpec("키_팝업" A_Index)) " "
+SettingsKeyPopSet(1)
+kp .= "| " SettingsKeyCollect(SettingsKeySpec("키_팝업1")) " " SettingsKeyCollect(SettingsKeySpec("키_팝업12"))
+Check("  [숫자 1~0·-·=로]·[F1~F12로] 단추 (SettingsKeyPopSet)", kp, "1 2 3 4 5 6 7 8 9 0 - = | F1 F12")
+SettingsKeyShow("키_F2작업", "^F2"), SettingsKeyShow("키_팝업3", "3"), SettingsKeyShow("키_비상중지", "F10")
+SetWin.c["tab"].Value := 8, MRet := "Yes"
+SettingsTabDefault()
+Check("  [이 탭 기본값으로] (단축키 탭 8) -> 모든 칸이 기본 키", SettingsKeyCollect(SettingsKeySpec("키_F2작업")) " " SettingsKeyCollect(SettingsKeySpec("키_팝업3")) " " SettingsKeyCollect(SettingsKeySpec("키_비상중지")), "F2 F3 Esc")
+; 셋째 점검 sf-6 ④: 이력셋 탭 [이 탭 기본값으로] -> 재통화 문구도 기본 · 고친 이력셋 목록도 기본으로 바뀜 (할일.md hd-3: 문구만 되돌릴 때는 칸을 비우고 기본 문구를 다시 씀)
+SetWin.c["o_재통화문구"].Value := "", SetWin.hist := [["바꾼 제목", "바꾼 내용"]], SetWin.histSel := 1
+SetWin.c["tab"].Value := 5, MRet := "Yes"
+SettingsTabDefault()
+Check("  [이 탭 기본값으로] (이력셋 탭 5) -> 재통화 문구 기본 · 이력셋 목록도 기본", SetWin.c["o_재통화문구"].Value "|" ((SetWin.hist.Length == SettingsDefault("이력셋").Length && SetWin.hist[1][1] != "바꾼 제목") ? 1 : 0), "[재통화] {오늘} 고객요청|1")
+; 셋째 점검 sf-5: Shift+F4 키를 긴 이름(Ctrl+Shift+F12)으로 바꿔도 이력셋 탭 칸끼리 안 겹침 · 이름표 꼬리 한 줄 · 안내 글이 칸에 듦 · 칸 밑 안내는 그 키 이름
+LayoutBad(g, tabN) {
+    s := ""
+    for i, a in g.ctls {
+        if (a.tab != tabN || a.type == "UpDown" || a.type == "Tab3")
+            continue
+        t := IsObject(a.txt) ? "" : String(a.txt)
+        if (a.type == "Text" && t != "" && !a.autoH && GdiM(t, a.size, a.bold, a.w)[2] > a.h)
+            s .= "넘침:" SubStr(t, 1, 12) " "
+        else if (a.type == "Text" && t != "" && a.autoH && !a.autoW && GdiM(t, a.size, a.bold, a.w)[2] > GdiM("가", a.size, a.bold)[2])
+            s .= "두 줄:" SubStr(t, 1, 12) " "
+        for j, b in g.ctls
+            if (j > i && b.tab == tabN && b.type != "UpDown" && b.type != "Tab3" && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)
+                s .= "겹침:" a.type "(" a.x "," a.y ")~" b.type "(" b.x "," b.y ") "
+    }
+    return Trim(s)
+}
+bakW := [SetWin.c, SetWin.le, SetWin.hist, SetWin.histSel, SetWin.adv, SetWin.advOn]
+b5 := KeysDefaultBind(), b5["SF4"] := "^+F12"
+KeysSet(b5), SetWin.gui := "", SetWin.c := Map(), SetWin.le := Map(), SetWin.adv := [], SetWin.advOn := false, SetWin.filling := true
+gL := FakeGuiG()
+SettingsBuild(gL, DefState(), 5)
+SetWin.filling := false
+lb := LayoutBad(gL, 5), rh := 0
+for a in gL.ctls
+    if (a.tab == 5 && a.type == "Text" && InStr(String(a.txt), "Ctrl+Shift+F12로 고르면 이 한 줄"))
+        rh := 1
+KeysSet(KeysDefaultBind())
+SetWin.c := bakW[1], SetWin.le := bakW[2], SetWin.hist := bakW[3], SetWin.histSel := bakW[4], SetWin.adv := bakW[5], SetWin.advOn := bakW[6]
+Check("sf-5 Shift+F4 키 Ctrl+Shift+F12: 이력셋 탭 겹침·넘침·두 줄 없음 · 칸 밑 안내 'Ctrl+Shift+F12로 고르면…'", "[" lb "]|" rh "|" LayoutBad(gG, 5), "[]|1|")
+SetWin.gui := "", MAct := 0
+Check("  안내 글의 '고를 수 없는 키'가 검사 목록(KeyBlockedList)과 같음 · 목록 키는 모두 막힘 (점검 set-1·txt-9)", (InStr(bd, "KeyBlockedText()") && KeyBlockedText() == "Alt+F4 · Alt+Shift+F4 · Ctrl+F4 · Ctrl+F5 · Shift+F5 · Shift+F10 · Ctrl+Shift+Q · Q · Shift+Q · Shift+`` · 보조키+Esc" && KeyBlockedWhy("!+F4") == "Alt+Shift+F4 = 창 닫기") ? 1 : 0, 1)
 ; 점검 B2: 아래 빨간 줄은 한 줄·넘치면 끝 '…'·'&' 그대로 (SS_LEFTNOWORDWRAP·SS_ENDELLIPSIS·SS_NOPREFIX) - 긴 오류 글(세 자리 줄 번호·긴 제품군 이름)은 칸보다 넓음
 errC := 0
 for c in gG.ctls
@@ -951,7 +1080,7 @@ SetWin.gui := "", SetWin.reg := "", SetWin.c := Map(), TargetChromeHwnd := 0, Cs
 mm := Body("ShowWindowLockMenu(hwnd) {"), ms := Body("MissingRegistrations() {"), bd2 := Body("SettingsBuild(g, st, tab) {")
 Check("원본: Alt+Q 메뉴 [F3] CSMS 창 줄·'[F1 / F2 / F3] 선택'·대상이 상담 창이면 '(지금 상담 창 - 2번 탭이면 누르지 않음)'(점검 reg-7)·상담 미등록 + 제목 CSMS면 '(상담 창이면 [F1] - 2번 탭이면 누르지 않음)'(재점검 docs-2) / 설정 창 CSMS 줄·[다시 등록](csms)·'닫으세요' 안내 / CSMS는 필수 등록 아님"
     , (InStr(mm, "{ key: `"F3`", text: `"[F3]  🔍 CSMS 창으로 등록  (`" csmsNote `")`"") && InStr(mm, "RegisterLockedWindow(hwnd, `"csms`")") && InStr(mm, "footer: `"[F1 / F2 / F3] 선택   |   [Esc] 닫기`"")
-        && InStr(mm, "csmsNote := isMain ? `"지금 상담 창 - 2번 탭이면 누르지 않음`" : mainEmpty ? `"상담 창이면 [F1] - 2번 탭이면 누르지 않음`" : csmsState")
+        && InStr(mm, "csmsNote := isMain ? `"지금 상담 창 - 2번 탭이면 누르지 않음`" : mainEmpty ? KeyText(`"상담 창이면 [F1] - 2번 탭이면 누르지 않음`") : csmsState")   ; (0.10.0: [F1] = 팝업 1번 키 이름)
         && InStr(mm, "mainEmpty := (mainState == `"미등록`" && InStr(title, `"CSMS`"))") && InStr(mm, "width: isMain ? 500 : 380")
         && InStr(bd2, "c[`"r_csms`"]") && InStr(bd2, "SettingsRegStart(`"csms`")") && InStr(bd2, "2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요") && !InStr(bd2, "CSMS 창은 비워 둡니다") && !InStr(ms, "Csms")) ? 1 : 0, 1)
 Out((Fails == 0) ? "t12_settings: 통과 " Passes " / 실패 0" : "t12_settings: 통과 " Passes " / 실패 " Fails)

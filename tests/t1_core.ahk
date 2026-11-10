@@ -216,7 +216,7 @@ BeginMacro("F3 발송업무")
 HandleGlobalError(Error("로그 꺼짐 오류"), "Exit")
 Check("0.6.0 T9 로그 꺼짐 전역 오류 -> '⚠️ [F3] 멈춤' (로그 확인 없이)", Shown[Shown.Length] == "⚠️ [F3] 멈춤", Shown[Shown.Length])
 blk1 := FileRead(A_ScriptDir "\생성\t1_blocks.ahk", "UTF-8")
-Check("0.6.0 T9 멈춤 툴팁 시간: 로그 꺼짐 8초 · 켜짐 예전대로 (StopMacro 글)", InStr(blk1, "Tip(tipText, LogEnabled ? Min(OptGet(opt, `"ms`", 4000), 6000) : 8000)") > 0)
+Check("0.6.0 T9 멈춤 툴팁 시간: 로그 꺼짐 8초 · 켜짐 예전대로 (StopMacro 글)", InStr(blk1, "Tip(tipText, LogEnabled ? Min(OptGet(opt, `"ms`", 4000), 6000) : 8000, `"`", true, true, rawTip)") > 0)   ; (0.10.0 점검 txt-1: 다섯째 인자 keyed - 멈춤 도우미가 이미 바꿔 끼운 글)
 LogEnabled := true
 
 ; 8) reload 길 (SafeClick 실패·포커스 잃음)
@@ -634,10 +634,53 @@ for t in ['Tip("⚠️ 다른 작업 중 - 끝난 뒤 다시", 1500, , false)', 
     , 'Tip("⚠️ [추천] 메인 상담창 없음 - Alt+Q로 등록", 2000, , false)', 'Tip("❌ 선입력 취소", 2000, , false)', 'Tip(msg, 3000, , false)', 'hudOffNote, 3000, , false)']
     c7n += InStr(srcC7, t) ? 1 : 0
 Check("C7: 실행 파일의 거절·준비(시작 '준비'·창 등록) 안내는 기억 안 함 표시 (8곳 표본) / 작업 결과(StopMacro·F3 끝·Shift+F1 탭 못 가림 - 점검 F1)는 표시 없음 / 비상 중지 뒤 시작 안내는 따로 기억 (점검 F2)"
-    , c7n "|" (InStr(srcC7, "Tip(tipText, LogEnabled ? Min(OptGet(opt, `"ms`", 4000), 6000) : 8000)") ? 1 : 0) "|" (InStr(srcC7, "Tip(msg tail, (tail != `"`") ? Max(ms, 3000) : ms)") ? 1 : 0)
+    , c7n "|" (InStr(srcC7, "Tip(tipText, LogEnabled ? Min(OptGet(opt, `"ms`", 4000), 6000) : 8000, `"`", true, true, rawTip)") ? 1 : 0) "|" (InStr(srcC7, "Tip(msg tail, (tail != `"`") ? Max(ms, 3000) : ms)") ? 1 : 0)
     . "|" (InStr(srcC7, "Tip(`"⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1`", 3000)") && !InStr(srcC7, "고객 통합 관리 탭에서 Shift+F1`", 3000, , false)") ? 1 : 0) "|" (InStr(srcC7, "if (stopLine != `"`")") && InStr(srcC7, "    HudStatusRemember(stopLine)") ? 1 : 0) == "8|1|1|1|1", c7n)
 HudGui := "", StatusLog := []
 
+; 0.10.0 단축키 표 (사용자 2026-11-10): 툴팁·멈춤 할 일의 키 이름을 바뀐 키로 (KeyText - 툴팁 머리 [작업]은 작업 이름이라 그대로)
+kb := KeysDefaultBind(), kb["REG"] := "^F9", kb["J2"] := "^F2"
+KeysSet(kb)
+Shown := []
+Tip("⚠️ [F2] 다른 작업 중 - 끝난 뒤 F2 다시 (Alt+Q)", 1000, , false)
+Check("0.10.0 Tip: 바뀐 키 이름 (머리 [F2]는 그대로)", Shown.Length && Shown[Shown.Length] == "⚠️ [F2] 다른 작업 중 - 끝난 뒤 Ctrl+F2 다시 (Ctrl+F9)", Shown.Length ? Shown[Shown.Length] : "")
+Shown := []
+StopMacro("단축키 시험 멈춤", { run: "F2 상담입력 1부", box: true, todo: "Alt+Q로 상담 창 등록 뒤 F2" })
+boxT := ""
+for x in Shown
+    boxT .= x " # "
+Check("0.10.0 멈춤 할 일: 바뀐 키 이름 (안내창 둘째 줄)", InStr(boxT, "Ctrl+F9로 상담 창 등록 뒤 Ctrl+F2") > 0, boxT)
+KeysSet(KeysDefaultBind())
+Shown := []
+Tip("⚠️ [F2] 끝난 뒤 F2 다시 (Alt+Q)", 1000, , false)
+Check("0.10.0 기본값이면 툴팁 글 그대로", Shown.Length && Shown[Shown.Length] == "⚠️ [F2] 끝난 뒤 F2 다시 (Alt+Q)", Shown.Length ? Shown[Shown.Length] : "")
+; 0.10.0 점검 txt-1·txt-2·txt-6: 멈춤 툴팁은 한 번만 바꿔 끼움 · 길어진 키 이름을 자르지 않음 · STOP 줄의 이미 끝난 일도 같은 키
+kb := KeysDefaultBind(), kb["J1"] := "F2", kb["J2"] := "F1"
+KeysSet(kb), LogEnabled := false, Shown := []
+StopMacro("단축키 시험 2", { run: "F1 업무예약·콜대기", todo: "소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1" })
+lastT := Shown.Length ? Shown[Shown.Length] : ""
+Check("txt-1 멈춤 툴팁(로그 끔): 맞바꾼 F1->F2가 한 번만 (두 번 바꿔 F1로 되돌아가지 않음)", InStr(lastT, "확인한 뒤 F2") > 0, lastT)
+kb := KeysDefaultBind(), kb["REG"] := "^+F11", kb["J1"] := "^+F1"
+KeysSet(kb), Shown := []
+StopMacro("단축키 시험 3", { run: "F1 직전 고객 화면 재확인", todo: "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1" })
+lastT := Shown.Length ? Shown[Shown.Length] : ""
+Check("txt-2 길어진 키 이름이 둘째 줄에서 잘리지 않음 (한도 = 40 + 늘어난 글자)", InStr(lastT, "Ctrl+Shift+F11로 세일즈포스 창을 상담 창으로 다시 등록 뒤 Ctrl+Shift+F1") && !InStr(lastT, "…"), lastT)
+LogEnabled := true
+kb := KeysDefaultBind(), kb["J3"] := "^F3"
+KeysSet(kb), Shown := []
+StopMacro("단축키 시험 4", { run: "F3 발송업무", done: "F3를 다시 눌러 주세요", todo: "발송 내역 확인 뒤 F3" })
+al := AutoLog()
+Check("txt-6 로그 STOP 줄의 이미 끝난 일·TODO 줄이 같은 키 (조사도 - Ctrl+F3을)", InStr(al, "Ctrl+F3을 다시 눌러 주세요") && InStr(al, "TODO [F3] 발송 내역 확인 뒤 Ctrl+F3"), "")
+KeysSet(KeysDefaultBind())
+; 재점검 rt-3: HUD 마지막 결과·짧은 안내 되살리기는 바꾸기 전 글을 기억 -> [저장]으로 키를 바꾼 뒤 보일 때 새 키
+kb := KeysDefaultBind(), kb["J2"] := "^F2"
+KeysSet(kb)
+Tip("✅ [F2] 끝 - 다음은 F2", 1000)
+lastRaw := HudStat.last
+kb := KeysDefaultBind(), kb["J2"] := "!F2"
+KeysSet(kb)
+Check("rt-3 마지막 결과는 바꾸기 전 글로 기억 -> 키를 바꾼 뒤 보일 때 새 키 (Alt+F2)", lastRaw "|" KeyText(HudStat.last, true), "✅ [F2] 끝 - 다음은 F2|✅ [F2] 끝 - 다음은 Alt+F2")
+KeysSet(KeysDefaultBind())
 P("---- 오류 파일 목록 ----")
 for x in ErrFiles()
     P("   " x)

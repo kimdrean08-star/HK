@@ -87,7 +87,7 @@ Check("6) 점검 C4: 그리기 오류 -> 1번 툴팁으로 대신 · 고장 표�
 Check("  HUD 안내(hud)는 2번 툴팁으로 대신", (Tips.Length >= 2 ? Tips[2] : ""), "2:📋 주소 복사")
 ; 7) 점검 F3: HUD 줄 전체 다시 그리기(HudLayout) 길에서 상태 줄 그리기가 오류여도 HUD 줄은 그대로 + 그때 보이던 바탕 안내는 1번 툴팁으로 + 고장 표시
 global CurrentCustomerName := "홍길동", CurrentPhoneNumber := "01012345678", CurrentArsType := "", CurrentArsVerified := false
-global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentBirthDate := "", HudInPrev := false, HudRowCtrls := [], HudCellMap := []
+global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentBirthDate := "", CurrentContractEnd := "", HudInPrev := false, HudRowCtrls := [], HudCellMap := []
 HudStat.broken := false, HudStat.ctl := { line: okCtl.line }, HudStat.text := "📞 [F1] 콜대기 중 (F1: 기록 / Esc 두 번: 취소)", HudStat.src := "bg"
 Tips := [], LogLines := []
 hL := HudLayout()

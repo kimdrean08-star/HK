@@ -38,6 +38,7 @@ FakeClipSet(v) {   ; (make_t5: 'try FakeClipboard := phoneNum' -> 실패 흉내)
 ; 7.6.0 HUD 새 값 (인입유형·CSMS 이름·종류·주소) / HUD 갱신 수·그때 CSMS 이름
 global CurrentArsType := "", CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", HudN := 0, HudCsmsSeen := [], CurrentArsVerified := false   ; (+ H7 본인확인)
 global CurrentCsmsPhone := ""   ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호' - 숫자만)
+global CurrentContractEnd := ""   ; 0.10.0 계약종료일 (CSMS 계약 목록 - HUD CSMS 줄 맨 끝)
 
 FakeSend(k) {
     global Sent, TitleReads, TitleReadsAt2
@@ -171,6 +172,8 @@ CsmsSearchPhoneStub(h, p, &note := "", &out := 0) {   ; 7.3.0: out (CsmsOutRet -
     NoteAtCsms := BgStopNote
     note := CsmsNoteRet
     out := CsmsOutRet
+    if (IsObject(out) && !out.HasOwnProp("endDate"))   ; 0.10.0: 실제 out에는 늘 endDate(계약종료일)가 있음 - 그 칸을 적지 않은 옛 시험 값은 빈 값으로
+        out.endDate := ""
     if (IsObject(CsmsOutRet) && CsmsOutRet.HasOwnProp("stage"))   ; 점검 f1note-4 흉내: 실제 CsmsSearchPhone처럼 '조회' 뒤 이미 끝난 일을 바꿈
         BgStopNote := CsmsOutRet.stage
     return CsmsRet
@@ -210,7 +213,8 @@ CsRes(kind, ready := true, con := "", cust := "") {
         , hdrN: 9, custHdr: true, nameCellN: (kind == "found") ? 1 : 0, custRowN: 1, contractCellN: 1, addrCellN: 1, noResN: (kind == "none") ? 2 : 0, noResCust: (kind == "none") ? 1 : 0
         , name: (kind == "found") ? "홍길동" : "", birth: (kind == "found") ? "19900101" : "", addr: (kind == "found" && con != "none") ? "서울 A동" : ""
         , custPhone: (kind == "found") ? "010-9876-5432" : "", custPhoneGrpN: (kind == "found") ? 1 : 0, custPhoneNumN: (kind == "found") ? 1 : 0   ; 0.0.1 '휴대폰번호' 묶음
-        , addrDelSkip: 0, addrAllDel: false, rowOnly: false, multiNoPick: false }   ; 0.2.0 주소 고를 때 건너뛴 해지·만기 계약 수 · 모두 해지·만기 / 0.4.0 고객 줄로만 결과 있음
+        , addrDelSkip: 0, addrAllDel: false, rowOnly: false, multiNoPick: false   ; 0.2.0 주소 고를 때 건너뛴 해지·만기 계약 수 · 모두 해지·만기 / 0.4.0 고객 줄로만 결과 있음
+        , endDate: (kind == "found" && con != "none") ? "2027-03-31" : "", endCellN: (kind == "found" && con != "none") ? 1 : 0, endHdrN: 1 }   ; 0.10.0 계약종료일 (주소와 같은 계약 - 주소가 있을 때만) · 재점검 ed-1 머리글 수
     if (kind == "fail") {
         r._sig := 0
         return r
@@ -298,7 +302,7 @@ Reset(seq, first := 0) {
     CsmsRet := "", CsmsNoteRet := "", CsmsLookupOn := true, TargetRet := 1, ActivateRet := true
     CurrentPhoneNumber := "", LastRecordedPhone := "", CallWaitBasePhone := "", CurrentContractNo := "99999999", StopRecorded := false
     FakeClipboard := ""
-    CsmsOutRet := 0, NoteAtCsms := "", ActN := 0, CurrentBirthDate := "옛생일"   ; 7.3.0
+    CsmsOutRet := 0, NoteAtCsms := "", ActN := 0, CurrentBirthDate := "옛생일", CurrentContractEnd := "옛종료"   ; 7.3.0 / 0.10.0 계약종료일 (앞 고객 값)
     CurrentArsType := "옛유형", CurrentCsmsName := "옛이름", CurrentCsmsKind := "계약자", CurrentCsmsAddr := "옛주소", CurrentCsmsPhone := "01000001111", HudN := 0, HudCsmsSeen := [], CurrentArsVerified := "옛"   ; 7.6.0 (앞 고객 값 - H7은 기록 성공 때만 바뀌는지 보려고 "옛")
 }
 ; ExtractCustomerInfo 안의 CsmsSearchPhone 호출은 make_t5.ps1이 CsmsSearchPhoneStub으로 바꿈 (실제 CsmsSearchPhone은 아래 D1 시험에서 따로)
@@ -909,10 +913,10 @@ Check("  누른 요소: 입력칸·조회 -> 콤보 -> 조회 (번호가 남아 
 Check("  보낸 키: ^a·번호 -> 열기 ↓ -> 강조 ↓ -> Enter (다시 입력 없음)", k.keys, "^a TEXT {Down} {Down} {Enter}")
 Check("  고른 값 = 실사용자연락처", k.picked, "실사용자연락처")
 Check("  결과 읽기 길: 계약자(조회 전·기다림) -> 실사용자(조회 전·기다림)", RegExMatch(k.modes, "^(계약자 ){2,}실사용자 실사용자$") ? 1 : 0, 1)
-Check("  값 담음 (이름·생년월일·주소)", k.out.name "|" k.out.birth "|" k.out.addr, "홍길동|19900101|서울 A동")
+Check("  값 담음 (이름·생년월일·주소 / 0.10.0 계약종료일)", k.out.name "|" k.out.birth "|" k.out.addr "|" k.out.endDate, "홍길동|19900101|서울 A동|2027-03-31")
 Check("  로그: 다시 조회 / 번호 그대로 / 결과 있음(글자 수만)", LogHas("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
     + LogHas("F1   CSMS 입력칸 번호가 인입번호와 같음 -> 다시 입력하지 않고 '조회'")
-    + LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지))"), 3)
+    + LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자)"), 3)
 Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101") + LogHas("서울"), 0)
 Check("  0.0.1 out.phone = '휴대폰번호' 묶음 번호 (보이는 그대로) / 로그에 번호 없음 (글자 수만)", k.out.phone "|" (LogHas("9876") + LogHas("010-")), "010-9876-5432|0")
 ; 0.0.1: 서로 다른 번호 묶음 2개 (애매) -> 빈 값 + 로그에 묶음·번호 가짓수
@@ -923,7 +927,7 @@ AmbigFound(n) {
     return r
 }
 k := KindRun("계약자연락처", 0, false, true, AmbigFound)
-Check("0.0.1 휴대폰번호 애매 -> out.phone 빈 값 + 로그 '휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값)'", k.out.phone "|" LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값))"), "|1")
+Check("0.0.1 휴대폰번호 애매 -> out.phone 빈 값 + 로그 '휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값)'", k.out.phone "|" LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값) · 종료일 10자)"), "|1")
 ; 점검 gap-1 (개발 결정): 연락처 종류를 못 바꿔 처음부터 실사용자로 조회 -> 계약 목록 번호로 결과 (groupHit 아님·다시 조회 아님) -> 묶음이 앞 고객 것일 수 있어 번호를 넣지 않음
 UserFoundByContract(n) {
     r := CsRes((BtnClicks >= 1) ? "found" : "other")
@@ -933,7 +937,7 @@ UserFoundByContract(n) {
 }
 k := KindRun("실사용자연락처", 1, true, true, UserFoundByContract)
 Check("점검 gap-1: 처음부터 실사용자 조회(종류 못 바꿈)로 결과 -> out.phone 빈 값 + 로그 꼬리 '앞 고객 것일 수 있어 안 넣음'", k.r "|" k.out.state "|" k.out.kind "|" k.out.again "|" k.out.phone "|"
-    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 1개 · 번호 1가지 - 앞 고객 것일 수 있어 안 넣음))"), "|found|실사용자|0||1")
+    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 1개 · 번호 1가지 - 앞 고객 것일 수 있어 안 넣음) · 종료일 10자)"), "|found|실사용자|0||1")
 k := KindRun("계약자연락처", 0)
 Check("  계약자 조회 groupHit 결과 -> 번호 넣음 (묶음 번호 = 조회 번호)", k.out.kind "|" k.out.phone, "계약자|010-9876-5432")
 ; (다시 점검 key-3: 실사용자 모드 결과는 실제처럼 groupHit 거짓·contractHit 참 - '|| out.again' 길만으로 넣는지 따로 봄)
@@ -945,7 +949,7 @@ NoneThenUserFound(n) {
 }
 k := KindRun("계약자연락처", 0, false, true, NoneThenUserFound)
 Check("  계약자 결과 없음 뒤 실사용자 다시 조회 결과(groupHit 거짓) -> 번호 넣음 (again 길)", k.out.again "|" k.out.kind "|" k.out.phone "|"
-    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지))"), "1|실사용자|010-9876-5432|1")
+    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자)"), "1|실사용자|010-9876-5432|1")
 ; 0.2.0 (사용자 2026-11-04): 주소 고를 때 해지·만기 계약을 건너뜀 -> 로그 꼬리 개수만 / 모두 해지·만기면 로그 한 줄 (주소 고르기 자체는 t3 CD-1~8)
 DelSkipFound(n) {
     r := CsRes((BtnClicks >= 1) ? "found" : "other")
@@ -954,7 +958,7 @@ DelSkipFound(n) {
     return r
 }
 k := KindRun("계약자연락처", 0, false, true, DelSkipFound)
-Check("0.2.0 주소 해지·만기 2줄 건너뜀 -> 결과 있음 줄 꼬리 (개수만·주소 원문 없음)", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 주소 해지·만기 2줄 건너뜀)")
+Check("0.2.0 주소 해지·만기 2줄 건너뜀 -> 결과 있음 줄 꼬리 (개수만·주소 원문 없음)", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 주소 해지·만기 2줄 건너뜀)")
     "|" LogHas("서울") "|" LogHas("모두 해지·만기"), "1|0|0")
 AllDelFound(n) {
     r := CsRes((BtnClicks >= 1) ? "found" : "other")
@@ -966,6 +970,16 @@ k := KindRun("계약자연락처", 0, false, true, AllDelFound)
 Check("0.2.0 주소 고를 계약이 모두 해지·만기 -> 로그 한 줄 (꼬리 없음 - 맨 위 계약 주소 그대로)", LogHas("F1   CSMS 주소 고를 계약이 모두 해지·만기 -> 맨 위 계약 주소 (그대로)") "|" LogHas("줄 건너뜀") "|" k.out.addr, "1|0|서울 A동")
 k := KindRun("계약자연락처", 0)
 Check("  (대조) 해지·만기 없음 -> 꼬리·줄 없음", LogHas("해지·만기"), 0)
+; 재점검 ed-1: 계약 목록 머리글 줄에 '계약종료일' 머리글이 2개 이상(애매) -> ScanCsmsResult가 빈 값 + endHdrN -> 결과 줄 꼬리 (개수만)
+EndAmbigFound(n) {
+    r := CsRes((BtnClicks >= 1) ? "found" : "other")
+    if (r.found)
+        r.endDate := "", r.endHdrN := 2
+    return r
+}
+k := KindRun("계약자연락처", 0, false, true, EndAmbigFound)
+Check("재점검 ed-1: '계약종료일' 머리글 2개 -> 빈 값 + 결과 줄 꼬리 ' · 종료일 머리글 2개 - 빈 값' / (대조) 1개면 꼬리 없음", k.out.endDate "|" (LogHas(" · 종료일 0자 · 종료일 머리글 2개 - 빈 값)") ? 1 : 0)
+    . "|" (KindRun("계약자연락처", 0).out.endDate) "|" (LogHas("종료일 머리글") ? 1 : 0), "|1|2027-03-31|0")
 InputClearOnKind := true
 k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
 InputClearOnKind := false
@@ -998,13 +1012,13 @@ FakeScan.csmsFn := 0, FakeScan.listFn := 0
 ; 점검 csms-1: 계약 목록이 조회 전(앞 고객) 그대로 -> 결과는 받고 주소만 빈 값 + 로그
 OldConThenFound(n) => (BtnClicks >= 1) ? CsRes("found", true, "old") : CsRes("other")
 k := KindRun("계약자연락처", 0, false, true, OldConThenFound)
-Check("계약 목록이 조회 뒤 안 바뀜 -> found·주소 빈 값", k.r "|" k.out.state "|" k.out.name "|" k.out.addr, "|found|홍길동|")
-Check("  로그 '주소 빈 값' + 결과 줄 주소 0자", LogHas("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (한도 500ms)") + LogHas("주소 0자 · 휴대폰 13자(묶음 1개 · 번호 1가지))"), 2)
+Check("계약 목록이 조회 뒤 안 바뀜 -> found·주소 빈 값 (0.10.0: 같은 계약의 계약종료일도 빈 값)", k.r "|" k.out.state "|" k.out.name "|" k.out.addr "|" k.out.endDate, "|found|홍길동||")
+Check("  로그 '주소 빈 값' + 결과 줄 주소 0자", LogHas("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (한도 500ms)") + LogHas("주소 0자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 0자)"), 2)
 ; 점검 fix-5: 고객 목록 글자가 조회 전과 같은 다른 기록 -> 한도 뒤 받음 + 로그 꼬리
 SameCustThenFound(n) => (BtnClicks >= 1) ? CsRes("found", true, "", "old") : CsRes("other")
 k := KindRun("계약자연락처", 0, false, true, SameCustThenFound)
 Check("고객 목록 글자가 조회 전과 같음 -> 멈추지 않고 받음 (주소는 계약 규칙대로)", k.r "|" k.out.state "|" k.out.addr, "|found|서울 A동")
-Check("  로그 꼬리 '고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음'", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음)"), 1)
+Check("  로그 꼬리 '고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음'", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음)"), 1)
 ; 점검 fix-3: 조회 전 읽기가 끝내 실패 -> 로그 한 줄 뒤 비교 없이 받음
 PreFailThenFound(n) => (BtnClicks >= 1) ? CsRes("found") : CsRes("fail")
 k := KindRun("계약자연락처", 0, false, true, PreFailThenFound)
@@ -1029,7 +1043,7 @@ FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, F
 
 Out("16) ExtractCustomerInfo CSMS 결과 -> HUD·생년월일 (7.3.0 / 7.8.0: 업무.txt 둘째·셋째 줄 없음)")
 FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
-FoundOut(kind := "계약자") => { pressed: true, again: (kind == "실사용자"), state: "found", kind: kind, name: "홍길동", birth: "19900101", addr: "서울 A동", phone: "010-9876-5432" }
+FoundOut(kind := "계약자") => { pressed: true, again: (kind == "실사용자"), state: "found", kind: kind, name: "홍길동", birth: "19900101", addr: "서울 A동", phone: "010-9876-5432", endDate: "2027-03-31" }
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := FoundOut()
 ExtractCustomerInfo(false)
@@ -1043,6 +1057,7 @@ Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101
 Check("  CSMS를 부를 때 이미 끝난 일은 'HUD에 넣음 + CSMS 조회만 직접' (7.8.0: 그 뒤 둘째 줄 단계로 바뀌지 않음)", (InStr(NoteAtCsms, "고객정보는 HUD에 넣었습니다. CSMS 조회만 직접") && BgStopNote == NoteAtCsms) ? 1 : 0, 1)
 Check("  HUD CSMS 값 (이름·종류·주소)", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr, "홍길동|계약자|서울 A동")
 Check("  0.0.1 계약자 결과여도 계약자 전화번호 넣음 (숫자만 - HUD 줄에는 실사용자일 때만 보임) / 로그에 번호 없음", CurrentCsmsPhone "|" LogHas("9876"), "01098765432|0")
+Check("  0.10.0 계약종료일 넣음 (CsmsSetInfo - HUD CSMS 줄 맨 끝) / 로그에 날짜 없음", CurrentContractEnd "|" LogHas("2027"), "2027-03-31|0")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "" }
 ExtractCustomerInfo(false)
@@ -1121,6 +1136,7 @@ ExtractCustomerInfo(false)
 TargetRet := 1
 Check("  기록 전에 멈추면 앞 고객 값 그대로 (인입 줄과 함께 바뀜)", CurrentArsVerified, "옛")
 Check("ForgetCsmsInfo 실제 블록 (CSMS 값만 비우고 HUD 갱신 - 계약번호는 그대로 / 0.0.1 계약자 전화번호도 비움)", (CurrentContractNo := "23456789", CurrentCsmsName := "a", CurrentCsmsPhone := "0101", HudN := 0, ForgetCsmsInfo(), CurrentCsmsName "|" CurrentCsmsPhone "|" CurrentContractNo "|" HudN), "||23456789|1")
+Check("  0.10.0 계약종료일도 비움", (CurrentContractEnd := "2027-03-31", ForgetCsmsInfo(), CurrentContractEnd), "")
 
 Out("17) 7.7.0 선입력 - 통화 자동 기록은 남은 키 취소 (콜대기 감시·직전 고객 재확인 / F1 직접 기록은 아님 - 0.6.0 H1-3: 미룬 통화 1회 기록은 뺌)")
 CsmsOutRet := 0
@@ -1205,6 +1221,7 @@ Check("  HUD CSMS·주소·휴대폰·생년월일 바뀜 / 인입 줄(이름·�
     , "홍길동|계약자|서울 A동|01098765432|19900101|인입이름|01011112222|렌탈|1|1")
 Check("  로그: 갈래 한 줄 + 결과 줄(글자 수·개수만 - 이름·번호·주소 글자 없음) · 툴팁", (LogHas("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)") ? 1 : 0) "|" (LogHas("F1   Shift+F1 CSMS 결과 읽음 (계약자 조회 · 연락처 종류 계약자 · 번호 칸 11자리 · 고객 줄 1개 · 이름 3자") ? 1 : 0)
     . "|" (LogHas("홍길동") || LogHas("서울") || LogHas("9876") ? 1 : 0) "|" (Tips.Length ? Tips[Tips.Length].msg : ""), "1|1|0|✅ [Shift+F1] CSMS 계약자 읽음")
+Check("  0.10.0 계약종료일도 바뀜 (CsmsSetInfo) · 로그 꼬리 '휴대폰 n자 · 종료일 n자' (날짜 글자 없음)", CurrentContractEnd "|" (LogHas(" · 주소 5자 · 휴대폰 11자 · 종료일 10자") ? 1 : 0) "|" (LogHas("2027") ? 1 : 0), "2027-03-31|1|0")
 ru := CsRes("found"), ru.groupHit := false, ru.contractHit := true
 SF1Csms(ru, "실사용자연락처")
 Check("연락처 종류 '실사용자연락처' -> 실사용자 (mode 넘김)", CurrentCsmsKind "|" FakeScan.resModes[1], "실사용자|실사용자")
@@ -1212,6 +1229,7 @@ ro := CsRes("found"), ro.groupHit := false, ro.rowOnly := true
 SF1Csms(ro, "", "")
 Check("번호로 못 가림(이름으로 직접 검색 - 번호 칸 빔·종류 모름) -> 계약자로 봄 + 로그 꼬리", CurrentCsmsKind "|" FakeScan.resPhones[1] "|" (LogHas("계약자 - 번호로 못 가려 계약자로 봄") ? 1 : 0), "계약자||1")
 SF1Csms(CsRes("none"))
+Check("  결과 없음 -> 계약종료일도 그대로 (0.10.0)", CurrentContractEnd, "옛종료")
 Check("결과 없음 -> 값 그대로 · 툴팁 · 로그 · 결과 '완료(CSMS 결과 없음)' (오류 파일 없음)", CurrentCsmsName "|" CurrentCsmsAddr "|" CurrentCsmsPhone "|" CurrentBirthDate "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (LogHas("F1   Shift+F1 CSMS 결과 없음 - 값 그대로 (") ? 1 : 0) "|" Runs[Runs.Length] "|" Stops.Length
     , "옛이름|옛주소|01000001111|옛생일|⚠️ [Shift+F1] CSMS 결과 없음 - 조회 뒤 다시|1|완료(CSMS 결과 없음)|0")
 SF1Csms(CsRes("fail"))
@@ -1522,15 +1540,15 @@ PickRes(picked) {
             r.DeleteProp("_cell")
         already := ((st == "already" || st == "userPicked") && PickPreN >= 2)
         if (st == "userPicked" && PickPreN >= 4) {   ; 점검 z50-r4: 손으로 고른 뒤 계약 목록·묶음이 늦게 바뀜 (두 번째 다시 읽기까지 옛 목록)
-            r.pickNeed := false, r.pickFocused := true, r.addr := "아래 고객 주소", r.custPhone := "010-9876-5432"
+            r.pickNeed := false, r.pickFocused := true, r.addr := "아래 고객 주소", r.custPhone := "010-9876-5432", r.endDate := "2029-09-30"   ; (재점검 ed-3: 아래 고객 계약종료일)
             r._sig := { cust: "a", con: "25000002`n", conDrawn: true, conNone: false, grp: "휴대폰번호 010-9876-5432`n" }
             return r
         }
         gPh := (st == "grpSameDiff") ? "010-5555-6666" : "010-1111-2222"   ; (grpSameDiff: 두 고객 묶음 번호가 같고 조회 번호와 다름)
-        r.pickNeed := !already, r.pickFocused := already, r.addr := "위 고객 주소", r.custPhone := gPh
+        r.pickNeed := !already, r.pickFocused := already, r.addr := "위 고객 주소", r.custPhone := gPh, r.endDate := "2027-01-01"   ; (재점검 ed-3: 위 고객 계약종료일 - 아래 고객과 다른 날짜)
         r._sig := { cust: (st == "unstable") ? "a" PickPreN : "a", con: (st == "preAddrNo") ? "25009999`n" : "25000001`n", conDrawn: true, conNone: false, grp: "휴대폰번호 " gPh "`n" }
         if (st == "noneBoth")   ; 점검 z50-f3: 위 고객도 계약 없음 ('조회결과가 없습니다'뿐)
-            r.addr := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
+            r.addr := "", r.endDate := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
         return r
     }
     PickPostN++
@@ -1546,13 +1564,14 @@ PickRes(picked) {
     conSame := (st == "same" || st == "stuck")
     gPh := (st == "grpSame" || st == "stuck") ? "010-1111-2222" : (st == "grpSameDiff") ? "010-5555-6666" : "010-9876-5432"
     r.addr := conSame ? "위 고객 주소" : "아래 고객 주소", r.custPhone := gPh
+    r.endDate := conSame ? "2027-01-01" : "2029-09-30"   ; 재점검 ed-3: 계약 목록이 바뀌면 아래 고객 계약종료일 (위 고객과 다른 날짜)
     r._sig := { cust: "a", con: conSame ? "25000001`n" : "25000002`n", conDrawn: true, conNone: false, grp: "휴대폰번호 " gPh "`n" }
     if (st == "noneBlip" && PickPostN == 2) {   ; 새 계약 목록을 불러오는 동안 잠깐 '결과 없음' (짐작 화면)
-        r.addr := "", r.contractCellN := 0
+        r.addr := "", r.endDate := "", r.contractCellN := 0
         r._sig := { cust: "a", con: "", conDrawn: false, conNone: true, grp: "휴대폰번호 010-9876-5432`n" }
     }
     if (st == "noneBoth")   ; 아래 고객도 계약 없음
-        r.addr := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
+        r.addr := "", r.endDate := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
     if (st == "lost")
         r.found := false
     return r
@@ -1629,6 +1648,11 @@ k := PickKindRun("userPicked")
 Check("점검 z50-r4: 손으로 고른 뒤 계약 목록·묶음이 늦게 바뀜 -> 바뀔 때까지 본 뒤 그 화면 값 (누르지 않음)", k.r "|" k.clicks "|" k.out.addr "|" k.out.phone "|" (LogHas("F1   CSMS 다시 읽으니 고를 일 없음 (생년월일 있는 줄이 골라짐) -> 계약 목록 바뀜") ? 1 : 0), "|in btn|아래 고객 주소|010-9876-5432|1")
 k := PickKindRun("noneBoth")
 Check("점검 z50-f3·r1: 위·아래 고객 모두 계약 없음 -> '결과 없음' 1.5초 x 대기배율 그대로면 받음 (거짓 '주소 못 읽음' 없음 · 결과 줄 꼬리 없음)", k.r "|" k.out.addr "|" PickNote(k) "|" (LogHas("F1   CSMS 아래 고객 줄 고름 -> 계약 목록 바뀜") ? 1 : 0), "|||1")
+; 재점검 ed-3: 계약종료일은 주소와 같은 화면·같은 때 빈 값 (위 고객 2027-01-01 · 아래 고객 2029-09-30 - 흉내 날짜를 다르게 둠)
+EdOf(state) => PickKindRun(state).out.endDate
+Check("재점검 ed-3: 계약종료일 - ok·userPicked·grpSameDiff = 아래 고객 날짜 / same·preAddrNo·already(계약 목록 그대로)·stuck·r0fail·noCell·unstable(이름만)·noneBoth(계약 없음) = 빈 값 (위 고객 날짜를 넣지 않음)"
+    , EdOf("ok") "|" EdOf("same") "|" EdOf("preAddrNo") "|" EdOf("already") "|" EdOf("stuck") "|" EdOf("r0fail") "|" EdOf("noCell") "|" EdOf("unstable") "|" EdOf("noneBoth") "|" EdOf("userPicked") "|" EdOf("grpSameDiff")
+    , "2029-09-30|||||||||2029-09-30|2029-09-30")
 global BtnTick := 0, RowTick := 0
 k := PickKindRun("preHit")
 Check("점검 z50-f1·r2: 같은 번호 다시 조회(preHit) -> '조회' 뒤 1초 x 대기배율 지난 다음 두 번 읽어 같을 때만 누름 + 로그", k.r "|" k.clicks "|" ((RowTick - BtnTick) >= WaitMs(1000) - 16 ? 1 : 0) "|" (LogHas("F1   CSMS 같은 번호 다시 조회 - 고르기 전 '조회' 뒤 " WaitMs(1000) "ms 기다린 뒤 두 번 읽음") ? 1 : 0) "|" k.out.addr
@@ -1644,11 +1668,12 @@ k := KindRun("계약자연락처", 0, false, true, OneRow)
 Check("C: 고를 일 없음(고객 줄 1개 - pickNeed 없음) -> 누르지 않고 다시 읽지 않음", k.clicks "|" (LogHas("고객 줄 고름") || LogHas("이름 칸 누름") ? 1 : 0), "in btn|0")
 ; ExtractCustomerInfo: 아래 줄 못 고름 -> HUD 이름·생년월일만, 주소·휴대폰 빈 값 + 툴팁 + 결과 줄
 Reset([Info("01011112222", "가", "렌탈")])
-CsmsOutRet := { pressed: true, again: false, state: "found", kind: "계약자", name: "홍길동", birth: "19900101", addr: "", phone: "", pickNote: "아래 고객 선택 못 함 - 직접 눌러 주세요" }
+CsmsOutRet := { pressed: true, again: false, state: "found", kind: "계약자", name: "홍길동", birth: "19900101", addr: "", phone: "", endDate: "", pickNote: "아래 고객 선택 못 함 - 직접 눌러 주세요" }
 ExtractCustomerInfo(false)
 Check("C: F1 완료 - 이름·생년월일만 HUD (주소·휴대폰 빈 값 - 앞 값 안 남김) · 툴팁 '아래 고객 선택 못 함 - 직접 눌러 주세요' · 결과 '완료(아래 고객 선택 못 함)'"
     , CurrentCsmsName "|" CurrentBirthDate "|" CurrentCsmsAddr "|" CurrentCsmsPhone "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (Runs.Length ? Runs[Runs.Length] : "")
     , "홍길동|19900101|||⚠️ [F1] 완료 - CSMS 계약자 · 아래 고객 선택 못 함 - 직접 눌러 주세요|완료(아래 고객 선택 못 함)")
+Check("  재점검 ed-3: 계약종료일도 빈 값 (앞 고객 '옛종료'를 남기지 않음)", CurrentContractEnd, "")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := { pressed: true, again: false, state: "found", kind: "계약자", name: "홍길동", birth: "19900101", addr: "", phone: "010-9876-5432", pickNote: "아래 고객 주소 못 읽음 - 직접 확인" }
 ExtractCustomerInfo(false)

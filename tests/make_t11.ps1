@@ -12,6 +12,7 @@ $ex = Join-Path $W 'tools\extract_blocks.ps1'
 $names = @('Tip', 'HideTip', 'class:TipBg', 'AutoNoteTail', 'AutoNoteFlush', 'TipBgShow', 'TipBgEndRun', 'TipHideNow', 'TipShowNow', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'class:HudStat', 'OneLineText', 'CanStartMacro', 'MacroShortName', 'BeginMacro', 'SetStep', 'EndMacro', 'Log', 'HandleGlobalError', 'StopMacro',
     'StopForBgClickFail', 'StopForFocusLost', 'OptGet', 'OptionSpecs', 'ParseOptions', 'OptionValue', 'ApplyOptions', 'HudAlphaPick', 'class:KeyQ',
     'FlowScan.lastScanOk', 'FlowScan.treeMixed', 'FlowScan.treeScrolled', 'FlowScan.recModalSeen', 'FlowScan.Keep', 'FlowScan.MarkRecModal', 'FlowScan.KeepTree', 'F3Facts')
+$names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (Tip·멈춤 도우미·옵션이 KeyText 등을 부름)
 & $ex -Src $liteSrc -Names $names -Out (Join-Path $PSScriptRoot '생성\t11_blocks.ahk') -Fake
 $code = $LASTEXITCODE
 # 0.6.0 통합 설정 창: 임시 실사용 원본에 설정 창·저장 계획·옛 상태 파일 옮기기는 있고, 로그·단계 기록 칸·[Debug] 옮기기는 없는지 (시험 본문 10절이 이 줄을 봄)

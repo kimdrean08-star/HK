@@ -14,6 +14,8 @@
 ;  ※ 코드는 개발 PC 원본에서만 고침 (Ctrl+F: "## [파트", 라이브러리 구역은 "## [라이브러리") / 업무 PC 오류 창의 줄 번호는 배포본 기준
 ;     (배포본_만들기.ps1 -Line N 으로 원본 줄을 찾음 - 0.7.0 이하 판의 HK_lib.ahk 오류 줄이면 그 판 라이브러리를 꺼내 -Line N -Lib -From)
 ;  ※ 판: ScriptVersion 하나 (시작 툴팁 '✅ HK v판 준비'·로그 시작 줄·로그 파일 이름·오류 파일에 찍힘)
+;  ※ 단축키 (0.10.0 - 사용자 2026-11-10 '모든 단축키를 바꿀 수 있게'): 기능 키 13개·팝업 번호 키 1~12를 설정 창 '단축키' 탭에서 바꿈
+;     -> 단축키 표 [파트 0-2] (KeyTbl·KeysPlan·KeysApply - Hotkey()로 등록) / 기본값이면 0.9.0 고정 단축키와 같게 등록됨
 ;  ※ 업무 PC: HK.ahk에 배포본을 붙여 넣어 저장한 뒤 F12 (메모장 저장: 파일 형식 '모든 파일', 인코딩 'UTF-8')
 ;  ※ HK_config.ini 는 실행 중 자동으로 만들어지는 설정·상태 저장 파일 (logs 폴더와 함께 이 스크립트 폴더에 만들어짐 - 0.5.0까지는 hud_config.ini)
 ;     - 설정 창에서 고친 값·HUD 자리·창 등록·상담 기억값(고객 이름·번호)이 함께 있음 -> 다른 사람에게 보내지 않음
@@ -124,7 +126,7 @@ OnError(HandleGlobalError)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.9.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.10.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -2634,6 +2636,7 @@ global Configs              := ""   ; 시작 초기화에서 ConfigFile 5개 등
 global OptCurrent           := Map()  ; 0.6.0 지금 적용된 [옵션] 값 (ApplyOptions가 넣음 - 설정 창이 열 때 칸 값으로 씀, 없는 키 = 기본값)
 global AgentName            := ""     ; 0.6.0 상담사 이름 ([옵션] 상담사 - 발송문구 {상담사} 자리 / 비어 있는데 {상담사}가 있으면 F3가 입력 전에 멈춤)
 global PayLineText          := "{제품군} 납부방법 변경 완료 하였습니다."   ; 0.6.0 F3 [F2]·[F4]가 본문 첫 줄 뒤에 넣는 줄 ([옵션] 납부방법줄 - {제품군} = 제품군)
+global RecallLine           := "[재통화] {오늘} 고객요청"   ; 0.10.0 Shift+F4 재통화 문구 ([옵션] 재통화문구 - 이력셋 윗줄, {오늘} = MM/dd / 빈 값 = 이력셋만 - RecallPasteText)
 ; [옵션] v7 새 키 (2026-10-23 사용자 답 - 결정 c1 '두기 + 새 키 4개' / 처음 값 = 지금 동작 = OptionSpecs 기본값과 같게 둘 것)
 ;  - 대기배율(WaitScale)은 조건 대기 도우미가 쓰므로 라이브러리 전역 (라이브러리 구역 맨 위)
 global StaleRecheckSec      := 10            ; [옵션] 재확인초 - F1 통화 뒤 직전 고객 화면 재확인 시간 (초, 3~30 / 쓰는 곳은 F1 5단계)
@@ -2654,6 +2657,7 @@ global CurrentProductGroup  := ""  ; 제품군
 ; 생년월일 - 7.3.0 (사용자 2026-10-27): F1이 CSMS 고객 목록에서 읽은 '생년월일/사업자번호' (사업자번호일 수 있음 - 물결 키 메뉴 '생년월일' 줄이 붙임, 7.5.0까지는 F4 변수 줄)
 ;  - 이름·전화번호처럼 HK_config.ini [Session] (0.6.0 전 hud_config.ini)에 저장·복원 / 새 통화(ForgetPrevContract)·변수삭제(ResetSessionVariables) 때 지움
 ;  - 로그·오류 파일에 남기지 않음
+;  - 0.10.0 (사용자 2026-11-10): HUD 칸에는 안 보임 (CSMS 줄 맨 끝은 계약종료일) - 10자리(사업자번호)면 HUD CSMS 이름을 사업자 하늘색으로 (HudRows·HudBirthView) / 물결 메뉴 [F5]는 그대로
 global CurrentBirthDate     := ""
 ; [HUD 새 값] 7.6.0 (사용자 2026-10-27) - HUD 3줄·물결 키 메뉴가 보여 주고 붙이는 값 (7.8.0부터 업무.txt 기록은 뺌 - 고객정보는 HUD에만)
 ;  - HK_config.ini [Session]에 저장 (7.8.0 점검 f11부터 - 7.7.x까지는 저장하지 않아 F12·비상 중지 뒤 빈칸 '-') / 변수삭제(ResetSessionVariables)로 지움
@@ -2666,13 +2670,18 @@ global CurrentBirthDate     := ""
 ;  - CurrentCsmsPhone: 0.0.1 (사용자 2026-11-02) F1 CSMS 결과가 나오면 CSMS 화면 오른쪽 고객 정보 '휴대폰번호' 묶음의 번호 = 계약자 전화번호 (숫자만 - CurrentPhoneNumber와 같게)
 ;      (사용자 '그게 계약자 전화번호야' - 계약자·실사용자 어느 쪽으로 찾았든 넣어 둠 / 결과 없음·라벨만·서로 다른 번호 2개 이상이면 빈 값
 ;       / 점검 gap-1: 묶음이 이 고객 것이 확실한 길(묶음 번호 = 조회 번호, 또는 계약자 결과 없음 뒤 실사용자 다시 조회)에서만 - CsmsSearchPhone)
-;      -> HUD 'CSMS' 줄 이름 옆은 '실사용자' 결과일 때만 하이픈 모양(HudPhone)으로 (계약자면 조회한 번호와 같아 보이지 않음) / 물결 메뉴 [F4] 계약자 전화번호 (숫자 그대로 붙임)
+;      -> HUD 'CSMS' 줄 이름 옆에 하이픈 모양(HudPhone)으로 - '실사용자' 결과이거나, 0.10.0부터 계약자·종류 모름이라도 인입번호와 다르거나 인입번호가 비었으면 보임
+;         (같으면 계약자는 숨김 / 두 번호가 모두 있고 다르면 노랑 - HudRows·HudPhoneShow·HudPhonesDiffer) / 물결 메뉴 [F4] 계약자 전화번호 (숫자 그대로 붙임)
 ;      CurrentCsmsAddr와 같은 때 비우고·저장함 (ForgetCsmsInfo·변수삭제·상태 파일 'CsmsPhone')
+;  - CurrentContractEnd: 0.10.0 (사용자 2026-11-10 'HUD 생년월일·사업자번호 자리에 계약종료일' · '주소와 같은 계약') F1 CSMS 결과·Shift+F1 CSMS 읽기의 계약 목록 '계약종료일'
+;      (주소를 고른 계약과 같은 계약 - FlowScan.ScanCsmsResult endDate, 보이는 그대로 예 2027-03-31) -> HUD 'CSMS' 줄 맨 끝 '종료 2027-03-31' (HudRows)
+;      CurrentCsmsAddr와 같은 때 넣고(CsmsSetInfo)·비우고(ForgetCsmsInfo·변수삭제)·저장함 (상태 파일 'CsmsEnd') / 물결 메뉴 줄은 없음 (HUD 칸을 누르면 복사)
 global CurrentArsType       := ""
 global CurrentCsmsName      := ""
 global CurrentCsmsKind      := ""
 global CurrentCsmsAddr      := ""
 global CurrentCsmsPhone     := ""
+global CurrentContractEnd   := ""
 ;  - CurrentArsVerified: 7.6.0 H7 (사용자 2026-10-27) - F1이 ARS 본인확인 문구를 본 고객이면 true -> HUD '인입' 줄 이름 뒤 '(확인)'
 ;      (0.0.1 사용자 2026-11-02: 인입 이름 부분을 빨간 글자로 - HudRows 칸(cells)의 color·HudLayout / 0.6.0 B5: 옛 색 조각 parts는 뺌)
 ;      (ExtractCustomerInfo의 verified - ARS 본인확인 문구가 보였는지) / F1 추출 성공 때 이름과 함께 정함 / HUD 표시만 (물결 메뉴 [F1]로 붙는 이름은 이름만)
@@ -2809,6 +2818,7 @@ ScreenLabels() {
       , "구독 청약 내역조회", "YYYY.MM.DD", "입력하세요", "상세검색"                                       ; 0.5.0 CSMS 청약 탭·등록일자 칸·휴대폰번호(계약자) 칸(마침표 없음)·단추 (점검 v50-s3·d1)
       , "계약자연락처", "실사용자연락처"                                                             ; CSMS 연락처 종류
       , "구독고객명", "생년월일/사업자번호", "조회결과가 없습니다", "휴대폰번호", "전화번호", "주소", "계약번호", "실사용자"   ; CSMS 결과 표 머리글·결과 없음 칸 (7.3.0)
+      , "계약종료일"                                                                                  ; 0.10.0 CSMS 계약 목록 머리글 (HUD CSMS 줄 끝 - ScanCsmsResult endDate)
       , "구독여부", "구독여부 편집", "구독계약번호", "구독계약번호 편집", "Y"                           ; F2 편집칸·연필·'Y'
       , "검색 도구", "검색도구", "제품검색", "증상검색", "Search", "저장", "취소", "초기화", "최소화", "AI 추천"   ; 서랍·편집 아래 단추
       , "처리내용", "무상", "유/무상", "적용"                                                        ; 추천 창 (적용 = 7.1.4 F3 시작)
@@ -2871,6 +2881,9 @@ HudLoadLook()   ; 0.1.0: HUD 모양 값(투명도·클릭 통과·글자·너비
 try Configs.Option.Load()
 catch Any as e
     try Log("CFG  [옵션] 읽기 오류: " e.Message)
+; 0.10.0 (단축키 표): [옵션] 읽기가 단축키 등록(ApplyOptions -> KeysApply)까지 못 갔으면 기본 키로 등록 (단축키 없이 시작하지 않게 - [파트 0-2])
+if (!KeyTbl.reg.Length)
+    KeysApply(KeysDefaultBind())
 CleanupOldLogs(LogKeepDays)   ;@실사용 빼기 - 보관 일수: 기본 14 ([옵션] 로그보관일) - 정리는 시작할 때(F12 새로고침 포함)만
 Log("==== 스크립트 시작 (v" ScriptVersion ", AHK " A_AhkVersion ", DPI " A_ScreenDPI ", 화면 " A_ScreenWidth "x" A_ScreenHeight ") ====")   ;@실사용 빼기
 if (movedNote != "")
@@ -2895,7 +2908,7 @@ CreateHudGui()
 ;  - 0.9.0 (사용자 2026-11-10 '창 등록은 자동, 필요할 때만 수동'): StartupWindowRegistration이 빈 상담·소프트폰 등록을 먼저 자동으로 채워 봄 (후보 1개일 때만)
 ;    -> 자동 등록한 것이 있으면 안내 끝(HUD 꺼짐 안내 앞)에 ' · 상담 창·소프트폰 창 자동 등록' 꼴 (autoNote - 창 등록 안내에도 같은 꼬리)
 stopLine := wasStopped ? "⚠️ 비상 중지 - 다시 시작" ((stopFile != "") ? " (로그 확인)" : "") : ""   ;@실사용 대신: stopLine := wasStopped ? "⚠️ 비상 중지 - 다시 시작" : ""
-hudOffNote := HudOff ? " · HUD 꺼짐 (F7)" : ""
+hudOffNote := (HudOff ? " · HUD 꺼짐 (F7)" : "") KeysNoteTake()   ; (0.10.0 점검 set-3: 단축키가 기본 키로 돌아갔거나 등록 실패면 그 안내도 - 시작 안내·창 등록 안내 끝)
 if (stopLine != "")   ; (점검 F2 - 사용자 선택 C7: 비상 중지는 멈춤 결과 -> 마지막 결과로 기억 / '준비'·'창 등록' 안내는 기억 안 함)
     HudStatusRemember(stopLine)
 autoNote := ""
@@ -2969,7 +2982,7 @@ ShowWindowLockMenu(hwnd) {
     ;  - 0.9.0 재점검 docs-2: 상담 창 등록이 비어 있는데 대상 창 제목에 'CSMS'가 있으면(창 등록 안내 중 CSMS 탭이 앞인 상담 창 - 자동 등록이 막힘)
     ;    '(상담 창이면 [F1] - 2번 탭이면 누르지 않음)' (그 창을 CSMS 창으로 등록하면 상담 후보에서 빠지고 안내 틱도 메뉴를 다시 띄우지 않음)
     mainEmpty := (mainState == "미등록" && InStr(title, "CSMS"))
-    csmsNote := isMain ? "지금 상담 창 - 2번 탭이면 누르지 않음" : mainEmpty ? "상담 창이면 [F1] - 2번 탭이면 누르지 않음" : csmsState
+    csmsNote := isMain ? "지금 상담 창 - 2번 탭이면 누르지 않음" : mainEmpty ? KeyText("상담 창이면 [F1] - 2번 탭이면 누르지 않음") : csmsState   ; (0.10.0: [F1] = 팝업 1번 키 이름)
     isMain := isMain || mainEmpty   ; (팝업 너비 - 긴 표시가 한 줄에 들게)
 
     PopupManager.Show({
@@ -3251,8 +3264,10 @@ RegGuideTick() {
 *F8::
 *F9::
 *F10::
-*F11:: KeyQueueStar(A_ThisHotkey)   ; (담지 않는 때 - 확인창 등 - 는 지금처럼 버림 / *F8: 스크립트 가상 수식키 순간의 맨 F8 - 점검 hk4)
-*F12:: return
+*F11::
+*F12:: KeyQueueStar(A_ThisHotkey)   ; (담지 않는 때 - 확인창 등 - 는 지금처럼 버림 / *F8: 스크립트 가상 수식키 순간의 맨 F8 - 점검 hk4)
+;  - 0.10.0 (단축키 표): *F12도 KeyQueueStar - 다시 불러오기·비상 중지 키·역할 없는 F키는 담지 않고 흡수만 (KeyQueueRole - 기본값 F12는 0.9.0 '*F12:: return'과 같음)
+;    / 팝업 번호를 옮겨도 이 묶음은 작업 중 F키를 늘 흡수 (크롬 F1 도움말·F5 새로고침 등이 작업 화면에 가지 않게 - 0.9.0 그대로)
 *F1 up::
 *F2 up::
 *F3 up::
@@ -3303,8 +3318,9 @@ $F11 up:: PopupFKey("", false, true)
 #HotIf
 
 ; [고른 키 'q'인지] 단축키 이름(hk - 빈 값이면 판정 중인 단축키 A_ThisHotkey)의 F키가 '누른 채 버림'(KeyQ.held 'q')인지 - 위 #HotIf (t10 시험)
+;  - 0.10.0 (단축키 표): 바탕 키로 봄 (KeyBase - '$^F5 up' -> 'F5' / 예전 이름 '$F5'·'F12'는 같은 결과) / Hotkey() 조건 함수로도 씀 (hk = 단축키 이름)
 KeyHeldQ(hk := "") {
-    k := RegExReplace((hk != "") ? hk : A_ThisHotkey, "i)^[$*~]+|\s+up$")
+    k := KeyBase((hk != "") ? hk : A_ThisHotkey)
     return (KeyQ.held.Has(k) && KeyQ.held[k] == "q")
 }
 ; [위 묶음이 켜지는 때] 'q'인 키 + 담는 때가 아님 + 팝업이 닫힘 (다시 점검 key-1 - 위 묶음 머리 주석 / t10 시험)
@@ -3313,12 +3329,7 @@ KeyHeldQIdle(hk := "") => (KeyHeldQ(hk) && !KeyQueueCapturing() && !PopupManager
 ; 7.7.0 (사용자 2026-10-27): F1~F4는 FKeyDown 한 곳으로 - 작업 중·선입력 키가 남았으면 줄에 담고, 아니면 지금처럼 (팝업이 열려 있으면 팝업 키, 아니면 그 작업)
 ;  - 7.7.0 점검 cap1 (2026-10-27): 같은 키 스레드를 2개까지 - 직접 누른 F2(1부)·증상 [F1](2부)이 그 단축키 안에서 도는 동안 같은 키를 다시 누르면
 ;    AHK 기본(1개)이 그 누름을 버려 담긴 키 순서가 한 칸씩 밀렸음 -> 둘째 누름은 FKeyDown이 줄에 담고 바로 끝남 (작업은 두 번 돌지 않음 - KeyQ.starting)
-#MaxThreadsPerHotkey 2
-$F1::  FKeyDown("F1")
-$F2::  FKeyDown("F2")
-$F3::  FKeyDown("F3")
-$F4::  FKeyDown("F4")
-#MaxThreadsPerHotkey 1
+;  -> 0.10.0 (단축키 표): 등록은 KeysPlan [파트 0-2] - 작업 키 4개(기본 F1~F4)를 스레드 2개(T2)로 FKeyDown(키 글자) (0.9.0 $F1~$F4와 같음)
 
 ; [Shift+F1 · Shift+F2] 0.2.0 (사용자 2026-11-04) - ShiftFKeyDown
 ;  - Shift+F1: F1에서 업무예약·콜대기를 빼고 상담 화면 고객정보 읽기 -> HUD -> CSMS 조회만 (ShiftF1Read)
@@ -3333,42 +3344,27 @@ $F4::  FKeyDown("F4")
 ;  - 0.2.0 점검 key-2: 누름은 같은 키 스레드 2개 ($F1~$F4와 같음 - 점검 cap1) - Shift+F1 읽기·Shift+F2 1부는 이 단축키 스레드 안에서 돌므로
 ;    스레드 1개면 작업 중 다시 누른 Shift+F키를 AHK가 로그 없이 버리고('q'도 안 남음) 끝까지 누르고 있으면 끝난 뒤 다시 시작했음
 ;    -> 둘째 누름은 ShiftFKeyDown의 '작업 중'·'작업 시작 중' 갈래가 로그 한 줄 + 'q'로 버림 (작업은 두 번 돌지 않음)
-#MaxThreadsPerHotkey 2
-$+F1:: ShiftFKeyDown("F1")
-$+F2:: ShiftFKeyDown("F2")
-#MaxThreadsPerHotkey 1
-$+F1 up::
-$+F2 up:: KeyQueueUp(A_ThisHotkey)
+;  -> 0.10.0 (단축키 표): 등록은 KeysPlan - Shift+F1·Shift+F2 키(기본 +F1·+F2)를 T2로 ShiftFKeyDown("F1"/"F2", 키 글자) + 뗌 KeyQueueUp (0.9.0과 같음)
+;     (바꾼 키도 버리는 때는 같음 - 누른 채 기억·두 번 막기는 바탕 키 KeyBase)
 
 ; 스크립트가 쓰는 F키(F1~F4·F8·F12)의 KeyUp 이벤트도 OS/브라우저로 전달되지 않도록 전역 흡수 (F1 도움말 등 원천 차단)
 ;  (쓰지 않는 F5·F6·F7·F9~F11은 풀어 둠 - 아래 '팝업 오픈 시 보조 핫키'에서 팝업이 열려 있을 때만 사용, 사용자 요청)
 ;  - F6(창 등록)은 시작 시 등록 안내 + Alt+Q로 대신 / F7(HUD)은 F8(일시정지)에 합침 (2026-10-21 사용자 요청)
-;    -> 0.6.0 (사용자 2026-11-07): 평소 F7 = HUD 끄기·켜기로 다시 둠 ([팝업 오픈 시 보조 핫키] 아래 #HotIf HudF7Idle)
+;    -> 0.6.0 (사용자 2026-11-07): 평소 F7 = HUD 끄기·켜기로 다시 둠 ([팝업 오픈 시 보조 핫키] 아래 - 0.10.0부터 KeysPlan이 조건 HudKeyIdle로 등록)
 ;  (7.7.0 점검 cap5: 뗌은 선입력의 '누른 채' 기억도 지움 - KeyQueueUp)
-$F1 up::
-$F2 up::
-$F3 up::
-$F4 up::
-$F8 up:: KeyQueueUp(A_ThisHotkey)
-; F12를 뗌: F12로 고른 팝업 작업이 진행 중이면 '고른 키'를 지움 -> 그 뒤 다시 누른 F12는 자동 반복이 아니므로 비상 중지로 (아래 $F12 참고)
-$F12 up:: {
-    KeyQueueUp("F12")
-    if (PopupManager.ActionKey == "F12")
-        PopupManager.ActionKey := ""
-}
+;  -> 0.10.0 (단축키 표): 이 뗌들은 KeysPlan이 등록 - 작업 키·일시정지 키 뗌 = KeyQueueUp / 다시 불러오기 키 뗌 = ReloadKeyUp (아래 [F12] 쪽)
+;     (작업을 옮긴 원래 F키의 뗌은, 팝업 번호 키이면 0.9.0 F6처럼 누른 채 버림·팝업 흡수 기록이 있을 때만 받음 - 평소 뗌은 다른 프로그램으로)
 
 ; 크롬 창 등록 (옛 Alt 조합 단축키 중 Alt+Q만 유지 - Alt+` / Alt+1~4는 v6에서 없앰)
-!q::      LockTargetChrome()
+;  -> 0.10.0 (단축키 표): 등록은 KeysPlan - 창 등록 키(기본 $!q - 훅)로 LockTargetChrome
 
 ; [물결 키 메뉴] 7.6.0 (사용자 2026-10-27) - ` 키(물결표 ~가 적힌 키, 스캔 코드 029)를 Shift 없이 누르면 상담 값 붙여넣기 메뉴 (ShowTildeMenu)
 ;  - 수식키(Shift·Ctrl·Alt·Win)를 함께 누르면 이 단축키가 걸리지 않아 원래대로 (Shift+` = 물결표 ~ 글자 / '*' 없는 단축키는 다른 수식키가 눌려 있으면 안 걸림)
 ;  - 이 키를 누르면 ` 글자는 어느 창에도 들어가지 않음 (작업 중·확인창·팝업이 떠 있어 메뉴를 안 여는 때도 - 작업 중인 입력칸에 ` 글자가 끼지 않게)
 ;  - F8 일시정지 중에는 다른 단축키처럼 꺼짐 (그때는 ` 글자가 그대로 들어감)
-#HotIf !SettingsWinFront()   ; 0.6.0 (사용자 2026-11-06 Q5): 설정 창이 앞이면 이 단축키가 걸리지 않아 ` 글자가 설정 창 칸에 들어감
-$SC029:: ShowTildeMenu()
-#HotIf
+;  - 0.6.0 (사용자 2026-11-06 Q5): 설정 창이 앞이면 이 단축키가 걸리지 않아 ` 글자가 설정 창 칸에 들어감
+;  -> 0.10.0 (단축키 표): 등록은 KeysPlan - 물결 메뉴 키(기본 $SC029)를 조건 KeyCondNoSetWin(설정 창이 앞이 아님)으로 ShowTildeMenu
 
-#SuspendExempt
 ; ==========================================================
 ; [Esc] 비상 중지 (Emergency Kill Switch)
 ; 매크로 동작 중에 Esc를 누르면 진행 중인 모든 동작 즉시 올스톱 & 스크립트 리셋
@@ -3434,18 +3430,24 @@ EmergencyStopMacro(cause := "") {
     ExitApp()
 }
 
-~*Esc:: {
+; [비상 중지 키] 0.10.0 (단축키 표 - 예전 고정 '~*Esc::' 몸통): k = 비상 중지 키 (기본 "Esc" -> KeysPlan이 '~*Esc'(일시정지 예외 S)로 등록 - 0.9.0과 같음)
+;  - 바꾼 키(사용자 2026-11-10 '비상 중지·팝업 닫기·콜대기 취소가 한 키'): 다른 프로그램으로 넘기지 않음($) / 콜대기 취소는 그 키 빠르게 두 번 그대로
+;    / 설정 창 안의 Esc = [취소]는 창 관례라 그대로 Esc (바꾼 키는 설정 창이 앞이면 아무 일 없음) / 확인창(MsgBox)의 Esc·Enter도 Windows 그대로
+StopKeyDown(k) {
     global IsMacroRunning, IsWaitingCall, IsConfirming, StaleRecheck, RegGuide
     ; v7 결정 c94 (2026-10-23): Esc 키 반복 구분(눌림 표시·~*Esc up)을 뺌
     ;  - 그 대신 [Q1 답 (나)] 미뤄 둔 통화 기록이 있으면(CallDeferPending) Esc로 콜대기를 취소하지 않고 안내만 (CallWaitEsc)
     ;    (선택 팝업을 Esc를 길게 눌러 닫을 때 키 반복이 'Esc 두 번'으로 세어져 미룬 통화 기록(#96·c96 - 핵심 기능)이 사라지지 않게)
     ;  - 미룬 통화가 없을 때 Esc를 0.5초 넘게 누르면 키 반복으로 콜대기가 취소될 수 있음 (원자료 #94 받아들인 동작)
-    ;  - 선택 팝업이 열려 있으면 Esc 첫 누름은 팝업 단축키(#HotIf PopupManager.IsOpen 의 Esc::)가 먼저 받음 (팝업 Esc 동작은 그대로)
-    KeyQueueCancel("Esc")   ; 7.7.0 선입력 (사용자 2026-10-27): Esc는 지금처럼 + 남은 키 취소 (남은 키가 없으면 아무것도 안 함)
+    ;  - 선택 팝업이 열려 있으면 Esc 첫 누름은 팝업 쪽 변형(StopPopupKeyDown - KeysPlan 'popup')이 먼저 받음 (팝업 Esc 동작은 그대로)
+    if KeyHeldByOther(k)   ; 0.10.0 재점검 rk-3: 같은 F키에 보조키를 붙인 작업 키(Ctrl+F11 등)로 시작한 뒤 보조키를 먼저 떼고 계속 누른 자동 반복 -> 비상 중지 아님 (기본 Esc는 해당 없음)
+        return
+    lab := KeyLabel(k)
+    KeyQueueCancel(lab)   ; 7.7.0 선입력 (사용자 2026-10-27): Esc는 지금처럼 + 남은 키 취소 (남은 키가 없으면 아무것도 안 함)
     if (IsConfirming)     ; F2 계약번호 확인창·안내창의 Esc는 그 창 닫기로만 동작 (비상 중지 / 콜대기 취소 X)
         return
     if (IsMacroRunning) {
-        EmergencyStopMacro("Esc")
+        EmergencyStopMacro(lab)
     } else if SettingsWinFront() {
         ; 0.1.0 점검 settings-3 (0.6.0 통합 설정 창): 설정 창이 앞이면 Esc는 설정 창 [취소]만 (창의 Escape 이벤트 - '~'라 창에도 감)
         ;  -> 아래 콜대기 취소·재확인 취소·창 등록 안내 끄기는 건너뜀 (작업 중 비상 중지는 위 그대로)
@@ -3470,17 +3472,23 @@ EmergencyStopMacro(cause := "") {
 ;  - 7.7.0 선입력 (사용자 2026-10-27 점검 뒤 'F8도 다른 키처럼 담음'): 작업 중·남은 키가 있으면 줄에 담음 (증상·이력셋 8번을 미리 고름)
 ;    -> 그때는 일시정지가 아님 (작업 중에는 원래 무시 / 남은 키가 있는 동안 일시정지하려면 먼저 Esc로 남은 키 취소)
 ;    · 같은 키 스레드 2개 (팝업에서 직접 고른 [F8] 작업이 도는 동안 다시 누른 F8도 담음 - 위 $F1~$F4와 같은 이유 cap1)
-#MaxThreadsPerHotkey 2
-$F8:: {
+;  - 0.10.0 (단축키 표 - 예전 고정 '$F8::' 몸통): k = 일시정지 키 (기본 "F8" -> KeysPlan이 '$F8'을 T2·일시정지 예외(S)로 등록, 뗌 KeyQueueUp - 0.9.0과 같음)
+;    · 담기·팝업 번호는 그 키가 팝업 번호 키일 때만 (KeyQueueRole - 기본 F8 = 8번) / 팝업 번호가 아닌 키는 팝업이 열려 있으면 아무 일 없음 (개발 결정 -
+;      일시정지 중에는 팝업 키가 꺼져 팝업을 닫을 수 없음, 위 RegGuideTick 주석) + 짧게 두 번 막기는 그 키로 직접
+PauseKeyDown(k) {
     global IsMacroRunning, IsConfirming, IsWaitingCall, StaleRecheck, HudOff
-    if (!A_IsSuspended && KeyQueueTake("F8"))
+    if KeyHeldByOther(k)   ; 0.10.0 재점검 rk-2: 다른 키(보조키 있는 작업 키 등)가 남긴 'q' 자동 반복 -> 일시정지를 켜고 끄지 않음 (기본 F8은 KeyQueueTake가 같은 'q'를 버림)
         return
-    if (A_IsSuspended && KeyQueueDup("F8"))   ; 7.7.1 확인: 일시정지 중에도 F8 짧게 두 번 -> 둘째 무시 (일시정지가 바로 풀리지 않게 - 작업 밖은 KeyQueueTake가 봄)
+    role := KeyQueueRole(k)
+    if (!A_IsSuspended && role && KeyQueueTake(k))
+        return
+    if ((A_IsSuspended || !role) && KeyQueueDup(KeyBase(k)))   ; 7.7.1 확인: 일시정지 중에도 F8 짧게 두 번 -> 둘째 무시 (일시정지가 바로 풀리지 않게 - 작업 밖은 KeyQueueTake가 봄)
         return
     if (!A_IsSuspended && (IsMacroRunning || IsConfirming))
         return
     if (!A_IsSuspended && PopupManager.IsOpen) {
-        KeyDispatch("F8")
+        if (role)
+            KeyDispatch(k)
         return
     }
     Suspend(-1)
@@ -3490,9 +3498,8 @@ $F8:: {
     if (A_IsSuspended)
         Tip(PauseTipText(IsWaitingCall, StaleRecheck.active), (IsWaitingCall || StaleRecheck.active) ? 4000 : 2500)
     else
-        Tip("ℹ️ 다시 가동" (HudOff ? " · HUD 꺼짐 (F7)" : ""), 2000)   ; (0.6.0 점검 C6: F7로 끈 HUD는 다시 켜도 숨어 있음 - 시작 안내와 같은 꼬리)
+        Tip("ℹ️ 다시 가동" (HudOff ? " · HUD 꺼짐 (F7)" : ""), 2000)   ; (0.6.0 점검 C6: F7로 끈 HUD는 다시 켜도 숨어 있음 - 시작 안내와 같은 꼬리 / 0.10.0: F7은 Tip이 바뀐 HUD 키로 - KeyText)
 }
-#MaxThreadsPerHotkey 1
 
 ; [일시정지 툴팁 글] 0.6.0 UI/UX T4 - 콜대기 중·재확인 중이면 감시가 계속 돎을 알림 (순수 함수 - t5)
 PauseTipText(waiting, recheck) {
@@ -3500,32 +3507,46 @@ PauseTipText(waiting, recheck) {
          : recheck ? "ℹ️ 일시정지 - 재확인은 계속 (F8: 다시 켜기 / Esc: 재확인 취소)" : "ℹ️ 일시정지 (F8: 다시 켜기)"
 }
 
-$F12:: {
+; [다시 불러오기 키] 0.10.0 (단축키 표 - 예전 고정 '$F12::' 몸통): k = 다시 불러오기 키 (기본 "F12" -> KeysPlan이 '$F12'를 일시정지 예외(S)로 - 0.9.0과 같음)
+;  - 작업 중이면 비상 중지 / 팝업이 열려 있으면 ReloadPopupKeyDown / 뗌 ReloadKeyUp
+;  - '고른 키' 자동 반복 무시는 그 키가 팝업 번호 키일 때만 (ActionKey = 팝업 번호 이름 - KeyPopSlot)
+ReloadKeyDown(k) {
     global IsMacroRunning
+    slot := KeyPopSlot(k), lab := KeyLabel(k)
     if (IsMacroRunning) {   ; 매크로 진행 중 새로고침은 비상 중지 경로로 처리 (클립보드 백업 복원 후 리로드)
+        if KeyHeldByOther(k)   ; 0.10.0 재점검 rk-3: Ctrl+F12 같은 작업 키로 시작한 뒤 보조키를 먼저 뗀 F12 자동 반복 -> 비상 중지 아님
+            return
         ; 팝업에서 F12로 고른 작업(F12 이력셋·변수 붙여넣기 등)이 진행 중이고 F12를 처음 누른 채 그대로면 그 키의 자동 반복 -> 무시
         ;  (비상 중지로 이어지던 문제 방지 / 한 번 뗀 뒤 다시 누르면 $F12 up이 '고른 키'를 지워 비상 중지됨 - Esc는 언제나 비상 중지)
-        if (PopupManager.Busy && PopupManager.ActionKey == "F12" && GetKeyState("F12", "P"))
+        if (slot != "" && PopupManager.Busy && PopupManager.ActionKey == slot && GetKeyState(KeyBase(k), "P"))
             return
-        EmergencyStopMacro("F12")   ; (7.7.0: 남은 선입력 키는 비상 중지가 취소)
+        EmergencyStopMacro(lab)   ; (7.7.0: 남은 선입력 키는 비상 중지가 취소)
         return
     }
     ; 0.0.1 점검 key-1 (사용자 선택 '모든 팝업에서 버림'): 팝업에서 F12를 고르고 작업이 끝날 때까지 누르고 있던 키(KeyQ.held 'q')의 자동 반복 -> 새로고침하지 않음
     ;  (뗀 뒤 다시 누르면 $F12 up이 'q'를 지워 지금처럼 새로고침 / 작업 중 갈래(비상 중지)는 그대로)
-    if KeyHeldQ("F12")
+    if KeyHeldQ(k)
         return
-    KeyQueueCancel("F12", false)   ; 7.7.0 선입력: 새로고침 전 남은 키 취소 (로그 한 줄 - 툴팁은 아래 새로고침 안내)
+    KeyQueueCancel(lab, false)   ; 7.7.0 선입력: 새로고침 전 남은 키 취소 (로그 한 줄 - 툴팁은 아래 새로고침 안내)
     Tip("ℹ️ 스크립트 새로고침", 800)
     Reload()
 }
-#SuspendExempt false
+
+; [다시 불러오기 키 뗌] F12로 고른 팝업 작업이 진행 중이면 '고른 키'를 지움 -> 그 뒤 다시 누른 F12는 자동 반복이 아니므로 비상 중지로 (위 ReloadKeyDown)
+;  - 0.10.0: 예전 고정 '$F12 up::' 몸통 (팝업이 열려 있으면 KeysPlan 'popup' 뗌 변형이 KeyQueueUp만 - 0.9.0 팝업 '$F12 up'과 같음)
+ReloadKeyUp(k) {
+    KeyQueueUp(k)
+    slot := KeyPopSlot(k)
+    if (slot != "" && PopupManager.ActionKey == slot)
+        PopupManager.ActionKey := ""
+}
 
 ; ==========================================================
 ; [팝업 오픈 시 보조 핫키 (F5 / F6 / F7 / F9 ~ F12 / Esc)]
 ;  - F6·F7·F9·F10·F11: 스크립트는 선택 팝업(6·7·9~11번 항목)이 열려 있을 때만 사용 -> 평소에는 다른 프로그램의 원래 기능 그대로
 ;    팝업에서 누른 키는 뗄 때 신호도 흡수 (누르는 순간 팝업이 닫혀도 떼는 신호만 프로그램에 가서 F10 메뉴줄이 열리지 않도록)
 ; ==========================================================
-#HotIf PopupManager.IsOpen
+#HotIf KeyFixedPopup()   ; (0.10.0 점검 key-1·2·3: 팝업 열림 + 비상 중지·다시 불러오기·창 등록 키가 아닌 F키 - 그 키들은 KeysPlan 변형이 받음 / 기본값이면 0.9.0 'PopupManager.IsOpen'과 같음)
 $F5:: FKeyDown("F5")   ; 7.7.0: 선입력 키가 남았으면 줄에 담음, 아니면 지금처럼 팝업 5번 (FKeyDown)
 $F5 up:: KeyQueueUp("F5")
 $F6::  PopupFKey("F6")
@@ -3537,32 +3558,45 @@ $F11:: PopupFKey("F11")
 ;  - 확인창(IsConfirming)이 떠 있으면 Esc는 기존처럼 팝업 취소 (비상 중지 대상 아님)
 ;  - 비상 중지 원인 인자(개선사항 5번 ⑤): 팝업이 열린 채 누른 경우를 '(팝업 열림)'으로 구분
 ;  - 7.7.0 선입력 (사용자 2026-10-27): 팝업 닫기·팝업 [F12]도 지금처럼 + 남은 키 취소 (비상 중지 쪽은 비상 중지가 취소)
-$F12:: {
+;  - 0.10.0 (단축키 표): 팝업이 열렸을 때의 다시 불러오기 키·비상 중지 키는 아래 두 함수 (KeysPlan 'popup' 변형 - 기본 '$F12'·'Esc', 일시정지 예외 아님 - 0.9.0과 같음)
+#HotIf
+
+; [팝업이 열렸을 때 다시 불러오기 키] 예전 팝업 '$F12::' 몸통 - 팝업 번호 키가 아니면(번호를 옮김) 흡수만 (개발 결정 - 팝업이 떠 있는 동안 새로고침하지 않음)
+ReloadPopupKeyDown(k) {
     global IsMacroRunning
     if (IsMacroRunning) {
-        EmergencyStopMacro("F12(팝업 열림)")
+        if KeyHeldByOther(k)   ; (재점검 rk-3 - 위 ReloadKeyDown과 같음)
+            return
+        EmergencyStopMacro(KeyLabel(k) "(팝업 열림)")
         return
     }
-    if KeyHeldQ("F12")   ; 0.0.1 점검 key-1: 앞 팝업에서 고르고 계속 누르던 F12의 자동 반복 -> 새 팝업에서 고르지 않음 (전역 $F12와 같게)
+    if (KeyPopSlot(k) == "")
         return
-    KeyQueueCancel("F12")
-    PopupManager.HandleKey("F12")
+    if KeyHeldQ(k)   ; 0.0.1 점검 key-1: 앞 팝업에서 고르고 계속 누르던 F12의 자동 반복 -> 새 팝업에서 고르지 않음 (전역 $F12와 같게)
+        return
+    KeyQueueCancel(KeyLabel(k))
+    PopupManager.HandleKey(k)
 }
-$F12 up:: KeyQueueUp("F12")
-Esc:: {
+; [팝업이 열렸을 때 비상 중지 키] 예전 팝업 'Esc::' 몸통 (Esc는 막음 - 팝업 닫기)
+;  - 설정 창이 앞이면: Esc면 설정 창 [취소] (이 단축키가 Esc를 먹어 창의 Escape 이벤트가 오지 않으므로 직접) / 바꾼 키면 아무 일 없음 (창 [취소]는 Esc 그대로 - 사용자 2026-11-10)
+StopPopupKeyDown(k) {
     global IsMacroRunning, IsConfirming
+    if KeyHeldByOther(k)   ; (재점검 rk-3 - 위 StopKeyDown과 같음)
+        return
     if (IsMacroRunning && !IsConfirming) {
-        EmergencyStopMacro("Esc(팝업 열림)")
+        EmergencyStopMacro(KeyLabel(k) "(팝업 열림)")
         return
     }
-    if SettingsWinFront() {   ; 0.1.0 점검 settings-3 (0.6.0 통합 설정 창): 설정 창이 앞이면 설정 창 [취소]만 (이 단축키가 Esc를 먹어 창의 Escape 이벤트가 오지 않으므로 직접 - 팝업은 그대로)
-        SettingsCancel()
+    if SettingsWinFront() {   ; 0.1.0 점검 settings-3 (0.6.0 통합 설정 창): 설정 창이 앞이면 설정 창 [취소]만 (팝업은 그대로)
+        if (k == "Esc")
+            SettingsCancel()
         return
     }
-    KeyQueueCancel("Esc")
+    KeyQueueCancel(KeyLabel(k))
     PopupManager.Cancel()
 }
-#HotIf PopupFKey("", true)
+
+#HotIf KeyFixedPend()   ; (0.10.0 점검 key-2: 예전 PopupFKey("", true) + 비상 중지·다시 불러오기·창 등록 키는 뺌 - 그 키의 뗌은 KeysPlan ReloadKeyUp 등)
 $F6 up::
 $F7 up::
 $F9 up::
@@ -3570,20 +3604,27 @@ $F10 up::
 $F11 up:: PopupFKey("", false, true)
 #HotIf
 
-; [F7 = HUD 끄기·켜기] 0.6.0 (사용자 2026-11-07) - 평소(작업 밖·담는 때 아님·팝업 닫힘)만 (HudF7Idle - 위 [파트 5] HudUserToggle 머리 주석)
+; [F7 = HUD 끄기·켜기] 0.6.0 (사용자 2026-11-07) - 평소(작업 밖·담는 때 아님·팝업 닫힘)만 (HudKeyIdle - 위 [파트 5] HudUserToggle 머리 주석)
 ;  - 같은 $F7의 다른 묶음(KeyHeldQIdle 자동 반복 버림·팝업 7번)이 먼저 정의되어 먼저 받음 / 담는 때는 이 묶음이 꺼져 *F7(KeyQueueStar)이 지금처럼 담음
 ;  - 뗌은 KeyHeldQ 뗌 묶음이 받음 (받은 누름을 'q'로 기억 - 뗌 신호도 크롬으로 가지 않음)
-#HotIf HudF7Idle()
-$F7:: HudUserToggle()
-#HotIf
+;  - 0.10.0 (단축키 표): 등록은 KeysPlan - HUD 키(기본 $F7)를 조건 HudKeyIdle로 HudUserToggle(키 글자) (Hotkey()는 고정 라벨 뒤에 만들어져 차례도 0.9.0과 같음)
 
 ; 팝업에서 F6·F7·F9~F11을 누름(k) / 그 키를 뗄 때 흡수할지 확인(checkUp) / 뗀 뒤 정리(releaseUp)
 ;  - #HotIf 판정 중의 A_ThisHotkey = 판정 중인 단축키 이름 ("$F9 up" 등)
 ;  - 눌린 기록은 3초 뒤 무효 (자동화 진행 중 차단 단축키가 대신 뗌 신호를 받아 기록이 남은 경우, 다음 평소 F키를 막지 않도록)
 ;  - 7.7.0 선입력 (사용자 2026-10-27): 선입력 줄에 담는 누름이면(KeyQueueTake) 팝업 키로 쓰지 않음 - 뗄 때 흡수 기록은 그대로 남김
-PopupFKey(k, checkUp := false, releaseUp := false) {
+;  - 0.10.0 (단축키 표): hk = 단축키 이름 (Hotkey()로 등록한 변형·조건 함수가 넘김 - "" 이면 지금처럼 A_ThisHotkey) / k = 키 글자 (숫자 "1" 등 팝업 번호 키도)
+; [고정 팝업 라벨이 받을지] 0.10.0 점검 key-1·2·3 (2026-11-10) - 위 '#HotIf KeyFixedPopup()'·'#HotIf KeyFixedPend()' 묶음 ($F5~$F11)
+;  - 팝업 열림(뗌은 흡수 기록) + 그 키가 비상 중지·다시 불러오기·창 등록 키가 아님 (KeyTbl.popOwn)
+;    -> 그 세 키를 F5~F11로 옮기면 팝업이 떠 있어도 KeysPlan 변형(비상 중지·팝업 닫기 / 다시 불러오기·작업 중 비상 중지 / 창 등록 메뉴 바꾸기·닫기)이 받음
+;    (같은 키에 맞는 비전역 변형이 여럿이면 먼저 만든 고정 라벨이 받아 그 기능이 막혔음 - 기본값이면 세 키가 F12·Esc·Alt+Q라 0.9.0과 같음)
+;  - hk: 판정 중인 단축키 이름 ("" = A_ThisHotkey - #HotIf 판정 중 / 시험이 넘김)
+KeyFixedPopup(hk := "") => (PopupManager.IsOpen && !KeyTbl.popOwn.Has(KeyBase((hk != "") ? hk : A_ThisHotkey)))
+KeyFixedPend(hk := "") => (!KeyTbl.popOwn.Has(KeyBase((hk != "") ? hk : A_ThisHotkey)) && PopupFKey("", true, false, (hk != "") ? hk : A_ThisHotkey))
+
+PopupFKey(k, checkUp := false, releaseUp := false, hk := "") {
     static pend := Map()
-    key := RegExReplace(A_ThisHotkey, "i)^\$|\s+up$")
+    key := KeyBase((hk != "") ? hk : A_ThisHotkey)   ; (셋째 점검 sf-1: 바탕 키 - 재통화 팝업 '$+F5 up'도 'F5' / 예전 이름 '$F9 up'은 같은 'F9')
     if (checkUp)
         return (pend.Has(key) && A_TickCount - pend[key] < 3000)
     if (releaseUp) {
@@ -3628,23 +3669,34 @@ PopupFKey(k, checkUp := false, releaseUp := false) {
 ;  - 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중에 자동 등록한 창 알림(TipBg.autoNote)이 있으면 결과 안내(짧은 툴팁 + '✅·⚠️·❌ [작업]'으로 시작)
 ;    첫 줄 끝에 ' · 상담 창 자동 등록' 꼴로 한 번 붙이고 비움 (완료·멈춤 안내를 가리지 않게 - 실사용판 멈춤 둘째 줄(할 일)은 그대로 둘째 줄 - AutoNoteTail)
 ;    · 재점검 code-1·docs-1: 결과로 기억하는 툴팁(mem 참)에만 - 거절·경고(mem 거짓 - '⚠️ [변수] 값 없음'·콜대기 소프트폰 경고 등)에는 붙이지 않음
-Tip(msg, ms := 2000, bg := "", mem := true) {
+;  - 0.10.0 (단축키 표): 글 안 키 이름을 바뀐 키로 (KeyText - 머리 '[작업]'은 작업 이름이라 그대로 / 모두 기본값이면 글 그대로)
+;    · keyed: 이미 바꿔 끼운 글 (멈춤 도우미 - 두 번 바꾸면 맞바꾼 키가 되돌아감, 점검 txt-1)
+;    · 바탕 안내(ms 0)는 바꾸기 전 글을 기억하고 보일 때마다 바꿔 끼움 (TipBgShow - [저장]으로 키를 바꾸면 다음에 보일 때 새 키, 점검 txt-7)
+;    · 재점검 rt-3: rawMsg = keyed 글의 바꾸기 전 글 (멈춤 도우미) - HUD 마지막 결과·짧은 안내 되살리기는 바꾸기 전 글을 기억하고 보일 때마다 지금 키로 (HudStatusRest·HudTipHide)
+Tip(msg, ms := 2000, bg := "", mem := true, keyed := false, rawMsg := "") {
     global TipSeq, IsMacroRunning, MacroStartTick
-    if (ms > 0 && mem && TipBg.autoNote != "" && RegExMatch(msg, "^(✅|⚠️|❌) \["))
-        msg := AutoNoteTail(msg)
+    raw := (keyed && rawMsg != "") ? rawMsg : msg
+    if (ms > 0 && mem && TipBg.autoNote != "" && RegExMatch(raw, "^(✅|⚠️|❌) \[")) {
+        raw := AutoNoteTail(raw, &nt)
+        if (keyed)
+            msg := (p := InStr(msg, "`n")) ? SubStr(msg, 1, p - 1) nt SubStr(msg, p) : msg nt
+    }
+    if (!keyed)
+        msg := KeyText(raw, true)
     TipSeq += 1   ; 툴팁 순번 (3차 점검 T1 - 모양·동작은 그대로, 순번만 셈)
     TipShowNow(msg, (ms > 0) ? "tip" : "bg")
     if (ms > 0) {
         if (mem)
-            HudStatusRemember(msg)   ; 0.6.0 상태 줄: 마지막 결과 (C7: 작업 결과만)
+            HudStatusRemember((keyed && rawMsg == "") ? msg : raw)   ; 0.6.0 상태 줄: 마지막 결과 (C7: 작업 결과만) / 0.10.0 rt-3: 바꾸기 전 글
         TipBg.shown := ""
         TipBg.tipText := msg, TipBg.tipUntil := A_TickCount + ms   ; 0.6.0 점검 A3: 짧은 안내 글·끝 시각 (HUD 칸 복사 안내가 덮었다 끝나면 남은 시간만큼 되살림 - HudTipHide)
+        TipBg.tipRaw := (keyed && rawMsg == "") ? "" : raw            ; (0.10.0 rt-3: 바꾸기 전 글 - "" 이면 tipText 그대로)
         if (!IsMacroRunning)   ; T1: 작업 밖 짧은 툴팁 -> 작업 시작 전에 띄운 진행 안내는 버림 (작업이 시작되지 않았거나 이미 끝남)
             TipBg.run := ""
     } else {
         TipBg.tipUntil := 0   ; (바탕 안내가 오면 짧은 안내는 끝 - 아래 HideTip 타이머도 끔)
         kind := (bg != "") ? bg : "run"
-        TipBg.%kind% := msg
+        TipBg.%kind% := keyed ? msg : raw   ; (0.10.0 점검 txt-7: 바꾸기 전 글 - TipBgShow가 보일 때 바꿔 끼움 / 기본값이면 같은 글)
         TipBg.shown := kind
         if (kind == "run")   ; 어느 작업의 진행 안내인지 (-1 = 작업 시작 전에 미리 띄움 - F2 '누르자마자' 진행 안내, BeginMacro가 이어받음)
             TipBg.runTick := IsMacroRunning ? MacroStartTick : -1
@@ -3685,6 +3737,7 @@ class TipBg {
     static recheck := ""   ; 직전 고객 재확인 안내 (StaleRecheck.active일 때만 - StopStalePhoneRecheck가 비움)
     static shown   := ""
     static tipText := ""   ; 0.6.0 점검 A3: 지금 짧은 안내 글 (Tip(글, ms > 0))
+    static tipRaw  := ""   ; 0.10.0 재점검 rt-3: 그 글의 바꾸기 전 글 (HudTipHide가 지금 키로 바꿔 끼움 / "" = tipText 그대로)
     static tipUntil := 0   ;  그 안내가 끝날 시각 (A_TickCount / 0 = 없음 - HideTip·TipHideNow·바탕 안내가 0으로)
     static autoNote := ""  ; 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중에 자동 등록한 창 이름 ('상담 창·CSMS 창' 꼴 - WinAutoRegister가 모음, 다음 결과 안내에 Tip이 붙이고 비움)
 }
@@ -3734,7 +3787,7 @@ TipBgShow() {
     }
     if (k == "")
         return false
-    TipShowNow(TipBg.%k%, "bg")   ; 0.6.0 상태 줄: HUD가 보이면 상태 줄 (TipSeq는 그대로)
+    TipShowNow(KeyText(TipBg.%k%, true), "bg")   ; 0.6.0 상태 줄: HUD가 보이면 상태 줄 (TipSeq는 그대로) / 0.10.0 점검 txt-7: 지금 키 이름으로
     TipBg.shown := k
     return true
 }
@@ -4228,7 +4281,7 @@ ErrDecisionLines(hwnd) {
 StopRecord(reason, opt := 0) {
     global MacroName, MacroStep, BgStopNote, LogEnabled, StopRecorded, StopRecordedFor, LastStopFile
     ; 단계·이미 끝난 일의 기본값은 실행 중인 작업 것만 (작업 밖 기록이면 opt로 넘긴 값만 - 점검 A4 2026-10-24)
-    kind := OptGet(opt, "kind", "STOP"), step := OptGet(opt, "step", (MacroName != "") ? MacroStep : ""), done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
+    kind := OptGet(opt, "kind", "STOP"), step := OptGet(opt, "step", (MacroName != "") ? MacroStep : ""), done := OptGet(opt, "done", (MacroName != "") ? KeyText(BgStopNote) : "")   ; (0.10.0 점검 txt-6: StopMacro는 바꿔 끼운 opt.done을 넘김 - 기본 BgStopNote만 여기서)
     runName := (MacroName != "") ? MacroName : OptGet(opt, "run", "")
     again := (kind != "WARN" && StopRecorded && runName != "" && runName == StopRecordedFor)
     file := (LogEnabled && !again) ? ErrorFileName() : ""
@@ -4274,8 +4327,19 @@ StopMacro(reason, opt := 0) {
     global IsMacroRunning, IsConfirming, MacroStartTick, MacroName, BgStopNote, LogEnabled   ;@실사용 대신: global IsMacroRunning, IsConfirming, MacroStartTick, MacroName, BgStopNote
     static busy := false, busyTick := -1
     Cut40(s) => (StrLen(s) > 40) ? SubStr(s, 1, 39) "…" : s   ; 로그 끄기 툴팁 줄 자르기 (7.4.0 점검)
+    CutN(s, n) => (StrLen(s) > n) ? SubStr(s, 1, n - 1) "…" : s   ; (0.10.0 점검 txt-2 - 한도를 늘린 자르기)
+    Line1Add(s, tail) => (p := InStr(s, "`n")) ? SubStr(s, 1, p - 1) tail SubStr(s, p) : s tail   ; (재점검 rt-3: 바꾸기 전 글에도 자동 등록 꼬리 - AutoNoteTail과 같은 자리)
     if (!IsMacroRunning && OptGet(opt, "run", "") == "")
         return ""
+    ; 0.10.0 (단축키 표 - 사용자 2026-11-10 '멈춤 할 일은 바뀐 키 이름으로'): 할 일·이미 끝난 일 글의 키 이름을 여기서 한 번만 바꿔 끼움 (KeyText - 모두 기본값이면 그대로)
+    ;  - 점검 txt-6: 이미 끝난 일(BgStopNote 기본값 포함)도 opt.done에 넣어 STOP 줄·오류 파일·안내창이 같은 글 / TODO 줄·오류 파일 '할 일:'·안내창·툴팁 둘째 줄도
+    ;  - 점검 txt-1: 툴팁은 Tip이 다시 바꾸지 않게 keyed로 (두 번 바꾸면 맞바꾼 키가 되돌아감) / rawTodo·rawDone = 자르기 한도 늘림 기준 (txt-2)
+    if !IsObject(opt)
+        opt := {}
+    rawTodo := OptGet(opt, "todo", ""), rawDone := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
+    if (rawTodo != "")
+        opt.todo := KeyText(rawTodo)
+    opt.done := KeyText(rawDone)
     if (busy && !(IsMacroRunning && MacroStartTick != busyTick)) {   ; 같은 작업의 멈춤 처리 중 다시 들어옴 -> 기록만 (A3)
         file := ""
         try file := StopRecord(reason, opt)   ;@실사용 빼기
@@ -4287,7 +4351,7 @@ StopMacro(reason, opt := 0) {
         runTick := IsMacroRunning ? -1 : MacroStartTick   ; 작업 밖 멈춤: 기록 뒤 다른 작업이 시작됐는지 볼 기준 (B1)
         ; 7.4.0 툴팁 간소화 (사용자 2026-10-27): 짧은 작업 이름·이미 끝난 일은 EndMacro가 지우기 전에 (StopRecord와 같은 기본값)
         who := MacroShortName((MacroName != "") ? MacroName : OptGet(opt, "run", ""))
-        done := OptGet(opt, "done", (MacroName != "") ? BgStopNote : "")
+        done := opt.done   ; (0.10.0: 위에서 바꿔 끼운 글 - 'F3를 다시 눌러' 같은 키 이름)
         file := StopRecord(reason, opt)   ;@실사용 대신: file := ""
         ; 툴팁 한 줄 (지역 이름을 tip으로 하면 Tip() 부르기가 실행 중 오류 - AHK 함정)
         ;  - 7.4.0 점검 lib-2·tips-3 (사용자 2026-10-27): 결과(opt.result)가 '완료…'인 멈춤(F1 고객정보 추출은 끝나고 CSMS만 실패 등)은
@@ -4303,12 +4367,14 @@ StopMacro(reason, opt := 0) {
             tipText := "⚠️ [" who "] 완료" ((tw != "") ? " - " tw : "") (LogEnabled ? " (로그 확인)" : "")   ;@실사용 대신: tipText := "⚠️ [" who "] 완료" ((tw != "") ? " - " tw : "")
         else
             tipText := "⚠️ [" who "] 멈춤" (LogEnabled ? " (로그 확인)" : ": " Cut40(reason))   ;@실사용 대신: tipText := "⚠️ [" who "] 멈춤: " Cut40(reason)
+        rawTip := tipText                   ; (0.10.0 재점검 rt-3: 바꾸기 전 글 - HUD 마지막 결과는 이 글을 기억하고 보일 때마다 지금 키로 바꿔 끼움)
+        tipText := KeyText(tipText, true)   ; (0.10.0: 첫 줄도 여기서 바꿔 끼우고 Tip은 keyed - 점검 txt-1)
         if (!LogEnabled) {   ;@실사용 빼기
-            tipLine2 := OptGet(opt, "todo", "")
+            tipLine2 := OptGet(opt, "todo", ""), raw2 := rawTodo
             if (tipLine2 == "")
-                tipLine2 := done
-            if (tipLine2 != "")
-                tipText .= "`n" Cut40(tipLine2)
+                tipLine2 := done, raw2 := rawDone
+            if (tipLine2 != "")   ; 점검 txt-2: 키 이름이 길어진 만큼 자르는 한도를 늘림 (0.9.0이 40자 안으로 맞춘 글 - 키 이름이 잘리지 않게)
+                tipText .= "`n" CutN(tipLine2, 40 + Max(0, StrLen(tipLine2) - StrLen(raw2))), rawTip .= "`n" Cut40(raw2)
         }   ;@실사용 빼기
         boxLine := "[" who "] " reason                ; 안내창 첫 줄 = 이유 (고정 문구 - 고객 정보 없음)
         if OptGet(opt, "reload", false) {
@@ -4316,8 +4382,8 @@ StopMacro(reason, opt := 0) {
             ;  (안내창이 떠 있는 동안 Esc·F12도 비상 중지 - 기록은 StopRecorded라 다시 쓰지 않음)
             ;  7.4.0 점검 (사용자 2026-10-27): 둘째 줄 = 이미 끝난 일(예: F2 '[저장] 이미 누름 - 다시 저장하지 마세요'), 없으면 할 일(opt.todo)
             ;   / '확인 = 다시 시작'은 창 제목 끝에 (예: '작업 멈춤 - 확인 = 다시 시작') - 오류 파일 이름은 로그·오류 파일에
-            tipText := AutoNoteTail(tipText, &nt), boxLine .= nt   ; 0.9.0 재점검 code-1: 작업 중 자동 등록 알림을 안내창 첫 줄·마지막 결과에 (새로고침으로 사라지지 않게)
-            HudStatusRemember(tipText)   ; (0.6.0 점검 A1: 툴팁을 띄우지 않는 길 - 이번 멈춤을 마지막 결과로, 앞 작업 '✅ 완료'가 남지 않게)
+            tipText := AutoNoteTail(tipText, &nt), boxLine .= nt, rawTip := Line1Add(rawTip, nt)   ; 0.9.0 재점검 code-1: 작업 중 자동 등록 알림을 안내창 첫 줄·마지막 결과에 (새로고침으로 사라지지 않게)
+            HudStatusRemember(rawTip)   ; (0.6.0 점검 A1: 툴팁을 띄우지 않는 길 - 이번 멈춤을 마지막 결과로, 앞 작업 '✅ 완료'가 남지 않게)
             TipHideNow()   ; (0.6.0 상태 줄: 툴팁과 상태 줄의 진행 안내를 함께 지움 - 예전 ToolTip())
             LogRelease()   ;@실사용 빼기 - 7.4.0 (사용자 2026-10-27): 안내창이 떠 있는 동안 로그 파일을 메모장으로 열 수 있게 (실행 중 표시는 켠 채 - 다음 Log가 다시 엶)
             line2 := (done != "") ? done : OptGet(opt, "todo", "")
@@ -4340,8 +4406,8 @@ StopMacro(reason, opt := 0) {
         ;  (곧 이 멈춤 안내가 덮음 - 옛 결과가 2줄이면 HUD가 커졌다 줄며 화면 안으로 옮겨질 수 있었음)
         ; 0.9.0 재점검 code-1·docs-1: 작업 중 자동 등록 알림을 이번 멈춤 안내에 붙이고 비움 (툴팁·안내창 첫 줄·마지막 결과 - EndMacro 앞이라 AutoNoteFlush가 따로 띄우지 않음)
         ;  - 예: 13번 '상담 창 등록 필요' 안내창에 ' · 소프트폰 창 자동 등록' (소프트폰은 이미 등록됐음을 바로 알게)
-        tipText := AutoNoteTail(tipText, &nt), boxLine .= nt
-        HudStatusRemember(tipText)
+        tipText := AutoNoteTail(tipText, &nt), boxLine .= nt, rawTip := Line1Add(rawTip, nt)
+        HudStatusRemember(rawTip)   ; (재점검 rt-3: 바꾸기 전 글)
         TipBg.shown := ""
         if (IsMacroRunning)
             EndMacro(OptGet(opt, "result", "중단 - " reason))
@@ -4355,7 +4421,7 @@ StopMacro(reason, opt := 0) {
         } else {
             ; 0.6.0 UI/UX T9 (사용자 선택 2026-11-07): 로그 끄기·실사용판(이유·할 일이 툴팁에만 보임)은 8초 / 로그가 있으면 예전처럼 (기본 4초, 6초까지)
             ;  (실사용판 줄 바꿈 표시는 중괄호 안에 - 중괄호 없는 else 바로 아래 줄은 바꾸지 않음, 배포 스크립트 검사 ⑤)
-            Tip(tipText, LogEnabled ? Min(OptGet(opt, "ms", 4000), 6000) : 8000)   ;@실사용 대신: Tip(tipText, 8000)
+            Tip(tipText, LogEnabled ? Min(OptGet(opt, "ms", 4000), 6000) : 8000, "", true, true, rawTip)   ;@실사용 대신: Tip(tipText, 8000, "", true, true, rawTip)
         }
         return file
     } finally {
@@ -4386,9 +4452,10 @@ RestoreClipOrWarn(clipAll, clipText) {
 ;  - 0.0.1 점검 (사용자 2026-11-02 선택 '모든 팝업에서 버림'): 1초가 지나도 아직 누르고 있는 키는 'q'(KeyQueueHeld)로 바꿔 뗄 때까지 자동 반복을 버림
 ;    (예: 물결 메뉴 [F8] 변수삭제를 고르고 F8을 1초 넘게 누르면, 작업이 끝난 뒤 자동 반복이 $F8 일시정지로 가 켜짐·풀림이 되풀이되고 일시정지로 끝났음
 ;     / 뗄 때 KeyQueueUp·30ms 확인(KeyQueueHeldTick)이 풀어 다음 누름은 지금처럼)
+;  - 0.10.0 (단축키 표): 팝업 번호 1~12번의 지금 키 (KeyPopPhys - 기본 F1~F12)
 WaitSelectKeysUp() {
     Loop 12 {
-        k := "F" A_Index
+        k := KeyBase(KeyPopPhys(A_Index))
         if (KeyQ.held.Has(k) && KeyQ.held[k] == "q")
             continue
         if (GetKeyState(k, "P") && !KeyWait(k, "T1") && GetKeyState(k, "P"))
@@ -4454,6 +4521,7 @@ StopForFocusLost(nowHwnd, beforeClick := false) {
 class KeyQ {
     static list    := []      ; 담은 키 (누른 순서) - "F1" 꼴
     static held    := Map()   ; 아직 안 뗀 키 -> "q" (줄에 담은 누름) / "d" (지금처럼 바로 쓴 누름) - 뗄 때까지 같은 키 누름은 자동 반복
+    static by      := Map()   ; 0.10.0 재점검 rk-2·rk-3: held를 남긴 키 글자 (KeyQueueHeld - 다른 키가 남긴 'q'는 KeyHeldByOther)
     static expect  := ""      ; 앞 작업 끝이 정한 다음 단계: "" 다음 키를 바로 / "popup" 팝업이 떠야 함 / "recommend" 추천 메뉴를 기다림
     static endTick := 0       ; 앞 작업이 끝난 시각 (3초 한도 기준)
     static waitMs  := 3000    ; '다음 창' 한도 (사용자 2026-10-27: 3초 - [옵션]으로 두지 않음)
@@ -4502,29 +4570,36 @@ KeyDispatch(k) {
 ;  - 넣는 동안은 KeyQ.starting을 올려 그사이 누른 다른 F키를 줄에 담음 (KeyDispatch와 같음) + 0.6.0: 설정 창이 앞이면 툴팁만 (F1~F4와 같음 - SettingsKeyBlocked)
 ;  - 누른 Shift: 두 작업 모두 키를 보내기 전에 ReleaseModifiers(보조키를 뗄 때까지 0.3초 기다린 뒤 아직 눌려 있으면 떼는 신호)를 지남
 ;    (Shift+F1 = ExtractCustomerInfo 맨 앞 / Shift+F2 = F2 1부 BeginMacro 바로 뒤 - 그 전 CSMS 계약 목록 읽기는 키를 보내지 않음)
-ShiftFKeyDown(k) {
-    if KeyQ.held.Has(k)   ; 누른 채 자동 반복 (또는 앞 누름을 아직 안 뗌)
+;  - 0.10.0 (단축키 표): key = 누른 키 글자 (기본 "+F1"·"+F2" - KeysPlan이 넘김, "" 이면 지금 표의 키) / k = 어느 작업("F1"·"F2")
+;    · 누른 채 기억·두 번 막기 이름은 바탕 키 (KeyBase - 기본 "F1"·"F2"로 0.9.0과 같음) / 로그·툴팁 이름은 KeyLabel (기본 'Shift+F1')
+ShiftFKeyDown(k, key := "") {
+    if (key == "")
+        key := KeyTbl.bind["SF" SubStr(k, 2)]
+    b := KeyBase(key), lab := KeyLabel(key)
+    if KeyQ.held.Has(b)   ; 누른 채 자동 반복 (또는 앞 누름을 아직 안 뗌)
         return
-    if KeyQueueDup(k) {   ; (KeyPressTick이 이 단축키 메시지 시각을 읽도록 맨 앞 - Map 확인은 메시지를 꺼내지 않음)
-        Log("KEY  같은 키 짧게 두 번 - 둘째 Shift+" k " 버림")
-        KeyQueueHeld(k, "q")
+    if KeyQueueDup(b) {   ; (KeyPressTick이 이 단축키 메시지 시각을 읽도록 맨 앞 - Map 확인은 메시지를 꺼내지 않음)
+        Log("KEY  같은 키 짧게 두 번 - 둘째 " lab " 버림")
+        KeyQueueHeld(b, "q", key)
         return
     }
     if ((why := ShiftFKeyBlockWhy()) != "") {
-        Log("KEY  Shift+" k " 버림 - " why)
-        KeyQueueHeld(k, "q")
+        Log("KEY  " lab " 버림 - " why)
+        KeyQueueHeld(b, "q", key)
         return
     }
     ; 0.2.0 재점검 keyfix-1: 받는 때(위 이유 없음 = 담는 때가 아님)는 '같은 키 두 번 뒤 미리 누른 키 안 받음'을 풂 (KeyQueueTake '담는 때가 아니면 풂'과 같은 규칙)
     ;  - Shift+F2 시작 전 거절은 작업 끝(KeyQueueOnEnd)을 거치지 않아, 거절 전 튄 F2가 켠 dupBlock이 다음 Shift+F키 작업 중 미리 누른 키를 버리게 남았음
     KeyQ.dupBlock := false
-    KeyQueueHeld(k, "q")
+    KeyQueueHeld(b, "q", key)
     KeyQ.starting += 1
     try {
-        if SettingsKeyBlocked("Shift+" k)   ; 0.6.0 Q5: 설정 창이 앞이면 툴팁만
+        if SettingsKeyBlocked(lab)   ; 0.6.0 Q5: 설정 창이 앞이면 툴팁만
             return
         if (k == "F1")
             ShiftF1Read()
+        else if (k == "F4")   ; 0.10.0 (사용자 2026-11-10): Shift+F4 = 재통화 이력셋 팝업 (고르면 재통화 문구 + 줄바꿈 + 이력셋 / 셋째 점검 sf-1: Shift를 쥔 채 누른 번호 키도 그 줄 - KeysPlan 1-2))
+            ShowHistoryMenu(true)
         else
             ProcessStep3_Salesforce("multi")
     } finally
@@ -4552,12 +4627,26 @@ ShiftFKeyBlockWhy() {
 ;  - 실제 누름('P')으로 봄: 스크립트가 보내는 가상 Ctrl(Send("^c") 등) 중에 누른 맨 F키는 담음
 ;  - 흡수한 누름도 뗄 때까지 'q'로 기억 (점검 gap1 - 수식키를 먼저 떼고 F키를 계속 누르면 자동 반복이 새 누름으로 담기고 로그가 쌓이던 것)
 ;  - (짐작 - 점검 hk1: 긴 화면 읽기 뒤에 이 스레드가 늦게 돌면 그사이 뗀 수식키를 못 봄. 업무 PC에서 Alt+F4 뒤 'KEY  담음 F4'가 보이면 고침)
+;  - 0.10.0 (단축키 표): 팝업 번호·작업 키가 아닌 F키(다시 불러오기·비상 중지 키 - 기본 F12 / 팝업 번호를 옮겨 역할이 없어진 F키)는 담지 않고 흡수만 (KeyQueueRole)
 KeyQueueStar(hk) {
     k := SubStr(hk, 2)   ; '*F10' -> 'F10'
+    if (k == KeyTbl.bind["STOP"]) {   ; 0.10.0 점검 key-4: 비상 중지 키를 이 F키로 옮겼으면 보조키가 함께여도 비상 중지 (0.9.0 '~*Esc'와 같게 - 기본 Esc는 여기 안 옴)
+        ;  - 재점검 rk-1: 지금 눌린 보조키 조합이 다른 기능 키(예: HUD Shift+F11 - 작업 중이라 그 변형이 꺼져 여기로 옴)면 비상 중지하지 않고 흡수만
+        ;    / 다른 키가 남긴 'q'(보조키 있는 작업 키의 자동 반복 - 보조키를 먼저 뗌)도 비상 중지하지 않음 (재점검 rk-3 - StopKeyDown이 봄)
+        md := (GetKeyState("Ctrl", "P") ? "^" : "") (GetKeyState("Alt", "P") ? "!" : "") (GetKeyState("Shift", "P") ? "+" : "")
+        if (md != "" && KeyTbl.actOf.Has(md k)) {
+            KeyQueueHeld(k, "q", md k)
+            return
+        }
+        StopKeyDown(k)
+        return
+    }
+    if !KeyQueueRole(k)   ; (기본값 F12 = 0.9.0 '*F12:: return'과 같음 - 기록·'q' 없음)
+        return
     if (GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P") || GetKeyState("Shift", "P") || GetKeyState("LWin", "P") || GetKeyState("RWin", "P")) {
         if !(KeyQ.held.Has(k) && KeyQ.held[k] == "q")
             Log("KEY  수식키와 함께 누른 " k "는 담지 않음")
-        KeyQueueHeld(k, "q")
+        KeyQueueHeld(k, "q", "*")   ; (재점검 rk-3: 보조키와 함께 흡수한 누름 - 비상 중지·다시 불러오기 키 몸통이 그 자동 반복을 받지 않게)
         return
     }
     KeyQueueTake(k)
@@ -4598,21 +4687,23 @@ KeyQueueErrHoldEnd() {
 ; [키 뗌] F키 뗌 단축키가 부름 - '누른 채' 기억(KeyQ.held)을 바로 지움 (30ms 타이머 KeyQueueHeldTick은 뗌 단축키가 안 걸린 때의 대비) - 점검 cap5
 ;  - 긴 화면 읽기 동안에는 타이머가 못 돌고 '누름 -> 뗌 -> 다시 누름'이 한꺼번에 들어옴 -> 뗌을 차례대로 처리해야 둘째 누름을 자동 반복으로 버리지 않음
 KeyQueueUp(hk) {
-    k := RegExReplace(hk, "i)^[$*~+]+|\s+up$")   ; '*F1 up' -> 'F1' (0.2.0: '$+F1 up' -> 'F1'도)
+    k := KeyBase(hk)   ; '*F1 up' -> 'F1' (0.2.0: '$+F1 up' -> 'F1'도 / 0.10.0: 바탕 키 KeyBase - '$^!F5 up' -> 'F5')
     if KeyQ.held.Has(k)
         KeyQ.held.Delete(k)
 }
 
 ; [팝업 밖 F1~F4 작업] 단축키와 같은 함수 (FKeyDown·꺼내기 공통) / 반환: 그 키의 작업이 있으면 true (F5~는 팝업 밖에서 스크립트가 쓰지 않는 키 - false)
 ;  - 0.6.0 (사용자 2026-11-06 Q5): F1~F4면 통합 설정 창이 앞일 때 작업하지 않고 툴팁만 (선입력에서 꺼낸 키도 - KeyQueueTick은 KeyDispatch를 거치지 않음 / 그 키는 쓴 것으로 봄)
+;  - 0.10.0 (단축키 표): k = 키 글자 -> 작업 키 표(KeyJobOf)에서 찾음 (기본 F1~F4 = 0.9.0과 같음 / 맞바꾼 키·옮긴 키도 / 작업 키가 아니면 false)
 KeyGlobalAction(k) {
-    if (RegExMatch(k, "^F[1-4]$") && SettingsKeyBlocked(k))
+    j := KeyJobOf(k)
+    if (j != "" && SettingsKeyBlocked(KeyLabel(k)))
         return true
-    switch k {
-        case "F1": ProcessFirstChromeData()
-        case "F2": ProcessStep3_Salesforce()
-        case "F3": ProcessStep4_SendMessage()
-        case "F4": ShowHistoryMenu()
+    switch j {
+        case "J1": ProcessFirstChromeData()
+        case "J2": ProcessStep3_Salesforce()
+        case "J3": ProcessStep4_SendMessage()
+        case "J4": ShowHistoryMenu()
         default:   return false
     }
     return true
@@ -4626,29 +4717,32 @@ KeyGlobalAction(k) {
 ;  - 7.7.0 점검 (2026-10-28):
 ;    · 오류 창이 떠 있는 동안(KeyQ.errHold)은 담지도 쓰지도 않고 버림 (q1 - 오류 창을 닫는 순간 그동안 누른 키로 작업·발송이 이어지지 않게)
 ;    · 확인창 중 같은 누름의 자동 반복('d')은 조용히 버림 (gap3 - 같은 키 스레드 2개라 7.6.0처럼 버려지지 않고 '다른 작업 진행 중' 툴팁이 되풀이되던 것)
+;  - 0.10.0 (단축키 표): k = 키 글자 (줄에 그대로 담음 - 꺼낼 때 팝업이면 번호 표, 아니면 작업 표) / 누른 채 기억·두 번 막기는 바탕 키 b (기본 F키는 k와 같음)
+;    · 보조키가 있는 키(옮긴 작업 키 Ctrl+F2 등)는 담지 않는 때도 'q' (Shift+F1과 같은 까닭 - 보조키를 먼저 떼면 자동 반복이 맨 F키로 들어와 F5 새로고침 등으로 가지 않게)
 KeyQueueTake(k) {
     global IsConfirming
-    prev := KeyQ.held.Has(k) ? KeyQ.held[k] : ""
+    b := KeyBase(k), lab := KeyLabel(k)
+    prev := KeyQ.held.Has(b) ? KeyQ.held[b] : ""
     if (prev == "q")
         return true
     if (KeyQ.errHold) {   ; (뗄 때까지 'q' - 누른 채 오류 창을 닫아도 자동 반복이 작업으로 가지 않게 / 키마다 로그 한 줄 - 2차 확인)
         if (prev == "")
-            Log("KEY  오류 뒤라 버림 " k)
-        KeyQueueHeld(k, "q")
+            Log("KEY  오류 뒤라 버림 " lab)
+        KeyQueueHeld(b, "q", k)
         return true
     }
     if (KeyQ.dupBlock) {   ; 7.7.1 같은 키 두 번 뒤 '이번 작업 동안 미리 누른 키 안 받음' (사용자 2026-10-30) - 담는 때가 끝나면 풂
         if KeyQueueCapturing() {
             if (prev == "")
-                Log("KEY  같은 키 두 번 뒤라 버림 " k)
-            KeyQueueHeld(k, "q")
+                Log("KEY  같은 키 두 번 뒤라 버림 " lab)
+            KeyQueueHeld(b, "q", k)
             return true
         }
         KeyQ.dupBlock := false
     }
-    if (prev == "" && KeyQueueDup(k)) {   ; 7.7.1 같은 키를 짧게 두 번 (실수) -> 둘째는 담지도 쓰지도 않음 (작업 중이든 아니든 - 사용자 2026-10-30)
-        Log("KEY  같은 키 짧게 두 번 - 둘째 " k " 버림")
-        KeyQueueHeld(k, "q")              ; (뗄 때까지 그 누름의 자동 반복도 버림)
+    if (prev == "" && KeyQueueDup(b)) {   ; 7.7.1 같은 키를 짧게 두 번 (실수) -> 둘째는 담지도 쓰지도 않음 (작업 중이든 아니든 - 사용자 2026-10-30)
+        Log("KEY  같은 키 짧게 두 번 - 둘째 " lab " 버림")
+        KeyQueueHeld(b, "q", k)              ; (뗄 때까지 그 누름의 자동 반복도 버림)
         ; 작업 중(담는 때)이면 둘째가 실수였는지 일부러였는지 모름 -> 남은 키 취소 + 이번 작업이 끝날 때까지 미리 누른 키 안 받음
         ;  (둘째만 버리면 뒤 키가 한 칸씩 밀려 엉뚱한 증상·추천으로 [저장] - 사용자 2026-10-30 '이번 작업 동안 미리 누른 키 안 받음')
         if KeyQueueCapturing() {
@@ -4660,31 +4754,39 @@ KeyQueueTake(k) {
         }
         return true
     }
+    kind := KeyHasMod(k) ? "q" : "d"   ; (0.10.0 - 위 머리 주석 / 기본 키는 늘 'd' = 0.9.0)
     if (IsConfirming) {
         KeyQueueCancel("확인창이 떠 있음")
         if (prev == "d")
             return true
-        KeyQueueHeld(k, "d")
+        KeyQueueHeld(b, kind, k)
         return false
     }
     if !KeyQueueCapturing() {
-        KeyQueueHeld(k, "d")
+        KeyQueueHeld(b, kind, k)
         return false
     }
     if (prev != "")          ; 바로 쓴 누름('d')을 아직 안 뗌 = 자동 반복 -> 버림
         return true
     KeyQ.list.Push(k)
-    KeyQueueHeld(k, "q")
-    Log("KEY  담음 " k " (줄: " KeyQueueText() ")")
+    KeyQueueHeld(b, "q", k)
+    Log("KEY  담음 " lab " (줄: " KeyQueueText() ")")
     UpdateHud()
     SetTimer(KeyQueueTick, 50, -1)   ; 우선순위 -1 (꺼내기 - 위 설명)
     return true
 }
 
 ; [누른 키 기억] 뗄 때까지 (30ms마다 실제 키 상태 - 팝업 HeldKeys와 같은 방식)
-KeyQueueHeld(k, kind) {
-    KeyQ.held[k] := kind
+;  - 0.10.0 재점검 rk-2·rk-3: by = 그 기억을 남긴 키 글자 (보조키 있는 작업 키 Ctrl+F2·Shift+F1 등 - 없으면 바탕 키 그대로, '*' = 보조키와 함께 흡수한 누름)
+;    -> 비상 중지·다시 불러오기·일시정지·창 등록·물결 키 몸통은 '다른 키가 남긴 q'(KeyHeldByOther)의 자동 반복을 받지 않음 (보조키를 먼저 떼고 계속 누른 때)
+KeyQueueHeld(k, kind, by := "") {
+    KeyQ.held[k] := kind, KeyQ.by[k] := (by != "") ? by : k
     SetTimer(KeyQueueHeldTick, 30)
+}
+; [다른 키가 남긴 'q'인지] 키 글자 k의 바탕 키가 'q'이고 그 기억을 남긴 키가 k가 아님 (기본값이면 그런 'q'는 Shift+F1·Shift+F2·작업 중 수식키 흡수뿐 - 그 바탕 키 F1·F2·F키는 비상 중지 등 키가 아님)
+KeyHeldByOther(k) {
+    b := KeyBase(k)
+    return (KeyQ.held.Has(b) && KeyQ.held[b] == "q" && KeyQ.by.Has(b) && KeyQ.by[b] != k)
 }
 KeyQueueHeldTick() {
     for k in KeyQ.held.Clone()
@@ -4694,11 +4796,11 @@ KeyQueueHeldTick() {
         SetTimer(KeyQueueHeldTick, 0)
 }
 
-; [남은 키 글] 'F1 → F4 → F3' (HUD 줄·로그 공통)
+; [남은 키 글] 'F1 → F4 → F3' (HUD 줄·로그 공통 - 0.10.0: 키 화면 이름 KeyLabel, 기본 F키는 같은 글)
 KeyQueueText() {
     s := ""
     for k in KeyQ.list
-        s .= ((A_Index > 1) ? " → " : "") k
+        s .= ((A_Index > 1) ? " → " : "") KeyLabel(k)
     return s
 }
 
@@ -4728,7 +4830,8 @@ KeyQueueOnEnd(name, result) {
     KeyQ.dupBlock := false   ; 7.7.1: 같은 키 두 번 뒤 '이번 작업 동안 안 받음'은 그 작업 끝까지
     ; 7.7.1 F1 점검 note1 (사용자 2026-10-30 'F1 뒤 바로 잇는 F1은 취소'): F1 작업(콜대기·고객정보 기록) 끝 다음 키가 F1이면 취소
     ;  (추출 중에 한 번 더 누른 F1 - 이어서 돌면 같은 고객을 다시 추출·CSMS 조회하거나(7.7.x까지는 업무.txt에 다시 적음), 콜대기 중이면 통화 감지를 끔 / 7.6.0은 그 누름을 버렸음)
-    if (SubStr(nx, 1, 3) != "취소:" && SubStr(name, 1, 3) == "F1 " && KeyQ.list.Length && KeyQ.list[1] == "F1")
+    ;  - 0.10.0 (단축키 표): '다음 키가 F1 작업 키' (KeyJobOf - 기본 F1 = 0.9.0 / 작업 이름 'F1 …'은 키와 상관없는 이름)
+    if (SubStr(nx, 1, 3) != "취소:" && SubStr(name, 1, 3) == "F1 " && KeyQ.list.Length && KeyJobOf(KeyQ.list[1]) == "J1")
         nx := "취소:F1 뒤 F1"
     KeyQ.endTick := A_TickCount
     if (SubStr(nx, 1, 3) == "취소:") {
@@ -4828,8 +4931,10 @@ KeyQueueNext(&popId) {
         if !KeyQueueFlowPopup(PopupManager.ActiveId)
             return (KeyQueueCancel("흐름에 없는 창 (" KeyQueuePopupName(PopupManager.ActiveId) ")"), "")
         popId := PopupManager.ActiveId
-        if !PopupManager.KeyMap.Has(KeyQ.list[1])   ; 점검 deq2: 그 팝업에 없는 키 (예: 증상이 5개인데 F7) -> 다음 키가 같은 팝업에 들어가지 않게 모두 취소
-            return (KeyQueueCancel(KeyQ.list[1] " - " KeyQueuePopupName(popId) " 팝업에 없는 키"), "")
+        ;  - 0.10.0 (단축키 표): 꺼낸 키 글자 -> 팝업 번호 (KeyPopSlot - 팝업 번호 키가 아니면(옮긴 작업 키 Ctrl+F2 등) 그 팝업에 없는 키로 봄)
+        slot := KeyPopSlot(KeyQ.list[1])
+        if (slot == "" || !PopupManager.KeyMap.Has(slot))   ; 점검 deq2: 그 팝업에 없는 키 (예: 증상이 5개인데 F7) -> 다음 키가 같은 팝업에 들어가지 않게 모두 취소
+            return (KeyQueueCancel(KeyLabel(KeyQ.list[1]) " - " KeyQueuePopupName(popId) " 팝업에 없는 키"), "")
     } else {
         waited := A_TickCount - KeyQ.endTick
         if (KeyQ.expect == "recommend") {
@@ -4842,12 +4947,12 @@ KeyQueueNext(&popId) {
                 return ""
             return (KeyQueueCancel("다음 창이 " (KeyQ.waitMs // 1000) "초 안에 안 뜸"), "")
         }
-        if !RegExMatch(KeyQ.list[1], "^F[1-4]$")
-            return (KeyQueueCancel("팝업이 없을 때 " KeyQ.list[1] "는 넣지 않음"), "")
+        if (KeyJobOf(KeyQ.list[1]) == "")   ; (0.10.0: 작업 키 표 - 기본 F1~F4 = 0.9.0 / 팝업 번호만인 키는 넣지 않음)
+            return (KeyQueueCancel("팝업이 없을 때 " KeyLabel(KeyQ.list[1]) "는 넣지 않음"), "")
     }
     k := KeyQ.list.RemoveAt(1)
     KeyQ.expect := ""
-    Log("KEY  꺼냄 " k " -> " ((popId != "") ? KeyQueuePopupName(popId) " 팝업" : k " 작업") (KeyQ.list.Length ? " (남은 키: " KeyQueueText() ")" : ""))
+    Log("KEY  꺼냄 " KeyLabel(k) " -> " ((popId != "") ? KeyQueuePopupName(popId) " 팝업" : KeyShortName(KeyJobOf(k))) (KeyQ.list.Length ? " (남은 키: " KeyQueueText() ")" : ""))
     UpdateHud()
     if ((PopupManager.IsOpen ? PopupManager.ActiveId : "") != popId) {
         KeyQ.list.InsertAt(1, k)
@@ -4856,6 +4961,630 @@ KeyQueueNext(&popId) {
         return ""
     }
     return k
+}
+
+; ##########################################################
+; ## [파트 0-2] 단축키 표 (0.10.0 - 사용자 2026-11-10 '모든 단축키를 바꿀 수 있게' · '원래 키는 다른 프로그램에 넘김' · '팝업 번호 키도 바꿈')
+; ##########################################################
+;  - 무엇: 단축키 이름을 이 표 한 곳에 모음 - 설정 창 '단축키' 탭에서 고친 값([옵션] '키_…' - HK_config.ini [Option])을 시작·[저장] 때 읽어 Hotkey()로 등록 (KeysApply)
+;    · 기능 키 13개 (KeyActs): F1~F4 작업 · Shift+F1 · Shift+F2 · Shift+F4(재통화) · 창 등록 메뉴(Alt+Q) · 물결 메뉴(`) · HUD 끄기·켜기(F7) · 일시정지(F8) · 다시 불러오기(F12) · 비상 중지(Esc)
+;    · 팝업 번호 키 12개 (P1~P12): 모든 팝업의 줄 1~12번 (기본 F1~F12) - 팝업 안 번호 이름은 그대로 "F1"~"F12"
+;      (이력셋·증상 차례와 HK_config.ini 저장 형식 그대로 - 1번째 줄 = 1번 키 / 누른 키 -> 번호는 KeyPopSlot, 번호 -> 키는 KeyPopPhys)
+;  - 키 글자(spec): AutoHotkey 단축키 이름 꼴 = 보조키 ^(Ctrl) !(Alt) +(Shift) 차례 + 바탕 키
+;    (예: "F1" "+F1" "^!F5" "!q" "SC029"(물결 `) "Esc" "1" "Numpad1" "-" "=") - 누른 채 기억·두 번 막기는 바탕 키(KeyBase - 물리 키 하나)로 셈
+;  - 기본값이면 0.9.0 고정 단축키와 이름·조건(#HotIf)·옵션(스레드 수·일시정지 예외)이 같게 등록 (KeysPlan - 시험 t10)
+;    · 0.9.0 고정 라벨 중 남긴 것: 작업 중 F키 담기 *F1~*F12 · 누른 채 버림 $F5~$F11 · 팝업 $F5~$F11 (그 키들은 지금처럼 - 팝업 번호가 아니게 되면 흡수만)
+;  - 원래 키 놓아주기 (사용자 2026-11-10): 작업을 옮긴 F키는 팝업 번호 키이면 팝업이 열렸을 때·선입력으로 담는 때·누른 채 자동 반복만 받고(0.9.0 F6과 같은 길)
+;    평소에는 등록하지 않아 다른 프로그램으로 감 / 팝업 번호도 아니면 담는 때·팝업이 열린 때 흡수만 (개발 결정 - 작업 중 크롬 F1 도움말·F5 새로고침 막기)
+;  - 개발 PC 확인 (2026-11-10, 스크래치 시험 - 키를 보내지 않고 등록·끄기만): Hotkey 옵션 'T2 S0 B0 P0 I0 On'·'S T1' 됨 / '~*F22'를 '*F22'로 끌 수 있음(~ 무시)
+;    / 없는 단축키를 끄면 TargetError / HotIf 조건 함수는 인자 1개를 받아야 함(인자 없는 함수 = ValueError) / 고정 #HotIf 키에 Hotkey()로 전역 변형을 더할 수 있음
+;    / 이름 $1 $- $= $Numpad1 $SC029 !q Esc ~*Esc 됨 / GetKeyState SC029·q·-·=·Numpad1·Esc 됨
+;    · 짐작 (도움말 기준, 키를 눌러 본 시험 없음): 같은 키 변형이 여럿 맞으면 먼저 만든 것, 전역 변형은 맨 나중 / 비전역 변형이 다 안 맞으면 *키가 받음(0.9.0 F5~F11이 이 길)
+class KeyTbl {
+    static bind   := Map()   ; 기능 이름(J1·SF1·…·P1~P12) -> 키 글자 (지금 적용된 값)
+    static slotOf := Map()   ; 키 글자 -> 팝업 번호 이름 "F1"~"F12"
+    static jobOf  := Map()   ; 키 글자 -> 작업 J1~J4
+    static def    := true    ; 모두 기본값인지 (안내 글 바꿔 끼우기 KeyText가 봄 - 참이면 글을 그대로 둠)
+    static actOf  := Map()   ; 재점검 rk-1: 기능 키 글자 -> id (팝업 번호 키 빼고)
+    static popOwn := Map()   ; 점검 key-1·2·3: 비상 중지·다시 불러오기·창 등록 키 -> 고정 팝업 라벨($F5~$F11)이 받지 않음 (KeyFixedPopup - 팝업이 떠 있어도 제 기능)
+    static reg    := []      ; 등록한 단축키 [{ name, cond }] (다시 적용할 때 끔)
+    static sig    := ""      ; 등록한 계획 글 (같으면 다시 등록하지 않음 - 등록에 실패하면 비움, 다음 [저장]에 다시 해 봄)
+    static badOpt := ""      ; 점검 set-3: [옵션] 표가 틀려 기본값으로 돌린 까닭 (KeysFromOpt가 남기고 KeysApply가 로그 - 로그 끄기 뒤에 쓰려고, 점검 gap-2)
+    static note   := ""      ; 점검 set-3: 화면 안내 (기본 키로 돌아감·등록 실패) - 시작 안내 꼬리·설정 창 [저장] 안내가 한 번 보이고 지움 (KeysNoteTake)
+    static __New() => KeysSet(KeysDefaultBind())
+}
+
+; [기능 키 목록] id · 기본 키 · [옵션] 이름 · 설정 창 이름 · 종류 (차례 = 설정 창 줄 차례)
+KeyActs() {
+    static acts := [
+        { id: "J1",     def: "F1",    opt: "키_F1작업",       name: "F1 작업 (콜대기)",    kind: "job" },
+        { id: "J2",     def: "F2",    opt: "키_F2작업",       name: "F2 작업 (상담 입력)", kind: "job" },
+        { id: "J3",     def: "F3",    opt: "키_F3작업",       name: "F3 작업 (발송)",      kind: "job" },
+        { id: "J4",     def: "F4",    opt: "키_F4작업",       name: "F4 작업 (이력셋)",    kind: "job" },
+        { id: "SF1",    def: "+F1",   opt: "키_ShiftF1",      name: "Shift+F1 (읽기만)",   kind: "shift" },
+        { id: "SF2",    def: "+F2",   opt: "키_ShiftF2",      name: "Shift+F2 (여러 계약)", kind: "shift" },
+        { id: "SF4",    def: "+F4",   opt: "키_ShiftF4",      name: "Shift+F4 (재통화)",   kind: "shift" },   ; 0.10.0 (사용자 2026-11-10 'Shift F4 재통화 이력셋')
+        { id: "REG",    def: "!q",    opt: "키_창등록",       name: "창 등록 메뉴",        kind: "reg" },
+        { id: "TILDE",  def: "SC029", opt: "키_물결",         name: "물결 메뉴",           kind: "tilde" },
+        { id: "HUD",    def: "F7",    opt: "키_HUD",          name: "HUD 끄기·켜기",       kind: "hud" },
+        { id: "PAUSE",  def: "F8",    opt: "키_일시정지",     name: "일시정지",            kind: "pause" },
+        { id: "RELOAD", def: "F12",   opt: "키_다시불러오기", name: "다시 불러오기",       kind: "reload" },
+        { id: "STOP",   def: "Esc",   opt: "키_비상중지",     name: "비상 중지·팝업 닫기", kind: "stop" } ]
+    return acts
+}
+
+; [기능 하나] id -> KeyActs 줄 (팝업 번호 P1~P12면 { id, def, opt, name, kind: "pop" })
+KeyAct(id) {
+    if RegExMatch(id, "^P(\d+)$", &m)
+        return { id: id, def: "F" m[1], opt: "키_팝업" m[1], name: "팝업 " m[1] "번", kind: "pop" }
+    for a in KeyActs()
+        if (a.id == id)
+            return a
+    return ""
+}
+
+; [모든 id] 기능 13개 + 팝업 번호 12개 (차례 고정)
+KeyIds() {
+    static ids := 0
+    if !IsObject(ids) {
+        ids := []
+        for a in KeyActs()
+            ids.Push(a.id)
+        Loop 12
+            ids.Push("P" A_Index)
+    }
+    return ids
+}
+
+; [기본 표] 새 Map (받는 쪽이 고쳐도 기본값이 바뀌지 않게)
+KeysDefaultBind() {
+    m := Map()
+    for id in KeyIds()
+        m[id] := KeyAct(id).def
+    return m
+}
+
+; [표 적용] 지금 표·찾기 표(번호·작업)·기본값인지를 바꿈 (단축키 등록은 KeysApply)
+KeysSet(bind) {
+    KeyTbl.bind := bind, KeyTbl.slotOf := Map(), KeyTbl.jobOf := Map(), KeyTbl.popOwn := Map(), KeyTbl.actOf := Map()
+    def := true
+    for id in KeyIds() {
+        a := KeyAct(id), s := bind[id]
+        if (a.kind == "pop")
+            KeyTbl.slotOf[s] := "F" SubStr(id, 2)
+        else if (a.kind == "job")
+            KeyTbl.jobOf[s] := id
+        else if (a.kind == "stop" || a.kind == "reload" || a.kind == "reg")
+            KeyTbl.popOwn[s] := id
+        if (a.kind != "pop")
+            KeyTbl.actOf[s] := id   ; (재점검 rk-1: 기능 키 글자 -> id - KeyQueueStar가 '그 보조키 조합이 다른 기능 키인지' 봄)
+        if (s != a.def)
+            def := false
+    }
+    KeyTbl.def := def
+}
+
+; [바탕 키] 단축키 이름·키 글자 -> 물리 키 하나 ('$+F1 up' -> 'F1' / '~*Esc' -> 'Esc' / '!q' -> 'q' / '$=' -> '=') - 누른 채 기억(KeyQ.held)·두 번 막기 이름
+KeyBase(name) => RegExReplace(name, "i)^[~$*]*[\^!+#<>]*|\s+up$")
+; [보조키가 있는지] 키 글자 앞 ^ ! +
+KeyHasMod(spec) => RegExMatch(spec, "^[\^!+]") ? true : false
+; [키 글자 나누기] -> { mod: "^!+" 차례 보조키 글자, key: 바탕 키 }
+KeySpecParse(spec) {
+    RegExMatch(spec, "^([\^!+]*)(.*)$", &m)
+    return { mod: m[1], key: m[2] }   ; (바탕 키 이름은 key - 객체 글의 'base'는 AHK가 부모 객체로 봄: 'Invalid base' 실행 오류, /validate로는 안 잡힘 - 2026-11-10)
+}
+
+; [화면 이름] 키 글자 -> 'Ctrl+Alt+F5' · 'Alt+Q' · 'Shift+F1' · '`' · 'Num1' (기본 키 이름은 0.9.0 글과 같음: F1·Shift+F1·Alt+Q·Esc)
+KeyLabel(spec) {
+    p := KeySpecParse(spec), s := ""
+    Loop Parse, p.mod
+        s .= (A_LoopField == "^") ? "Ctrl+" : (A_LoopField == "!") ? "Alt+" : "Shift+"
+    return s KeyBaseLabel(p.key)
+}
+KeyBaseLabel(b) {
+    if (b == "q")
+        return "Q"
+    if (b == "SC029")
+        return "``"
+    if (SubStr(b, 1, 6) == "Numpad")
+        return "Num" SubStr(b, 7)
+    return b
+}
+
+; [보조키 목록] 설정 창 보조키 칸 [화면 글, 키 글자] (Win 키는 없음 - 보조키 떼기 ReleaseModifiers가 다루지 않음)
+KeyModList() {
+    static mods := [["없음", ""], ["Ctrl", "^"], ["Alt", "!"], ["Shift", "+"], ["Ctrl+Alt", "^!"], ["Ctrl+Shift", "^+"], ["Alt+Shift", "!+"]]
+    return mods
+}
+
+; [고를 수 있는 바탕 키] 설정 창 키 칸 목록 (키 글자)
+;  - 기능 키: F1~F12만 (사용자 2026-11-10 '글자 키 문제는 목록 구성으로 피함' - 글자·숫자 키는 보조키를 먼저 떼면 그 글자가 입력칸에 들어감)
+;    + 그 기능의 기본 키(창 등록 Q · 물결 ` · 비상 중지 Esc - 되돌릴 수 있게)
+;  - 팝업 번호 키: 보조키 없이 F1~F12 · 숫자 1~0 · - · = · 숫자판 1~0 (팝업이 열렸을 때·담는 때만 HK가 받음 - 평소에는 글자 그대로)
+KeyChoices(id) {
+    static fk := ["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"]
+    static pk := 0
+    if RegExMatch(id, "^P\d+$") {
+        if !IsObject(pk) {
+            pk := fk.Clone()
+            for b in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9", "Numpad0"]
+                pk.Push(b)
+        }
+        return pk
+    }
+    arr := fk.Clone()
+    switch id {
+        case "REG":   arr.Push("q")
+        case "TILDE": arr.Push("SC029")
+        case "STOP":  arr.InsertAt(1, "Esc")
+    }
+    return arr
+}
+
+; [고를 수 있는 키인지] 그 기능의 목록에 있는 바탕 키 + 보조키 목록의 꼴 (팝업 번호는 보조키 없이)
+KeySpecOk(id, spec) {
+    p := KeySpecParse(String(spec))
+    okMod := false
+    for m in KeyModList()
+        if (m[2] == p.mod)
+            okMod := true
+    if (!okMod || (RegExMatch(id, "^P\d+$") && p.mod != ""))
+        return false
+    for b in KeyChoices(id)
+        if (b == p.key)
+            return true
+    return false
+}
+
+; [막는 키] 크롬·윈도우가 쓰는 조합·글자가 들어가는 키 -> 까닭 ("" = 됨)
+;  - 점검 set-1·set-2·txt-9 (2026-11-10): 막는 목록은 KeyBlockedList 하나 (설정 창 단축키 탭 안내 KeyBlockedText도 이 목록으로 - 글과 검사가 어긋나지 않게)
+;    / Alt+Shift+F4도 막음 (Windows는 Alt가 눌린 F4를 Shift와 상관없이 창 닫기로 봄 - 짐작, 눌러 보지 않음)
+KeyBlockedList() {
+    static bad := [["!F4", "창 닫기"], ["!+F4", "창 닫기"], ["^F4", "탭 닫기"], ["^F5", "새로고침"], ["+F5", "새로고침"], ["+F10", "오른쪽 메뉴"]
+                 , ["^+q", "크롬 끝내기"], ["q", "글자가 입력됨"], ["+q", "글자가 입력됨"], ["+SC029", "물결 글자가 입력됨"]]
+    return bad
+}
+KeyBlockedWhy(spec) {
+    for b in KeyBlockedList()
+        if (b[1] == spec)
+            return KeyLabel(spec) " = " b[2]
+    p := KeySpecParse(spec)
+    if (p.key == "Esc" && p.mod != "")
+        return "Esc는 보조키 없이"
+    return ""
+}
+; [막는 키 글] 설정 창 단축키 탭 안내 'Alt+F4 · Alt+Shift+F4 · … · Shift+` · 보조키+Esc' (KeyBlockedList 차례 - 시험 t12)
+KeyBlockedText() {
+    s := ""
+    for b in KeyBlockedList()
+        s .= ((s != "") ? " · " : "") KeyLabel(b[1])
+    return s " · 보조키+Esc"
+}
+
+; [설정 창 짧은 이름] 겹침·검사 글에 (예: 'F2 작업' · '팝업 3번')
+KeyShortName(id) {
+    static names := Map("J1", "F1 작업", "J2", "F2 작업", "J3", "F3 작업", "J4", "F4 작업", "SF1", "Shift+F1", "SF2", "Shift+F2", "SF4", "Shift+F4", "REG", "창 등록 메뉴"
+                      , "TILDE", "물결 메뉴", "HUD", "HUD 끄기·켜기", "PAUSE", "일시정지", "RELOAD", "다시 불러오기", "STOP", "비상 중지")
+    return names.Has(id) ? names[id] : RegExMatch(id, "^P(\d+)$", &m) ? "팝업 " m[1] "번" : id
+}
+
+; [표 검사] bind -> 틀린 것 [{ id, msg }] (빈 배열 = 됨 - 순수 함수, t10·t12)
+;  - 고를 수 없는 키 / 막는 키 / 기능 키 13개끼리 같음 / 팝업 번호 키끼리 같음
+;  - 팝업 번호 키 = Shift+F1·Shift+F2·Shift+F4·창 등록·물결·비상 중지 키 -> 막음 (사용자 2026-11-10: 팝업 번호와 비상 중지가 같으면 막음)
+;    / 작업·HUD·일시정지·다시 불러오기 키와는 같아도 됨 (기본값이 F1~F4·F7·F8·F12 - 팝업이 열려 있으면 번호, 0.9.0 규칙)
+KeyBindCheck(bind) {
+    errs := []
+    for id in KeyIds() {
+        s := bind.Has(id) ? String(bind[id]) : ""
+        if !KeySpecOk(id, s)
+            errs.Push({ id: id, msg: KeyShortName(id) " - 고를 수 없는 키" })
+        else if ((w := KeyBlockedWhy(s)) != "")
+            errs.Push({ id: id, msg: KeyShortName(id) " - " w })
+    }
+    if (errs.Length)
+        return errs
+    seen := Map(), popSeen := Map()
+    for a in KeyActs() {
+        s := bind[a.id]
+        if seen.Has(s)
+            errs.Push({ id: a.id, msg: KeyShortName(a.id) " " KeyLabel(s) " - " KeyShortName(seen[s]) " 키와 같음" })
+        else
+            seen[s] := a.id
+    }
+    Loop 12 {
+        id := "P" A_Index, s := bind[id]
+        if popSeen.Has(s) {
+            errs.Push({ id: id, msg: KeyShortName(id) " " KeyLabel(s) " - " KeyShortName(popSeen[s]) " 키와 같음" })
+            continue
+        }
+        popSeen[s] := id
+        if (seen.Has(s) && InStr("|SF1|SF2|SF4|REG|TILDE|STOP|", "|" seen[s] "|"))
+            errs.Push({ id: id, msg: KeyShortName(id) " " KeyLabel(s) " - " KeyShortName(seen[s]) " 키와 같음" })
+    }
+    return errs
+}
+
+; [[옵션] 값 -> 표] 틀린 표(손으로 고친 HK_config.ini 등)면 모두 기본값 + 까닭을 KeyTbl.badOpt에 (로그 한 줄·화면 안내는 KeysApply가 - 점검 gap-2·set-3)
+KeysFromOpt(data) {
+    bind := Map()
+    for id in KeyIds()
+        bind[id] := String(OptionValue(data, KeyAct(id).opt))
+    errs := KeyBindCheck(bind)
+    if (errs.Length) {
+        KeyTbl.badOpt := errs[1].msg
+        return KeysDefaultBind()
+    }
+    return bind
+}
+; [모두 기본값인 표인지] (ApplyOptions 요약 줄이 KeysApply 전에 봄)
+KeysIsDefault(bind) {
+    for id in KeyIds()
+        if (bind[id] != KeyAct(id).def)
+            return false
+    return true
+}
+; [화면 안내 꼬리] 기본 키로 돌아감·등록 실패가 있으면 ' · ⚠️ …' 한 번 (꺼내면 지움 - 시작 안내·설정 창 [저장] 안내가 붙임 / 점검 set-3)
+KeysNoteTake() {
+    n := KeyTbl.note, KeyTbl.note := ""
+    return (n != "") ? " · ⚠️ " n " (설정 창 단축키 탭)" : ""
+}
+
+; [팝업 번호] 누른 키 글자 -> "F1"~"F12" ("" = 팝업 번호 키가 아님) / 번호 n(1~12) -> 키 글자 · 화면 이름
+KeyPopSlot(spec) => KeyTbl.slotOf.Has(spec) ? KeyTbl.slotOf[spec] : ""
+KeyPopPhys(n) => KeyTbl.bind.Has("P" n) ? KeyTbl.bind["P" n] : "F" n   ; (13번 이상 - 표에 없는 줄 - 은 F이름 그대로)
+KeyPopLab(n) => KeyLabel(KeyPopPhys(n))
+; [작업] 키 글자 -> J1~J4 ("" = 작업 키 아님)
+KeyJobOf(spec) => KeyTbl.jobOf.Has(spec) ? KeyTbl.jobOf[spec] : ""
+; [담을 키인지] 팝업 번호·작업 키 (다시 불러오기·비상 중지 키는 담지 않음 - 0.9.0 'F12·Esc는 담지 않음') - 작업 중 *F키·일시정지 키가 봄
+KeyQueueRole(k) => ((KeyPopSlot(k) != "" || KeyJobOf(k) != "") && k != KeyTbl.bind["RELOAD"] && k != KeyTbl.bind["STOP"])
+
+; [등록 계획] bind -> [{ name, cond, h, k, a, opt }] (순수 함수 - t10)
+;  - name: Hotkey 이름 / cond: 조건("" 전역 · idleq 누른 채 버림 · popup 팝업 열림 · cap 담는 때 · heldq · pendup · hud · nosetwin) / h: 할 일 (KeyCb)
+;  - 기본값이면 0.9.0 고정 라벨과 같음: $F1~$F4(T2)+뗌 · $+F1·$+F2(T2)+뗌 · $!q · $SC029(설정 창 앞 아님) · $F7(HUD 평소) · $F8(S T2)+뗌
+;    · $F12(S)·팝업 $F12·팝업 $F12 뗌·$F12 뗌 · ~*Esc(S)·팝업 Esc (같은 키의 비전역 변형 차례도 0.9.0과 같음 - $F7 HUD 변형은 고정 변형 뒤)
+;  - 팝업 번호 키: F5~F11은 고정 라벨이 받음 / F1~F4·F8·F12가 다른 기능(작업·일시정지·다시 불러오기)에 안 쓰이면 0.9.0 F6과 같은 꼴
+;    (누른 채 버림·팝업 열림·뗌 2개 - 담는 때는 고정 *F키) / F키가 아닌 키(숫자 등)는 여기에 담는 때(cap)와 그 뗌을 더함
+;  - 아무 역할 없는 F1~F4·F8·F12: 누른 채 버림·팝업 열림 흡수만 (개발 결정 - 팝업이 떠 있는 동안 크롬 F1 도움말 등 막기)
+KeysPlan(bind) {
+    plan := []
+    Add(name, cond, h, k, a := "", opt := "T1 S0") => plan.Push({ name: name, cond: cond, h: h, k: k, a: a, opt: opt })
+    owner := Map()   ; 그 기능 단축키가 늘 받는 키 (작업·일시정지·다시 불러오기 - 팝업 번호 처리를 그 단축키가 함)
+    for a in KeyActs()   ; 점검 key-3: 비상 중지·창 등록·Shift+F1·Shift+F2·물결 키도 - 팝업이 떠 있을 때 아래 '팝업 열림 흡수'가 먼저 받아 그 기능이 막히지 않게
+        if InStr("|job|pause|reload|stop|reg|shift|tilde|", "|" a.kind "|")   ;  (HUD 키만 남김 - HUD는 평소에만 받아 팝업이 떠 있으면 흡수가 필요)
+            owner[bind[a.id]] := true
+    ; 1) 팝업 번호 키 + 역할 없는 F1~F4·F8·F12 (기능 단축키보다 먼저 - 같은 키의 HUD 변형이 뒤에 오게, 0.9.0 F7처럼)
+    for k in ["F1", "F2", "F3", "F4", "F8", "F12"] {
+        if owner.Has(k)
+            continue
+        slot := KeyTbl_SlotIn(bind, k)
+        Add("$" k, "idleq", "drop", k)
+        Add("$" k, "popup", (slot != "") ? "pop" : "drop", k)
+        if (slot != "") {
+            Add("$" k " up", "heldq", "poprel", k)
+            Add("$" k " up", "pendup", "poprel", k)
+        }
+    }
+    Loop 12 {
+        k := bind["P" A_Index]
+        if (RegExMatch(k, "^F\d+$") || owner.Has(k))   ; F키는 위·고정 라벨
+            continue
+        Add("$" k, "idleq", "drop", k)
+        Add("$" k, "popup", "pop", k)
+        Add("$" k, "cap", "take", k)
+        Add("$" k " up", "heldq", "poprel", k)
+        Add("$" k " up", "pendup", "poprel", k)
+        Add("$" k " up", "cap", "up", k)
+    }
+    ; 1-2) 재통화 팝업 (셋째 점검 sf-1, 2026-11-10): Shift+F4 키의 보조키(기본 Shift)를 쥔 채 누른 팝업 번호 키 = 그 줄 · 쥔 채 누른 비상 중지 키 = 팝업 닫기
+    ;  - 까닭: Shift+F4는 Shift를 쥔 채 여는 첫 팝업이라, F4만 떼고 Shift를 쥔 채 번호를 누르기 쉬움. 그 누름은 보조키 없는 팝업 키($F5 등)에 걸리지 않아
+    ;    Shift+F1·F2·F4 = 버림('팝업 열림')·Shift+F5 = 크롬 새로고침(입력 중이던 처리내용을 잃음)·Shift+F10 = 오른쪽 메뉴·Shift+Esc = 크롬 작업 관리자로 갔음
+    ;  - 고른 방식 = '그 팝업에서만 보조키를 무시하고 줄로' (다른 방식 '보조키를 뗄 때까지 팝업을 늦게 띄움'은 쥔 채 누른 키를 고르지 못하고, 늦게 뜨는 동안 숫자 팝업 키는 글자로 들어감)
+    ;  - 조건 recall = 재통화 팝업이 떠 있음 (PopupManager.Recall) 또는 이 변형으로 고른 키를 계속 누름 (KeyRecallHeld - 고른 뒤 자동 반복이 크롬으로 가지 않게)
+    ;    · F4 이력셋 팝업·다른 팝업에서는 꺼짐 (0.9.0 그대로 - 보조키와 누른 키는 다른 프로그램으로) / 작업 중(담는 때)에는 꺼져 고정 '*F키'가 지금처럼 받음 (0.9.0 F5~F11과 같은 길)
+    ;    · 그 조합이 다른 기능 키면(일시정지·다시 불러오기·비상 중지·창 등록·물결 - 팝업이 떠 있어도 그 기능이 받음) 넣지 않음
+    ;      / Shift+F1·Shift+F2·Shift+F4(팝업이 떠 있으면 버림)·작업 키(팝업에서 할 일 없음)·HUD(팝업이 떠 있으면 꺼짐)는 이 변형이 먼저 받음 (조건 있는 변형이 전역 변형보다 먼저)
+    ;    · 뗌: 누를 때 PopupFKey가 남긴 흡수 기록(pend)으로 흡수 (0.9.0 팝업 F10 뗌처럼 메뉴줄이 열리지 않게 - PopupFKey가 바탕 키로 봄)
+    ;  - Shift+F4 키에 보조키가 없으면(예: F9) 넣지 않음 / 숫자판 키는 NumLock이 켜져 있으면 Shift와 함께 다른 키(NumpadEnd 등)로 와서 걸리지 않음 (짐작 - 고치지 않음)
+    rm := KeySpecParse(bind["SF4"]).mod
+    if (rm != "") {
+        actK := Map()
+        for a in KeyActs()
+            actK[bind[a.id]] := a.kind
+        Loop 12 {
+            k := bind["P" A_Index], s := rm k
+            if (actK.Has(s) && !InStr("|job|shift|hud|", "|" actK[s] "|"))
+                continue
+            Add("$" s, "recall", "recallpop", k)
+            Add("$" s " up", "pendup", "poprel", k)
+        }
+        k := bind["STOP"], s := rm k
+        if !actK.Has(s)
+            Add("$" s, "recall", "stoppop", k)
+    }
+    ; 2) 기능 키 (0.9.0 고정 라벨 차례)
+    for a in KeyActs() {
+        k := bind[a.id]
+        switch a.kind {
+            case "job":
+                Add("$" k, "", "job", k, a.id, "T2 S0")
+                Add("$" k " up", "", "up", k)
+            case "shift":
+                Add("$" k, "", "shift", k, a.id, "T2 S0")
+                Add("$" k " up", "", "up", k)
+            case "reg":
+                Add("$" k, "", "reg", k)   ; (0.9.0 '!q::' - 그때도 #UseHook true라 훅 단축키 -> Hotkey()는 $로 훅을 분명히)
+            case "tilde":
+                Add("$" k, "nosetwin", "tilde", k)
+            case "hud":
+                Add("$" k, "hud", "hud", k)
+            case "pause":
+                Add("$" k, "", "pause", k, , "T2 S")
+                Add("$" k " up", "", "up", k)
+            case "reload":
+                Add("$" k, "", "reload", k, , "T1 S")
+                Add("$" k, "popup", "reloadpop", k)
+                Add("$" k " up", "popup", "up", k)
+                Add("$" k " up", "", "reloadup", k)
+            case "stop":
+                if (k == "Esc") {   ; (0.9.0 '~*Esc' - 다른 프로그램에도 가고 보조키와 함께여도 / 팝업 'Esc'는 막음)
+                    Add("~*Esc", "", "stop", k, , "T1 S")
+                    Add("Esc", "popup", "stoppop", k)
+                } else {            ; 바꾼 키는 늘 막음 (그 키를 HK 키로 고름)
+                    Add("$" k, "", "stop", k, , "T1 S")
+                    Add("$" k, "popup", "stoppop", k)
+                    ; 점검 key-4: 작업 중 다른 보조키가 함께 눌린 순간(사람 손·스크립트가 보내는 ^c·^v 순간)은 고정 '*F키' 담기 묶음의 KeyQueueStar가 비상 중지로 보냄
+                    ;  - 재점검 rk-1 (2026-11-10): 1차의 전역 '*키' 변형은 뺌 - 평소 Alt+F4·Ctrl+F4·Ctrl+F5·Shift+F10 등 보조키 조합을 막아 창·탭이 안 닫혔음
+                    ;    (0.9.0 '~*Esc'처럼 평소 조합은 그대로 다른 프로그램으로 감 - 평소에는 비상 중지할 작업이 없음)
+                }
+        }
+        ; 셋째 점검 rk3-2 (2026-11-10): 조건 있는 기능 키(HUD·물결)가 비상 중지 키와 바탕 키가 같은 보조키 조합이면(예: 비상 중지 F11 · HUD Shift+F11)
+        ;  담는 때 그 조합을 흡수만 하는 변형 (훅이 누른 순간의 보조키로 가름)
+        ;  - 그 기능 변형이 꺼지는 때(작업 중 HUD · 설정 창이 앞인 물결) 그 누름은 고정 '*F키'로 가는데, 긴 화면 읽기 뒤 늦게 도는 KeyQueueStar는
+        ;    그사이 뗀 보조키를 못 봐 비상 중지로 보냈음 (재점검 rk-1의 보조키 확인은 스레드가 바로 돌 때만 맞음) / 흡수 = KeyQueueStar rk-1 갈래와 같음 ('q' - 남긴 키 그 조합)
+        ;  - 전역 변형인 기능(작업·Shift+F키·일시정지·다시 불러오기·창 등록)은 늘 그 변형이 받아 필요 없음 / 기본값이면 이런 조합이 없음 (0.9.0 그대로)
+        if (InStr("|hud|tilde|", "|" a.kind "|") && KeyHasMod(k) && KeyBase(k) == bind["STOP"])
+            Add("$" k, "cap", "modq", k)
+    }
+    return plan
+}
+; [bind에서 키 -> 팝업 번호] (KeysPlan용 - KeyTbl에 넣기 전 표로)
+KeyTbl_SlotIn(bind, k) {
+    Loop 12
+        if (bind["P" A_Index] == k)
+            return "F" A_Index
+    return ""
+}
+
+; [계획 글] 같은 계획이면 다시 등록하지 않음 / 시험 비교
+KeysPlanSig(plan) {
+    s := ""
+    for e in plan
+        s .= e.name "|" e.cond "|" e.h "|" e.a "|" e.opt "`n"
+    return s
+}
+
+; [조건 함수] HotIf에 넘길 함수 (같은 이름 = 같은 함수 - 끌 때 같은 변형을 찾음 / 인자 1개 = 단축키 이름)
+KeyCondFn(cond) {
+    switch cond {
+        case "idleq":    return KeyHeldQIdle
+        case "popup":    return KeyCondPopup
+        case "cap":      return KeyCondCap
+        case "heldq":    return KeyHeldQ
+        case "pendup":   return KeyCondPendUp
+        case "hud":      return HudKeyIdle
+        case "nosetwin": return KeyCondNoSetWin
+        case "recall":   return KeyCondRecall
+    }
+    return ""
+}
+KeyCondPopup(hk) => PopupManager.IsOpen
+KeyCondCap(hk) => KeyQueueCapturing()
+KeyCondPendUp(hk) => PopupFKey("", true, false, hk)
+KeyCondNoSetWin(hk) => !SettingsWinFront()   ; (0.9.0 '#HotIf !SettingsWinFront()' - 설정 창이 앞이면 물결 키가 글자로 들어감)
+; [재통화 팝업 변형이 받을지] 셋째 점검 sf-1 - 재통화 팝업이 떠 있음 또는 이 변형으로 고른 키를 아직 누름 (KeysPlan 1-2) 머리 주석)
+KeyCondRecall(hk) => ((PopupManager.IsOpen && PopupManager.Recall) || KeyRecallHeld(hk))
+; [이 변형으로 고른 키를 계속 누르는지] 바탕 키가 'q'이고 그 기억을 남긴 키가 이 조합 ('$+F5' -> '+F5' - RecallPopKey가 남김)
+KeyRecallHeld(hk) {
+    b := KeyBase(hk)
+    return (KeyQ.held.Has(b) && KeyQ.held[b] == "q" && KeyQ.by.Has(b) && KeyQ.by[b] == RegExReplace(hk, "i)^\$|\s+up$"))
+}
+; [재통화 팝업 - 보조키를 쥔 채 누른 번호 키] k = 팝업 번호 키 글자 (기본 "F5") / hk = 단축키 이름 ('$+F5')
+;  - 보조키 없는 같은 키와 같은 길 (PopupFKey: 뗌 흡수 기록 + 선입력 KeyQueueTake / 아니면 팝업 줄 KeyDispatch -> HandleKey - 팝업이 뜰 때 누르고 있던 키 무시도 같음)
+;  - 고른 뒤에도 누르고 있으면('q') 그 기억을 이 조합으로 남김 -> 작업이 끝난 뒤 자동 반복도 이 변형이 버림 (KeyRecallHeld - 예전: Shift+F5 자동 반복이 크롬 새로고침으로)
+;  - 팝업이 닫혀 있으면(고른 뒤 자동 반복) 버림
+RecallPopKey(k, hk) {
+    if !(PopupManager.IsOpen && PopupManager.Recall)
+        return
+    b := KeyBase(k)
+    PopupFKey(k)
+    if (KeyQ.held.Has(b) && KeyQ.held[b] == "q")
+        KeyQ.by[b] := RegExReplace(hk, "i)^\$")
+}
+
+; [할 일 함수] 계획 한 줄 -> Hotkey 콜백 (인자 = 단축키 이름)
+KeyCb(e) {
+    k := e.k
+    switch e.h {
+        case "job":       return (hk) => FKeyDown(k)
+        case "up":        return (hk) => KeyQueueUp(hk)
+        case "shift":     sk := "F" SubStr(e.a, 3)   ; (SF1 -> F1 · SF2 -> F2 · SF4 -> F4)
+                          return (hk) => ShiftFKeyDown(sk, k)
+        case "reg":       return (hk) => KeyHeldByOther(k) ? 0 : LockTargetChrome()   ; (재점검 rk-2: 다른 키가 남긴 'q' 자동 반복은 버림)
+        case "tilde":     return (hk) => KeyHeldByOther(k) ? 0 : ShowTildeMenu()
+        case "hud":       return (hk) => HudUserToggle(k)
+        case "pause":     return (hk) => PauseKeyDown(k)
+        case "reload":    return (hk) => ReloadKeyDown(k)
+        case "reloadpop": return (hk) => ReloadPopupKeyDown(k)
+        case "reloadup":  return (hk) => ReloadKeyUp(k)
+        case "stop":      return (hk) => StopKeyDown(k)
+        case "stoppop":   return (hk) => StopPopupKeyDown(k)
+        case "pop":       return (hk) => PopupFKey(k)
+        case "poprel":    return (hk) => PopupFKey("", false, true, hk)
+        case "take":      return (hk) => KeyQueueTake(k)
+        case "recallpop": return (hk) => RecallPopKey(k, hk)   ; (셋째 점검 sf-1 - 재통화 팝업에서 보조키를 쥔 채 누른 번호 키)
+        case "modq":      return (hk) => KeyQueueHeld(KeyBase(k), "q", k)   ; (셋째 점검 rk3-2 - 담는 때 비상 중지 키와 바탕 키가 같은 HUD·물결 조합: 흡수만)
+    }
+    return (hk) => 0   ; drop (누른 채 버림·흡수)
+}
+
+; [단축키 등록] 표 -> 앞서 등록한 것을 끄고 새 계획대로 등록 (시작 때 [옵션] 읽기·설정 창 [저장] - ApplyOptions 끝, 로그 켜기·끄기 뒤 - 점검 gap-2)
+;  - 계획이 같으면 표만 맞춤 (다시 등록하지 않음) / 등록 실패는 로그 한 줄씩
+;  - 점검 set-3 (2026-11-10): [옵션] 표가 틀려 기본값으로 돌렸거나(KeyTbl.badOpt) 바꾼 표의 등록이 실패하면 화면 안내(KeyTbl.note -> 시작 안내 꼬리·[저장] 안내)
+;    · 바꾼 표가 실패하면 기본 표로 다시 등록 (빠진 키가 남지 않게 - 비상 중지 키가 빠지면 멈출 수 없음) / 실패하면 계획 글을 비워 다음 [저장]에 다시 해 봄
+KeysApply(bind) {
+    if (KeyTbl.badOpt != "") {
+        try Log("KEY  단축키 설정이 맞지 않아 기본값으로 - " KeyTbl.badOpt)   ;@실사용 빼기
+        KeyTbl.note := "단축키 설정이 맞지 않아 기본 키로", KeyTbl.badOpt := ""
+    }
+    plan := KeysPlan(bind)
+    sig := KeysPlanSig(plan)
+    KeysSet(bind)
+    if (sig == KeyTbl.sig)
+        return
+    for r in KeyTbl.reg {
+        try {
+            HotIf(KeyCondFn(r.cond))
+            Hotkey(r.name, "Off")
+        }
+    }
+    HotIf()
+    KeyTbl.reg := [], bad := ""
+    for e in plan {
+        try {
+            HotIf(KeyCondFn(e.cond))
+            Hotkey(e.name, KeyCb(e), e.opt " B0 P0 I0 On")
+            KeyTbl.reg.Push({ name: e.name, cond: e.cond })
+        } catch Any as err {
+            bad .= ((bad != "") ? " · " : "") e.name
+            try Log("KEY  단축키 등록 실패 " e.name " - " err.Message)   ;@실사용 빼기
+        }
+    }
+    HotIf()
+    KeyTbl.sig := (bad == "") ? sig : ""
+    if (bad == "") {
+        if (!KeyTbl.def) {   ;@실사용 빼기
+            try Log("KEY  단축키 적용 (바꾼 키: " KeysChangedText(bind) ")")   ;@실사용 빼기
+        }   ;@실사용 빼기
+        return
+    }
+    if (!KeyTbl.def) {   ; 바꾼 표가 실패 -> 기본 표로 다시 (기본 표도 실패하면 계획 글이 비어 있음)
+        try Log("KEY  단축키 등록 실패 -> 기본 키로 돌림 (바꾸려던 키: " KeysChangedText(bind) ")")   ;@실사용 빼기 - 재점검 rk-5: '적용' 줄 대신 (로그만 보고 바꾼 키가 적용된 줄 알지 않게)
+        KeysApply(KeysDefaultBind())
+        KeyTbl.note := (KeyTbl.sig != "") ? "단축키 등록 실패 - 기본 키로" : "단축키 등록 실패"
+        return
+    }
+    KeyTbl.note := "단축키 등록 실패"
+}
+
+; [바꾼 키 글] 로그용 'F2 작업 Ctrl+F2 · 팝업 1번 1' (기본값과 다른 것만 - 키 이름뿐, 고객 정보 없음)
+KeysChangedText(bind) {
+    s := ""
+    for id in KeyIds()
+        if (bind[id] != KeyAct(id).def)
+            s .= ((s != "") ? " · " : "") KeyShortName(id) " " KeyLabel(bind[id])
+    return (s != "") ? s : "없음"
+}
+
+; [안내 글 키 이름 바꿔 끼우기] 0.10.0 (사용자 2026-11-10: 할 일·일시정지·창 등록·물결 메뉴 안내와 팝업 키 글도 바뀐 키로) - 모두 기본값이면 글 그대로
+;  - 대괄호 안([F1]·[F1 ~ F9]·[F1 / F2 / F3])·범위(F1~F11) F키 = 팝업 번호 키 / 대괄호 밖 F1~F4 = 작업 · F7 = HUD · F8 = 일시정지 · F12 = 다시 불러오기 (그 밖 F키 = 팝업 번호)
+;  - Shift+F1·Shift+F2 / Alt+Q / Esc / '물결(~) 메뉴'·'물결 키 메뉴'·'물결 메뉴'·'물결(~)'·'물결' = 그 기능 키 (물결은 '<키> 메뉴')
+;  - 바꾸지 않은 키의 글자는 그대로 / skipHead: 툴팁 머리 '[작업]'(앞 기호 뒤 첫 대괄호 - 작업 이름, 사용자 2026-11-10)은 건너뜀
+;  - 고객 값이 든 글(팝업 줄 내용·이력셋 제목 등)에는 쓰지 않음 (팝업 줄은 머리 '[F1]'만 - PopupManager.Show)
+;  - 점검 txt-5: 범위 'F1 ~ F9'·'F1~F11'은 한 덩어리로 (KeyTextRange - 이어진 키는 '처음~끝', 아닌 키는 '·'로: '1~9·0·-' · 'F1 ~ F8·9')
+;  - 점검 txt-11: 바뀐 키 바로 뒤 조사(을/를·이/가·은/는·과/와·으로/로)를 새 키 끝 글자에 맞춤 (KeyJosa - 숫자는 한국어로 읽음 일·이·삼…)
+;  - 한 글에 한 번만 (두 번 바꾸면 맞바꾼 키가 되돌아감 - Tip keyed·SettingsNote raw, 점검 txt-1)
+KeyText(s, skipHead := false) {
+    if (KeyTbl.def || s == "")
+        return s
+    pos := 1
+    if (skipHead && RegExMatch(s, "^\S{1,3} \[[^\]\r\n]*\]", &h))
+        pos := h.Len + 1
+    out := SubStr(s, 1, pos - 1)
+    pat := "(?<![A-Za-z0-9+])F(1[0-2]|[1-9])(\s*)~\s*F(1[0-2]|[1-9])(?![A-Za-z0-9])"   ; (1·2·3 = 범위)
+         . "|(?<![A-Za-z0-9+])(Shift\+F(?:1[0-2]|[1-9])|Alt\+Q|Esc|F(?:1[0-2]|[1-9]))(?![A-Za-z0-9])|물결\(~\) 메뉴|물결 키 메뉴|물결 메뉴|물결\(~\)|물결"
+    while (p := RegExMatch(s, pat, &m, pos)) {
+        rep := (m[1] != "") ? KeyTextRange(Integer(m[1]), Integer(m[3]), m[2], m[0]) : KeyTextOne(s, m[0], p)   ; (m[1] = 범위)
+        out .= SubStr(s, pos, p - pos) rep
+        pos := p + m.Len
+        ; 점검 txt-11 조사 / 재점검 rt-2: 대괄호 키 '[F1]로'·범위 'F1~F11로' 뒤 조사도 (닫는 ']' 다음 - 범위는 끝 키 이름으로)
+        if (rep != m[0] && SubStr(m[0], 1, 2) != "물결" && RegExMatch(s, "\G(\]?)(으로|을|를|이|가|은|는|과|와|로)(?![가-힣])", &j, pos)) {
+            out .= j[1] KeyJosa(rep, j[2])
+            pos += j.Len
+        }
+    }
+    return out SubStr(s, pos)
+}
+; [범위 글] 팝업 번호 a~b (sp = '~' 앞 빈칸 - 원래 글 꼴) / 모두 기본 키면 원래 글 그대로
+;  - 이어진 키(F5->F6 · 3->4 · Num3->Num4 - 0·-·=는 앞과 잇지 않음) 3개 이상은 '처음~끝', 2개는 '·', 나머지는 하나씩 '·'
+KeyTextRange(a, b, sp, tok) {
+    if (b < a || b > 12)
+        return tok
+    same := true
+    Loop (b - a + 1)
+        if (KeyPopPhys(a + A_Index - 1) != "F" (a + A_Index - 1))
+            same := false
+    if (same)
+        return tok
+    s := "", i := a
+    while (i <= b) {
+        j := i
+        while (j < b && KeyRunNext(KeyPopPhys(j), KeyPopPhys(j + 1)))
+            j++
+        part := (j - i >= 2) ? KeyPopLab(i) sp "~" sp KeyPopLab(j) : (j > i) ? KeyPopLab(i) "·" KeyPopLab(j) : KeyPopLab(i)
+        s .= ((s != "") ? "·" : "") part
+        i := j + 1
+    }
+    return s
+}
+; [이어진 키] k2가 k1 바로 다음 키인지 (같은 무리 F키·숫자·숫자판 + 번호 +1 / 0은 앞과 잇지 않음 - '1~0'으로 읽히지 않게)
+KeyRunNext(k1, k2) {
+    if (RegExMatch(k1, "^(F|Numpad)?(\d+)$", &a) && RegExMatch(k2, "^(F|Numpad)?(\d+)$", &b))
+        return (a[1] == b[1] && b[2] != "0" && Integer(b[2]) == Integer(a[2]) + 1)
+    return false
+}
+; [조사 맞추기] 점검 txt-11 - 키 이름 끝 글자를 한국어로 읽어 받침에 맞는 조사 (숫자 = 영·일·이·삼·사·오·육·칠·팔·구, 글자·기호 = 받침 없음으로 봄)
+;  - 원래 글은 기본 키 이름에 맞춰 둔 조사 (바꾸지 않은 키는 건드리지 않음) / 예: 'F3를' -> F1이면 'F1을', 'F3가' -> F7이면 'F7이', 'F4로' -> Ctrl+F6이면 'Ctrl+F6으로'
+KeyJosa(label, p) {
+    c := SubStr(label, -1)
+    bat := InStr("013678", c) ? true : false   ; 영·일·삼·육·칠·팔 = 받침
+    rieul := InStr("178", c) ? true : false     ; 일·칠·팔 = ㄹ 받침 ('으로' 대신 '로')
+    switch p {
+        case "을", "를": return bat ? "을" : "를"
+        case "이", "가": return bat ? "이" : "가"
+        case "은", "는": return bat ? "은" : "는"
+        case "과", "와": return bat ? "과" : "와"
+        case "으로", "로": return (bat && !rieul) ? "으로" : "로"
+    }
+    return p
+}
+; [낱말 하나] tok = 찾은 글 / p = 자리 (대괄호 안·범위인지 보려고)
+KeyTextOne(s, tok, p) {
+    Lab(id, keep) => (KeyTbl.bind[id] == KeyAct(id).def) ? keep : KeyLabel(KeyTbl.bind[id])
+    if (SubStr(tok, 1, 2) == "물결")
+        return (KeyTbl.bind["TILDE"] == "SC029") ? tok : KeyLabel(KeyTbl.bind["TILDE"]) " 메뉴"
+    if (tok == "Alt+Q")
+        return Lab("REG", tok)
+    if (tok == "Esc")
+        return Lab("STOP", tok)
+    if RegExMatch(tok, "^Shift\+F([124])$", &m)   ; (0.10.0: Shift+F4 재통화)
+        return Lab("SF" m[1], tok)
+    if !RegExMatch(tok, "^F(\d+)$", &m)
+        return tok
+    n := Integer(m[1])
+    before := SubStr(s, 1, p - 1), after := SubStr(s, p + StrLen(tok))
+    inBr := (InStr(before, "[", , -1) > InStr(before, "]", , -1))
+    isRange := RegExMatch(after, "^\s*~") || RegExMatch(before, "~\s*$")
+    if (!inBr && !isRange) {
+        if (n <= 4)
+            return Lab("J" n, tok)
+        if (n == 7)
+            return Lab("HUD", tok)
+        if (n == 8)
+            return Lab("PAUSE", tok)
+        if (n == 12)
+            return Lab("RELOAD", tok)
+    }
+    return Lab("P" n, tok)
 }
 
 ; ##########################################################
@@ -5188,7 +5917,7 @@ class FlowScan {
     ;  · ScanResultField    : rowValue·row·combo의 값 = 처리결과 목록 값(6371 규칙 - 로그에도 남김) / ambiguous = '줄 2개' 같은 코드 낱말
     ;                         / loadingInfo = 로딩 후보 '가로x세로@x,y 클래스' (7.2.1 - 위치·CSS 클래스만, 고객 정보 없음 - 길어서 260자까지)
     ;  · 나머지 함수: 글자 값 없음 또는 허용 안 함 (ScanSendMessageTab 제목 칸 text = 발송 제목, ScanDrawerTreeColumn 행 이름 = 목록 항목 -> 적지 않음)
-    ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr·custPhone(고객 이름·생년월일·주소·휴대폰번호 0.0.1)는 글자 수만 (절대 허용 목록에 넣지 않음)
+    ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr·custPhone·endDate(고객 이름·생년월일·주소·휴대폰번호 0.0.1·계약종료일 0.10.0)는 글자 수만 (절대 허용 목록에 넣지 않음)
     ;  · ScanCsmsContracts(0.2.0): hiCol = 하이라이트 칸의 열 ('계약번호'·'제품군'·'기타'·'' - 코드 고정 낱말) / hiText·hiColText(칸 글)는 글자 수만, cons(계약번호·제품군 목록)는 개수만
     static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"], "ScanCsmsContracts", ["hiCol"])
     ;  - extra (선택): 결과 객체 밖의 판정 값(숫자)을 함께 기억 - 예: { recModalSeen } (점검 D3 2026-10-26: F2 추천 창 가림 멈춤 RecModalBlocks는
@@ -5790,9 +6519,17 @@ class FlowScan {
     ;             (7.3.1 (사용자 2026-10-27): '주소' 칸 하나만 - 계약마다 두 줄에 같은 주소 칸이 하나씩 있음(업무 PC 7.3.0 결과 - 이으면 두 번 들어감)
     ;              · 실사용자: 번호가 맞은 칸과 같은 줄(세로 겹침)의 '주소' 칸, 없으면 그 계약 블록('계약번호' 칸 2줄 높이 범위)의 맨 위 '주소' 칸
     ;              · 계약자: 맨 위 계약 블록의 맨 위 '주소' 칸 / '계약번호' 칸을 못 찾으면 맨 위 '주소' 칸 / 빈 칸은 건너뜀)
+    ;    · endDate: 0.10.0 (사용자 2026-11-10 'HUD 생년월일·사업자번호 자리에 계약종료일' · '주소와 같은 계약') 계약 목록 '계약종료일' 열 칸 (보이는 그대로 - 예 2027-03-31)
+    ;             · 주소와 같은 계약·같은 규칙: 실사용자 = 번호가 맞은 칸과 같은 줄, 없으면 그 계약 블록('계약번호' 칸 2줄 높이) 맨 위 / 계약자 = 고른 계약 블록 맨 위
+    ;               (해지·만기 건너뜀·모두 해지·만기면 맨 위도 주소와 같음 - 아래 [계약종료일]) / 빈 칸은 건너뜀 / 머리글을 못 찾거나 칸이 없으면 빈 값
+    ;             · 업무 PC 실측 2026-11-10 11:05·11:17 (uia_test F10): 날짜 칸 [50029] class 'rg-data-cell rg-data-readonly-cell rg-focused-cell' 100x38 @562,686
+    ;               (부모 'rg-data-row rg-focused-row' 3410x38 · 'rg-table' 3410x76 = 계약 한 블록 2줄) / 머리글 [50029] '계약종료일' class 'rg-header-cell rg-header-select' 100x21 @562,665
+    ;               (날짜 칸과 같은 x·너비로 바로 위 - 가로 스크롤로 x가 바뀌므로 열은 다른 열처럼 머리글 글자로 찾음 CsmsColOf)
+    ;             · 짐작 (실측 없음): 날짜 칸은 블록 첫 줄에만 있음 (둘째 줄에 같은 열 칸이 있어도 같은 계약 것으로 봄 - 주소 칸처럼)
+    ;               / 열은 계약 목록 머리글 줄('계약번호' 머리글과 세로로 겹침)의 '계약종료일'만 - '계약번호' 머리글이 없거나 그 줄에 '계약종료일'이 2개 이상(자리 다름)이면 빈 값 (재점검 ed-1 - 보수적)
     ;    · custPhone: 0.0.1 (사용자 2026-11-02 - HUD CSMS 줄 실사용자 번호) 오른쪽 고객 정보 묶음 [50026] 이름 '휴대폰번호 …'의 번호 (보이는 그대로 - 예 010-9876-5432)
     ;             (업무 PC uia_test F10 2026-11-02: 번호 글 [50020]의 부모 2단계 [50026] 이름 '휴대폰번호 ***-****-****'(도구가 숫자를 가림) 462x38)
-    ;             · 조회 종류와 상관없이 읽음 (F1이 숫자만 CurrentCsmsPhone에 - HUD 줄에는 '실사용자' 결과일 때만 보임) / '전화번호' 묶음은 쓰지 않음 (사용자가 고른 요소는 휴대폰번호)
+    ;             · 조회 종류와 상관없이 읽음 (F1이 숫자만 CurrentCsmsPhone에 - HUD 줄에는 '실사용자' 결과이거나 인입번호와 다르거나 인입번호가 비었을 때 보임, 0.10.0 HudRows) / '전화번호' 묶음은 쓰지 않음 (사용자가 고른 요소는 휴대폰번호)
     ;             · 라벨만 있거나 뒤 글에 숫자가 없으면 빈 값 (개발 결정: 숫자가 없으면 번호가 아님)
     ;             · 숫자가 서로 다른 '휴대폰번호' 묶음이 2개 이상이면 애매 -> 빈 값 (같은 번호 묶음이 겹쳐 있으면(부모·자식) 하나로 셈)
     ;             · 짐작 (업무 PC 확인 필요): F1은 계약자로 먼저 조회해 결과 없음일 때만 실사용자로 다시 조회 -> 결과 없음이면 이 묶음은 라벨만 남으므로(실측 2026-10-26)
@@ -5800,7 +6537,8 @@ class FlowScan {
     ;               -> 확인은 F1 로그 '휴대폰 n자(묶음 G개 · 번호 K가지)'로 받음 (묶음 1개·번호 0가지 = 늦게 채워짐 - 할일.md 자료 요청)
     ;  - 반환 { ok(읽기 성공), found, none, contractReady, groupHit, contractHit, 개수들(hdrN·custHdr·userGrp·nameCellN·custRowN·contractCellN·addrCellN·noResN·noResCust
     ;          ·custPhoneGrpN('휴대폰번호' 묶음 수)·custPhoneNumN(그 묶음의 서로 다른 번호 수 - 0.0.1)
-    ;          ·addrDelSkip(주소 고를 때 건너뛴 해지·만기 계약번호 칸(줄) 수)·addrAllDel(고를 계약이 모두 해지·만기 - 맨 위 계약 주소 - 0.2.0)), name, birth, addr, custPhone }
+    ;          ·addrDelSkip(주소 고를 때 건너뛴 해지·만기 계약번호 칸(줄) 수)·addrAllDel(고를 계약이 모두 해지·만기 - 맨 위 계약 주소 - 0.2.0)
+    ;          ·endCellN('계약종료일' 열 칸 수 - 0.10.0)·endHdrN(계약 목록 머리글 줄의 '계약종료일' 머리글 수 - 재점검 ed-1)), name, birth, addr, custPhone, endDate }
     ;  - 칸이 수백 개라 감싸개(ref)는 쥐지 않고 위치·글자만 베낌
     static ScanCsmsResult(chromeHwnd, phone, mode := "", &sig := 0, anyRow := false, &pickCell := 0) {   ; pickCell: 0.5.0 C - 쓸 줄 이름 칸 (누를 요소 - 결과·Keep에 넣지 않음)
         pickCell := 0   ; anyRow: 0.4.0 Shift+F1 CSMS 탭 읽기 - 번호가 안 맞아도 고객 줄이 있으면 결과 있음 (rowOnly)
@@ -5812,7 +6550,8 @@ class FlowScan {
                , rowOnly: false                                          ; 0.4.0 anyRow: 번호로 가리지 못하고 고객 줄로만 결과 있음 (이름으로 직접 검색 등 - 주소는 맨 위 계약 규칙)
                , multiNoPick: false                                      ; 0.5.0 anyRow: 고객 줄 2개 이상인데 고른 줄을 못 가림 (이름·생년월일 빈 값)
                , pickNeed: false, pickIdx: 0, pickFocused: false, pickFKnown: false   ; 0.5.0 C (F1 길): 쓸 줄(생년월일 있는 첫 줄)을 골라야 하는지·몇째 줄·골라져 있는지·골라진 줄을 가렸는지
-               , name: "", birth: "", addr: "", custPhone: "" }
+               , endCellN: 0, endHdrN: 0                                 ; 0.10.0 '계약종료일' 열 칸 수 · 계약 목록 머리글 줄의 그 머리글 수 (재점검 ed-1 - 2개 이상이면 빈 값 / 숫자만)
+               , name: "", birth: "", addr: "", custPhone: "", endDate: "" }   ; endDate: 0.10.0 계약종료일 (고객 정보 - Keep은 글자 수만)
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50029, 50026), "CSMS결과")
         if (sc.n < 0)                                        ; 읽기 실패 (0 = 정상 읽기인데 표 칸·묶음이 없음 -> 아래에서 있음·없음 모두 거짓)
             return this.Keep("ScanCsmsResult", res)
@@ -5879,7 +6618,27 @@ class FlowScan {
         IsCust(hd) => (custHdr && Abs(hd.cy - custHdr.cy) <= 40)
         IsCon(hd) => (custHdr && hd.cy > custHdr.cy + 40)
         InUser(hd) => (!userGrp || (hd.cx >= userGrp.x - 2 && hd.cx <= userGrp.x + userGrp.w + 2))   ; '실사용자' 묶음 안 열 (묶음을 못 찾으면 참)
-        rows := [], phoneCells := [], addrCells := [], noCells := [], conCells := []
+        ; 0.10.0 재점검 ed-1 (보수적으로 좁힘 - 짐작, 업무 PC는 머리글 하나만 실측): '계약종료일' 열은 계약 목록 표(주소·계약번호와 같은 표)의 머리글 줄 것만
+        ;  - 계약 목록 머리글 줄 = 계약 목록 '계약번호' 머리글(맨 위 것 - 두 줄 높이 42)과 세로로 겹치는 머리글 (CsmsContractPick '계약 목록 머리글 줄'과 같은 잣대 - 아래 다른 표의 같은 이름 열은 뺌)
+        ;  - '계약번호' 머리글을 못 찾으면 어느 표인지 몰라 쓰지 않음 (빈 값) / 그 줄에 자리(x·너비 ±2)가 다른 '계약종료일' 머리글이 2개 이상이면 애매 -> 빈 값
+        ;    (어느 쪽인지 고르지 않음 - 휴대폰번호 묶음이 2가지 이상이면 빈 값과 같은 규칙 / 같은 자리를 두 번 읽은 머리글은 하나로 셈) -> endHdrN (F1·Shift+F1 로그 꼬리)
+        conNoHdr := 0, endHdrs := []
+        for h in hdrs
+            if (h.t == "계약번호" && IsCon(h) && (!conNoHdr || h.y < conNoHdr.y))
+                conNoHdr := h
+        InConHdrRow(hd) => (conNoHdr && hd.y < conNoHdr.y + conNoHdr.h && hd.y + hd.h > conNoHdr.y)   ; 계약 목록 머리글 줄 (세로 겹침)
+        for h in hdrs {
+            if (h.t != "계약종료일" || !IsCon(h) || !InConHdrRow(h))
+                continue
+            eSame := false
+            for eh in endHdrs
+                if (Abs(eh.x - h.x) <= 2 && Abs(eh.w - h.w) <= 2)
+                    eSame := true
+            if (!eSame)
+                endHdrs.Push(h)
+        }
+        res.endHdrN := endHdrs.Length
+        rows := [], phoneCells := [], addrCells := [], noCells := [], conCells := [], endCells := []   ; endCells: 0.10.0 '계약종료일' 열 칸
         RowOf(cc) {                                          ; 고객 목록 줄 (세로 가운데가 가까운 칸끼리 한 줄)
             for rowIt in rows
                 if (Abs(rowIt.cy - cc.cy) <= Max(4, Min(rowIt.h, cc.h) // 3))
@@ -5906,8 +6665,11 @@ class FlowScan {
                     addrCells.Push(c)
                 else if (h.t == "계약번호")
                     noCells.Push(c)
+                else if (h.t == "계약종료일" && InConHdrRow(h))   ; 0.10.0 (재점검 ed-1: 계약 목록 머리글 줄의 열만 - 위 conNoHdr)
+                    endCells.Push(c)
             }
         }
+        res.endCellN := endCells.Length
         noResCon := 0
         for b in noRes {
             if (!custHdr || (b.cy > custHdr.cy && (!conTop || b.cy < conTop)))
@@ -5992,9 +6754,9 @@ class FlowScan {
         ;   · 계약자 조회: 맨 위 계약 블록의 맨 위 '주소' 칸 / 빈 칸은 건너뜀
         useHit := (hitCell && (mode == "실사용자" || !res.groupHit))
         Overlap(ca, cb) => (ca.y < cb.y + cb.h - 2 && ca.y + ca.h > cb.y + 2)   ; 세로로 겹침 (2px 여유)
-        TopAddrIn(bk) {                                     ; 그 범위에 걸친 비지 않은 '주소' 칸 가운데 맨 위 것 (없으면 0)
+        TopIn(tList, bk) {                                  ; 그 범위에 걸친 비지 않은 칸(tList - '주소'·'계약종료일' 열 칸) 가운데 맨 위 것 (없으면 0) - 0.10.0: 예전 TopAddrIn(주소만)을 두 열이 함께 씀
             topA := 0
-            for ac in addrCells
+            for ac in tList
                 if (ac.t != "" && Overlap(ac, bk) && (!topA || ac.y < topA.y))
                     topA := ac
             return topA
@@ -6013,7 +6775,7 @@ class FlowScan {
             return 0
         }
         IsDel(delC) => (IsObject(delC) && InStr(delC.cls, "deleted-row"))
-        blk := 0, pickA := 0
+        blk := 0, pickA := 0, useCell := 0                  ; useCell: 실사용자 조회에서 쓴 번호 칸 (아래 [계약종료일]도 봄 - 0.10.0)
         if (useHit) {
             hits := []                                      ; 번호가 맞는 칸 (y 순 - 첫 칸 = hitCell)
             for c in phoneCells
@@ -6032,7 +6794,7 @@ class FlowScan {
             if (!useCell)                                   ; 맞는 계약이 모두 해지·만기 -> 지금처럼 맨 위 맞는 칸
                 useCell := hitCell, res.addrAllDel := true, skipCons := Map()
             res.addrDelSkip := skipCons.Count
-            pickA := TopAddrIn(useCell)                     ; 번호 칸과 같은 줄
+            pickA := TopIn(addrCells, useCell)              ; 번호 칸과 같은 줄
             blk := (nc := ConOf(useCell)) ? nc : useCell
         } else if (noCells.Length) {
             for c in UIAHelper.SortByY(noCells.Clone()) {
@@ -6055,8 +6817,17 @@ class FlowScan {
                     blk := c
         }
         if (!pickA && blk)
-            pickA := TopAddrIn(blk)
+            pickA := TopIn(addrCells, blk)
         res.addr := pickA ? pickA.t : ""
+        ; [계약종료일] 0.10.0 (사용자 2026-11-10 '주소와 같은 계약' · '실사용자 번호로 조회하면 그 정보의 계약 종료일'): 위 주소와 같은 칸·같은 범위로 고름
+        ;  - 실사용자 조회(useHit): 번호가 맞은 칸(useCell - 해지·만기 건너뜀 뒤)과 같은 줄의 날짜 / 없으면 그 계약 블록(blk)의 맨 위 날짜
+        ;  - 그 밖(계약자 조회·Shift+F1 rowOnly): 주소를 고른 계약 블록(blk - 해지·만기 아닌 맨 위, 모두 해지·만기면 맨 위)의 맨 위 날짜
+        ;  - 빈 칸은 건너뜀 / 못 찾으면 빈 값 / 재점검 ed-1: '계약번호' 머리글이 없으면 endCells가 비어 빈 값, 그 머리글 줄에 '계약종료일'이 2개 이상(endHdrN)이면 빈 값 (위 conNoHdr)
+        ;  - 날짜 글자는 보이는 그대로 (앞뒤 빈칸은 칸을 읽을 때 지움 - 위 name) / 로그·오류 파일에는 글자 수만 (Keep)
+        pickE := (useHit && useCell) ? TopIn(endCells, useCell) : 0
+        if (!pickE && blk)
+            pickE := TopIn(endCells, blk)
+        res.endDate := (pickE && res.endHdrN == 1) ? pickE.t : ""
         return this.Keep("ScanCsmsResult", res)
     }
     ; 생년월일 모양 (ScanCsmsResult): '숫자8-숫자1'이면 앞 8자리만 / 그 밖(사업자번호 등)은 그대로 (앞뒤 빈칸만 뺌) - 7.3.0 (사용자 2026-10-26)
@@ -7196,16 +7967,18 @@ class FlowScan {
 ;  - 7.6.0 (사용자 2026-10-27): HUD 새 값(인입유형·CSMS 이름·종류·주소 - [HUD 새 값] 전역)은 저장하지 않음 (F12·비상 중지 뒤 빈칸)
 ;  - 7.8.0 점검 f11 (사용자 2026-11-02 '남김'): HUD 새 값도 저장 - ArsType·ArsVerified·CsmsName·CsmsKind·CsmsAddr (0.0.1: + CsmsPhone 계약자 전화번호 숫자만)
 ;    (업무.txt 기록을 빼서 이 값이 남는 곳이 없어짐 -> Esc 비상 중지·F12 뒤에도 HUD·물결 메뉴에 그대로 / 지울 때(새 F1의 ForgetCsmsInfo·변수삭제)도 저장)
+;  - 0.10.0 (사용자 2026-11-10): HUD CSMS 줄 계약종료일(CurrentContractEnd)도 저장 (CsmsEnd - CSMS 주소와 같은 때)
 SaveSessionState(isEmergencyStopped := false) {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
-    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
+    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd
     pairs := ""
     for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
              , ["BirthDate", CurrentBirthDate]
              , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
              , ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
              , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr], ["CsmsPhone", CurrentCsmsPhone]
+             , ["CsmsEnd", CurrentContractEnd]   ; 0.10.0 계약종료일
              , ["TargetChromeHwnd", String(TargetChromeHwnd)], ["SoftphoneChromeHwnd", String(SoftphoneChromeHwnd)]
              , ["CsmsChromeHwnd", String(CsmsChromeHwnd)]   ; 0.9.0 CSMS 창 (따로 띄운 CSMS 창을 등록했을 때 - 아니면 0)
              , ["EmergencyStopped", isEmergencyStopped ? "1" : "0"]]
@@ -7234,7 +8007,7 @@ NoteWriteFail(what) {
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
     global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
-    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone
+    global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd
     wasStopped := false
     if !FileExist(HudIniFile)
         return false
@@ -7252,6 +8025,7 @@ LoadSessionState() {
         CurrentCsmsKind     := IniRead(HudIniFile, "Session", "CsmsKind", CurrentCsmsKind)
         CurrentCsmsAddr     := IniRead(HudIniFile, "Session", "CsmsAddr", CurrentCsmsAddr)
         CurrentCsmsPhone    := IniRead(HudIniFile, "Session", "CsmsPhone", CurrentCsmsPhone)   ; 0.0.1 계약자 전화번호 (7.8.x 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
+        CurrentContractEnd  := IniRead(HudIniFile, "Session", "CsmsEnd", CurrentContractEnd)   ; 0.10.0 계약종료일 (0.9.x 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
         TargetChromeHwnd    := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "TargetChromeHwnd", "0"))
         SoftphoneChromeHwnd := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "0"))
         CsmsChromeHwnd      := SavedBrowserHwnd(IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "0"))        ; 0.9.0 (0.8.x 이전 상태 파일은 항목 없음 -> 0)
@@ -7287,6 +8061,7 @@ ResetSessionVariables() {
     global CurrentBirthDate  ; 7.3.0 (사용자 2026-10-27): 생년월일도 지움
     global CurrentArsType, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr   ; 7.6.0 HUD 새 값 (7.8.0부터 상태 파일에도 저장 - 아래 SaveSessionState가 지운 값으로 씀)
     global CurrentCsmsPhone     ; 0.0.1 계약자 전화번호 (CSMS '휴대폰번호')도 지움
+    global CurrentContractEnd   ; 0.10.0 계약종료일 (HUD CSMS 줄 끝)도 지움
     global CurrentArsVerified   ; 7.6.0 H7: HUD 이름 뒤 '(확인)'도 지움
     global HudInPrev            ; 0.6.0 UI/UX H1: 값을 모두 지웠으므로 '이전' 표시도 끔
     AiClickContract     := ""
@@ -7297,7 +8072,7 @@ ResetSessionVariables() {
     CurrentPhoneNumber  := ""
     CurrentBirthDate    := ""
     CurrentArsType      := "", CurrentArsVerified := false
-    CurrentCsmsName     := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsmsPhone := ""
+    CurrentCsmsName     := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentContractEnd := ""
     Step3Context        := {}
     PrevHwnd            := 0
     SaveSessionState()
@@ -7311,8 +8086,20 @@ ResetSessionVariables() {
 ;    · 까닭: 0.6.0부터 설정 창이 검사한 값만 저장해 이 확인창은 HK_config.ini를 손으로 고친 때에만 뜸 (설정 값 검사·경고 글은 ParseOptions 등 그대로)
 ;  - 원문은 git 0.5.0의 이 자리
 ; ==========================================================
+;  - 0.10.0 재점검 rk-4 (2026-11-10): 단축키 '키_…' 줄이 고를 수 없는 키면 화면 안내 한 번 (셋째 점검 rk3-1: 모르는 이름은 뺌) (KeyTbl.note -> 시작 안내 끝 ' · ⚠️ …')
+;    (그 키만 기본 키로 돌아가 바꾼 키가 왜 안 되는지 모르게 되던 것 - 실사용판은 로그도 없음 / 다른 [옵션] 경고는 지금처럼 로그만)
+;  - 0.10.0 셋째 점검 rk3-1 (2026-11-10 - 보수적으로): 실제로 그 키가 기본 키로 돌아간 경고('고를 수 없는 키라 기본값')만 안내
+;    · 모르는 '키_…' 이름(지운 기능이 남긴 '키_마이크' 등 - 그 줄은 무시될 뿐 키는 그대로)·같은 줄 두 번(아래 값을 씀)은 안내하지 않음 (다른 옵션처럼 로그만 - 설정 창 [저장]이 [Option]을 다시 써서 사라짐)
+;    · 이미 정한 안내(KeysApply의 '단축키 등록 실패…'·'단축키 설정이 맞지 않아 기본 키로'(표 전체) - ConfigFile.Load가 이 함수보다 먼저 ApplyOptions를 부름)는 덮지 않음
 class ConfigNotice {
-    static AddWarnings(label, warnings) {   ; 할 일 없음 (경고 줄은 라이브러리가 이미 로그에 남김)
+    static AddWarnings(label, warnings) {   ; (경고 줄은 라이브러리가 이미 로그에 남김)
+        if (KeyTbl.note != "")
+            return
+        for w in warnings
+            if RegExMatch(w, "번째 줄: 키_\S+ 값 .*고를 수 없는 키라 기본값") {
+                KeyTbl.note := "단축키 설정 일부가 맞지 않아 기본 키로"
+                return
+            }
     }
 }
 
@@ -7587,8 +8374,13 @@ ApplySendMessage(d) {
 ;    / 새 키 '상담사'(발송문구 {상담사} - 기본 빈칸, 사용자가 처음에 넣음)·'납부방법줄'(F3 [F2]·[F4] 줄 - 예전 코드 고정 문구)
 ;  - 0.6.0 사용자 요청 (2026-11-07 개발 PC 설정 창 확인 '기본 검색어 항목 삭제. 못 읽으면 오류 표시'): '기본검색어'를 뺌
 ;    (HK_config.ini에 옛 키가 남아 있으면 ParseOptions가 '알 수 없는 옵션' 경고 로그 한 줄 - 조용히 넘기는 목록은 두지 않음, 0.6.0은 아직 넘기지 않은 판)
+;  - 0.10.0 (사용자 2026-11-10 '모든 단축키를 바꿀 수 있게'): 단축키 키 25개 '키_…' (kind "key" - 값 = 키 글자, 기본값 = KeyActs·팝업 F1~F12 / act = 단축키 표 id)
+;    · 설정 창 '단축키' 탭이 고침 / 기본값과 같으면 [Option]에 쓰지 않음 (다른 옵션과 같은 틀) / 적용 = ApplyOptions -> KeysApply (바로)
 OptionSpecs() {
-    static specs := [
+    static specs := 0
+    if IsObject(specs)
+        return specs
+    specs := [
         { key: "팝업투명도", kind: "num",   def: 225,         min: 120, max: 255 },   ; PopupManager.Alpha
         { key: "추천대기초", kind: "num",   def: 20,          min: 5,   max: 120 },   ; RecommendWaitSec (초)
 
@@ -7601,7 +8393,12 @@ OptionSpecs() {
         { key: "단계기록",   kind: "onoff", def: true },   ;@실사용 빼기 - StepLogOn (라이브러리 전역 - 사용자 요청 2026-10-24: 작업 중 조건 대기 'WAIT' 줄)
         { key: "같은키간격", kind: "num",   def: 150,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔)
         { key: "상담사",     kind: "name",  def: "",          maxLen: 20 },           ; AgentName (0.6.0 - 발송문구 {상담사})
-        { key: "납부방법줄", kind: "text",  def: "{제품군} 납부방법 변경 완료 하였습니다." } ]   ; PayLineText (0.6.0 - {제품군} = 제품군)
+        { key: "납부방법줄", kind: "text",  def: "{제품군} 납부방법 변경 완료 하였습니다." },   ; PayLineText (0.6.0 - {제품군} = 제품군)
+        { key: "재통화문구", kind: "name",  def: "[재통화] {오늘} 고객요청", maxLen: 60 } ]   ; RecallLine (0.10.0 Shift+F4 - 'name'이라 빈 값 그대로 = 이력셋만, 사용자 2026-11-10)
+    for id in KeyIds() {   ; 0.10.0 단축키 (차례 = 설정 창 줄 차례)
+        a := KeyAct(id)
+        specs.Push({ key: a.opt, kind: "key", def: a.def, act: id })
+    }
     return specs
 }
 
@@ -7617,8 +8414,10 @@ ParseOptions(text) {
     keyList := ""
     for s in OptionSpecs() {
         lookup[s.key] := s
-        keyList .= (keyList != "" ? ", " : "") s.key
+        if (s.kind != "key")   ; (0.10.0: 단축키 25개는 경고 글에 '키_…' 한 마디로 - 글이 너무 길어지지 않게)
+            keyList .= (keyList != "" ? ", " : "") s.key
     }
+    keyList .= ", 키_…(단축키)"
     Short(str) => (StrLen(str) > 20) ? SubStr(str, 1, 20) "…" : str   ; 경고에 넣을 값은 20자까지
     lineNo := 0
     Loop Parse, text, "`n", "`r" {
@@ -7668,6 +8467,13 @@ ParseOptions(text) {
                     n := s.def
                 }
                 data[s.key] := n
+            case "key":     ; 0.10.0 단축키 키 글자 (그 기능이 고를 수 있는 키만 - KeySpecOk / 겹침은 KeysFromOpt가 표 전체로 봄)
+                if KeySpecOk(s.act, v)
+                    data[s.key] := v
+                else {
+                    warnings.Push(lineNo "번째 줄: " s.key " 값 '" Short(v) "'은(는) 고를 수 없는 키라 기본값 " KeyLabel(s.def) "을(를) 씁니다")
+                    data[s.key] := s.def
+                }
             case "text":
                 data[s.key] := (v != "") ? v : s.def   ; 빈 값이면 기본값 (경고 없음)
             case "name":    ; v7 새 종류 (처리결과·0.6.0 상담사): 빈 값 그대로 / 줄이 없으면 기본값 (OptionValue) / 너무 길면 경고 후 기본값
@@ -7707,7 +8513,7 @@ OptionValue(data, key) {
 ;  - 상담사 이름은 로그에 글자 수만 (0.6.0)
 ApplyOptions(data) {
     global RecommendWaitSec, LogEnabled, LogKeepDays   ;@실사용 대신: global RecommendWaitSec
-    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, OptCurrent, AgentName, PayLineText
+    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, OptCurrent, AgentName, PayLineText, RecallLine
     static lastSummary := ""   ;@실사용 빼기
     OptCurrent := data                  ; 0.6.0 설정 창이 열 때 칸 값으로 씀
     popupA := OptionValue(data, "팝업투명도")
@@ -7729,6 +8535,8 @@ ApplyOptions(data) {
     KeyQ.dupMs        := OptionValue(data, "같은키간격") ; 7.7.1 - 다음 F키 누름부터 (KeyQueueDup)
     AgentName         := OptionValue(data, "상담사")     ; 0.6.0 - 다음 F3부터 (BuildSendContentText)
     PayLineText       := OptionValue(data, "납부방법줄") ; 0.6.0 - 다음 F3부터 (SendPayLine)
+    RecallLine        := OptionValue(data, "재통화문구") ; 0.10.0 - 다음 Shift+F4부터 (RecallPasteText)
+    kb := KeysFromOpt(data)             ; 0.10.0 - 단축키 표 (등록은 맨 끝 KeysApply - 로그 켜기·끄기 뒤, 점검 gap-2)
     RefreshScreenLabels()               ; v7 - 오류 파일 라벨 목록에 처리결과 이름 (q_answers Q2)
 
     ;@실사용 빼기 시작 - 실사용판: '[옵션] 적용' 로그 줄·로그 켜기/끄기
@@ -7738,6 +8546,8 @@ ApplyOptions(data) {
              . " · 처리결과 " ((F3ResultTarget != "") ? F3ResultTarget : "(건너뜀)") " · 단계기록 " (StepLogOn ? "켜기" : "끄기")
              . " · 같은키간격 " KeyQ.dupMs " · 상담사 " ((AgentName != "") ? StrLen(AgentName) "자" : "(빈칸)")
              . " · 납부방법줄 " (data.Has("납부방법줄") ? "고침" : "기본")
+             . (data.Has("재통화문구") ? " · 재통화문구 " ((RecallLine != "") ? "고침" : "(빈칸)") : "")   ; 0.10.0 (기본값이면 0.9.0과 같은 글 - 문구 글자는 남기지 않음)
+             . (KeysIsDefault(kb) ? "" : " · 단축키 바꿈")   ; 0.10.0 (바꾼 키 이름은 KeysApply 'KEY  단축키 적용' 줄 - 기본값이면 0.9.0과 같은 글)
     first   := (lastSummary == "")      ; 이번이 처음 적용인지 (갱신 전에 잡아 둠 - 검토 지적 #20)
     changed := (summary != lastSummary) && (!first || data.Count > 0)
     lastSummary := summary
@@ -7747,6 +8557,7 @@ ApplyOptions(data) {
         Log("CFG  [옵션] 적용: " summary)
     LogEnabled := logOn                 ; 로그 켜기/끄기는 바로
     ;@실사용 빼기 끝
+    KeysApply(kb)                       ; 0.10.0 - 단축키 표를 바로 등록 (바뀐 것이 없으면 다시 등록하지 않음 - [파트 0-2] / 로그를 끄면 KEY 줄도 안 씀 - 점검 gap-2)
     return true
 }
 
@@ -8001,6 +8812,7 @@ class PopupManager {
     static HeldKeys   := Map()   ; 팝업이 뜰 때 이미 누르고 있던 F키 (뗄 때까지 그 키의 자동 반복 입력은 선택으로 쓰지 않음 - PopupHeldKeysTick)
     static BusyCount  := 0       ; 팝업에서 고른 작업이 실행 중인 수 (HandleKey가 fn을 실행하는 동안 1 이상)
     static ActionKey  := ""      ; 그 작업을 고른 키 (예: "F12" - 작업 중 그 키의 자동 반복이 전역 F12(비상 중지)로 가지 않도록)
+    static Recall     := false   ; 0.10.0 셋째 점검 sf-1: Shift+F4로 연 재통화 이력셋 팝업 (그 보조키를 쥔 채 누른 번호 키도 줄로 - KeysPlan 'recall' 변형·RecallPopKey)
     static Alpha      := 225     ; 팝업 불투명도 (0 = 완전 투명 ~ 255 = 불투명 / 225 ≈ 88%, 뒤 화면이 살짝 비침 - HUD도 7.6.0부터 225, 예전 170) - 더 비치게 하려면 숫자를 낮춤
                                  ;  (설정 창 화면 탭 팝업 투명도로 바꿀 수 있음 (120~255) - ApplyOptions가 이 값을 바꾸고 다음 팝업부터 적용, 개선사항 2-3)
 
@@ -8047,20 +8859,25 @@ class PopupManager {
         this.ActiveGui  := g
         this.KeyMap     := Map()
         this.OnCancel   := config.HasOwnProp("onCancel") ? config.onCancel : ""
+        this.Recall     := config.HasOwnProp("recall") ? !!config.recall : false   ; (셋째 점검 sf-1 - 위 Close가 거짓으로 돌림)
 
         ; [누르고 있던 F키 무시] 팝업을 연 F키(또는 팝업이 뜰 때 이미 누르고 있던 F키)는 뗄 때까지 선택으로 쓰지 않음
         ;  - 키를 길게 누르면 자동 반복 입력이 방금 열린 팝업의 같은 번호 항목을 바로 실행하던 문제 방지
         ;    (예: F3 길게 -> 발송 문구 [F3] '미포함(보내기 + 변수삭제)' 입력·발송 / F4 길게 -> 이력셋 [F4] 붙여넣기 / 추천 선택 F1 길게 -> 이력셋 [F1] 붙여넣기)
         ;  - 30ms마다 실제 키 상태를 확인해 뗀 키는 목록에서 뺌 (PopupHeldKeysTick) -> 한 번 뗐다 다시 누르면 평소처럼 선택
+        ;  - 0.10.0 (단축키 표): 번호 1~12의 지금 키를 봄 (KeyPopPhys - 기본 F1~F12) / 기억은 번호 이름 "F1"~"F12" (HandleKey가 그 이름으로 봄)
         this.HeldKeys := Map()
         Loop 12 {
-            if GetKeyState("F" A_Index, "P")
+            if GetKeyState(KeyBase(KeyPopPhys(A_Index)), "P")
                 this.HeldKeys["F" A_Index] := true
         }
         if (this.HeldKeys.Count)
             SetTimer(PopupHeldKeysTick, 30)
 
         curY := 42
+        ;  - 0.10.0 (단축키 표 - 사용자 2026-11-10 '팝업 줄 앞 [F1] 표시와 바닥글도 바뀐 키로'): 키가 있는 줄의 머리 '[F1]'을 그 번호의 지금 키 이름으로 (줄 내용은 그대로 - 고객 값)
+        ;    / 바닥글은 KeyText ('[F1 ~ F9]'·'[F1 / F2 / F3]'·'[Esc]') - 모두 기본값이면 글 그대로
+        footer := KeyText(footer)
         if (config.HasOwnProp("rows")) {
             for row in config.rows {
                 if (row.HasOwnProp("gap")) {
@@ -8074,7 +8891,10 @@ class PopupManager {
                 stepY   := row.HasOwnProp("stepY")   ? row.stepY   : 28
 
                 g.SetFont(fontOpt " c" color, "Malgun Gothic")
-                g.Add("Text", "x20 y" curY " w" (width - 40) align, row.text)
+                rowText := row.text   ; (키가 없는 회색 줄 - 물결 메뉴 빈 값 '[F3]  CSMS 이름 : -' 등 - 도 머리 '[F1]'~'[F12]'면 같게)
+                if (RegExMatch(rowText, "^\[F(\d{1,2})\]", &rk) && Integer(rk[1]) >= 1 && Integer(rk[1]) <= 12)
+                    rowText := "[" KeyPopLab(Integer(rk[1])) "]" SubStr(rowText, rk.Len + 1)
+                g.Add("Text", "x20 y" curY " w" (width - 40) align, rowText)
                 g.SetFont("s10 norm cWhite", "Malgun Gothic")
                 curY += stepY
 
@@ -8098,6 +8918,7 @@ class PopupManager {
         this.KeyMap     := Map()
         this.OnCancel   := ""
         this.HeldKeys   := Map()
+        this.Recall     := false
         if (g != "") {
             try g.Destroy()
         }
@@ -8114,10 +8935,13 @@ class PopupManager {
 
     ; fed (7.7.0 선입력 - 사용자 2026-10-27): 선입력 줄에서 꺼낸 키 (KeyQueueTick) -> '팝업이 뜰 때 누르고 있던 키 무시'(HeldKeys)를 거치지 않음
     ;  (미리 누른 키를 아직 누르고 있는 채 팝업이 떠도 그 키를 넣음 - 그 누름의 자동 반복은 선입력이 버림)
+    ;  - 0.10.0 (단축키 표): k = 누른 키 글자 -> 팝업 번호 이름 "F1"~"F12" (KeyPopSlot - 기본 F1~F12는 같은 이름 / 팝업 번호 키가 아니면 false)
     static HandleKey(k, fed := false) {
         if (!this.IsOpen)
             return false
-        keyStr := StrUpper(String(k))
+        keyStr := KeyPopSlot(String(k))
+        if (keyStr == "")
+            return false
 
         if (!fed && this.HeldKeys.Has(keyStr))   ; 팝업이 뜰 때부터 누르고 있던 키의 자동 반복 입력 -> 무시 (키를 뗀 뒤 다시 눌러야 선택)
             return true
@@ -8136,8 +8960,8 @@ class PopupManager {
                 ;  (증상·발송·추천 메뉴처럼 WaitSelectKeysUp을 거치지 않는 작업 - 예전: 작업 뒤 자동 반복이 그 키 동작으로 감, 증상 [F8] -> 일시정지 / 발송 [F1] -> 새 F1
                 ;   / 'q' 키 자동 반복은: F1~F4·F8 = $F1~$F4·$F8의 KeyQueueTake / F5~F7·F9~F11 = 작업 밖·팝업 닫힘이면 누름 묶음(#HotIf KeyHeldQIdle),
                 ;     팝업 열림이면 팝업 단축키의 KeyQueueTake, 담는 때면 *F키 KeyQueueStar / F12 = 전역·팝업 $F12 / 뗌은 뗌 묶음(#HotIf KeyHeldQ)이 'q'를 지움)
-                if GetKeyState(keyStr, "P")
-                    KeyQueueHeld(keyStr, "q")
+                if GetKeyState(KeyBase(k), "P")   ; (0.10.0: 누른 키의 바탕 키 - 기본 F키는 번호 이름과 같음)
+                    KeyQueueHeld(KeyBase(k), "q", k)
                 this.BusyCount -= 1
                 this.ActionKey := prevKey
             }
@@ -8158,10 +8982,11 @@ class PopupManager {
 
 ; [팝업을 연 F키 떼기 확인] PopupManager.HeldKeys에서 실제로 뗀 키를 뺌 (30ms 주기, 모두 떼면 멈춤)
 ;  - 팝업이 닫히거나 다른 팝업으로 바뀌면 HeldKeys가 새 목록이 되므로 그 목록 기준으로 계속 확인
+;  - 0.10.0 (단축키 표): 기억은 번호 이름 "F1"~"F12" -> 그 번호의 지금 키로 봄 (KeyPopPhys)
 PopupHeldKeysTick() {
     held := PopupManager.HeldKeys
     for k in held.Clone()
-        if !GetKeyState(k, "P")
+        if !GetKeyState(KeyBase(KeyPopPhys(SubStr(k, 2))), "P")
             held.Delete(k)
     if (!held.Count)
         SetTimer(PopupHeldKeysTick, 0)
@@ -8178,7 +9003,10 @@ PopupHeldKeysTick() {
 ;    · 그래서 변수 키 배정(이력셋이 쓰지 않는 F키 고르기)도 뺌 / 추천을 고른 뒤 이 팝업이 저절로 뜨는 것은 그대로
 ;    · [이력셋]이 비면 키 없는 회색 안내 한 줄 (예전에는 변수 줄만 보였음 - 빈 팝업이 되지 않게, 화면 표시만)
 ; ==========================================================
-ShowHistoryMenu() {
+;  - 0.10.0 (사용자 2026-11-10 'Shift F4를 누를 경우 그 기존 이력 윗줄에 한 가지 문구를 추가 · 이것도 설정에서 바꿀 수 있게 · 커서는 이력셋 끝나는 곳에'):
+;    recall 참 = Shift+F4 재통화 - 머리 '(재통화)' · 고르면 재통화 문구(RecallLine - [옵션] 재통화문구, {오늘} = MM/dd) + 줄바꿈 + 이력셋 본문을 한 번에 (PasteHistoryTemplateKey)
+;    · 문구가 비면 F4와 같게 이력셋만 / 붙인 뒤 커서는 붙여넣기 끝(이력셋 끝)
+ShowHistoryMenu(recall := false) {
     global PrevHwnd, HistoryTemplates, IsMacroRunning, IsConfirming
     global CurrentContractNo, CurrentProductGroup
 
@@ -8209,26 +9037,47 @@ ShowHistoryMenu() {
         k := "F" A_Index
         if !HistoryTemplates.Has(k)
             continue
-        rows.Push({ key: k, text: "[" k "]  " FormatTitle(HistoryTemplates[k].title), action: BindAction(PasteHistoryTemplateKey, k) })
+        rows.Push({ key: k, text: "[" k "]  " FormatTitle(HistoryTemplates[k].title), action: BindAction(PasteHistoryTemplateKey, k, recall) })
     }
     if (!rows.Length)   ; 7.6.0: 이력셋이 없으면 키 없는 안내 한 줄 (고를 수 있는 줄 없음 - Esc로 닫기)
-        rows.Push({ text: "이력셋이 없습니다 (물결(~) 메뉴 [F9] 설정 창 이력셋 탭)", fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 })
+        rows.Push({ text: KeyText("이력셋이 없습니다 (물결(~) 메뉴 [F9] 설정 창 이력셋 탭)"), fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 })
 
     PopupManager.Show({
         id: "history",
         title: "이력셋",
-        header: "=== 📋 이력셋 템플릿 선택 ===",
+        header: recall ? "=== 📋 이력셋 (재통화) ===" : "=== 📋 이력셋 템플릿 선택 ===",
         width: 380,
         footer: "[Esc] 닫기",
-        rows: rows
+        rows: rows,
+        recall: recall   ; (셋째 점검 sf-1: Shift를 쥔 채 누른 번호 키도 줄로 - PopupManager.Recall)
     })
 }
 
 ; 이력셋 붙여넣기 (빈 템플릿이면 아무것도 하지 않음) - v7 결정 c72: 대기값 인자를 빼고 PasteToWorkWindow의 한 벌 값
-PasteHistoryTemplateKey(keyStr) {
+;  - recall (0.10.0 Shift+F4 재통화): 재통화 문구 + 줄바꿈 + 이력셋 (RecallPasteText - 문구가 비면 이력셋만)
+;    · 셋째 점검 sf-2 (2026-11-10): 멈춤 할 일은 'Shift+F4로 다시' (F4로 다시 붙이면 문구 줄이 빠짐 - 멈춤 도우미가 지금 Shift+F4 키 이름으로 바꿈 KeyText)
+;      / 작업 시작 바로 뒤 로그 한 줄 'HIST 재통화 Shift+F4 - 문구 n자 + 이력셋 n자' (F4와 가름 - 글자 수만, 문구·본문 글은 남기지 않음)
+PasteHistoryTemplateKey(keyStr, recall := false) {
+    global RecallLine
     text := GetTemplate(keyStr)
-    if (text != "")
+    if (text == "")
+        return
+    if (!recall) {
         PasteToWorkWindow(text, "이력셋")
+        return
+    }
+    full := RecallPasteText(RecallLine, text)
+    lineN := (full == text) ? 0 : StrLen(full) - StrLen(text) - 1
+    PasteToWorkWindow(full, "이력셋", "", "Shift+F4로", "HIST 재통화 " KeyLabel(KeyTbl.bind["SF4"]) " - 문구 " lineN "자 + 이력셋 " StrLen(text) "자")
+}
+
+; [재통화 붙일 글] 0.10.0 (사용자 2026-11-10 - 순수 함수, t12) - 문구(line)의 {오늘}을 오늘 월/일 두 자리(11/10 · 01/05)로 바꿔 이력셋 본문 윗줄에
+;  - 문구가 비면(빈칸만이어도) 본문 그대로 (F4와 같음) / ts: 날짜 시험용 ("" = 지금 - FormatTime)
+;  - {오늘}은 이 문구에서만 (이력셋 본문 태그는 그대로 - ApplyTemplateVars)
+RecallPasteText(line, body, ts := "") {
+    if (Trim(line) == "")
+        return body
+    return StrReplace(line, "{오늘}", FormatTime(ts, "MM/dd")) "`n" body
 }
 
 ; ==========================================================
@@ -8380,7 +9229,7 @@ ShowSendOptionMenu() {
     PopupManager.Show({
         id: "sendopt",
         title: "발송 문구 선택",
-        header: "=== 📨 발송 문구 선택 (F3) ===",
+        header: KeyText("=== 📨 발송 문구 선택 (F3) ==="),   ; (0.10.0: F3 = 작업 키 이름 - KeyText)
         width: 380,
         footer: "[F1 ~ F4] 선택   |   [Esc] 취소 / 닫기",
         onCancel: (*) => Tip("❌ [F3] 취소", 1000),   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
@@ -8510,6 +9359,7 @@ SelectSymptom(num) {
 ;  - what: 로그·실행 이름 ("이력셋" / "변수")
 ;  - item: 물결 메뉴 항목 이름 (7.6.0 점검 menu1 - 있으면 작업 시작 바로 뒤 로그 'VAR  붙일 값: 항목 이름 (n자)' 한 줄, 고객 값 없음 / 이력셋은 "")
 ;  - 7.6.0: 멈춤 할 일(로그 TODO)의 '다시 여는 키'를 what에 맞춤 (이력셋 = F4 / 변수 = 물결 키 메뉴 - F4 팝업에 변수 줄이 없어져서)
+;    · 0.10.0 셋째 점검 sf-2: again = 다시 여는 키 글 ("" = what대로 - 재통화는 'Shift+F4로') / note = 작업 시작 바로 뒤 로그 한 줄 (재통화 'HIST …' - 고객 값 없이)
 ;  - 순서: 원래 클립보드 백업 -> 본문을 클립보드에 -> (작업 창이 앞에 없으면) 앞으로 + 커서가 입력칸에 자리 잡기를 기다림(w75)
 ;          -> ^v 직전 그 창이 앞인지 확인(아니면 멈춤 - 안전장치 #73) -> 붙여넣기 + 반영 확인 -> 확인 안 되면 멈춤(w27) -> 원래 클립보드 되돌림
 ;  - v7 (2026-10-23, design_cfg 5장):
@@ -8519,7 +9369,7 @@ SelectSymptom(num) {
 ;    · 작업 창이 앞에 없을 때(#73)도 멈춤 도우미 길로 (기록·오류 파일 - 결과 '중단 - 작업 창이 앞에 없음(앞 창 …)')
 ;    · v6 6248은 PrevHwnd가 0이어도 창 전환 갈래를 탔음 -> 'PrevHwnd &&'를 붙여 0이면 건너뜀 (결과 = 지금 앞 창에 붙임, 같음)
 ; ==========================================================
-PasteToWorkWindow(text, what, item := "") {
+PasteToWorkWindow(text, what, item := "", again := "", note := "") {
     global PrevHwnd, Step4ClipBakText, Step4ClipBakAll
     ; 붙여넣는 동안 실행 중으로 표시 -> 통화 감지 F1(클립보드 사용)이 끼어들지 못하고, Esc 비상 중지 시 원래 클립보드를 되돌림
     if !CanStartMacro()
@@ -8527,8 +9377,10 @@ PasteToWorkWindow(text, what, item := "") {
     BeginMacro(what " 붙여넣기")
     if (item != "")   ; 7.6.0 점검 menu1: 작업 로그 모음에도 들어가게 BeginMacro 바로 뒤 (항목 이름·글자 수만)
         Log("VAR  붙일 값: " item " (" StrLen(text) "자)")
+    if (note != "")   ;@실사용 빼기 - 0.10.0 셋째 점검 sf-2: 부른 쪽이 준 로그 한 줄 (재통화 'HIST …' - 글자 수만)
+        Log(note)   ;@실사용 빼기
     runResult := ""   ; 완료 결과 (멈춤은 StopWorkPaste가 '중단 - …'으로 먼저 끝냄 -> 아래 finally의 EndMacro는 아무것도 안 함)
-    againKey := (what == "변수") ? "물결 키 메뉴로" : "F4로"   ; 7.6.0: 멈춤 할 일의 다시 여는 키 (고정 낱말)
+    againKey := (again != "") ? again : (what == "변수") ? "물결 키 메뉴로" : "F4로"   ; 7.6.0: 멈춤 할 일의 다시 여는 키 (고정 낱말 / 0.10.0 셋째 점검 sf-2: 재통화는 부른 쪽이 'Shift+F4로')
     try {
         ; 1) 붙여넣기 전 클립보드 듀얼 백업 (비상 중지가 되돌릴 수 있도록 Step4 백업 변수에 둠)
         Step4ClipBakText := A_Clipboard
@@ -8665,6 +9517,7 @@ class UiCol {
     static HudSep       := "5F656E"   ; 칸 사이 ' | ' (보통 굵기 - 장식선 정도)
     static HudEmpty     := "7A8089"   ; 빈 값 '-' (그 줄에 값이 있어도 - 사용자 승인 2026-11-07, 7.6.0 H3 '값 있으면 흰색' 규칙을 바꿈) · 줄 전체가 빈 회색 (예전 777777)
     static HudNameRed   := "FF6B6B"   ; 본인확인 이름 빨강 (예전 FF5252 - 사용자 승인 2026-11-07, 조금 밝게) / 노랑 FFD740·초록 69F0AE는 HudRows 그대로
+    static HudNameBiz   := "81D4FA"   ; 0.10.0 사업자 계약 CSMS 이름 하늘색 (사용자 선택 2026-11-10 - 빨강·노랑·초록과 가장 뚜렷이 다르고 색각이 약해도 구별 쉬움)
     ; 상태 줄 (0.6.0 사용자 선택 2026-11-07 '툴팁 -> HUD 상태 줄') - HUD 맨 아래 한 줄 (HudStatusDraw)
     static StLine       := "2C3137"   ; 상태 줄 위 1px 선
     static StText       := "E6E8EB"   ; 상태 줄 글
@@ -9112,7 +9965,7 @@ HudTipHide() {
     if (HudStat.src != "hud" || !HudStatusOn())
         return
     if (TipBg.tipUntil && A_TickCount < TipBg.tipUntil) {
-        HudStatusShow(TipBg.tipText, "tip")
+        HudStatusShow((TipBg.tipRaw != "") ? KeyText(TipBg.tipRaw, true) : TipBg.tipText, "tip")   ; (0.10.0 재점검 rt-3: 지금 키 이름으로)
         return
     }
     if !TipBgShow()
@@ -9287,10 +10140,14 @@ HudSetClientSize(w, h) {
 
 ; [HUD 줄 글] 7.6.0 (사용자 2026-10-27) - 전역 값 -> HUD 줄 배열 [{ label, text, filled[, labelColor, cells] }] (순수 함수 - 화면 없이 시험, t4 10절)
 ;  - 줄 1 '인입': 이름 | 전화번호 | 인입유형('ARS 구분') - F1 고객정보 기록 때 채워짐
-;  - 줄 2 'CSMS': CSMS 이름 | 계약자 / CSMS 이름 | 휴대폰번호 | 실사용자 - F1 CSMS 결과 (0.4.0: 맨 끝 ' | 1985-01-01'·' | 123-45-67890' - 생년월일·사업자번호, HudBirthView)
+;  - 줄 2 'CSMS': CSMS 이름 | 계약자 / CSMS 이름 | 휴대폰번호 | 실사용자 - F1 CSMS 결과 (0.10.0: 맨 끝 ' | 종료 2027-03-31' - 계약종료일, 아래)
+;    · 0.10.0 (사용자 2026-11-10 'HUD 생년월일이나 사업자번호 들어가는 자리에 … 계약종료일을 넣어줘' · '주소와 같은 계약' · 'HUD에서만 빼기'):
+;      맨 끝 칸 = CSMS 계약 목록 '계약종료일'(CurrentContractEnd - 주소 줄과 같은 계약, ScanCsmsResult endDate) '종료 ' + 보이는 날짜 그대로 / 값이 비면 칸 없음 / 색은 기본색
+;      (0.4.0~0.9.0은 이 자리에 생년월일·사업자번호(HudBirthView) - 값은 그대로 읽어 CurrentBirthDate에 두고 물결 메뉴 [F5]로 붙임, HUD에서만 뺌)
 ;    · 0.0.1 (사용자 2026-11-02): 계약번호·제품군(괄호)을 HUD에서 뺌 (값·F2·물결 메뉴·붙여넣기는 그대로 - 보이는 것만)
 ;      / '실사용자' 결과면 이름 옆에 CSMS 화면 '휴대폰번호'(CurrentCsmsPhone - 숫자만 저장, HudPhone으로 하이픈) / '계약자'면 번호 칸 없음 (조회한 번호와 같음)
-;    · 개발 결정: 실사용자인데 번호를 못 읽었으면 '이름 | - | 실사용자' / 종류를 모르면(빈 값) '이름 | -' (예전처럼 이름 | 종류 두 칸)
+;      / 0.10.0 (사용자 2026-11-10): '계약자'라도 번호가 인입번호와 다르거나 인입번호가 비었으면 번호 칸을 보임 · 두 번호가 다르면 번호 노랑 (아래 cells 앞 주석)
+;    · 개발 결정: 실사용자인데 번호를 못 읽었으면 '이름 | - | 실사용자' / 종류를 모르면(빈 값) '이름 | -' (예전처럼 이름 | 종류 두 칸 - 0.10.0: 번호가 인입번호와 다르거나 인입번호가 비었으면 '이름 | 번호 | -')
 ;  - 줄 3 '주소': 실사용자 주소 (F1 CSMS 결과) - 길면 HUD가 값 칸 안에서 줄을 바꿈 (HudLayout)
 ;  - 빈 값은 '-' / 칸 사이는 ' | ' / 값 안 줄바꿈·탭·빈칸 여럿은 빈칸 하나 (OneLineText)
 ;  - 줄을 더하려면 이 배열에 { label, text, filled }를 더하면 됨 (HudLayout이 칸을 더 만듦) / labelColor(선택): 라벨 글색 (없으면 UiCol.HudLabel - 0.6.0 디자인 A, 예전 하늘색 4FC3F7) · labelBold(선택): 굵은 이름표 (노랑 '선입력'·'이전')
@@ -9312,20 +10169,23 @@ HudSetClientSize(w, h) {
 ;        본인확인 아님 + 두 이름 같음                 -> 인입 초록 69F0AE · CSMS 초록 69F0AE
 ;        본인확인 아님 + 두 이름 다름                 -> 인입 기본색(흰색) · CSMS 노랑 FFD740
 ;        한쪽 이름이 빔(CSMS 조회 전·결과 없음 등)    -> 같음/다름 판정 없음: 인입은 본인확인이면 빨강 아니면 기본색 · CSMS 기본색
+;        0.10.0 사업자 계약(CSMS 생년월일 칸이 10자리 사업자번호)  -> CSMS 이름 하늘색 81D4FA (위 네 줄보다 먼저 - 사용자 2026-11-10) · 인입은 위 규칙 그대로
 ;    · 같음/다름 = HudNamesSame / HudNamesDiffer (둘 다 비지 않았을 때만 - 한 줄로 고른 뒤 빈칸을 모두 지우고 비교, 개발 결정 0.0.1)
 ;    · 그 밖(전화번호·' | '·인입유형·계약자·실사용자·주소 줄 등)은 지금 색 규칙 그대로 / 0.3.0: 칸을 넘으면 칸 단위로 줄바꿈 (색 그대로 - HudLayout·HudFlow)
 ;    · 0.0.1 때 '같으면 녹색'을 뺀 까닭(평소 대부분 줄이 녹색이라 눈에 안 띔·빨강과 녹색을 함께 쓰면 색각이 약한 사람이 구별하기 어려움 - 사용자 2026-11-02)은
 ;      0.2.2에서 사용자가 다시 정함 ('확인 안 됨 + 같음을 둘 다 초록으로' - 본인확인 + 같음은 빨강이라 빨강·초록이 한 줄에 함께 나오지는 않음)
 ;  - cells (0.1.0 사용자 2026-11-02 - 칸을 누르면 클립보드로): 줄의 칸 [{ t: 보이는 글, copy: 넣을 글, name: 칸 이름[, color] }] - t를 ' | '로 이은 것이 text (HudCellsJoin)
 ;    · 인입 줄: 인입 이름('(확인)'을 뺀 이름만) · 전화번호(숫자만 - 물결 메뉴 [F2]와 같은 값) · 인입유형
-;    · CSMS 줄: CSMS 이름 · (실사용자면) 계약자 전화번호(숫자만 - [F4]와 같은 값) · CSMS 구분(계약자/실사용자) / 주소 줄: 주소 하나 (보이는 그대로 - 한 줄로 고른 값)
+;    · CSMS 줄: CSMS 이름 · (실사용자이거나 번호가 인입번호와 다르면 - 0.10.0) 계약자 전화번호(숫자만 - [F4]와 같은 값) · CSMS 구분(계약자/실사용자)
+;      · (값이 있으면 - 0.10.0) 계약종료일 (보이는 날짜 그대로 - '종료 ' 없이, 칸 이름 '계약종료일' -> 툴팁 '📋 계약종료일 복사') / 주소 줄: 주소 하나 (보이는 그대로 - 한 줄로 고른 값)
 ;    · 빈 값('-')은 copy가 "" (HudCopyPlan이 복사하지 않음) / '선입력' 줄은 cells 없음 (복사 안 함)
 ;  - 0.6.0 UI/UX H1 (사용자 선택 2026-11-07): '인입' 줄이 앞 고객 값이면(HudInPrev - F1이 새 고객을 읽는 동안·그 전에 멈춘 뒤) 이름표 '이전'(노랑 UiCol.HudPrevLabel)
 ;    + 값·' | '를 모두 회색(UiCol.HudPrevValue - 위 이름 색 표보다 먼저) + row.prev (HudCopyPlan 복사 툴팁에 '이전 고객') / 값이 하나도 없으면 '인입' 그대로
 ;    · 예: '이전  홍길동 | 010-1234-5678 | 렌탈해지' (모두 회색) / 복사 값은 그대로
 HudRows() {
     global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, CurrentArsVerified
-    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, HudInPrev
+    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd, HudInPrev   ; (0.10.0: 생년월일 CurrentBirthDate 대신 계약종료일)
+    global CurrentBirthDate                                                                                   ; (0.10.0: 보이지 않고 사업자 계약인지만 봄 - 아래 csmsColor 사업자 하늘색)
     static yellow := "FFD740", green := "69F0AE"   ; 0.2.2 (위 표 - 주황 FFA726은 노랑으로 바뀜)
     red := UiCol.HudNameRed                          ; 0.6.0 디자인 A (사용자 승인 2026-11-07): 빨강 FF5252 -> FF6B6B (조금 밝게 - 위 표의 빨강)
     name := OneLineText(CurrentCustomerName)
@@ -9338,6 +10198,11 @@ HudRows() {
     namesSame := HudNamesSame(CurrentCustomerName, CurrentCsmsName), namesDiffer := HudNamesDiffer(CurrentCustomerName, CurrentCsmsName)   ; 둘 다 비지 않았을 때만 참
     inColor := CurrentArsVerified ? red : namesSame ? green : ""                                  ; 0.2.2 인입 이름 부분
     csmsColor := namesDiffer ? yellow : namesSame ? (CurrentArsVerified ? red : green) : ""        ; 0.2.2 CSMS 이름
+    ; 0.10.0 (사용자 2026-11-10 'HUD에 사업자 계약 건은 이름 색상 변경' -> '하늘색'): CSMS '생년월일/사업자번호' 칸이 10자리 사업자번호(HudBirthView)이고
+    ;  CSMS 이름이 있으면 CSMS 이름을 하늘색 UiCol.HudNameBiz로 (위 같음·다름 색보다 먼저 - 회사 이름은 인입 이름(사람)과 늘 달라 노랑이 되던 것을 바꿈)
+    ;  / 인입 이름 색(본인확인 빨강 등)은 그대로 / 생년월일·사업자번호 글은 HUD에 보이지 않음(0.10.0 계약종료일 자리) - 이 색이 사업자 계약 표시
+    if (OneLineText(CurrentCsmsName) != "" && (bv := HudBirthView(CurrentBirthDate)) && bv.name == "사업자번호")
+        csmsColor := UiCol.HudNameBiz
     r := { label: "인입", filled: HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType) }
     r.cells := [{ t: nameShown, copy: name, name: "인입 이름", color: inColor }                  ; '(확인)'을 뺀 이름만 / color: 0.3.0 그리기 (HudLayout이 칸 색으로 그림)
               , { t: phoneT, copy: OneLineText(CurrentPhoneNumber), name: "전화번호" }           ; 숫자만 (물결 메뉴 [F2]와 같은 값 - 보이는 하이픈 없이)
@@ -9350,14 +10215,20 @@ HudRows() {
     }
     HudEmptyGray(r.cells)
     rows.Push(r)
-    bv := HudBirthView(CurrentBirthDate)   ; 0.4.0 CSMS 줄 맨 끝 생년월일·사업자번호 (없으면 0 - 칸 없음)
-    r := { label: "CSMS", filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind) }   ; (번호는 종류가 '실사용자'일 때만 보이므로 종류로 셈)
+    endT := OneLineText(CurrentContractEnd)   ; 0.10.0 CSMS 줄 맨 끝 계약종료일 (빈 값이면 칸 없음 - 예전 생년월일 칸 자리)
+    showPhone := (kind == "실사용자" || HudPhoneShow(CurrentCsmsPhone, CurrentPhoneNumber))   ; (0.10.0 - 아래 번호 칸 머리 주석)
+    r := { label: "CSMS", filled: HudAnyVal(CurrentCsmsName, CurrentCsmsKind) || (showPhone && HudAnyVal(CurrentCsmsPhone)) }   ; (0.10.0 점검 txt-10: 보이는 번호도 셈 - 이름·종류가 비고 번호만 보이면 회색으로 그려지던 것 / 숨긴 번호는 세지 않음)
     r.cells := [{ t: csmsT, copy: OneLineText(CurrentCsmsName), name: "CSMS 이름", color: csmsColor }]
-    if (kind == "실사용자")
-        r.cells.Push({ t: cPhoneT, copy: OneLineText(CurrentCsmsPhone), name: "계약자 전화번호" })   ; 숫자만 (물결 메뉴 [F4]와 같은 값)
+    ; 0.10.0 (사용자 2026-11-10 '다르면 노랑으로 보임'): 계약자 결과라도 번호가 인입번호와 다르거나 인입번호가 비었으면 번호 칸을 보임 (HudPhoneShow)
+    ;  - 까닭: CSMS 화면에서 누른 Shift+F1은 CSMS에 직접 넣은 번호(인입번호와 다를 수 있음)의 결과를 읽고 인입 줄은 그대로라 '계약자 = 인입번호'가 늘 맞지 않음
+    ;    (점검 txt-4: 상담 탭 Shift+F1 - 연락처 카드 번호로 조회 - 은 인입 줄 번호도 그 카드 번호가 되어 이 비교로는 다름이 보이지 않음)
+    ;  - 이름 노랑과 같이 '이전' 인입 줄(HudInPrev)과도 비교 (개발 결정 - 점검 txt-3: 0.9.0부터 CSMS 이름 노랑이 같은 규칙, 인입 줄에 '이전' 표시가 있음)
+    ;  - 두 번호가 모두 있고 다르면 번호를 노랑 (실사용자 결과도 - 이름 다름과 같은 색, HudPhonesDiffer) / 같으면 지금처럼 계약자는 숨기고 실사용자는 기본색
+    if (showPhone)
+        r.cells.Push({ t: cPhoneT, copy: OneLineText(CurrentCsmsPhone), name: "계약자 전화번호", color: HudPhonesDiffer(CurrentCsmsPhone, CurrentPhoneNumber) ? yellow : "" })   ; 숫자만 (물결 메뉴 [F4]와 같은 값)
     r.cells.Push({ t: kindT, copy: kind, name: "CSMS 구분" })
-    if (bv)
-        r.cells.Push({ t: bv.t, copy: bv.copy, name: bv.name })   ; 0.4.0 숫자만 복사 ('📋 생년월일 복사'·'📋 사업자번호 복사')
+    if (endT != "")
+        r.cells.Push({ t: "종료 " endT, copy: endT, name: "계약종료일" })   ; 0.10.0 보이는 날짜 그대로 복사 ('📋 계약종료일 복사') / 색 없음 = 줄 기본색
     r.text := HudCellsJoin(r.cells)
     HudEmptyGray(r.cells)
     rows.Push(r)
@@ -9393,11 +10264,25 @@ HudNamesDiffer(a, b) {
     return (x != "" && y != "" && x != y)
 }
 
+; [HUD 번호 다름] 0.10.0 (사용자 2026-11-10) - CSMS 휴대폰번호(csms)와 인입번호(inbound)가 모두 있고 숫자가 다른지 (숫자만 비교 - 순수 함수, t4) - CSMS 줄 번호 노랑
+HudPhonesDiffer(csms, inbound) {
+    x := RegExReplace(String(csms), "\D"), y := RegExReplace(String(inbound), "\D")
+    return (x != "" && y != "" && x != y)
+}
+
+; [HUD 계약자 번호 보이기] 0.10.0 (사용자 2026-11-10) - CSMS 휴대폰번호가 있고 인입번호가 비었거나 다른지 (계약자 결과의 번호 칸 - 같으면 조회한 번호와 같다고 보고 지금처럼 숨김, 순수 함수 - t4)
+HudPhoneShow(csms, inbound) {
+    x := RegExReplace(String(csms), "\D"), y := RegExReplace(String(inbound), "\D")
+    return (x != "" && x != y)
+}
+
 ; [생년월일·사업자번호 보이기] 0.4.0 (사용자 2026-11-06 'CSMS 생년월일은 8자리인데 10자리일 때가 있고 그건 사업자번호 - 생년월일이든 사업자번호든 HUD에 같이 띄워 줘'
 ;  - 선택 자리 'CSMS 줄 맨 끝'·모양 '구분해서 보기' / 이어서 'HUD에 사업자는 빼자' - 10자리는 '사업자' 글자 없이 번호만)
 ;  - 값(CurrentBirthDate - F1 CSMS 결과·Shift+F1 CSMS 읽기의 '생년월일/사업자번호' 칸, CsmsBirth)의 숫자만 뽑아 자릿수로 판정 (개발 결정 - 하이픈·빈칸이 섞인 원문도)
 ;    · 8자리 -> '1985-01-01' (생년월일) / 10자리 -> '123-45-67890' (사업자번호 3-2-5) / 그 밖(빈 값·다른 자릿수·숫자 없음) -> 0 (조각 없음 - 예전처럼 안 보임)
 ;  - 반환 { t: 보이는 글, copy: 숫자만, name: '생년월일'·'사업자번호' } 또는 0 (순수 함수 - t4) / 색은 값 기본색, 줄바꿈은 칸 단위 (0.3.0)
+;  - 0.10.0 (사용자 2026-11-10 'HUD에서만 빼기'): HUD CSMS 줄 맨 끝은 계약종료일로 바뀜 (HudRows) -> 이 함수를 쓰는 곳은 둘: 물결 메뉴 [F5] 이름표('사업자번호' - TildeMenuRows)
+;    · HudRows CSMS 이름 사업자 하늘색 판정 (bv.name == '사업자번호' -> csmsColor = UiCol.HudNameBiz - 0.10.0 사용자 선택) - 8자리·10자리 판정을 바꾸면 두 곳이 함께 바뀜 (셋째 점검 g3-1)
 HudBirthView(v) {
     d := RegExReplace(String(v), "\D")
     if (StrLen(d) == 8)
@@ -9685,7 +10570,7 @@ HudStatusBroken(e) {
 }
 
 ; [쉬는 상태 줄] 마지막 결과(작업 결과만 - 사용자 선택 C7) 흐리게 + 시각 (없으면 빈 줄) - HideTip·HudTipHide·TipHideNow·TipBgEndRun·HUD가 다시 보일 때
-HudStatusRest() => HudStatusShow(HudStat.last, (HudStat.last != "") ? "rest" : "")
+HudStatusRest() => HudStatusShow(KeyText(HudStat.last, true), (HudStat.last != "") ? "rest" : "")   ; (0.10.0 재점검 rt-3: 마지막 결과는 바꾸기 전 글 - 보일 때 지금 키로, [저장]으로 키를 바꿔도 맞음)
 
 ; [HUD가 다시 보임] F7 켬·F8 다시 켜기 - 바탕 안내가 맞으면 그것, 아니면 마지막 결과 흐리게 (숨은 동안 툴팁으로 띄운 것은 지움)
 HudStatusRefresh() {
@@ -10095,21 +10980,26 @@ HudVisibleApply() {
 }
 
 ; [F7 HUD 끄기·켜기] 0.6.0 (사용자 2026-11-07 'HUD 끄고 켜는 것은 F7로') - 자동화는 그대로 돌고 HUD만 숨김·보임
-;  - 받는 때: 평소만 (#HotIf HudF7Idle - 작업 중·선입력으로 담는 때는 *F7이 지금처럼 담음 / 팝업이 열리면 팝업 7번 / 누른 채 자동 반복은 KeyHeldQIdle이 버림)
+;  - 받는 때: 평소만 (조건 HudKeyIdle - 0.10.0 전 #HotIf HudF7Idle / 작업 중·선입력으로 담는 때는 *F7이 지금처럼 담음 / 팝업이 열리면 팝업 7번 / 누른 채 자동 반복은 KeyHeldQIdle이 버림)
 ;    · 예전 평소 F7은 크롬으로 가 캐럿 브라우징 확인창을 띄웠음 -> 이제 HK가 받음 / F8 일시정지 중에는 단축키가 꺼져 예전처럼 크롬으로 감
 ;  - 끈 상태는 HK_config.ini [HUD] Off=1 (켜면 지움 - F12·다시 켜도 그대로) / 로그 'HUD  F7 끔·켬' / 안내 'ℹ️ HUD 꺼짐 (F7: 켜기)'·'ℹ️ HUD 켜짐 (F7: 끄기)'
 ;  - 누른 채 자동 반복: 받은 누름을 뗄 때까지 'q'로 기억 (KeyQueueHeld - 자동 반복은 KeyHeldQIdle 묶음이 버리고, 뗌은 KeyHeldQ 뗌 묶음이 지움)
-HudF7Idle() => (!KeyQueueCapturing() && !PopupManager.IsOpen && !KeyHeldQ("F7"))
+;  - 0.10.0 (단축키 표): 이름 HudF7Idle -> HudKeyIdle (HUD 키를 바꿀 수 있어서) - Hotkey() 조건 함수 (hk = 단축키 이름, "" 이면 지금 표의 HUD 키 - 기본 F7 = 0.9.0)
+HudKeyIdle(hk := "") => (!KeyQueueCapturing() && !PopupManager.IsOpen && !KeyHeldQ((hk != "") ? hk : KeyTbl.bind["HUD"]))
 
 ;  - 0.6.0 점검 A6: '같은 키 짧게 두 번' 막기(KeyQueueDup - [옵션] 같은키간격, F1~F11·F8과 같은 규칙)도 따름 - 둘째 F7은 버림 (HUD가 깜빡 꺼졌다 켜지지 않게)
-HudUserToggle() {
+;  - 0.10.0 (단축키 표): key = 누른 HUD 키 글자 ("" 이면 지금 표 - 기본 F7) / 기억·두 번 막기는 바탕 키 / 로그 이름은 KeyLabel (기본 'F7' = 0.9.0)
+HudUserToggle(key := "") {
     global HudOff, HudIniFile
-    if KeyQueueDup("F7") {   ; (단축키 스레드 맨 앞 - 누른 때 KeyPressTick)
-        Log("KEY  같은 키 짧게 두 번 - 둘째 F7 버림")
-        KeyQueueHeld("F7", "q")
+    if (key == "")
+        key := KeyTbl.bind["HUD"]
+    b := KeyBase(key)
+    if KeyQueueDup(b) {   ; (단축키 스레드 맨 앞 - 누른 때 KeyPressTick)
+        Log("KEY  같은 키 짧게 두 번 - 둘째 " KeyLabel(key) " 버림")
+        KeyQueueHeld(b, "q", key)
         return
     }
-    KeyQueueHeld("F7", "q")
+    KeyQueueHeld(b, "q", key)
     HudOff := !HudOff
     try {
         if (HudOff)
@@ -10120,7 +11010,7 @@ HudUserToggle() {
         NoteWriteFail("HUD 끄기")
     }
     HudVisibleApply()
-    try Log("HUD  F7 " (HudOff ? "끔" : "켬"))
+    try Log("HUD  " KeyLabel(key) " " (HudOff ? "끔" : "켬"))
     Tip(HudOff ? "ℹ️ HUD 꺼짐 (F7: 켜기)" : "ℹ️ HUD 켜짐 (F7: 끄기)", 1500)
 }
 
@@ -10450,7 +11340,9 @@ SettingsStateNow() {
     global OptCurrent, HudAlpha, HudFontNow, HudWidthPct, HudClickThrough
     opt := Map()
     for s in OptionSpecs()   ; (0.6.0 점검 v60-g1: 소수(대기배율)는 칸 글로 - Float 1.1이 '1.1000000000000001'로 보여 검사에 걸리던 것)
-        opt[s.key] := (s.kind == "dec") ? SettingsDecText(OptionValue(OptCurrent, s.key)) : OptionValue(OptCurrent, s.key)
+        opt[s.key] := (s.kind == "dec") ? SettingsDecText(OptionValue(OptCurrent, s.key))
+                    : (s.kind == "key") ? KeyTbl.bind[s.act]   ; (0.10.0: 단축키는 지금 등록된 표 - 틀린 ini라 기본값으로 돌린 때도 맞게)
+                    : OptionValue(OptCurrent, s.key)
     rows := Map()
     for sec in ["제품매핑", "증상목록", "이력셋"]
         rows[sec] := SettingsCurrent(sec)
@@ -10470,7 +11362,7 @@ SettingsBuild(g, st, tab) {
     g.OnEvent("Escape", SettingsCancelEvt)
     g.SetFont("s10", "Malgun Gothic")
     ; 0.6.0 여백 줄임 (사용자 선택 2026-11-07): 탭 h566 -> h504 (창 안쪽 880x622 -> 880x558 - 약 10%, 칸 사이 리듬·탭 안 여백·구역 간격 + 긴 목록·긴 글 칸 높이)
-    c["tab"] := tb := g.Add("Tab3", "x8 y8 w864 h504", ["화면", "동작", "제품매핑", "증상", "이력셋", "발송문구", "창 등록"])
+    c["tab"] := tb := g.Add("Tab3", "x8 y8 w864 h504", ["화면", "동작", "제품매핑", "증상", "이력셋", "발송문구", "창 등록", "단축키"])   ; (0.10.0: 8번째 단축키 탭 - 맨 뒤라 다른 탭 번호 그대로)
     tb.OnEvent("Change", SettingsTabChanged)
     ; [안내 글] 회색 작은 글 (0.6.0 UI/UX S10: 색을 조금 진하게 - UiCol.SetHint, 예전 777777)
     ;  - 0.6.0 디자인 A: 왼쪽 3px 띠 UiCol.SetAccent (꾸밈 - 글은 띠 오른쪽 12px부터) / bar 거짓 = 띠 없음 (개수 글 등)
@@ -10480,19 +11372,19 @@ SettingsBuild(g, st, tab) {
             x += 12, w -= 12
         }
         g.SetFont("s9 c" UiCol.SetHint)
-        ctl := g.Add("Text", "x" x " y" y " w" w " h" h, text)
+        ctl := g.Add("Text", "x" x " y" y " w" w " h" h, KeyText(text))   ; (0.10.0: 안내 글의 키 이름을 지금 키로 - KeyText)
         g.SetFont("s10 norm cDefault")
         return ctl
     }
     ; [이름표] 0.6.0 디자인 A: 이름 굵게 + 같은 줄 8px 뒤 작은 회색 꼬리(범위·설명 - S9 글에서 괄호만 뺌, 새 말 없음) -> [이름 칸, 꼬리 칸] (꼬리는 너비 tailW를 꼭 줌)
     Lab(x, y, name, tail := "", tailW := 600) {
         g.SetFont("s10 bold")
-        a := g.Add("Text", "x" x " y" y, name)
+        a := g.Add("Text", "x" x " y" y, KeyText(name))   ; (0.10.0 점검 txt-8: 이름표의 키 이름도 - 'F3 처리결과' 등)
         g.SetFont("s10 norm")
         if (tail == "")
             return [a]
         g.SetFont("s9 c" UiCol.SetHint)
-        b := g.Add("Text", "x+8 yp+2 w" tailW, tail)
+        b := g.Add("Text", "x+8 yp+2 w" tailW, KeyText(tail))   ; (0.10.0: 꼬리 글의 키 이름도)
         g.SetFont("s10 norm cDefault")
         return [a, b]
     }
@@ -10557,7 +11449,7 @@ SettingsBuild(g, st, tab) {
     ; (0.6.0 사용자 요청 2026-11-07: '기본 검색어' 글·칸을 빼고 아래 칸들을 위로 당김)
     Lab(28, 96, "F3 처리결과", "F3 팝업 [F3]·[F4]가 고르는 처리결과 항목 이름 - 비우면 그 단계 건너뜀, 30자까지", 700)
     c["o_처리결과"] := g.Add("Edit", "x28 y116 w240 Limit30", st.opt["처리결과"])
-    c["o_CSMS조회"] := g.Add("Checkbox", "x28 y152 w600", "F1 끝에 CSMS 전화번호 조회")
+    c["o_CSMS조회"] := g.Add("Checkbox", "x28 y152 w600", KeyText("F1 끝에 CSMS 전화번호 조회"))   ; (점검 txt-8)
     c["o_CSMS조회"].Value := st.opt["CSMS조회"] ? 1 : 0
     Lab(28, 184, "상담 결과 추천 창 기다림", "초, 5~120", 180)
     Num("추천대기초", 28, 204, 5, 120)
@@ -10601,14 +11493,22 @@ SettingsBuild(g, st, tab) {
     c["h_title"] := g.Add("Edit", "x296 y60 w562")
     c["h_title"].OnEvent("Change", SettingsHistEdit.Bind(1))
     Lab(296, 92, "내용", "F4에서 고르면 붙여 넣는 글", 400)
-    c["h_body"] := g.Add("Edit", "x296 y112 w562 h322 Multi VScroll")
+    c["h_body"] := g.Add("Edit", "x296 y112 w562 h226 Multi VScroll")   ; (0.10.0: h322 -> h226 - 아래 태그 안내·재통화 문구 칸 자리)
     c["h_body"].OnEvent("Change", SettingsHistEdit.Bind(2))
+    ; 내용 칸 태그 안내 - 0.10.0 셋째 점검 sf-3: 내용 칸 바로 밑 (예전처럼 - 재통화 칸 밑에 있으면 재통화 문구에도 쓰는 태그로 읽혔음)
+    ;  - 두 줄 (태그 한 줄 541px · 차례 한 줄 - 96 DPI 맑은 고딕 9pt 너비 550, 메모리 DC로 잼 2026-11-10)
+    Hint(296, 344, 562, 32, "{계약번호} {제품군} {고객명}/{이름} {전화번호}/{인입번호} = 지금 상담 값으로 바뀜 · {엔터} = 줄바꿈`n단축키는 목록 차례대로 F1~F12 (12개까지 - 위로·아래로 옮기면 단축키도 바뀜)")
+    ; 0.10.0 (사용자 2026-11-10 'Shift F4 … 이것도 설정에서 바꿀 수 있게'): 재통화 문구 ([옵션] 재통화문구 - 이력셋과 함께 붙는 글이라 이 탭, [이 탭 기본값으로]도 되돌림)
+    ;  - 셋째 점검 sf-3·sf-5: 이름표 꼬리는 키 이름 없는 짧은 글 (키를 길게 바꾸면 꼬리가 두 줄이 되어 칸과 겹쳤음) / 키 이름·{오늘}만 바뀐다는 말은 칸 밑 두 줄 안내
+    ;    (안내 두 줄: Shift+F4 446px · Ctrl+Shift+F12 469px - 너비 550 안, 줄을 나눠 둠)
+    Lab(296, 386, "재통화 문구", "이력셋 윗줄에 붙는 한 줄 · 60자까지", 470)
+    c["o_재통화문구"] := g.Add("Edit", "x296 y406 w562 Limit60", st.opt.Has("재통화문구") ? st.opt["재통화문구"] : "[재통화] {오늘} 고객요청")
+    Hint(296, 436, 562, 32, "Shift+F4로 고르면 이 한 줄 + 줄바꿈 + 이력셋 내용 · {오늘} = 오늘 월/일(11/10)`n이 칸에서는 {오늘}만 바뀜 (위 태그·{엔터}는 글자 그대로 들어감) · 비우면 이력셋만")
     g.Add("Button", "x22 y418 w126 h30", "새 항목").OnEvent("Click", SettingsHistAdd)
     g.Add("Button", "x156 y418 w126 h30", "지우기").OnEvent("Click", SettingsHistDel)
     g.Add("Button", "x22 y452 w126 h30", "▲ 위로").OnEvent("Click", SettingsHistMove.Bind(-1))
     g.Add("Button", "x156 y452 w126 h30", "▼ 아래로").OnEvent("Click", SettingsHistMove.Bind(1))
     c["h_cnt"] := Hint(22, 488, 260, 18, "", false)   ; 0.6.0 UI/UX S2 ②: 'n개 / 최대 12개' (SettingsHistShow가 채움 - 띠 없음)
-    Hint(296, 442, 562, 66, "{계약번호} {제품군} {고객명}/{이름} {전화번호}/{인입번호} = 지금 상담 값으로 바뀜 · {엔터} = 줄바꿈`n단축키는 목록 차례대로 F1~F12 (12개까지 - 위로·아래로 옮기면 단축키도 바뀜)")
     SetWin.hist := st.rows["이력셋"], SetWin.histSel := 1
     SettingsHistFill()
 
@@ -10643,6 +11543,41 @@ SettingsBuild(g, st, tab) {
     Hint(28, 248, 820, 60, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q) 맞는 창이 하나뿐이면 저절로 등록됩니다.`n2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요 (등록한 창에 CSMS가 없으면 2번 탭을 먼저 씀).")   ; (0.9.0 점검 docs-3: 등록을 지우는 단추는 두지 않음 - 할 수 있는 말로)
     SettingsRegShow()
 
+    ; ---------- 8 단축키 (0.10.0 - 사용자 2026-11-10 '모든 단축키를 바꿀 수 있게' · '팝업 번호 키도') ----------
+    ;  - 왼쪽: 기능 키 13줄 (보조키 칸 + 키 칸 - KeyActs 차례) / 오른쪽: 팝업 번호 키 1~12번 (키 칸만 - 보조키 없음) + 한 벌로 채우기 단추 2개
+    ;  - 칸 이름: 키 칸 'o_키_…' · 보조키 칸 'm_키_…' (SettingsCollect·SettingsSetOpt·SettingsGoErr) / [저장] 검사 = SettingsCheck -> KeyBindCheck
+    ;  - 이 탭의 안내 글은 KeyText를 거치지 않음 (기본 키 이름 'Esc' 등을 그대로 말함)
+    tb.UseTab(8)
+    Lab(28, 40, "기능 키", "보조키 + 키", 300)
+    y := 64
+    for a in KeyActs() {
+        g.Add("Text", "x28 y" (y + 3) " w168", a.name)
+        c["m_" a.opt] := g.Add("DropDownList", "x198 y" y " w104", SettingsKeyModTexts())
+        c["o_" a.opt] := g.Add("DropDownList", "x308 y" y " w76", SettingsKeyBaseTexts(a.id))
+        SettingsKeyShow(a.opt, st.opt.Has(a.opt) ? st.opt[a.opt] : a.def)
+        y += 28   ; (0.10.0 Shift+F4 재통화 줄을 더해 13줄 - 아래 안내 글(y432) 위에 들게 30 -> 28)
+    }
+    Lab(420, 40, "팝업 번호 키", "팝업 줄 1~12번", 300)
+    Loop 12 {
+        i := A_Index, x := (i <= 6) ? 420 : 562, yy := 64 + Mod(i - 1, 6) * 30
+        g.Add("Text", "x" x " y" (yy + 3) " w40", i "번")
+        c["o_키_팝업" i] := g.Add("DropDownList", "x" (x + 42) " y" yy " w84", SettingsKeyBaseTexts("P" i))
+        SettingsKeyShow("키_팝업" i, st.opt.Has("키_팝업" i) ? st.opt["키_팝업" i] : "F" i)
+    }
+    g.Add("Button", "x704 y64 w150 h30", "F1~F12로").OnEvent("Click", (*) => SettingsKeyPopSet(1))
+    g.Add("Button", "x704 y100 w150 h30", "숫자 1~0·-·=로").OnEvent("Click", (*) => SettingsKeyPopSet(2))
+    g.SetFont("s9 c" UiCol.SetHint)
+    g.Add("Text", "x420 y252 w3 h150 Background" UiCol.SetAccent)
+    g.Add("Text", "x432 y252 w420 h150", "모든 팝업(증상·이력셋·발송·추천·물결 메뉴·창 등록 메뉴)의 줄 번호 키입니다. 줄 앞 표시와 이력셋·증상 차례(1번째 줄 = 1번 키)는 그대로 따라갑니다."
+        . "`n팝업 번호 키는 F1~F4 작업·HUD·일시정지·다시 불러오기 키와 같아도 됩니다 (팝업이 떠 있으면 번호)."
+        . "`n숫자판(Num) 키는 NumLock이 켜져 있을 때만 됩니다. 숫자 키는 팝업이 떠 있을 때·작업 중 미리 누를 때만 HK가 받습니다."
+        . "`nShift+F4(재통화) 팝업은 그 키의 보조키를 쥔 채 누른 번호 키도 그 줄을 고릅니다.")   ; (셋째 점검 sf-1 - 일곱 줄 105px < h150, 2026-11-10 잼)
+    g.Add("Text", "x28 y432 w3 h70 Background" UiCol.SetAccent)
+    g.Add("Text", "x40 y432 w812 h70", "[저장]하면 바로 바뀝니다. 작업을 옮긴 원래 키는 HK가 팝업이 떠 있을 때·작업 중 미리 누를 때만 받고, 평소에는 다른 프로그램으로 갑니다."
+        . "`n고를 수 없는 키: 같은 키 두 번 · " KeyBlockedText() " · 팝업 번호 키 = Shift+F1·Shift+F2·Shift+F4·창 등록·물결·비상 중지 키"   ; (점검 set-1: 검사 목록과 같은 글 - KeyBlockedText)
+        . "`n설정 창 안 Esc(= [취소])와 확인창의 Enter·Esc는 Windows 키 그대로입니다.")
+    g.SetFont("s10 norm cDefault")
+
     ; ---------- 아래 줄 ----------
     ;  - 0.6.0 디자인 A: 단추 h30 · [저장] 굵게 · [저장]·[취소] w96 사이 8 / [이 탭 기본값으로] w170
     ;  - 안내 줄 c["err"] (x186~664 - 단추와 겹치지 않음): S1 '⚠ 저장 안 함 n건: …' 빨간 글(다시 [저장]할 때까지) + 0.6.0 상태 줄 설정 창 안내(회색, 몇 초 - SettingsNote)
@@ -10676,7 +11611,7 @@ SettingsBuild(g, st, tab) {
 ;  - 0.6.0 UI/UX S12: 표를 두 번 누르면 첫 편집 칸으로 (SettingsFocusEdit)
 SettingsListBuild(g, sec, cols, widths, rows, maxN) {
     n := cols.Length
-    hdr := [(sec == "증상목록") ? "F키" : "#"]   ; S2 번호 열 머리 + 데이터 열 머리
+    hdr := [(sec == "증상목록") ? (KeyTbl.def ? "F키" : "키") : "#"]   ; S2 번호 열 머리 + 데이터 열 머리 (0.10.0: 키를 바꾸면 "키")
     for col in cols
         hdr.Push(col)
     lv := g.Add("ListView", "x22 y40 w836 h334 -Multi Grid NoSortHdr", hdr)   ; (0.6.0 여백 줄임: y44 h380 -> y40 h334 - 아래 칸·단추·안내 자리는 SettingsBuild 머리 주석)
@@ -10711,7 +11646,7 @@ SettingsListBuild(g, sec, cols, widths, rows, maxN) {
 }
 
 ; [번호 열 글] 0.6.0 UI/UX S2 - 증상은 'F1'…(단축키 = 목록 차례, 사용자 Q6) / 제품매핑은 '1'… (검사 오류 'n번째 줄'과 같은 번호 - 순수 함수, t12)
-SettingsLvKey(sec, i) => (sec == "증상목록") ? "F" i : String(i)
+SettingsLvKey(sec, i) => (sec == "증상목록") ? KeyPopLab(i) : String(i)   ; (0.10.0: 증상은 i번 팝업 번호 키 이름 - 기본 F1~F11)
 
 ; [개수 글] 0.6.0 UI/UX S2 - sel: 고른 줄(0 = 없음) / total: 전체 줄 / max: 한도 (순수 함수 - t12)
 ;  - 증상목록·이력셋: 'n개 / 최대 k개' / 제품매핑: '고른 줄 n / 전체 m' (고른 줄 없으면 '전체 m줄')
@@ -10887,7 +11822,7 @@ SettingsHistFill() {
     try {
         lv.Delete()
         for r in SetWin.hist
-            lv.Add(, "[F" A_Index "] " FitOneLine(r[1], 40))
+            lv.Add(, "[" KeyPopLab(A_Index) "] " FitOneLine(r[1], 40))   ; (0.10.0: 팝업 번호 키 이름 - 기본 F1~F12)
     } finally SetWin.filling := was
     n := SetWin.hist.Length
     SetWin.histSel := n ? Min(Max(SetWin.histSel, 1), n) : 0
@@ -10924,7 +11859,7 @@ SettingsHistEdit(which, ctrl, *) {
         return
     SetWin.hist[i][which] := ctrl.Value
     if (which == 1)
-        SetWin.c["h_lv"].Modify(i, , "[F" i "] " FitOneLine(ctrl.Value, 40))
+        SetWin.c["h_lv"].Modify(i, , "[" KeyPopLab(i) "] " FitOneLine(ctrl.Value, 40))   ; (0.10.0: 팝업 번호 키 이름)
 }
 
 SettingsHistAdd(*) {
@@ -10944,7 +11879,7 @@ SettingsHistDel(*) {
         return
     r := SetWin.hist[i], t := Trim(r[1])
     if !((t == "" || t == "새 이력셋") && Trim(r[2], " `t`r`n") == "") {
-        if (SettingsMsg("[F" i "] " ((t != "") ? FitOneLine(t, 20) : "(제목 없음)") "을(를) 지울까요?`n([저장]하기 전이면 창의 [취소]로 연 때 값으로 돌아갈 수 있습니다)", "YesNo Icon? Default2") != "Yes")
+        if (SettingsMsg("[" KeyPopLab(i) "] " ((t != "") ? FitOneLine(t, 20) : "(제목 없음)") "을(를) 지울까요?`n([저장]하기 전이면 창의 [취소]로 연 때 값으로 돌아갈 수 있습니다)", "YesNo Icon? Default2") != "Yes")
             return
     }
     SetWin.hist.RemoveAt(i)
@@ -10969,7 +11904,7 @@ SettingsSendShow() {
     try {
         c["s_lv"].Modify(0, "-Select")
         c["s_lv"].Modify(i, "Select Focus")
-        c["s_label"].Value := labels[i]
+        c["s_label"].Value := KeyText(labels[i])   ; (0.10.0 재점검 rt-1: 같은 탭 안내 글처럼 지금 키 이름 - 'F3 팝업 [F2]·[F4]')
         c["s_edit"].Value := (i == 1) ? SetWin.send.title : (i == 2) ? SetWin.send.body : SetWin.send.pay
     } finally SetWin.filling := was
 }
@@ -11065,7 +12000,7 @@ SettingsTabChanged(*) {
 }
 
 SettingsTabName(t) {
-    static names := ["화면", "동작", "제품매핑", "증상", "이력셋", "발송문구", "창 등록"]
+    static names := ["화면", "동작", "제품매핑", "증상", "이력셋", "발송문구", "창 등록", "단축키"]   ; (0.10.0: 단축키)
     return (t >= 1 && t <= names.Length) ? names[t] : ""
 }
 
@@ -11100,10 +12035,15 @@ SettingsTabDefault(*) {
             case 5:
                 SetWin.hist := SettingsDefault("이력셋"), SetWin.histSel := 1
                 SettingsHistFill()
+                SettingsSetOpt("재통화문구")   ; (0.10.0 재통화 문구도 기본값으로)
             case 6:
                 d := SettingsDefault("발송문구")
                 SetWin.send := { title: d.title, body: d.body, pay: OptionValue(Map(), "납부방법줄") }
                 SettingsSendShow()
+            case 8:   ; 0.10.0 단축키 - 모든 기능 키·팝업 번호 키를 기본 키로
+                for s in OptionSpecs()
+                    if (s.kind == "key")
+                        SettingsSetOpt(s.key)
         }
     } finally SetWin.filling := false
     if (t == 1) {   ; 미리 보기도 기본 모양으로
@@ -11119,11 +12059,78 @@ SettingsAlphaText(v) {
     return String(v)
 }
 
+; ---------- 단축키 탭 (0.10.0) ----------
+; [보조키 칸 글] KeyModList 화면 글 ('없음'·'Ctrl'…)
+SettingsKeyModTexts() {
+    arr := []
+    for m in KeyModList()
+        arr.Push(m[1])
+    return arr
+}
+; [키 칸 글] 그 기능이 고를 수 있는 바탕 키의 화면 이름 (KeyChoices 차례 - 'F1'·'Q'·'`'·'Esc'·'1'·'Num1')
+SettingsKeyBaseTexts(id) {
+    arr := []
+    for b in KeyChoices(id)
+        arr.Push(KeyBaseLabel(b))
+    return arr
+}
+; [옵션 키 -> 명세] '키_…' -> OptionSpecs 줄 (없으면 "")
+SettingsKeySpec(optKey) {
+    for s in OptionSpecs()
+        if (s.key == optKey)
+            return s
+    return ""
+}
+; [칸에 키 보이기] 키 글자 -> 보조키 칸·키 칸 고름 (목록에 없는 키면 그 기능의 기본 키)
+SettingsKeyShow(optKey, spec) {
+    c := SetWin.c, s := SettingsKeySpec(optKey)
+    if !IsObject(s) || !c.Has("o_" optKey)
+        return
+    p := KeySpecParse(String(spec))
+    if !KeySpecOk(s.act, String(spec))
+        p := KeySpecParse(s.def)
+    if c.Has("m_" optKey) {
+        for m in KeyModList()
+            if (m[2] == p.mod)
+                c["m_" optKey].Value := A_Index
+    }
+    for b in KeyChoices(s.act)
+        if (b == p.key)
+            c["o_" optKey].Value := A_Index
+}
+; [칸 -> 키 글자] 보조키 칸 + 키 칸 (고른 것이 없으면 그 기능의 기본 키 조각)
+SettingsKeyCollect(s) {
+    c := SetWin.c, d := KeySpecParse(s.def)
+    mod := d.mod
+    if c.Has("m_" s.key) {
+        i := c["m_" s.key].Value, mods := KeyModList()
+        mod := (i >= 1 && i <= mods.Length) ? mods[i][2] : d.mod
+    } else
+        mod := ""
+    i := c["o_" s.key].Value, ch := KeyChoices(s.act)
+    return mod ((i >= 1 && i <= ch.Length) ? ch[i] : d.key)
+}
+; [팝업 번호 키 한 벌로] 1 = F1~F12 / 2 = 숫자 1~9·0·-·= (12번까지 - 키보드 윗줄 차례) - 칸만 바꿈, [저장]해야 남음
+SettingsKeyPopSet(which, *) {
+    static sets := [["F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"], ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]]
+    if (SetWin.gui == "")
+        return
+    Loop 12
+        SettingsKeyShow("키_팝업" A_Index, sets[which][A_Index])
+    SettingsNote("ℹ️ 팝업 번호 키를 " ((which == 1) ? "F1~F12" : "숫자 1~0·-·=") "로 - [저장]해야 남음", 2500, true)
+}
+
 ; [옵션 칸 하나를 기본값으로] (칸이 없는 키 - 실사용판 로그 칸 등 - 는 건너뜀)
+;  - 0.10.0: 단축키('키_…')는 보조키·키 칸을 기본 키로 (SettingsKeyShow)
 SettingsSetOpt(key) {
     c := SetWin.c
     if !c.Has("o_" key)
         return
+    if (SubStr(key, 1, 2) == "키_") {
+        if IsObject(s := SettingsKeySpec(key))
+            SettingsKeyShow(key, s.def)
+        return
+    }
     v := OptionValue(Map(), key)
     for s in OptionSpecs()
         if (s.key == key)
@@ -11135,10 +12142,12 @@ SettingsSetOpt(key) {
 SettingsOptAdv(key) => (key == "대기배율" || key == "재확인초" || key == "로그보관일" || key == "로그" || key == "단계기록")
 
 ; [옵션 키 -> 탭] 팝업투명도 = 화면 / 납부방법줄 = 발송문구 / 나머지 = 동작
-SettingsOptTab(key) => (key == "팝업투명도") ? 1 : (key == "납부방법줄") ? 6 : 2
+SettingsOptTab(key) => (key == "팝업투명도") ? 1 : (key == "납부방법줄") ? 6 : (key == "재통화문구") ? 5 : (SubStr(key, 1, 2) == "키_") ? 8 : 2   ; (0.10.0: 단축키 '키_…' = 단축키 탭)
 
 ; [옵션 키 -> 화면 이름] (검사 확인창용)
 SettingsOptName(key) {
+    if (SubStr(key, 1, 2) == "키_" && IsObject(s := SettingsKeySpec(key)))   ; 0.10.0 단축키 ('F2 작업'·'팝업 3번')
+        return KeyShortName(s.act)
     switch key {
         case "팝업투명도": return "선택 팝업 투명도"
         case "추천대기초": return "추천 창 기다림"
@@ -11146,10 +12155,11 @@ SettingsOptName(key) {
         case "로그보관일": return "로그 보관일"   ;@실사용 빼기
         case "대기배율":   return "대기 배율"
         case "재확인초":   return "직전 고객 재확인"
-        case "처리결과":   return "F3 처리결과"
+        case "처리결과":   return KeyText("F3 처리결과")   ; (0.10.0 점검 txt-8: 동작 탭 이름표와 같은 이름)
         case "같은키간격": return "같은 F키 두 번 막기 간격"
         case "상담사":     return "상담사 이름"
         case "납부방법줄": return "납부방법 변경 줄"
+        case "재통화문구": return "재통화 문구"   ; (0.10.0)
     }
     return key
 }
@@ -11249,6 +12259,10 @@ SettingsCollect() {
         }
         if !c.Has("o_" s.key)
             continue
+        if (s.kind == "key") {   ; 0.10.0 단축키: 보조키 칸 + 키 칸 -> 키 글자
+            opt[s.key] := SettingsKeyCollect(s)
+            continue
+        }
         v := c["o_" s.key].Value
         opt[s.key] := (s.kind == "onoff") ? (v ? true : false) : v
     }
@@ -11300,9 +12314,16 @@ SettingsCheck(st) {
         if (s.kind != "onoff" && RegExMatch(String(v), "[\r\n]"))
             E(tab, nm " - 한 줄로", adv, at)
     }
+    ; 0.10.0 단축키 표 (고를 수 없는 키·막는 키·겹침 - KeyBindCheck / st.opt에 없는 키는 기본 키) -> 단축키 탭 그 칸
+    kb := Map()
+    for s in OptionSpecs()
+        if (s.kind == "key")
+            kb[s.act] := st.opt.Has(s.key) ? String(st.opt[s.key]) : s.def
+    for ke in KeyBindCheck(kb)
+        E(8, ke.msg, false, { kind: "opt", key: KeyAct(ke.id).opt })
     p := st.rows["제품매핑"]
     if (p.Length == 0)
-        E(3, "제품매핑이 비어 있음 - 한 줄 이상 (비면 F2가 멈춤)")
+        E(3, KeyText("제품매핑이 비어 있음 - 한 줄 이상 (비면 F2가 멈춤)"))   ; (재점검 rt-1: 지금 키 이름 - 기본값이면 같은 글)
     seen := Map(), i := 0
     for r in p {
         i++
@@ -11323,7 +12344,7 @@ SettingsCheck(st) {
     if (sy.Length == 0)
         E(4, "증상이 비어 있음 - 한 줄 이상")
     else if (sy.Length > 11)
-        E(4, "증상은 11개까지 (F1~F11)")
+        E(4, KeyText("증상은 11개까지 (F1~F11)"))   ; (0.10.0: 팝업 번호 키 이름 - KeyText)
     i := 0
     for r in sy {
         i++
@@ -11332,12 +12353,12 @@ SettingsCheck(st) {
     }
     h := st.rows["이력셋"]
     if (h.Length > 12)
-        E(5, "이력셋은 12개까지 (F1~F12)")
+        E(5, KeyText("이력셋은 12개까지 (F1~F12)"))
     i := 0
     for r in h {
         i++
         if (Trim(F(r, 1)) == "")
-            E(5, "[F" i "] 제목이 비어 있음", , { kind: "hist", i: i })
+            E(5, "[" KeyPopLab(i) "] 제목이 비어 있음", , { kind: "hist", i: i })   ; (0.10.0: i번 줄의 팝업 번호 키 이름 - 기본 F1~F12)
     }
     if (Trim(st.send.title) == "")
         E(6, "제목이 비어 있음", , { kind: "send", i: 1 })
@@ -11437,7 +12458,10 @@ SettingsSave(*) {
         return
     }
     SettingsClose(false)
-    HudTip("✅ 설정 저장 - 바로 반영", 1500)
+    kn := KeysNoteTake()   ; 0.10.0 점검 set-3: 단축키 등록 실패 안내 (바꾼 표가 실패해 기본 키로 돌림 등)
+    if (TipBg.shown != "")   ; 점검 txt-7: 떠 있는 콜대기·재확인 안내를 바뀐 키 이름으로 다시 (TipBgShow가 보일 때 바꿔 끼움)
+        TipBgShow()
+    HudTip((kn != "") ? "⚠️ 설정 저장" kn : "✅ 설정 저장 - 바로 반영", (kn != "") ? 4000 : 1500)
 }
 
 SettingsJoin(arr) {
@@ -11452,7 +12476,9 @@ SettingsJoin(arr) {
 ;  - ms가 지나면 S1 '저장 안 함 n건' 빨간 글(SetWin.errText - 다시 [저장]할 때까지)로, 없으면 빈 글 / 설정 창이 닫혀 있으면 HudTip (HUD 상태 줄·툴팁)
 ;  - 0.6.0 사용자 선택 (2026-11-07 상태 줄 점검 뒤 A2·B1 '가려지면 HUD에'): 설정 창이 앞이 아니면(크롬이 덮음 - [다시 등록] 중 등) HudTip (HUD 상태 줄 - HUD가 숨었으면 툴팁)
 ;    (저장·슬라이더·F키 막기·새 줄 한도·[다시 등록] 시작은 설정 창이 앞일 때라 그대로 안내 줄 / [다시 등록] 중 '이미 등록됨'·'30초 지남'이 HUD로)
-SettingsNote(msg, ms := 2000) {
+SettingsNote(msg, ms := 2000, raw := false) {   ; (0.10.0: raw = 키 이름을 바꿔 끼우지 않음 - 이미 지금 키 이름이 든 글)
+    if (!raw)
+        msg := KeyText(msg)   ; 0.10.0: 'Alt+Q'·'(F1~F11)' 같은 키 이름을 바뀐 키로 (모두 기본값이면 그대로)
     if (SetWin.gui == "" || !SetWin.c.Has("err") || !SettingsWinFront()) {
         HudTip(msg, ms)
         return
@@ -11577,7 +12603,7 @@ SettingsWinFront() => (SetWin.gui != "" && WinActive("ahk_id " SetWin.gui.Hwnd))
 SettingsKeyBlocked(name) {
     if !SettingsWinFront()
         return false
-    SettingsNote("⚠️ 설정 창이 앞에 있음 - 닫거나 다른 창을 누른 뒤 " name, 2000)
+    SettingsNote("⚠️ 설정 창이 앞에 있음 - 닫거나 다른 창을 누른 뒤 " name, 2000, true)   ; (0.10.0: name = 지금 키 이름 KeyLabel)
     return true
 }
 
@@ -11738,13 +12764,13 @@ ShiftF1Read() {
 ;  - 읽는 곳: 지금 CSMS 화면 (탭 옮기기·번호 입력·'조회' 누르기 없음) - 연락처 종류 칸 값·번호 칸 값(ScanCsmsPhoneSearch) + 결과 표·고객 정보 묶음(ScanCsmsResult anyRow)
 ;    · 계약자/실사용자: 연락처 종류 칸 '계약자연락처'->계약자, '실사용자연락처'->실사용자 (번호 칸 숫자로 결과를 가림 - F1과 같은 규칙)
 ;      / 번호로 가리지 못하면(이름으로 직접 검색 등) 계약자로 보고 맨 위(해지·만기 아닌) 계약 주소 (0.2.0 규칙 - ShiftF1CsmsKind)
-;  - 넣는 곳: HUD CSMS·주소 줄 (CurrentCsmsName·Kind·Addr·Phone)·생년월일(CurrentBirthDate) -> UpdateHud·상태 파일 (F1 CSMS 결과와 같은 규칙)
+;  - 넣는 곳: HUD CSMS·주소 줄 (CurrentCsmsName·Kind·Addr·Phone·0.10.0 계약종료일 CurrentContractEnd)·생년월일(CurrentBirthDate) -> UpdateHud·상태 파일 (F1 CSMS 결과와 같은 규칙)
 ;    · HUD 인입 줄(이름·번호·인입유형·본인확인)은 그대로 (사용자 선택 '그대로 둠') - 이름 색 비교(0.2.2)는 그대로 돎
 ;    · 0.5.0 점검 v50-g2 (사용자 2026-11-06 '돌아가서 읽기'): 하단 '고객 통합 관리' 탭이 골라져 있지 않으면(청약 화면 등) 눌러 돌아간 뒤 읽음 (아래)
 ;    · 휴대폰번호 묶음(계약자 전화번호)은 서로 다른 번호가 하나일 때 그대로 (화면에 보이는 고객 것)
 ;      - 0.5.0 점검 A3: 조회 직후 눌러 결과가 그려지는 중이면 묶음에 앞 고객 번호가 남았을 수 있음 -> 아래 두 번 읽기 비교에 이 번호도 넣음 (ShiftF1CsmsSame)
 ;    · 0.5.0 점검 A1 (사용자 2026-11-06 '조회는 하지 않고 조회되어 있는 내용만 변수에 입력 / 기존에 변수 등록되어 있으면 지금 있는 변수로 변경'):
-;      CSMS 값(이름·종류·주소·전화·생년월일/사업자번호)은 모두 이번 읽기 값으로 바꿈 (못 읽은 칸은 빈 값 - 앞 값을 남기지 않음)
+;      CSMS 값(이름·종류·주소·전화·생년월일/사업자번호·0.10.0 계약종료일)은 모두 이번 읽기 값으로 바꿈 (못 읽은 칸은 빈 값 - 앞 값을 남기지 않음)
 ;      / 고객 줄이 여럿이면 고른 줄(rg-focused 칸·줄 - 업무 PC 실측 2026-11-06 16:27)만, 못 가리면 이름·생년월일 빈 값 + 툴팁 '고객 여러 명 - 이름 확인' (ScanCsmsResult anyRow)
 ;    · 점검 A5 (v40-1, 고치지 않음): 조회 직후 옛 결과가 화면에 남아 있으면 그것을 읽음 - 사용자 답대로 '화면에 있는 것만 읽기'
 ;    · 콜대기 감시·직전 고객 재확인은 건드리지 않음 (개발 결정 - 인입 줄을 바꾸지 않으므로)
@@ -11755,7 +12781,7 @@ ShiftF1Read() {
 ;  - 작업 이름 'F1 CSMS 결과 읽기 (Shift+F1)' (MacroShortName 'Shift+F1') / 로그는 고정 낱말·글자 수·개수만 (이름·번호·주소 글자 없음)
 ; ==========================================================
 ShiftF1CsmsRead(h) {
-    global CurrentCsmsName, CurrentCsmsAddr, CurrentCsmsPhone, IsMacroRunning   ; (로그 글자 수용 - 넣기는 CsmsSetInfo, 0.6.0 C3)
+    global CurrentCsmsName, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd, IsMacroRunning   ; (로그 글자 수용 - 넣기는 CsmsSetInfo, 0.6.0 C3)
     BeginMacro("F1 CSMS 결과 읽기 (Shift+F1)")
     runResult := ""
     try {
@@ -11803,9 +12829,11 @@ ShiftF1CsmsRead(h) {
             return
         }
         kind := ShiftF1CsmsKind(mode, res)
-        CsmsSetInfo(res.birth, res.name, kind, res.addr, res.custPhone)   ; 0.6.0 전반 점검 C3: F1 CSMS 결과와 같은 도우미 (HUD·상태 파일까지)
+        CsmsSetInfo(res.birth, res.name, kind, res.addr, res.custPhone, res.endDate)   ; 0.6.0 전반 점검 C3: F1 CSMS 결과와 같은 도우미 (HUD·상태 파일까지 / 0.10.0: + 계약종료일)
         Log("F1   Shift+F1 CSMS 결과 읽음 (" kind (res.rowOnly ? " - 번호로 못 가려 계약자로 봄" : " 조회") " · 연락처 종류 " ((mode != "") ? mode : "모름") " · 번호 칸 " StrLen(phone) "자리"
             . " · 고객 줄 " res.custRowN "개 · 이름 " StrLen(CurrentCsmsName) "자 · 생년월일 " StrLen(res.birth) "자 · 주소 " StrLen(CurrentCsmsAddr) "자 · 휴대폰 " StrLen(CurrentCsmsPhone) "자"
+            . " · 종료일 " StrLen(CurrentContractEnd) "자"   ; 0.10.0 계약종료일 (글자 수만 - 날짜는 남기지 않음)
+            . ((res.endHdrN >= 2) ? " · 종료일 머리글 " res.endHdrN "개 - 빈 값" : "")   ; 재점검 ed-1 (애매 - 개수만)
             . (res.addrDelSkip ? " · 주소 해지·만기 " res.addrDelSkip "줄 건너뜀" : "") (w.stable ? "" : " · 안정 확인 못 함 - 마지막 읽기")
             . (res.multiNoPick ? " · 고객 여러 명 - 고른 줄 못 가림 (이름·생년월일 빈 값)" : "") ")")   ; 0.5.0 점검 A1
         Tip((res.multiNoPick ? "⚠️" : "✅") " [Shift+F1] CSMS " kind " 읽음" (res.multiNoPick ? " · 고객 여러 명 - 이름 확인" : ""), res.multiNoPick ? 4000 : 2500)
@@ -12181,21 +13209,24 @@ ForgetPrevContract() {
 ;  - 계약번호·제품군은 여기서 지우지 않음 (지금처럼 새 통화·기록 성공 때 ForgetPrevContract - F2·이력셋 제목이 쓰는 값이라 지우는 때를 바꾸지 않음)
 ;  - 7.8.0 점검 f11: 이 값도 상태 파일에 저장하므로 지운 뒤 저장 (지운 직후 새로고침해도 앞 고객 CSMS 값이 되살아나지 않게)
 ForgetCsmsInfo() {
-    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate
+    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, CurrentContractEnd
     CurrentCsmsName := "", CurrentCsmsKind := "", CurrentCsmsAddr := "", CurrentCsmsPhone := ""
-    CurrentBirthDate := ""   ; 0.5.0 (점검 A2 - 사용자 '함께 지움'): 생년월일·사업자번호도 (0.4.0부터 HUD CSMS 줄 맨 끝에 보임 - 앞 고객 값이 남지 않게)
+    CurrentContractEnd := ""   ; 0.10.0: 계약종료일도 (HUD CSMS 줄 맨 끝 - 앞 고객 값이 남지 않게)
+    CurrentBirthDate := ""   ; 0.5.0 (점검 A2 - 사용자 '함께 지움'): 생년월일·사업자번호도 (0.4.0~0.9.0 HUD CSMS 줄 맨 끝에 보였음 - 0.10.0부터 물결 메뉴 [F5]만, 앞 고객 값이 남지 않게)
     SaveSessionState()
     UpdateHud()
 }
 
-; [CSMS 값 넣기] ForgetCsmsInfo의 반대 - CSMS 결과의 생년월일·이름·종류·주소·계약자 전화번호를 HUD 값에 넣고 HUD·상태 파일 (F1 CSMS 결과·Shift+F1 CSMS 읽기가 함께 씀)
-;  - 이름·주소는 한 줄로 고른 값(OneLineText) / 전화번호는 숫자만 / 종류는 받은 그대로 ('계약자'·'실사용자')
+; [CSMS 값 넣기] ForgetCsmsInfo의 반대 - CSMS 결과의 생년월일·이름·종류·주소·계약자 전화번호·계약종료일을 HUD 값에 넣고 HUD·상태 파일 (F1 CSMS 결과·Shift+F1 CSMS 읽기가 함께 씀)
+;  - 이름·주소·계약종료일은 한 줄로 고른 값(OneLineText) / 전화번호는 숫자만 / 종류는 받은 그대로 ('계약자'·'실사용자')
 ;  - 0.6.0 전반 점검 C3 (사용자 2026-11-07 '추천대로'): 두 흐름에 같은 5줄이 따로 있던 것을 하나로 (값이 늘면 이 함수와 ForgetCsmsInfo만 고침 / 넣는 순서·저장 그대로)
-CsmsSetInfo(birth, name, kind, addr, phone) {
-    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate
+;  - 0.10.0 (사용자 2026-11-10): endDate = 계약종료일 (ScanCsmsResult endDate - 주소와 같은 계약) -> CurrentContractEnd (HUD CSMS 줄 맨 끝)
+CsmsSetInfo(birth, name, kind, addr, phone, endDate) {
+    global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, CurrentContractEnd
     CurrentBirthDate := birth
     CurrentCsmsName := OneLineText(name), CurrentCsmsKind := kind, CurrentCsmsAddr := OneLineText(addr)
     CurrentCsmsPhone := RegExReplace(phone, "\D")
+    CurrentContractEnd := OneLineText(endDate)
     UpdateHud()
     SaveSessionState()
 }
@@ -12219,7 +13250,7 @@ CsmsSetInfo(birth, name, kind, addr, phone) {
 ;    (7.7.x까지는 '업무.txt 기록이 끝났으므로' - 결과 글은 선입력 판정(KeyQueueExpect)이 보므로 그대로)
 ;  - 7.3.0 (사용자 2026-10-27 - F1 CSMS 기능 1·2): CSMS '조회' 뒤 결과를 기다림(최대 5초 x 대기배율) -> 계약자로 없으면 실사용자로 한 번 더
 ;    -> 결과가 있으면 생년월일 변수(CurrentBirthDate) + HUD CSMS 이름·종류·주소 (7.3.0~7.7.x는 업무.txt 둘째·셋째 줄도 - 7.8.0에서 뺌)
-;       + 0.0.1 (사용자 2026-11-02): 계약자 전화번호 CurrentCsmsPhone (CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 - HUD CSMS 줄에는 실사용자 결과일 때만 보임)
+;       + 0.0.1 (사용자 2026-11-02): 계약자 전화번호 CurrentCsmsPhone (CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 - HUD CSMS 줄에는 실사용자 결과이거나 인입번호와 다를 때 보임 - 0.10.0 HudPhoneShow)
 ;    -> 끝나면 클립보드는 인입번호, 상담 크롬 창(CSMS 탭)이 앞 / 결과 없음이면 HUD CSMS 값 없이 완료 안내
 ;    · '조회'를 누른 뒤 결과를 못 가리면 결과 '완료(CSMS 결과 확인 못 함)' + 오류 파일
 ;    · [옵션] CSMS조회 = 끄기면 새 동작 없음
@@ -12525,16 +13556,16 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             return
         }
         ; [CSMS 결과 -> HUD·생년월일] 7.3.0 (사용자 2026-10-27) / 7.6.0 HUD 값
-        ;  - 결과 있음: 생년월일 변수 저장 + HUD CSMS 이름·종류·주소 (상담 크롬 창(CSMS 탭)이 그대로 앞)
+        ;  - 결과 있음: 생년월일 변수 저장 + HUD CSMS 이름·종류·주소 (0.10.0: + 계약종료일 - CSMS 줄 맨 끝) (상담 크롬 창(CSMS 탭)이 그대로 앞)
         ;  - 결과 없음: HUD CSMS 값 없이 완료 안내
         ;  - 7.8.0 (사용자 2026-11-02): 업무.txt 둘째·셋째 줄('이름 종류' + 주소 - 7.3.0~7.7.x, WriteNotepadSecondLine·CsmsNoteLines) 넣기를 뺌
         ;    -> 메모장으로 가지 않으므로 끝에 상담 크롬 창을 다시 앞으로 가져오기·클립보드를 인입번호로 다시 넣기도 없음 (클립보드는 위에서 넣은 인입번호 그대로)
         cState := IsObject(csms) ? csms.state : ""
         if (CsmsLookupOn && cState == "found") {
             ; 7.6.0 (사용자 2026-10-27): HUD 'CSMS'·'주소' 줄과 물결 메뉴 [F3]·[F7] 값 (이름·주소는 한 줄로 고른 값 - OneLineText / 7.8.0부터 상태 파일에 저장)
-            ; 0.0.1 (사용자 2026-11-02): 계약자 전화번호 = CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 (계약자·실사용자 모두 - HUD 줄에는 실사용자일 때만 보임, HudRows)
+            ; 0.0.1 (사용자 2026-11-02): 계약자 전화번호 = CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 (계약자·실사용자 모두 - HUD 줄에는 실사용자이거나 인입번호와 다르거나 인입번호가 비었을 때 보임, 0.10.0 HudRows)
             ;  (넣을지는 CsmsSearchPhone이 정함 - 묶음이 이 고객 것이 확실하지 않은 길은 csms.phone이 빈 값, 점검 gap-1)
-            CsmsSetInfo(csms.birth, csms.name, csms.kind, csms.addr, csms.phone)   ; 0.6.0 전반 점검 C3: Shift+F1 CSMS 읽기와 같은 도우미
+            CsmsSetInfo(csms.birth, csms.name, csms.kind, csms.addr, csms.phone, csms.endDate)   ; 0.6.0 전반 점검 C3: Shift+F1 CSMS 읽기와 같은 도우미 (0.10.0: + 계약종료일)
         }
         ; [완료 안내] 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '✅ [F1] 완료 - CSMS 계약자' 꼴 - 고객 정보(이름·번호·주소)는 보이지 않음
         ;  (결과 있음 = 결과가 나온 연락처 종류 / 결과 없음 = 'CSMS 결과 없음' / 연락처 종류를 못 바꿈 = 뒤에 ' · 종류 못 바꿈')
@@ -12693,6 +13724,7 @@ CsmsGoTo(targetHwnd) {
 ;    (name·birth·addr는 고객 정보 - 호출부가 HUD 값(CSMS 이름·종류·주소)·생년월일 변수에만 씀, 로그에는 글자 수만 / 7.7.x까지는 업무.txt 둘째·셋째 줄에도)
 ;    (phone 0.0.1: 오른쪽 고객 정보 '휴대폰번호' 묶음 번호 - ScanCsmsResult custPhone, 보이는 그대로 / 호출부가 숫자만 계약자 전화번호(CurrentCsmsPhone)에, 로그에는 글자 수·묶음 개수만
 ;     / 점검 gap-1: 묶음 번호가 조회 번호와 같거나(groupHit) 실사용자 다시 조회(again)로 결과가 난 때만 - 그 밖은 빈 값)
+;    (endDate 0.10.0: 계약종료일 - ScanCsmsResult endDate, 주소와 같은 계약 / 주소를 빈 값으로 두는 길(계약 목록이 조회 뒤 안 바뀜·아래 고객 줄 못 고름)에서는 함께 빈 값, 로그에는 글자 수만)
 ;  - 0.9.0 (사용자 2026-11-10 - CSMS가 따로 띄운 크롬 창이어도): targetHwnd = CSMS 화면이 앞인 창 (CsmsGoTo가 고름 - 탭이면 상담 창, 따로 창이면 그 창)
 ;    · 안쪽(하단 탭·연락처 종류·번호·'조회'·결과·청약 조회)은 모두 이 창을 읽고 누름 / IsCsmsTab(넘긴 창 제목에 'CSMS')은 따로 창에도 맞음
 ;    · 그 판정이 틀리면 돌려주는 이유 '2번 탭이 CSMS가 아님'을 'CSMS 화면이 아님 (창 제목에 CSMS 없음)'으로 (따로 창에도 맞는 말 - CsmsKindAndSearch도 같음)
@@ -12700,7 +13732,7 @@ CsmsGoTo(targetHwnd) {
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     global IsMacroRunning, BgStopNote
     note := ""
-    out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "", phone: "", sub: 0 }   ; sub: 0.5.0 청약 내역조회 결과 (CsmsSubscribeLookup)
+    out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "", phone: "", endDate: "", sub: 0 }   ; sub: 0.5.0 청약 내역조회 결과 (CsmsSubscribeLookup) / endDate: 0.10.0 계약종료일
     IsCsmsTab() {
         t := ""
         try t := WinGetTitle("ahk_id " targetHwnd)
@@ -12791,6 +13823,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         ; 둘째 줄 종류 낱말 = 결과가 나온 조회의 연락처 종류 (콤보 값을 몰랐으면 번호가 보인 곳 - 오른쪽 묶음이면 계약자)
         out.kind := (mode != "") ? mode : (w.res.groupHit ? "계약자" : "실사용자")
         out.name := w.res.name, out.birth := w.res.birth, out.addr := w.addrOk ? w.res.addr : ""
+        out.endDate := w.addrOk ? w.res.endDate : ""   ; 0.10.0 계약종료일 - 주소와 같은 계약이라 주소를 믿을 수 없으면(앞 고객 계약 목록일 수 있음) 함께 빈 값
         ; 0.0.1: 오른쪽 '휴대폰번호' 묶음 번호 (보이는 그대로 - 호출부가 숫자만 CurrentCsmsPhone에)
         ;  - 점검 gap-1 (2026-11-02 개발 결정): 그 묶음이 이 고객 것이 확실한 길에서만 넣음 - 그 밖은 빈 값
         ;    · 묶음 번호가 조회한 번호와 같아 결과가 남 (groupHit - 계약자 조회, 연락처 종류를 몰라도 번호가 같으면 이 고객)
@@ -12799,7 +13832,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         phoneSure := (w.res.groupHit || out.again)
         out.phone := (phoneSure && pickPhoneOk) ? w.res.custPhone : ""
         if (sel.nameOnly)   ; 0.5.0 C: 아래 줄을 못 고름 (사용자 '이름만 넣고 안내') - 이름·생년월일만, 주소·휴대폰번호는 빈 값 (위 고객 것을 넣지 않음)
-            out.addr := "", out.phone := "", out.pickNote := sel.note
+            out.addr := "", out.phone := "", out.endDate := "", out.pickNote := sel.note   ; (0.10.0: 계약종료일도 주소처럼 빈 값)
         else if (sel.picked && !w.addrOk)   ; 점검 r50-n2·d1: 골랐는데 주소를 믿을 수 없음 (같은 꼴 안내)
             out.pickNote := "아래 고객 주소 못 읽음 - 직접 확인"
         if (!preAddrOk)   ; 점검 csms-1: 한도 안에 계약 목록이 조회 전과 달라지지 않음 -> 앞 고객 주소를 넣지 않게 빈 값 (고른 뒤 안 바뀜은 CsmsPickRow 로그)
@@ -12809,6 +13842,8 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         Log("F1   CSMS 결과 있음 (" out.kind " 조회 · 고객 줄 " w.res.custRowN "개 · 이름 " StrLen(out.name) "자 · 생년월일 " StrLen(out.birth) "자 · 주소 " StrLen(out.addr) "자"
             . " · 휴대폰 " StrLen(out.phone) "자(묶음 " w.res.custPhoneGrpN "개 · 번호 " w.res.custPhoneNumN "가지"
             . (!phoneSure ? " - 앞 고객 것일 수 있어 안 넣음" : !pickPhoneOk ? " - 고른 뒤 묶음 안 바뀜 (빈 값)" : (w.res.custPhoneNumN >= 2) ? " - 빈 값" : "") ")"
+            . " · 종료일 " StrLen(out.endDate) "자"   ; 0.10.0 계약종료일 (글자 수만 - 날짜는 남기지 않음)
+            . ((w.res.endHdrN >= 2) ? " · 종료일 머리글 " w.res.endHdrN "개 - 빈 값" : "")   ; 재점검 ed-1 (애매 - 개수만)
             . ((w.addrOk && w.res.addrDelSkip) ? " · 주소 해지·만기 " w.res.addrDelSkip "줄 건너뜀" : "")   ; 0.2.0 (사용자 2026-11-04) - 개수만
             . (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "") ")")   ; 점검 fix-5 꼬리 (고정 낱말)
         if (w.addrOk && w.res.addrAllDel)   ; 0.2.0 개발 결정: 고를 계약이 모두 해지·만기 -> 지금처럼 맨 위 계약 주소 (HUD 표시용이라 멈추지 않음)
@@ -13181,6 +14216,7 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
     ;    바로 받아 계약자 결과가 그려지기 전에 실사용자로 넘어감 (F1 점검 csms1과 같은 원인) / 사용자: 보통 1초 안에 끝남, 기다림은 0.5초 정도로
     ;  - 7.8.0 점검 gap1 (사용자 2026-11-02 '그 경우는 1초'): 조회 전 화면이 이미 '결과 없음'이면(실사용자 다시 조회는 늘 이 경우) 1초 x 대기배율
     ;    (새 결과가 그려질 때까지 옛 '조회결과가 없습니다'가 그대로 보여 0.5초면 그 뒤에 그려지는 결과를 놓침 - 예전 1.5초)
+    ;  - 업무 PC 로그 2026-11-10 (v0.9.0): 실사용자 다시 조회 결과 있음 156·937·1203ms · 계약자 결과 있음 156~1609ms(12번) -> 실사용자 1초를 0.5초로 줄이지 않음 (사용자 물음 "0.5초로 줄여도 될까?"에 답)
     ;  - hold(1.5초)는 계약 목록 '계약 없음' 확인에만 그대로 씀 (주소)
     known := (IsObject(pre) && pre.ok && IsObject(preSig))
     wasNone := (!known || pre.none)
@@ -14962,7 +15998,7 @@ ShowRecommendMenu() {
             { key: "F2", text: "[F2]  2번 추천 상담유형 선택", fontOpt: "s10 bold", action: (*) => ProcessRecommendSelect(2) },
             { key: "F3", text: "[F3]  3번 추천 상담유형 선택", fontOpt: "s10 bold", action: (*) => ProcessRecommendSelect(3) },
             { key: "F4", text: "[F4]  선택안함 (무상 ➔ 처리내용 직행)", fontOpt: "s10 bold", color: "FFD54F", stepY: 32, action: (*) => ProcessRecommendSelect(4) },
-            { text: "선택 시: (유형체크) ➔ 무상선택 ➔ 처리내용 포커스 ➔ 이력셋(F4) 실행", fontOpt: "s9 norm", color: "81C784", align: "Center", stepY: 22 }
+            { text: KeyText("선택 시: (유형체크) ➔ 무상선택 ➔ 처리내용 포커스 ➔ 이력셋(F4) 실행"), fontOpt: "s9 norm", color: "81C784", align: "Center", stepY: 22 }
         ]
     })
     StartRecMenuAutoClose()   ; 7.3.0: 추천 창이 닫히면 메뉴도 저절로 닫음
@@ -15747,7 +16783,7 @@ F3Finish(st, out) {
     }
     ;@실사용 빼기 시작 - 실사용판(2026-11-02): '확인 안 됨' 기록(오류 파일)만 뺌 - 끝 안내 툴팁은 아래 그대로
     for rec in st.recs   ; '확인 안 됨'(처리결과 저장·보내기 발송·붙여넣기 -1)은 멈춤이 아니지만 칸 상태를 오류 파일에 남김 (c155 - WARN은 끝까지 감)
-        StopRecord(rec.why, { kind: "WARN", step: rec.stage, done: rec.done
+        StopRecord(rec.why, { kind: "WARN", step: rec.stage, done: KeyText(rec.done)   ; (0.10.0 점검 txt-6: 이미 끝난 일의 키 이름)
             , facts: OptGet(rec, "facts", 0), els: IsObject(rec.hint) ? { hwnd: GetTargetChromeHwnd(), cts: rec.hint.types, want: OptGet(rec.hint, "want", 0) } : 0 })
     ;@실사용 빼기 끝
     TipBg.shown := ""   ; 0.6.0 점검 C8: 작업 끝이 진행 안내 자리에 옛 결과를 한 번 그리지 않게 (곧 아래 끝 안내가 덮음 - HUD 높이가 커졌다 주는 일 막기)

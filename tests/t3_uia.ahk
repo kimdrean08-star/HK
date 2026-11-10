@@ -1048,6 +1048,88 @@ Check("CD-7 해지·만기 없는 화면 -> 두 값 0 + 서명은 그대로 (계
 Check("CD-8 결정 읽기에 두 값은 숫자로", FlowScan.kept.res.addrDelSkip == 0 && FlowScan.kept.res.addrAllDel == 0)
 
 ; ==========================================================
+; 0.10.0 (사용자 2026-11-10 '생년월일·사업자번호 자리에 계약종료일' · '주소와 같은 계약'): ScanCsmsResult endDate = '계약종료일' 열 칸 (주소를 고른 계약과 같은 규칙)
+;  가짜 화면: DelScreen과 같음 + '계약종료일' 머리글(x hx, y 662 - 업무 PC 실측 2026-11-10 11:17: 머리글 둘째 줄 100x21) · 줄마다 그 열 칸 (rows: [번호, 주소, 종료일])
+; ==========================================================
+EndScreen(cons, grp := "휴대폰번호 010-1111-2222", hx := 250, withHdr := true) {
+    a := CsmsScreen({ group: grp, noContract: true }), y := 700
+    if (withHdr)
+        a.Push(HC("계약종료일", hx, 662, 100))
+    for c in cons {
+        h := 20 * c.rows.Length
+        a.Push(c.del ? DelNo(c.no, y, h) : DC(c.no, 50, y, 150, h))
+        for r in c.rows {
+            a.Push(DC(r[1], 400, y, 120), DC(r[2], 640, y, 260), DC(r[3], hx, y, 100))
+            y += 20
+        }
+    }
+    return a
+}
+EdTwo := [{ no: "25000001", del: false, rows: [["010-9999-0000", "서울 A동", "2027-03-31"], ["", "서울 A동", ""]] }
+    , { no: "25000002", del: false, rows: [["010-8888-0000", "부산 B동", "2028-01-31"], ["", "부산 B동", ""]] }]
+NextScan := FS(EndScreen(EdTwo))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-1 계약자: 맨 위 계약 블록의 계약종료일 (주소와 같은 계약) · 보이는 그대로", c.found && c.groupHit && c.endDate == "2027-03-31" && c.addr == "서울 A동", c.endDate " / " c.addr)
+s := JoinL(FlowScan.StopFacts())
+Check("ED-1b 결정 읽기: 날짜는 글자 수만 (해석 줄에 날짜 없음 · 허용 목록 없음)", FlowScan.kept.res.endDate._len == 10 && !InStr(s, "2027") && InStr(s, "endDate (10자)") && !FlowScan.FactsAllow.Has("ScanCsmsResult"), s)
+NextScan := FS(EndScreen([{ no: "25000001", del: true, rows: [["010-9999-0000", "서울 X동", "2026-01-31"]] }, EdTwo[2]]))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-2 계약자: 맨 위 계약이 해지·만기 -> 건너뛴 다음 계약의 날짜 (주소와 같음 · 건너뜀 1)", c.endDate == "2028-01-31" && c.addr == "부산 B동" && c.addrDelSkip == 1, c.endDate " / " c.addr " / " c.addrDelSkip)
+grpU := "휴대폰번호 010-5555-6666"
+NextScan := FS(EndScreen([EdTwo[1], { no: "25000002", del: false, rows: [["010-7777-0000", "부산 B동", "2028-01-31"], ["010-1111-2222", "부산 C동", ""]] }], grpU))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("ED-3 실사용자: 번호가 맞는 계약(둘째)의 날짜 - 번호 줄 날짜 칸이 비면 그 계약의 맨 위 날짜 (맨 위 계약 날짜 아님)", c.found && c.contractHit && c.endDate == "2028-01-31" && c.addr == "부산 C동", c.endDate " / " c.addr)
+NextScan := FS(EndScreen([EdTwo[1], { no: "25000002", del: false, rows: [["010-7777-0000", "부산 B동", "2028-01-31"], ["010-1111-2222", "부산 C동", "2029-12-31"]] }], grpU))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("ED-3b 실사용자: 번호가 맞은 줄에 날짜가 있으면 그 줄 날짜 (주소와 같은 규칙)", c.endDate == "2029-12-31" && c.addr == "부산 C동", c.endDate " / " c.addr)
+NextScan := FS(EndScreen([{ no: "25000001", del: true, rows: [["010-1111-2222", "서울 X동", "2026-01-31"]] }
+    , { no: "25000002", del: false, rows: [["010-1111-2222", "부산 B동", "2028-01-31"], ["", "부산 B동", ""]] }], grpU))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
+Check("ED-3c 실사용자: 번호가 맞는 맨 위 계약이 해지·만기 -> 번호가 맞는 다음 계약 날짜 (주소와 같음)", c.endDate == "2028-01-31" && c.addr == "부산 B동" && c.addrDelSkip == 1, c.endDate " / " c.addr)
+NextScan := FS(EndScreen(EdTwo, , 1100, false))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-4 '계약종료일' 머리글 없음 -> 빈 값 (주소는 그대로)", c.found && c.endDate == "" && c.addr == "서울 A동", c.endDate " / " c.addr)
+NextScan := FS(EndScreen(EdTwo, , 1100))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-5 가로 스크롤로 열 자리(x)가 바뀌어도 머리글 글자로 찾음", c.endDate == "2027-03-31", c.endDate)
+NextScan := FS(EndScreen(EdTwo))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("ED-6 Shift+F1 CSMS 읽기(anyRow·번호로 못 가림 rowOnly) -> 맨 위 계약 날짜 (주소와 같음)", c.found && c.rowOnly && c.endDate == "2027-03-31" && c.addr == "서울 A동", c.endDate)
+NextScan := FS(EndScreen(EdTwo, grpU))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-7 결과 아님 -> 빈 값", !c.found && c.endDate == "", c.endDate)
+NextScan := FS(EndScreen([{ no: "25000001", del: false, rows: [["", "서울 A동", " 2027-03-31 "], ["", "", ""]] }]))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-8 앞뒤 빈칸은 지움 (머리글이 오류 파일 이름표 목록에 있는지는 t1_labels)", c.endDate == "2027-03-31", "[" c.endDate "]")
+; 재점검 ed-1 (2026-11-10 - 보수적): 열은 계약 목록 머리글 줄('계약번호' 머리글과 세로로 겹침)의 '계약종료일'만 / 그 줄에 자리가 다른 같은 이름 머리글이 2개 이상이면 빈 값
+a := EndScreen(EdTwo)
+a.Push(HC("계약종료일", 1100, 662, 100), DC("2099-12-31", 1100, 700, 100))
+NextScan := FS(a)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-9 계약 목록 머리글 줄에 '계약종료일'이 둘(자리 다름) -> 애매 -> 빈 값 (어느 쪽도 고르지 않음) · 머리글 수 2", c.found && c.endDate == "" && c.endHdrN == 2 && c.addr == "서울 A동", c.endDate " / " c.endHdrN)
+a := EndScreen(EdTwo)
+a.Push(HC("계약종료일", 250, 662, 100))
+NextScan := FS(a)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-9b 같은 자리 머리글을 두 번 읽음 -> 하나로 셈 -> 날짜 그대로", c.endDate == "2027-03-31" && c.endHdrN == 1, c.endDate " / " c.endHdrN)
+a := EndScreen(EdTwo, , 1100, false)
+a.Push(HC("계약종료일", 1100, 800, 100), DC("2099-12-31", 1100, 830, 100))   ; 계약 목록 아래 다른 표의 같은 이름 열
+NextScan := FS(a)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-10 계약 목록 아래 다른 표의 '계약종료일' 열은 쓰지 않음 (머리글 0 · 칸 0 · 빈 값)", c.found && c.endDate == "" && c.endHdrN == 0 && c.endCellN == 0, c.endDate " / " c.endHdrN " / " c.endCellN)
+b := []
+for el in EndScreen(EdTwo)
+    if !(el.Name == "계약번호")
+        b.Push(el)
+NextScan := FS(b)
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-11 '계약번호' 머리글을 못 찾음 -> 어느 표인지 몰라 날짜 빈 값 (주소는 지금처럼 맨 위 주소 칸)", c.found && c.endDate == "" && c.endHdrN == 0 && c.addr == "서울 A동", c.endDate " / " c.addr)
+NextScan := FS(EndScreen([{ no: "25000001", del: true, rows: [["", "서울 X동", "2026-01-31"]] }, { no: "25000002", del: true, rows: [["", "부산 B동", "2026-06-30"], ["", "", ""]] }]))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("ED-12 보이는 계약이 모두 해지·만기 -> 주소처럼 맨 위 계약 날짜 (addrAllDel)", c.endDate == "2026-01-31" && c.addr == "서울 X동" && c.addrAllDel, c.endDate " / " c.addr)
+FlowScan.kept := 0
+
+; ==========================================================
 ; 0.2.0 (사용자 2026-11-04) CSMS 고객 계약 목록 읽기 CsmsContractPick + FlowScan.ScanCsmsContracts
 ;  - 업무 PC 실측 좌표(창 기준)를 그대로: '고객 계약 목록' 글 @68 / '(총 N건)' 낱글자 @217~253 (그 사이 @139 10자리 숫자 글)
 ;    머리글 '계약번호' @67,652 100x42 · '제품군' @167 · '모델명' @267 / 계약번호 칸 100x76(두 줄) · 해지·만기 100x38(한 줄) / 줄 38px

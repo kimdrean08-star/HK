@@ -8,8 +8,10 @@ $names = 'IniTextEncode', 'IniTextDecode', 'IniFieldsPack', 'IniFieldsUnpack', '
          'SettingsSrc', 'SettingsCurrent', 'SettingsSecInfo', 'SettingsSaved', 'SettingsIniKey', 'SettingsIniSection', 'SettingsDecText', 'SettingsOptAdv', 'SettingsOptionText', 'SettingsDefault',
          'ProductRowsParse', 'SymptomRowsParse', 'HistoryRowsParse', 'SendTextParse', 'SettingsMoveOldIni',
          'SettingsPlan', 'SettingsRowsPairs', 'SettingsSendNorm', 'OptSameAsDef', 'OptOutText', 'SettingsWrite', 'SettingsOpDone', 'SettingsHas',
-         'SettingsCheck', 'SettingsOptTab', 'SettingsOptName', 'SettingsWinPos', 'SettingsSig', 'SettingsTabName', 'HudSnapPct', 'class:SetWin',
+         'SettingsCheck', 'SettingsOptTab', 'SettingsOptName', 'SettingsKeySpec', 'SettingsKeyShow', 'SettingsKeyCollect', 'SettingsKeyModTexts', 'SettingsKeyBaseTexts', 'SettingsKeyPopSet', 'SettingsSetOpt', 'RecallPasteText',   # (0.10.0 단축키 탭)
+         'SettingsWinPos', 'SettingsSig', 'SettingsTabName', 'HudSnapPct', 'class:SetWin',
          'SettingsLvKey', 'SettingsCountText', 'SettingsRowBlank', 'SettingsErrLine', 'SettingsAlphaText', 'class:UiCol'   # 0.6.0 UI/UX S2·S4·S1·S9 순수 함수
+$names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (Tip·멈춤 도우미·옵션이 KeyText 등을 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out
 if ($LASTEXITCODE -ne 0) { exit 1 }
 # 0.6.0 확인 점검 z60-f2: 창이 있어야 하는 설정 창 갈래(다시 등록·확인창·닫기·표 선택·시작 등록 안내·HUD 끌어 놓음)를 실제 블록으로 -> t12m_blocks.ahk

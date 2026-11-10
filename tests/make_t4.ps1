@@ -11,8 +11,8 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'class:ConfigFile', 'IniTextEncode', '
          'ApplyOptions', 'ApplyTemplateVars', 'GetTemplate', 'ToIndex', 'GetProductInfo',
          'ProductCellLooksWrong', 'SymptomMenuInfoRows', 'FitOneLine', 'SelectSymptom', 'SymptomMenuCancel',
          'StopWorkPaste', 'WaitWorkFocus', 'ChromeEditFocused', 'NotepadBodyFocused', 'WaitSelectKeysUp',
-         'ResetSessionVariables', 'VarPick', 'ShowHistoryMenu', 'BindAction',   # 7.3.0 생년월일 변수 (변수삭제·VarPick birth / 7.6.0: '생년월일' 줄은 물결 키 메뉴, F4 팝업은 이력셋만)
-         'class:UiCol', 'HudRows', 'HudVal', 'OneLineText', 'HudAnyVal', 'HudPhone', 'HudCellsJoin', 'HudNamesDiffer', 'HudNamesSame', 'HudBirthView', 'HudEmptyGray', 'HudDims', 'HudTotalH', 'HudStatusH', 'HudRowUnits', 'HudFlow', 'HudSplitText', 'HudCellRects', 'HudWrapLogText',   # 0.0.1 색 조각 (순수 함수) / 7.6.0 HUD 3줄 글 (화면 없이 - HudLayout·HudTextH·HudSetClientSize는 창이 있어야 해 빼고 문법 검사만) / H3 값 있음·H6 전화번호 모양
+         'ResetSessionVariables', 'VarPick', 'ShowHistoryMenu', 'BindAction', 'PasteHistoryTemplateKey', 'RecallPasteText',   # 7.3.0 생년월일 변수 (변수삭제·VarPick birth / 7.6.0: '생년월일' 줄은 물결 키 메뉴, F4 팝업은 이력셋만)
+         'class:UiCol', 'HudRows', 'HudVal', 'OneLineText', 'HudAnyVal', 'HudPhone', 'HudCellsJoin', 'HudNamesDiffer', 'HudPhonesDiffer', 'HudPhoneShow', 'HudNamesSame', 'HudBirthView', 'HudEmptyGray', 'HudDims', 'HudTotalH', 'HudStatusH', 'HudRowUnits', 'HudFlow', 'HudSplitText', 'HudCellRects', 'HudWrapLogText',   # 0.0.1 색 조각 (순수 함수) / 7.6.0 HUD 3줄 글 (화면 없이 - HudLayout·HudTextH·HudSetClientSize는 창이 있어야 해 빼고 문법 검사만) / H3 값 있음·H6 전화번호 모양
          'ShowTildeMenu', 'TildeMenuItems', 'TildeMenuRows', 'SessionVarText', 'SessionVarLabel',   # 7.6.0 물결 키 메뉴
          'class:KeyQ', 'KeyQueueText', 'KeyQueueHeld', 'KeyQueueHeldTick',   # 7.7.0 선입력: HudRows '선입력' 줄·WaitSelectKeysUp이 봄 (선입력 자체 시험은 t10_keyq) / 0.0.1 WaitSelectKeysUp 한도 넘김 'q'
          'HudPosOnScreen',               # 7.7.2 HUD 자리가 화면 안인지 (MonitorFromPoint - 이 PC 모니터로 읽기만)
@@ -20,6 +20,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'class:ConfigFile', 'IniTextEncode', '
          'HudSavedAlphaValue', 'HudAlphaPick', 'HudLoadLook', 'HudMonitorWorkArea', 'ActiveWorkWin', 'class:SetWin',   # 0.1.0 HUD 모양 값 (0.6.0: 작은 HUD 설정 창을 뺌 - 통합 설정 창 시험은 t12 / SetWin은 HudEdgeCan이 봄)
          'HudSavedNum', 'HudSnapPct', 'HudGrowInside', 'HudMaxPct', 'HudPressEdge', 'HudEdgeZone', 'HudEdgeAt', 'HudEdgeCan', 'HudEdgePct', 'HudEdgeLeftX', 'HudEdgeLeftAvail', 'HudEdgeDone', 'HudScreenMaxPct', 'HudApplySize', 'HudApplyClickThrough',   #  (가짜 창 객체로 - t4 10-2절)
          'ShowSendOptionMenu', 'SendPayLine'    # 0.6.0 점검 v60-l7: F3 팝업 '포함 문구' 줄 (0.8.0: 판 확인 HKLibFixFile은 뺌 - 한 파일)
+$names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (Tip·멈춤 도우미·옵션이 KeyText 등을 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 [IO.File]::AppendAllText($out, "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'status_fake.ahk')), [Text.UTF8Encoding]::new($false))   # 0.6.0 상태 줄 그리기 가짜

@@ -16,7 +16,7 @@ ErrOut(e, mode) {
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := "", MacroStartTick := 0
 global RecommendWatchActive := false, F2RecMenuPending := false, RecommendWaitSec := 20
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := false
-global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentBirthDate := ""   ; (0.0.1 계약자 전화번호 / 0.4.0 HUD CSMS 줄 생년월일)
+global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentBirthDate := "", CurrentContractEnd := ""   ; (0.0.1 계약자 전화번호 / 0.4.0 HUD CSMS 줄 생년월일 -> 0.10.0 계약종료일)
 global LogLines := [], TipLines := [], HudN := 0, HudSeen := [], Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
 global LogHook := 0, GlobalHooks := Map()
 global PressAt := 0   ; 7.7.1 같은 키 짧게 두 번 시험: 다음 누름의 '누른 때' (0이면 A_TickCount)
@@ -63,7 +63,7 @@ ProcessFirstChromeData() => Act("F1 작업")
 ProcessStep3_Salesforce(mode := "") => Act((mode == "multi") ? "Shift+F2 작업" : "F2 작업")   ; (0.2.0: Shift+F2는 mode "multi")
 ShiftF1Read() => Act("Shift+F1 읽기")   ; 0.2.0 Shift+F1 (실제는 t5)
 ProcessStep4_SendMessage() => Act("F3 작업")
-ShowHistoryMenu() => Act("F4 이력셋")
+ShowHistoryMenu(recall := false) => Act(recall ? "Shift+F4 재통화" : "F4 이력셋")   ; (0.10.0 Shift+F4 재통화 이력셋)
 ; 0.6.0 (사용자 2026-11-06 Q5): 통합 설정 창이 앞이면 F키 입구(KeyGlobalAction·ShiftFKeyDown)가 작업하지 않고 툴팁만 - 가짜는 부른 수만 셈 (창 없음)
 ;  - SetFront(설정 창이 앞인 척)이면 Act("설정 창 앞 - 막음:키")를 남기고 true -> 작업이 불리지 않는지 Calls로 확인
 global SetCloseCalls := 0, SetFront := false
@@ -90,9 +90,9 @@ StopStalePhoneRecheck() => Act("재확인 취소")
 StopRegGuide(msg := "") => Act("창 등록 안내 끔")
 
 ; 팝업 열기 흉내 (실제 Show 대신 - 창 없음): keys = Map(키, 동작 함수)
-OpenPopup(id, keys := 0) {
+OpenPopup(id, keys := 0, recall := false) {   ; (셋째 점검 sf-1: recall = Shift+F4 재통화 팝업 - PopupManager.Recall)
     PopupManager.ActiveId := id, PopupManager.ActiveGui := "가짜창"
-    PopupManager.KeyMap := IsObject(keys) ? keys : Map(), PopupManager.HeldKeys := Map(), PopupManager.OnCancel := ""
+    PopupManager.KeyMap := IsObject(keys) ? keys : Map(), PopupManager.HeldKeys := Map(), PopupManager.OnCancel := "", PopupManager.Recall := recall
 }
 Pick(name, k) => (*) => Act(name ":" k)          ; 팝업 줄 동작: 고른 것만 적음
 ; 0.0.1 다시 점검 key-3: 실제 VarPick·WaitSelectKeysUpAbsorb 블록이 부르는 것 (변수 지우기·붙여넣기·작업 시작은 가짜 - 창·클립보드 없음)
@@ -123,6 +123,7 @@ Reset() {
     IsMacroRunning := false, IsConfirming := false, MacroName := "", RecommendWatchActive := false, F2RecMenuPending := false
     LogLines := [], TipLines := [], HudN := 0, HudSeen := [], Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
     LogHook := 0, GlobalHooks := Map()
+    KeysSet(KeysDefaultBind())   ; 0.10.0 단축키 표를 기본값으로 (20절이 바꿈)
 }
 LastLog() => LogLines.Length ? LogLines[LogLines.Length] : ""
 KeyLogs() {                                      ; 'KEY' 줄만 ' / '로 이음
@@ -422,7 +423,7 @@ Reset()
 KeyQ.held["F5"] := "q", KeyQ.held["F6"] := "d", KeyQ.held["F12"] := "q"
 Check("KeyHeldQ: 'q' 누름·뗌 단축키 이름 -> 참 / 'd'·없는 키 -> 거짓", KeyHeldQ("$F5") KeyHeldQ("$F5 up") KeyHeldQ("*F12") KeyHeldQ("$F6") KeyHeldQ("$F7") KeyHeldQ("F12"), "111001")
 srcK := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
-pq := InStr(srcK, "`n#HotIf KeyHeldQIdle()`n"), pu := InStr(srcK, "`n#HotIf KeyHeldQ()`n"), pp := InStr(srcK, "`n#HotIf PopupManager.IsOpen`n")
+pq := InStr(srcK, "`n#HotIf KeyHeldQIdle()`n"), pu := InStr(srcK, "`n#HotIf KeyHeldQ()`n"), pp := InStr(srcK, "`n#HotIf KeyFixedPopup()")   ; (0.10.0 점검 key-1: 예전 #HotIf PopupManager.IsOpen)
 Check("  누름 묶음 #HotIf KeyHeldQIdle(): $F5~$F7·$F9~$F11 버림 (F8 없음) / 뗌 묶음 #HotIf KeyHeldQ(): F5 KeyQueueUp·F6~F11 PopupFKey(pend도 지움) / 둘 다 팝업 단축키보다 먼저"
     , (pq && pu && pp && pq < pp && pu < pp && InStr(srcK, "#HotIf KeyHeldQIdle()`n$F5::`n$F6::`n$F7::`n$F9::`n$F10::`n$F11:: return`n#HotIf KeyHeldQ()`n$F5 up:: KeyQueueUp(A_ThisHotkey)`n$F6 up::`n$F7 up::`n$F9 up::`n$F10 up::`n$F11 up:: PopupFKey(`"`", false, true)`n#HotIf")
     && RegExMatch(srcK, "(?m)^\*F6 up::\s*$") && InStr(srcK, "*F12 up:: KeyQueueUp(A_ThisHotkey)")) ? 1 : 0, 1)   ; (*F6 up도 KeyQueueUp만 함 - 뗌 묶음이 먼저 받아도 같은 일)
@@ -453,9 +454,13 @@ Check("  팝업 $F6(PopupFKey) 실제로 부름 -> 'q' 자동 반복은 고르�
 KeysDown["F6"] := false
 PopupManager.Close()
 Check("  작업이 끝나고 팝업도 닫힘 + 'q' -> 누름 묶음 켜짐 / 'q' 아님 -> 꺼짐", KeyHeldQIdle("$F6") KeyHeldQIdle("$F7"), "10")
-Check("  전역 $F12 작업 밖·팝업 $F12: 'q'면 새로고침·선택 안 함 (작업 중 비상 중지 갈래 뒤)"
-    , (RegExMatch(srcK, "s)EmergencyStopMacro\(`"F12`"\).*?if KeyHeldQ\(`"F12`"\)\s+return\s+KeyQueueCancel\(`"F12`", false\)")
-    && RegExMatch(srcK, "s)EmergencyStopMacro\(`"F12\(팝업 열림\)`"\).*?if KeyHeldQ\(`"F12`"\).*?return\s+KeyQueueCancel\(`"F12`"\)")) ? 1 : 0, 1)
+Check("  다시 불러오기 키(기본 F12) 작업 밖·팝업 쪽: 'q'면 새로고침·선택 안 함 (작업 중 비상 중지 갈래 뒤 - 0.10.0 ReloadKeyDown·ReloadPopupKeyDown)"
+    , (RegExMatch(srcK, "s)\nReloadKeyDown\(k\) \{.*?EmergencyStopMacro\(lab\).*?if KeyHeldQ\(k\)\s+return\s+KeyQueueCancel\(lab, false\)")
+    && RegExMatch(srcK, "s)\nReloadPopupKeyDown\(k\) \{.*?EmergencyStopMacro\(KeyLabel\(k\) `"\(팝업 열림\)`"\).*?if KeyHeldQ\(k\).*?return\s+KeyQueueCancel\(KeyLabel\(k\)\)")) ? 1 : 0, 1)
+OpenPopup("history", Map("F12", Pick("이력셋", "F12"))), KeyQ.held["F12"] := "q"
+ReloadPopupKeyDown("F12")
+Check("  (실제) 팝업 열림 + F12 'q' -> 12번을 고르지 않음", CallsText() "|" (PopupManager.IsOpen ? 1 : 0), "|1")
+PopupManager.Close(), KeyQ.held.Delete("F12")
 ; 0.0.1 점검 key-2: 팝업에서 고른 작업이 끝났는데 그 키를 아직 누르고 있으면 'q' (증상·발송·추천처럼 WaitSelectKeysUp을 거치지 않는 작업)
 Reset()
 OpenPopup("symptom", Map("F8", Pick("증상", "F8")))
@@ -697,30 +702,56 @@ Body(head) {   ; 원본에서 head 줄부터 다음 줄 맨 앞 '}'까지
     return SubStr(src, p, q - p)
 }
 Check("작업 중 F키 #HotIf = KeyQueueCapturing()", InStr(src, "`n#HotIf KeyQueueCapturing()`n*F1::`n") > 0, 1)
-Check("*F1~*F11(F8 포함 - 점검 hk4)이 KeyQueueStar (수식키 확인) / *F12만 흡수", InStr(src, "`n*F10::`n*F11:: KeyQueueStar(A_ThisHotkey)") > 0 && InStr(src, "`n*F7::`n*F8::`n*F9::`n") > 0 && InStr(src, "`n*F12:: return`n*F1 up::") > 0, 1)
+Check("*F1~*F12(F8 포함 - 점검 hk4)이 KeyQueueStar (수식키 확인) / 0.10.0: *F12도 KeyQueueStar - 역할 없는 키는 흡수만 (KeyQueueRole)", InStr(src, "`n*F10::`n*F11::`n*F12:: KeyQueueStar(A_ThisHotkey)") > 0 && InStr(src, "`n*F7::`n*F8::`n*F9::`n") > 0 && InStr(Body("KeyQueueStar(hk) {"), "if !KeyQueueRole(k)") > 0, 1)
+Reset(), IsMacroRunning := true
+KeyQueueStar("*F12")
+Check("  기본값 *F12 (다시 불러오기 키) -> 담지 않음·기록·'q' 없음 (0.9.0 '*F12:: return'과 같음)", KeyQ.list.Length "|" KeyQ.held.Count "|" KeyLogs(), "0|0|")
+IsMacroRunning := false
+; 0.10.0: 기본 단축키 표의 등록 계획 = 0.9.0 고정 라벨 (이름·조건·할 일·스레드·일시정지 예외)
+DefPlanSig() {
+    s := ""
+    Loop 12   ; (셋째 점검 sf-1: 재통화 팝업 Shift+번호 키 - 0.9.0에 없음, 재통화 팝업이 떠 있을 때만 받음)
+        s .= "$+F" A_Index "|recall|recallpop||T1 S0`n$+F" A_Index " up|pendup|poprel||T1 S0`n"
+    s .= "$+Esc|recall|stoppop||T1 S0`n"
+    for e in [["$F1", "", "job", "J1", "T2 S0"], ["$F1 up", "", "up", "", "T1 S0"], ["$F2", "", "job", "J2", "T2 S0"], ["$F2 up", "", "up", "", "T1 S0"]
+            , ["$F3", "", "job", "J3", "T2 S0"], ["$F3 up", "", "up", "", "T1 S0"], ["$F4", "", "job", "J4", "T2 S0"], ["$F4 up", "", "up", "", "T1 S0"]
+            , ["$+F1", "", "shift", "SF1", "T2 S0"], ["$+F1 up", "", "up", "", "T1 S0"], ["$+F2", "", "shift", "SF2", "T2 S0"], ["$+F2 up", "", "up", "", "T1 S0"], ["$+F4", "", "shift", "SF4", "T2 S0"], ["$+F4 up", "", "up", "", "T1 S0"]
+            , ["$!q", "", "reg", "", "T1 S0"], ["$SC029", "nosetwin", "tilde", "", "T1 S0"], ["$F7", "hud", "hud", "", "T1 S0"]
+            , ["$F8", "", "pause", "", "T2 S"], ["$F8 up", "", "up", "", "T1 S0"]
+            , ["$F12", "", "reload", "", "T1 S"], ["$F12", "popup", "reloadpop", "", "T1 S0"], ["$F12 up", "popup", "up", "", "T1 S0"], ["$F12 up", "", "reloadup", "", "T1 S0"]
+            , ["~*Esc", "", "stop", "", "T1 S"], ["Esc", "popup", "stoppop", "", "T1 S0"]]
+        s .= e[1] "|" e[2] "|" e[3] "|" e[4] "|" e[5] "`n"
+    return s
+}
+Check("0.10.0 기본 등록 계획 = 0.9.0 고정 단축키 ($F1~$F4 T2·뗌 / $+F1·$+F2 T2·뗌 / !q / $SC029 설정 창 앞 아님 / $F7 HUD 평소 / $F8 S T2·뗌 / $F12 S·팝업·뗌 2 / ~*Esc S·팝업 Esc) + 0.10.0 새것: $+F4 재통화·뗌 / 재통화 팝업 $+F1~$+F12·뗌·$+Esc", KeysPlanSig(KeysPlan(KeysDefaultBind())), DefPlanSig())
+Check("  0.9.0 고정 라벨이 원본에서 빠짐 ($F1:: · $+F1:: · !q:: · $SC029:: · $F8:: · $F12:: · ~*Esc:: · 팝업 Esc:: · HudF7Idle)"
+    , (!RegExMatch(src, "m)^\$F[1-4]::") && !RegExMatch(src, "m)^\$\+F[12]( up)?::") && !RegExMatch(src, "m)^!q::") && !RegExMatch(src, "m)^\$SC029::") && !RegExMatch(src, "m)^\$F8( up)?::")
+       && !RegExMatch(src, "m)^\$F12( up)?::") && !RegExMatch(src, "m)^~\*Esc::") && !RegExMatch(src, "m)^Esc::") && !InStr(src, "HudF7Idle()")) ? 1 : 0, 1)
+Check("  남긴 고정 라벨: 팝업 $F5~$F11·누른 채 버림 묶음 (KeysPlan은 F5~F11을 등록하지 않음)", (InStr(src, "`n#HotIf KeyFixedPopup()") && InStr(src, "`n$F11:: PopupFKey(`"F11`")`n")) ? 1 : 0, 1)
+Check("  시작 때 [옵션]이 단축키를 못 등록했으면 기본 키로 (KeyTbl.reg가 비면 KeysApply(KeysDefaultBind()))", InStr(src, "if (!KeyTbl.reg.Length)`n    KeysApply(KeysDefaultBind())") > 0, 1)
 f2s := Body("ProcessStep3_Salesforce(mode := `"`") {")   ; (0.2.0: Shift+F2 mode 인자)
 Check("F2 진행 툴팁을 추천 창 확인 전에 (점검 hk2 - 사용자 2026-10-28 / 0.2.0 키 이름 F2·Shift+F2 / 0.6.0 C1: 확인은 ScanRecommendApply)", (InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") && InStr(f2s, "FlowScan.ScanRecommendApply(chkHwnd") > 0 && InStr(f2s, "Tip(`"🚀 [`" keyName `"] 상담 입력 중...`", 0)") < InStr(f2s, "FlowScan.ScanRecommendApply(chkHwnd") && InStr(f2s, "HideTip()") < InStr(f2s, "ShowRecommendMenu()")) ? 1 : 0, 1)
 Check("클립보드 못 되돌림 -> 남은 키 취소 (점검 q2)", InStr(Body("RestoreClipOrWarn(clipAll, clipText) {"), "KeyQueueCancel(`"클립보드 못 되돌림`", false)") > 0, 1)
 hge := Body("HandleGlobalError(thrown, mode) {")
 Check("전역 오류 -> errHold 켜고 우선순위 -1 타이머로 풂 (점검 q1)", (InStr(hge, "KeyQ.errHold := true") && InStr(hge, "SetTimer(KeyQueueErrHoldEnd, -50, -1)")) ? 1 : 0, 1)
 Check("*F1 up~*F12 up -> KeyQueueUp", InStr(src, "`n*F11 up::`n*F12 up:: KeyQueueUp(A_ThisHotkey)`n#HotIf") > 0, 1)
-Check("$F1 up~$F4 up·$F8 up·$F12 up·팝업 $F5 up·$F12 up -> KeyQueueUp", (InStr(src, "`n$F4 up::`n$F8 up:: KeyQueueUp(A_ThisHotkey)`n") && InStr(src, "`n$F12 up:: {`n    KeyQueueUp(`"F12`")") && InStr(src, "`n$F5 up:: KeyQueueUp(`"F5`")`n") && InStr(src, "`n$F12 up:: KeyQueueUp(`"F12`")`n")) ? 1 : 0, 1)
-Check("PopupFKey 뗌 -> KeyQueueUp / 누름 -> KeyDispatch", (InStr(Body("PopupFKey(k, checkUp := false, releaseUp := false) {"), "KeyQueueUp(key)") && InStr(Body("PopupFKey(k, checkUp := false, releaseUp := false) {"), "KeyDispatch(k)")) ? 1 : 0, 1)
-Check("$F1~$F4·팝업 $F5 = FKeyDown", InStr(src, "`n$F1::  FKeyDown(`"F1`")") && InStr(src, "`n$F4::  FKeyDown(`"F4`")") && InStr(src, "`n$F5:: FKeyDown(`"F5`")") ? 1 : 0, 1)
-Check("$F1~$F4는 같은 키 스레드 2개 (점검 cap1) - 바로 뒤에서 1로 되돌림", InStr(src, "`n#MaxThreadsPerHotkey 2`n$F1::  FKeyDown(`"F1`")`n$F2::  FKeyDown(`"F2`")`n$F3::  FKeyDown(`"F3`")`n$F4::  FKeyDown(`"F4`")`n#MaxThreadsPerHotkey 1`n") > 0, 1)
-Check("$F8도 같은 키 스레드 2개 - 블록 끝에서 1로", (InStr(src, "`n#MaxThreadsPerHotkey 2`n$F8:: {") && RegExMatch(src, "Tip\(`"ℹ️ 다시 가동`" \(HudOff [^\n]*\n\}\n#MaxThreadsPerHotkey 1\n")) ? 1 : 0, 1)
-Check("~*Esc -> KeyQueueCancel('Esc')", InStr(Body("~*Esc:: {"), "KeyQueueCancel(`"Esc`")") > 0, 1)
-f8 := Body("$F8:: {")
-Check("$F8 -> 일시정지 아닐 때 먼저 KeyQueueTake('F8') (사용자: F8도 다른 키처럼 담음) / 취소 안 함", (InStr(f8, "if (!A_IsSuspended && KeyQueueTake(`"F8`"))") && InStr(f8, "KeyQueueTake(`"F8`")") < InStr(f8, "Suspend(-1)") && !InStr(f8, "KeyQueueCancel(")) ? 1 : 0, 1)
-Check("$F8 팝업 [F8] -> KeyDispatch", InStr(f8, "KeyDispatch(`"F8`")") > 0, 1)
+Check("뗌: 작업 키·일시정지 키 뗌 = KeyQueueUp (KeysPlan up) / 다시 불러오기 키 뗌 = ReloadKeyUp·팝업 뗌 = KeyQueueUp / 남긴 팝업 $F5 up = KeyQueueUp", (InStr(src, "`n$F5 up:: KeyQueueUp(`"F5`")`n") && InStr(Body("ReloadKeyUp(k) {"), "KeyQueueUp(k)") && InStr(DefPlanSig(), "$F8 up||up||") && InStr(DefPlanSig(), "$F12 up|popup|up||") && InStr(DefPlanSig(), "$F12 up||reloadup||")) ? 1 : 0, 1)
+Check("PopupFKey 뗌 -> KeyQueueUp / 누름 -> KeyDispatch (0.10.0: 넷째 인자 hk)", (InStr(Body("PopupFKey(k, checkUp := false, releaseUp := false, hk := `"`") {"), "KeyQueueUp(key)") && InStr(Body("PopupFKey(k, checkUp := false, releaseUp := false, hk := `"`") {"), "KeyDispatch(k)")) ? 1 : 0, 1)
+Check("작업 키(기본 $F1~$F4)·팝업 $F5 = FKeyDown (KeyCb job)", (InStr(Body("KeyCb(e) {"), "case `"job`":       return (hk) => FKeyDown(k)") && InStr(src, "`n$F5:: FKeyDown(`"F5`")")) ? 1 : 0, 1)
+Check("작업 키는 같은 키 스레드 2개 (점검 cap1 - KeysPlan T2)", (InStr(DefPlanSig(), "$F1||job|J1|T2 S0") && InStr(DefPlanSig(), "$F4||job|J4|T2 S0")) ? 1 : 0, 1)
+Check("일시정지 키(기본 $F8)도 같은 키 스레드 2개 + 일시정지 예외(S)", InStr(DefPlanSig(), "$F8||pause||T2 S`n") > 0, 1)
+Check("비상 중지 키(~*Esc) -> KeyQueueCancel(키 이름 - 기본 Esc)", InStr(Body("StopKeyDown(k) {"), "KeyQueueCancel(lab)") > 0, 1)
+f8 := Body("PauseKeyDown(k) {")
+Check("일시정지 키 -> 일시정지 아닐 때 먼저 KeyQueueTake(k) (사용자: F8도 다른 키처럼 담음 - 팝업 번호 키일 때) / 취소 안 함", (InStr(f8, "if (!A_IsSuspended && role && KeyQueueTake(k))") && InStr(f8, "KeyQueueTake(k)") < InStr(f8, "Suspend(-1)") && !InStr(f8, "KeyQueueCancel(")) ? 1 : 0, 1)
+Check("일시정지 키 팝업 [F8] -> KeyDispatch", InStr(f8, "KeyDispatch(k)") > 0, 1)
 Check("전역 오류 -> 남은 키 취소 (툴팁 없음 - 점검 gap4)", InStr(Body("HandleGlobalError(thrown, mode) {"), "KeyQueueCancel(`"오류`", false)") > 0, 1)
 f3fin := Body("F3Finish(")
 Check("F3 끝 안내에 경고 -> 남은 키 취소 (툴팁 없음 - 점검 deq7)", (InStr(f3fin, "KeyQueueCancel(`"F3 끝 안내에 경고`", false)") && InStr(f3fin, "KeyQueueCancel(`"F3 끝 안내에 경고`", false)") < InStr(f3fin, "Tip(msg tail")) ? 1 : 0, 1)
 ; 점검 gap5: KeyQueueExpect가 글자 그대로 비교하는 작업 이름·결과 글이 원본에 그대로 있는지 (이름을 바꾸면 여기서 걸림)
 Check("작업 이름 'F2 상담입력 2부'·'상담결과 추천 선택' = 원본 BeginMacro", (InStr(src, "BeginMacro(`"F2 상담입력 2부`"") && InStr(src, "BeginMacro(`"상담결과 추천 선택`")")) ? 1 : 0, 1)
 Check("결과 글 '완료(증상 선택 팝업으로)'·'넘김 - 추천 창 없음(이력셋 팝업)'·'넘김 - 백그라운드 재확인(' = 원본", (InStr(src, "EndMacro(`"완료(증상 선택 팝업으로)`")") && InStr(src, "EndMacro(`"넘김 - 추천 창 없음(이력셋 팝업)`")") && InStr(src, "`"넘김 - 백그라운드 재확인(")) ? 1 : 0, 1)
-Check("$F12(새로고침) -> KeyQueueCancel('F12', false)", InStr(src, "KeyQueueCancel(`"F12`", false)") > 0, 1)
-Check("팝업 Esc·F12 -> 취소", InStr(Body("Esc:: {"), "KeyQueueCancel(`"Esc`")") && InStr(src, "`n    KeyQueueCancel(`"F12`")`n    PopupManager.HandleKey(`"F12`")") ? 1 : 0, 1)
+Check("다시 불러오기 키(새로고침) -> KeyQueueCancel(키 이름, false)", InStr(Body("ReloadKeyDown(k) {"), "KeyQueueCancel(lab, false)") > 0, 1)
+Check("팝업 비상 중지 키·다시 불러오기 키 -> 취소", InStr(Body("StopPopupKeyDown(k) {"), "KeyQueueCancel(KeyLabel(k))") && InStr(Body("ReloadPopupKeyDown(k) {"), "`n    KeyQueueCancel(KeyLabel(k))`n    PopupManager.HandleKey(k)") ? 1 : 0, 1)
 Check("비상 중지 -> 취소", InStr(Body("EmergencyStopMacro(cause := `"`") {"), "KeyQueueCancel(`"비상 중지`", false)") > 0, 1)
 ; (0.6.0 사용자 선택 2026-11-07: '설정 값 확인' 확인창(ShowConfigNotice)을 빼서 그 선입력 취소 시험도 뺌 - 확인창이 없으니 취소할 일 없음)
 Check("설정 확인창 함수 없음 (0.6.0 - 경고는 로그만)", (!InStr(src, "ShowConfigNotice() {") && !InStr(src, "KeyQueueCancel(`"설정 확인창`")")) ? 1 : 0, 1)
@@ -775,7 +806,7 @@ OpenPopup("history", Map())
 EscPopupHK()
 Check("  팝업 Esc: 작업 중이면 설정 창보다 비상 중지 먼저", CallsText() "|" (SetFront ? 1 : 0), "비상 중지:Esc(팝업 열림)|1")
 Reset(), SetFront := false, IsWaitingCall := false
-escG := Body("~*Esc:: {"), escP := Body("Esc:: {")
+escG := Body("StopKeyDown(k) {"), escP := Body("StopPopupKeyDown(k) {")   ; (0.10.0: 예전 ~*Esc·팝업 Esc 몸통)
 Check("  전역 ~*Esc: 설정 창이 앞이면 콜대기·재확인·창 등록 갈래 건너뜀 (비상 중지 다음 갈래)", (InStr(escG, "} else if SettingsWinFront() {") && InStr(escG, "} else if SettingsWinFront() {") < InStr(escG, "} else if (IsWaitingCall) {")) ? 1 : 0, 1)
 Check("  팝업 Esc: 비상 중지 다음 설정 창 닫기 (팝업 취소 전)", (InStr(escP, "if SettingsWinFront() {") && InStr(escP, "SettingsCancel()") < InStr(escP, "PopupManager.Cancel()") && InStr(escP, "EmergencyStopMacro") < InStr(escP, "SettingsWinFront()")) ? 1 : 0, 1)
 Reset()
@@ -874,16 +905,8 @@ Check("keyfix-1 거절 뒤 남은 dupBlock -> 다음 Shift+F2를 받을 때 풂 
 GlobalHooks := Map(), IsMacroRunning := false
 Reset(), PressAt := 0
 ; 원본 글: +F1·+F2는 #HotIf 없는 전역 (와일드카드 *F1보다 구체적인 단축키가 이김 - hook.cpp 확인, 실행 파일 주석) / 뗌 단축키 / 담는 코드 없음
-blk := "`n#MaxThreadsPerHotkey 2`n$+F1:: ShiftFKeyDown(`"F1`")`n$+F2:: ShiftFKeyDown(`"F2`")`n#MaxThreadsPerHotkey 1`n$+F1 up::`n$+F2 up:: KeyQueueUp(A_ThisHotkey)`n"   ; (0.2.0 점검 key-2: 누름은 같은 키 스레드 2개)
-pos := InStr(src, blk)
-lastHotIf := ""
-if (pos) {
-    before := SubStr(src, 1, pos)
-    hp := InStr(before, "`n#HotIf", , -1)
-    if (hp && RegExMatch(SubStr(before, hp + 1), "^#HotIf[^\n]*", &mH))
-        lastHotIf := mH[0]
-}
-Check("$+F1·$+F2(누름·뗌)가 원본에 있고 앞의 가장 가까운 #HotIf가 빈 줄(전역)", (pos > 0 ? 1 : 0) "|" lastHotIf, "1|#HotIf")
+;  - 0.10.0 (단축키 표): 고정 라벨 대신 KeysPlan이 등록 -> 기본 계획에 전역('' 조건)·T2 누름 + 뗌이 있는지
+Check("$+F1·$+F2(누름 T2·뗌)가 기본 등록 계획에 전역(조건 없음)으로", (InStr(KeysPlanSig(KeysPlan(KeysDefaultBind())), "$+F1||shift|SF1|T2 S0`n$+F1 up||up||T1 S0`n$+F2||shift|SF2|T2 S0`n$+F2 up||up||T1 S0`n")) ? 1 : 0, 1)
 ; 0.2.1 점검 gap-4: Shift+F2 시작 전 거절 두 곳 모두 바로 다음 줄에서 dupBlock을 풂 (거절은 작업 끝을 거치지 않음 - 동작 시험은 t6 FS15·FS16)
 f2gap := Body("ProcessStep3_Salesforce(mode := `"`") {"), gapN := 0, gapPos := 1, gapAll := 0
 while (gapPos := InStr(f2gap, "KeyQueueCancel(`"Shift+F2 시작 전 거절`", false)", , gapPos)) {
@@ -895,24 +918,480 @@ while (gapPos := InStr(f2gap, "KeyQueueCancel(`"Shift+F2 시작 전 거절`", fa
     gapPos := gapNl
 }
 Check("gap-4 Shift+F2 시작 전 거절 두 곳 -> 바로 다음 줄 KeyQ.dupBlock := false", gapAll "|" gapN, "2|2")
-sfk := Body("ShiftFKeyDown(k) {")
-Check("ShiftFKeyDown은 줄에 담지 않음 (KeyQ.list.Push·KeyQueueTake 없음) / 버리면 'q'", (sfk != "" && !InStr(sfk, "KeyQ.list.Push") && !InStr(sfk, "KeyQueueTake(") && InStr(sfk, "KeyQueueHeld(k, `"q`")")) ? 1 : 0, 1)
+sfk := Body("ShiftFKeyDown(k, key := `"`") {")   ; (0.10.0: 둘째 인자 = 누른 키 글자)
+Check("ShiftFKeyDown은 줄에 담지 않음 (KeyQ.list.Push·KeyQueueTake 없음) / 버리면 'q'", (sfk != "" && !InStr(sfk, "KeyQ.list.Push") && !InStr(sfk, "KeyQueueTake(") && InStr(sfk, "KeyQueueHeld(b, `"q`", key)")) ? 1 : 0, 1)   ; (0.10.0 재점검 rk-2: 누가 남긴 기억인지 key도)
 Check("KeyQueueUp('$+F2 up') -> 'F2' 기억 지움 (+ 접두를 뗌)", (KeyQ.held["F2"] := "d", KeyQueueUp("$+F2 up"), KeyQ.held.Has("F2") ? 1 : 0), 0)
-; ---------- 0.6.0 F7 = HUD 끄기·켜기 (사용자 2026-11-07): 평소에만 (#HotIf HudF7Idle) ----------
-Out("F7) HudF7Idle - 평소에만 HUD 끄기·켜기 / 담는 때·팝업·누른 채 자동 반복은 그대로")
+; ---------- 0.6.0 F7 = HUD 끄기·켜기 (사용자 2026-11-07): 평소에만 (0.10.0: 조건 HudKeyIdle - 예전 HudF7Idle) ----------
+Out("F7) HudKeyIdle - 평소에만 HUD 끄기·켜기 / 담는 때·팝업·누른 채 자동 반복은 그대로")
 Reset()
-f7 := HudF7Idle() ? "1" : "0"                         ; 평소
+f7 := HudKeyIdle() ? "1" : "0"                         ; 평소
 BeginTask("F2 상담입력 1부")
-f7 .= HudF7Idle() ? "1" : "0"                         ; 작업 중 -> *F7이 담음
+f7 .= HudKeyIdle() ? "1" : "0"                         ; 작업 중 -> *F7이 담음
 IsMacroRunning := false, KeyQ.list := ["F1"]
-f7 .= HudF7Idle() ? "1" : "0"                         ; 남은 선입력 키 -> 담음
+f7 .= HudKeyIdle() ? "1" : "0"                         ; 남은 선입력 키 -> 담음
 KeyQ.list := [], OpenPopup("history")
-f7 .= HudF7Idle() ? "1" : "0"                         ; 팝업 열림 -> 팝업 7번
+f7 .= HudKeyIdle() ? "1" : "0"                         ; 팝업 열림 -> 팝업 7번
 PopupManager.Close(), KeyQ.held["F7"] := "q"
-f7 .= HudF7Idle() ? "1" : "0"                         ; 받은 누름을 누른 채 -> 자동 반복은 KeyHeldQIdle이 버림
+f7 .= HudKeyIdle() ? "1" : "0"                         ; 받은 누름을 누른 채 -> 자동 반복은 KeyHeldQIdle이 버림
 KeyQ.held := Map(), IsConfirming := true
-f7 .= HudF7Idle() ? "1" : "0"                         ; 확인창 (작업 밖) -> HUD 끄기·켜기는 그대로 받음 (크롬 캐럿 브라우징으로 가지 않게)
-Check("HudF7Idle: 평소 1 / 작업 중 0 / 남은 키 0 / 팝업 0 / 누른 채 0 / 확인창(작업 밖) 1", f7, "100001")
+f7 .= HudKeyIdle() ? "1" : "0"                         ; 확인창 (작업 밖) -> HUD 끄기·켜기는 그대로 받음 (크롬 캐럿 브라우징으로 가지 않게)
+Check("HudKeyIdle: 평소 1 / 작업 중 0 / 남은 키 0 / 팝업 0 / 누른 채 0 / 확인창(작업 밖) 1", f7, "100001")
+Reset()
+; ---------- 20) 0.10.0 단축키 표 (사용자 2026-11-10 '모든 단축키를 바꿀 수 있게' · '원래 키는 다른 프로그램에' · '팝업 번호 키도') ----------
+Out("20) 0.10.0 단축키 표 - 검사·등록 계획·옮긴 키·맞바꿈·팝업 번호 키·안내 글")
+KB(pairs*) {   ; 기본 표 + 바꾼 것 (KB("J2", "^F2", …))
+    m := KeysDefaultBind()
+    Loop pairs.Length // 2
+        m[pairs[2 * A_Index - 1]] := pairs[2 * A_Index]
+    return m
+}
+DigitBind() {   ; 팝업 번호 키 = 숫자 1~9·0·-·= (설정 창 '숫자 1~0·-·=로')
+    m := KeysDefaultBind()
+    for i, k in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="]
+        m["P" i] := k
+    return m
+}
+ErrMsgs(b) {
+    s := ""
+    for e in KeyBindCheck(b)
+        s .= ((s != "") ? " / " : "") e.id ":" e.msg
+    return s
+}
+Reset()
+Check("기본 표 = 모두 기본값 (KeyTbl.def) · 검사 통과 · 이름 F1·Shift+F1·Alt+Q·`·Esc", (KeyTbl.def ? 1 : 0) "|" KeyBindCheck(KeysDefaultBind()).Length "|" KeyLabel("F1") "·" KeyLabel("+F1") "·" KeyLabel("!q") "·" KeyLabel("SC029") "·" KeyLabel("Esc"), "1|0|F1·Shift+F1·Alt+Q·``·Esc")
+Check("검사: 기능 키 겹침", ErrMsgs(KB("J2", "F1")), "J2:F2 작업 F1 - F1 작업 키와 같음")
+Check("검사: 팝업 번호 키끼리 겹침", ErrMsgs(KB("P2", "F1")), "P2:팝업 2번 F1 - 팝업 1번 키와 같음")
+Check("검사: 팝업 번호 키 = 비상 중지 키 -> 막음 (사용자 2026-11-10)", ErrMsgs(KB("STOP", "F9")), "P9:팝업 9번 F9 - 비상 중지 키와 같음")
+Check("검사: 팝업 번호 키 = 작업·HUD·일시정지·다시 불러오기 키 -> 됨 (기본값 F1~F4·F7·F8·F12와 같은 규칙)", ErrMsgs(KB("J1", "F5", "HUD", "F6")), "")
+Check("검사: 막는 키 (Alt+F4·Ctrl+F5·Shift+Q·Esc 보조키)", ErrMsgs(KB("J1", "!F4")) " # " ErrMsgs(KB("J2", "^F5")) " # " ErrMsgs(KB("REG", "+q")) " # " ErrMsgs(KB("STOP", "^Esc"))
+    , "J1:F1 작업 - Alt+F4 = 창 닫기 # J2:F2 작업 - Ctrl+F5 = 새로고침 # REG:창 등록 메뉴 - Shift+Q = 글자가 입력됨 # STOP:비상 중지 - Esc는 보조키 없이")
+Check("검사: 고를 수 없는 키 (작업에 Q · 팝업 번호에 보조키 · 글자 키)", ErrMsgs(KB("J1", "!q")) " # " ErrMsgs(KB("P1", "^1")) " # " ErrMsgs(KB("J1", "^a"))
+    , "J1:F1 작업 - 고를 수 없는 키 # P1:팝업 1번 - 고를 수 없는 키 # J1:F1 작업 - 고를 수 없는 키")
+LogLines := []
+b := KeysFromOpt(Map("키_F2작업", "F1"))
+Check("[옵션] 표가 겹치면 모두 기본값 + 까닭은 KeyTbl.badOpt (로그·화면 안내는 KeysApply가 - 점검 gap-2·set-3)", b["J2"] "|" KeyLogs() "|" KeyTbl.badOpt, "F2||F2 작업 F1 - F1 작업 키와 같음")
+KeyTbl.badOpt := ""
+b := KeysFromOpt(Map("키_F2작업", "^F2", "키_팝업1", "1"))
+Check("[옵션] 맞는 표는 그대로", b["J2"] "|" b["P1"] "|" b["J1"], "^F2|1|F1")
+Check("바꾼 키 글 (로그 'KEY  단축키 적용')", KeysChangedText(KB("J2", "^F2", "P1", "1")) " # " KeysChangedText(KeysDefaultBind()), "F2 작업 Ctrl+F2 · 팝업 1번 1 # 없음")
+; 옮긴 작업 키
+sig := KeysPlanSig(KeysPlan(KB("J2", "^F2")))
+Check("F2 작업 -> Ctrl+F2: 계획에 $^F2 전역 T2 + 뗌 / F2는 팝업 번호만 (누른 채 버림·팝업·뗌 2 - 0.9.0 F6 꼴) / F2 전역 없음 (평소엔 다른 프로그램으로)"
+    , (InStr(sig, "$^F2||job|J2|T2 S0`n$^F2 up||up||T1 S0`n") && InStr(sig, "$F2|idleq|drop||T1 S0`n$F2|popup|pop||T1 S0`n$F2 up|heldq|poprel||T1 S0`n$F2 up|pendup|poprel||T1 S0`n") && !InStr(sig, "$F2||")) ? 1 : 0, 1)
+Reset(), KeysSet(KB("J2", "^F2"))
+FKeyDown("^F2")
+Check("옮긴 키 Ctrl+F2 (작업 밖) -> F2 작업 / 누른 채 기억은 바탕 키 F2 'q' (보조키 키 - Shift+F1과 같게)", CallsText() "|" KeyQ.held["F2"], "F2 작업|q")
+Reset(), KeysSet(KB("J2", "^F2"))
+Check("  작업을 옮긴 F2 -> 작업 키 표에 없음 (KeyGlobalAction 거짓)", (KeyGlobalAction("F2") ? 1 : 0) "|" CallsText(), "0|")
+BeginTask("F1 고객정보 추출")
+FKeyDown("^F2")
+Check("  작업 중 Ctrl+F2 -> 줄에 담음 (화면 이름 Ctrl+F2)", KeyQueueText() "|" KeyLogs(), "Ctrl+F2|KEY  담음 Ctrl+F2 (줄: Ctrl+F2)")
+EndMacro("완료")
+KeyQueueTick()
+Check("  앞 작업 끝 -> 꺼내서 작업 키 표로 F2 작업 (로그 'F2 작업')", CallsText() "|" (InStr(KeyLogs(), "KEY  꺼냄 Ctrl+F2 -> F2 작업") ? 1 : 0), "F2 작업|1")
+Reset(), KeysSet(KB("J2", "^F2"))
+BeginTask("F2 상담입력 1부")
+FKeyDown("^F2")
+EndMacro("완료(증상 선택 팝업으로)")
+OpenPopup("symptom", Map("F2", Pick("증상", "F2")))
+KeyQueueTick()
+Check("  담긴 Ctrl+F2를 꺼낼 때 흐름 팝업이 열려 있음 -> 팝업 번호 표에 없어 취소 (증상 2번으로 넣지 않음)", CallsText() "|" KeyQ.list.Length "|" (InStr(KeyLogs(), "선입력 취소 - Ctrl+F2 - 증상 팝업에 없는 키") ? 1 : 0), "|0|1")
+Reset(), KeysSet(KB("J2", "^F2"))
+OpenPopup("symptom", Map("F2", Pick("증상", "F2")))
+KeysDown["F2"] := true
+PopupFKey("F2")                                  ; (KeysPlan '$F2 popup pop' 변형이 부르는 길)
+KeysDown["F2"] := false
+Check("  작업을 옮긴 F2를 팝업에서 누름 -> 팝업 2번 그대로", CallsText(), "증상:F2")
+; 맞바꿈
+Reset(), KeysSet(KB("J1", "F2", "J2", "F1"))
+KeyGlobalAction("F1"), KeyGlobalAction("F2")
+Check("맞바꿈 F1↔F2: F1 -> F2 작업 / F2 -> F1 작업", CallsText(), "F2 작업 | F1 작업")
+sig := KeysPlanSig(KeysPlan(KB("J1", "F2", "J2", "F1")))
+Check("  맞바꾼 계획: $F1 = J2 · $F2 = J1 (팝업 번호는 그 단축키가 함 - 따로 등록 없음)", (InStr(sig, "$F2||job|J1|T2 S0") && InStr(sig, "$F1||job|J2|T2 S0") && !InStr(sig, "|idleq|")) ? 1 : 0, 1)
+Reset(), KeysSet(KB("J1", "F2", "J2", "F1"))
+KeyQ.list := ["F2", "F3"]
+KeyQueueOnEnd("F1 고객정보 추출", "완료")
+Check("  'F1 뒤 F1' 취소는 F1 작업 키(이제 F2)로 봄", KeyQ.list.Length "|" (InStr(KeyLogs(), "선입력 취소 - F1 뒤 F1") ? 1 : 0), "0|1")
+; 팝업 번호 키 = 숫자
+Check("숫자 팝업 번호 키: 검사 통과", KeyBindCheck(DigitBind()).Length, 0)
+sig := KeysPlanSig(KeysPlan(DigitBind()))
+Check("  계획: $1 누른 채 버림·팝업·담는 때 + 뗌 3 / F1~F4는 작업 그대로 (팝업 변형 없음)"
+    , (InStr(sig, "$1|idleq|drop||T1 S0`n$1|popup|pop||T1 S0`n$1|cap|take||T1 S0`n$1 up|heldq|poprel||T1 S0`n$1 up|pendup|poprel||T1 S0`n$1 up|cap|up||T1 S0`n") && InStr(sig, "$=|cap|take") && InStr(sig, "$F1||job|J1|T2 S0") && !InStr(sig, "$F1|popup")) ? 1 : 0, 1)
+Reset(), KeysSet(DigitBind())
+OpenPopup("history", Map("F1", Pick("이력셋", "F1"), "F12", Pick("이력셋", "F12")))
+hk1 := PopupManager.HandleKey("F1")
+Check("  팝업 열림: F1은 이제 번호 키가 아님 -> 고르지 않음", (hk1 ? 1 : 0) "|" CallsText(), "0|")
+PopupManager.HandleKey("=")
+Check("  '=' -> 12번 줄", CallsText(), "이력셋:F12")
+Reset(), KeysSet(DigitBind())
+BeginTask("F2 상담입력 1부")
+KeyQueueTake("3")                                ; (KeysPlan '$3 cap take')
+KeyQueueStar("*F5")                              ; F5는 이제 역할 없음 -> 흡수만
+Check("  작업 중 숫자 3 -> 담음 / F5 -> 담지 않음", KeyQueueText(), "3")
+EndMacro("완료(증상 선택 팝업으로)")
+OpenPopup("symptom", Map("F3", Pick("증상", "F3")))
+KeyQueueTick()
+Check("  팝업이 뜨면 숫자 3 -> 증상 3번", CallsText(), "증상:F3")
+; 예전 고정 단축키 몸통 (기본 키 / 바꾼 키)
+Reset(), IsMacroRunning := true
+ReloadKeyDown("F12")
+Check("다시 불러오기 키 (기본 F12): 작업 중 -> 비상 중지:F12", CallsText(), "비상 중지:F12")
+Reset(), IsMacroRunning := true
+ReloadPopupKeyDown("F12")
+Check("  팝업 열림 쪽: 작업 중 -> 비상 중지:F12(팝업 열림)", CallsText(), "비상 중지:F12(팝업 열림)")
+Reset()
+OpenPopup("history", Map("F12", Pick("이력셋", "F12")))
+ReloadPopupKeyDown("F12")
+Check("  팝업 열림·작업 밖 -> 팝업 12번", CallsText(), "이력셋:F12")
+Reset(), KeysSet(DigitBind())
+OpenPopup("history", Map("F12", Pick("이력셋", "F12")))
+ReloadPopupKeyDown("F12")
+Check("  팝업 번호를 숫자로 옮긴 뒤 F12 (번호 아님) -> 팝업에서 아무 일 없음 (새로고침 안 함)", CallsText() "|" (PopupManager.IsOpen ? 1 : 0), "|1")
+Reset()
+PopupManager.ActionKey := "F12", KeyQ.held["F12"] := "d"
+ReloadKeyUp("F12")
+Check("  다시 불러오기 키 뗌 -> 기억·'고른 키' 지움 (0.9.0 $F12 up)", (KeyQ.held.Has("F12") ? 1 : 0) "|" PopupManager.ActionKey, "0|")
+Reset()
+OpenPopup("tilde", Map("F8", Pick("물결", "F8")))
+PauseKeyDown("F8")
+Check("일시정지 키 (기본 F8): 팝업 열림 -> 팝업 8번", CallsText(), "물결:F8")
+Reset(), KeysSet(KB("PAUSE", "^F9"))
+OpenPopup("tilde", Map("F8", Pick("물결", "F8")))
+PauseKeyDown("^F9")
+Check("  옮긴 일시정지 키 Ctrl+F9: 팝업 열림 -> 아무 일 없음 (팝업 번호 아님 - 일시정지하지 않음)", CallsText() "|" KeyQ.list.Length "|" (PopupManager.IsOpen ? 1 : 0), "|0|1")
+Reset(), KeysSet(KB("SF1", "^F9"))
+ShiftFKeyDown("F1", "^F9")
+Check("옮긴 Shift+F1 키 Ctrl+F9 -> 읽기 + 바탕 키 F9 'q' / F1은 기억 안 함", CallsText() "|" KeyQ.held["F9"] "|" (KeyQ.held.Has("F1") ? 1 : 0), "Shift+F1 읽기|q|0")
+Reset(), KeysSet(KB("SF1", "^F9")), IsMacroRunning := true
+ShiftFKeyDown("F1", "^F9")
+Check("  작업 중 -> 버림 (로그 이름 Ctrl+F9)", KeyLogs(), "KEY  Ctrl+F9 버림 - 작업 중")
+Reset(), KeysSet(KB("STOP", "F10")), IsMacroRunning := true
+StopKeyDown("F10")
+Check("옮긴 비상 중지 키 F10: 작업 중 -> 비상 중지:F10", CallsText(), "비상 중지:F10")
+Reset(), KeysSet(KB("STOP", "F10")), SetFront := true
+OpenPopup("history", Map())
+StopPopupKeyDown("F10")
+Check("  설정 창이 앞 + 팝업: 바꾼 키는 설정 창 [취소]를 하지 않음 (창 [취소]는 Esc 그대로)", CallsText() "|" (PopupManager.IsOpen ? 1 : 0), "|1")
+SetFront := false
+StopPopupKeyDown("F10")
+Check("  설정 창이 앞이 아니면 바꾼 키로 팝업 취소", (PopupManager.IsOpen ? 1 : 0), 0)
+Reset(), KeyQ.held["F9"] := "q"
+Check("HudKeyIdle(단축키 이름) -> 그 키의 'q'를 봄 / 이름 없으면 표의 HUD 키(F7)", (HudKeyIdle("$^F9") ? 1 : 0) (HudKeyIdle("$F7") ? 1 : 0) (HudKeyIdle() ? 1 : 0), "011")
+Check("KeyCondFn: 조건 이름 -> 같은 함수 (끌 때 같은 변형을 찾음) / 전역 = 빈 값", (KeyCondFn("popup") == KeyCondFn("popup") && KeyCondFn("") == "" && KeyCondFn("idleq") == KeyHeldQIdle && KeyCondFn("hud") == HudKeyIdle) ? 1 : 0, 1)
+Check("KeyBase: '$+F1 up'·'~*Esc'·'!q'·'$='·'$^!F5'", KeyBase("$+F1 up") "·" KeyBase("~*Esc") "·" KeyBase("!q") "·" KeyBase("$=") "·" KeyBase("$^!F5"), "F1·Esc·q·=·F5")
+; 안내 글 바꿔 끼우기
+Reset()
+Check("KeyText 기본값 -> 글 그대로", KeyText("Alt+Q [F1]로 등록한 뒤 F1 · 추천 메뉴(F1~F4) · Esc 두 번 · 물결(~) 메뉴 [F9]"), "Alt+Q [F1]로 등록한 뒤 F1 · 추천 메뉴(F1~F4) · Esc 두 번 · 물결(~) 메뉴 [F9]")
+b := DigitBind(), b["J1"] := "^F1", b["REG"] := "^F9", b["STOP"] := "F10", b["TILDE"] := "^F11", b["HUD"] := "+F7", b["PAUSE"] := "^F8", b["RELOAD"] := "^F12", b["SF2"] := "!F2"
+Check("  (시험 표 검사 통과)", ErrMsgs(b), "")
+KeysSet(b)
+Check("KeyText 바꾼 키: 할 일·범위·대괄호·물결·Esc·F7·F8·F12·Shift+F2 (바꾸지 않은 F3·F4는 그대로)"
+    , KeyText("소프트폰 창을 누르고 Alt+Q → [F2]로 등록한 뒤 F1 / 추천 메뉴(F1~F4) / 물결(~) 메뉴 [F9] / (F7: 켜기) / (F8: 다시 켜기 / Esc 두 번: 취소) / F12 / 이력셋은 F4 / Shift+F2 / F3 팝업 [F2]·[F4] / [F1 ~ F9] 선택 / [F1 / F2 / F3]")
+    , "소프트폰 창을 누르고 Ctrl+F9 → [2]로 등록한 뒤 Ctrl+F1 / 추천 메뉴(1~4) / Ctrl+F11 메뉴 [9] / (Shift+F7: 켜기) / (Ctrl+F8: 다시 켜기 / F10 두 번: 취소) / Ctrl+F12 / 이력셋은 F4 / Alt+F2 / F3 팝업 [2]·[4] / [1 ~ 9] 선택 / [1 / 2 / 3]")
+Check("  툴팁 머리 [F1]은 작업 이름이라 그대로 (skipHead)", KeyText("📞 [F1] 콜대기 중 (F1: 기록 / Esc 두 번: 취소)", true), "📞 [F1] 콜대기 중 (Ctrl+F1: 기록 / F10 두 번: 취소)")
+Check("  이미 바꾼 이름 'Ctrl+F2' 안의 F2는 바꾸지 않음 · '물결 키 메뉴로'", KeyText("Ctrl+F2 · 물결 키 메뉴로"), "Ctrl+F2 · Ctrl+F11 메뉴로")
+; ---------- 21) 0.10.0 점검 고침 (2026-11-10) - '어느 변형이 받는지' 흉내 (key-1·2·3·4) / KeysApply (set-3·4) ----------
+Out("21) 점검 고침 - 변형 고르기 흉내(AHK 규칙: 맞는 비전역 변형 중 먼저 만든 것 · 전역은 맨 나중 · 없으면 *키) / KeysApply 가짜 등록")
+; 고정 라벨 (원본 차례 - 아래 '원본 글' 확인이 같은지 봄): $F5~$F11(F8 빼고) 누른 채 버림 -> 팝업(KeyFixedPopup) / 뗌: KeyHeldQ -> (F5 팝업 KeyQueueUp · F6~ KeyFixedPend) / *F1~*F12 담는 때
+StaticVariants(name) {
+    arr := [], k := KeyBase(name), up := InStr(name, " up") > 0
+    if (SubStr(name, 1, 1) == "*") {
+        if RegExMatch(k, "^F([1-9]|1[0-2])$")
+            arr.Push({ c: (hk) => KeyQueueCapturing(), h: up ? "고정:KeyQueueUp" : "고정:KeyQueueStar" })
+        return arr
+    }
+    if (SubStr(name, 1, 1) != "$" || !RegExMatch(SubStr(name, 2), "^F([5-9]|1[01])( up)?$") || k == "F8")
+        return arr
+    if (!up) {
+        arr.Push({ c: KeyHeldQIdle, h: "고정:drop" })
+        arr.Push({ c: KeyFixedPopup, h: (k == "F5") ? "고정:FKeyDown" : "고정:PopupFKey" })
+    } else {
+        arr.Push({ c: KeyHeldQ, h: (k == "F5") ? "고정:KeyQueueUp" : "고정:poprel" })
+        arr.Push({ c: (k == "F5") ? KeyFixedPopup : KeyFixedPend, h: (k == "F5") ? "고정:KeyQueueUp" : "고정:poprel" })
+    }
+    return arr
+}
+; 단축키 이름 하나 -> 받는 변형 ("" = 아무 변형도 안 맞음) / 같은 이름·같은 조건의 Hotkey()는 같은 변형 (나중 콜백)
+VariantFor(name) {
+    for v in StaticVariants(name)
+        if v.c.Call(name)
+            return { h: v.h, e: 0 }
+    plan := KeysPlan(KeyTbl.bind), glob := 0
+    for e in plan {
+        if (e.name != name)
+            continue
+        if (e.cond == "") {
+            glob := e
+            continue
+        }
+        if KeyCondFn(e.cond).Call(name) {
+            last := e
+            for e2 in plan
+                if (e2.name == name && e2.cond == e.cond)
+                    last := e2
+            return { h: last.h, e: last }
+        }
+    }
+    return IsObject(glob) ? { h: glob.h, e: glob } : { h: "", e: 0 }
+}
+; 키 누름 (mods = "^"·"+" 등 보조키 글자, base = 바탕 키) -> 받는 변형: 보조키 그대로인 이름 먼저, 안 맞으면 와일드카드 '*키' (0.9.0 F5~F11 담기와 같은 길)
+WhoPress(mods, base, up := false) {
+    tail := up ? " up" : ""
+    v := VariantFor(((base == "Esc" && mods == "") ? "" : "$") mods base tail)
+    if (v.h != "")
+        return v
+    v := VariantFor("*" base tail)
+    if (v.h == "" && base == "Esc")
+        v := VariantFor("~*Esc" tail)
+    return v
+}
+; 받은 변형을 실제로 부름 (고정 = 그 라벨 몸통 / 표 = KeyCb)
+FirePress(mods, base, up := false) {
+    v := WhoPress(mods, base, up), nm := (up ? "$" base " up" : "$" base)
+    switch v.h {
+        case "고정:FKeyDown":    FKeyDown(base)
+        case "고정:PopupFKey":   PopupFKey(base)
+        case "고정:KeyQueueUp":  KeyQueueUp(nm)
+        case "고정:poprel":      PopupFKey("", false, true, nm)
+        case "고정:KeyQueueStar": KeyQueueStar("*" base)
+        case "고정:drop", "":    return v.h
+        default:                 KeyCb(v.e).Call(v.e.name)
+    }
+    return v.h
+}
+srcV := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8")
+Check("원본 글: 고정 라벨이 흉내와 같음 (#HotIf KeyHeldQIdle $F5~$F11 · #HotIf KeyFixedPopup() $F5 FKeyDown·$F6~$F11 PopupFKey · #HotIf KeyFixedPend() 뗌)"
+    , (InStr(srcV, "#HotIf KeyHeldQIdle()`n$F5::`n$F6::`n$F7::`n$F9::`n$F10::`n$F11:: return`n") && RegExMatch(srcV, "\n#HotIf KeyFixedPopup\(\)[^\n]*\n\$F5:: FKeyDown\(`"F5`"\)[^\n]*\n\$F5 up:: KeyQueueUp\(`"F5`"\)\n\$F6::  PopupFKey\(`"F6`"\)\n\$F7::  PopupFKey\(`"F7`"\)\n\$F9::  PopupFKey\(`"F9`"\)\n\$F10:: PopupFKey\(`"F10`"\)\n\$F11:: PopupFKey\(`"F11`"\)\n")
+       && RegExMatch(srcV, "\n#HotIf KeyFixedPend\(\)[^\n]*\n\$F6 up::\n\$F7 up::\n\$F9 up::\n\$F10 up::\n\$F11 up:: PopupFKey\(`"`", false, true\)\n#HotIf\n")) ? 1 : 0, 1)
+; 기본값 (0.9.0과 같은지)
+Reset()
+OpenPopup("history", Map("F6", Pick("이력셋", "F6")))
+dv := WhoPress("", "F6").h " · " WhoPress("", "F12").h " · " WhoPress("", "Esc").h " · " WhoPress("", "F1").h
+PopupManager.Close()
+BeginTask("F2 상담입력 1부")
+dv .= " · " WhoPress("", "F6").h " · " WhoPress("^", "F6").h " · " WhoPress("", "F12").h " · " WhoPress("^", "Esc").h
+IsMacroRunning := false
+dv .= " · " WhoPress("", "F6").h " · " WhoPress("", "F7").h
+Check("기본값 변형: 팝업 F6 고정·F12 reloadpop·Esc stoppop·F1 job / 담는 때 F6·Ctrl+F6 *F6·F12 reload·Ctrl+Esc ~*Esc / 평소 F6 없음(다른 프로그램)·F7 HUD"
+    , dv, "고정:PopupFKey · reloadpop · stoppop · job · 고정:KeyQueueStar · 고정:KeyQueueStar · reload · stop ·  · hud")
+; key-1: 비상 중지 키를 F11로 + 팝업 번호 숫자 -> 팝업이 떠 있어도 비상 중지 키가 받음
+b := DigitBind(), b["STOP"] := "F11"
+Reset(), KeysSet(b)
+OpenPopup("history", Map("F1", Pick("이력셋", "F1")))
+k1 := FirePress("", "F11")
+Check("key-1 비상 중지 F11 (숫자 팝업): 팝업 열림 -> stoppop 변형이 받아 팝업 닫힘 (예전: 고정 PopupFKey가 먹음)", k1 "|" (PopupManager.IsOpen ? 1 : 0), "stoppop|0")
+Reset(), KeysSet(b)
+OpenPopup("history", Map("F1", Pick("이력셋", "F1"))), BeginTask("이력셋 붙여넣기")
+k1 := FirePress("", "F11")
+Check("  작업 중 + 팝업 열림 -> 비상 중지 (선입력 줄에 담지 않음)", k1 "|" CallsText() "|" KeyQ.list.Length, "stoppop|비상 중지:F11(팝업 열림)|0")
+; key-4: 보조키가 함께 눌린 순간 (담는 때 = 고정 *F11 -> KeyQueueStar가 비상 중지로 / 평소 = 표 '*F11' 전역)
+Reset(), KeysSet(b), BeginTask("F2 상담입력 1부")
+k4 := FirePress("^", "F11")
+Check("key-4 비상 중지 F11 + Ctrl (작업 중): 고정 *F11 -> KeyQueueStar -> 비상 중지", k4 "|" CallsText(), "고정:KeyQueueStar|비상 중지:F11")
+Reset(), KeysSet(b), IsWaitingCall := false
+Check("  재점검 rk-1: 평소 Ctrl+F11 -> HK가 받지 않음 (전역 '*F11' 변형을 뺌 - Alt+F4·Ctrl+F4 등 평소 조합은 다른 프로그램으로, 0.9.0 '~*Esc'처럼)", WhoPress("^", "F11").h, "")
+; key-2: 다시 불러오기 키를 F11로 (팝업 11번도 F11) -> 11번을 고른 뒤 떼면 ReloadKeyUp이 '고른 키'를 지움 -> 작업 중 다시 누르면 비상 중지
+Reset(), KeysSet(KB("RELOAD", "F11"))
+KeysDown["F11"] := true
+OpenPopup("history", Map("F11", () => (BeginTask("이력셋 붙여넣기"), KeysDown["F11"] := false, Act("뗌:" FirePress("", "F11", true)), KeysDown["F11"] := true, Act("다시:" FirePress("", "F11")))))
+k2 := FirePress("", "F11")
+Check("key-2 다시 불러오기 F11: 팝업 11번 고름(reloadpop) -> 작업 중 뗌(reloadup) -> 다시 누름(reload) = 비상 중지", k2 "|" CallsText(), "reloadpop|뗌:reloadup | 비상 중지:F11 | 다시:reload")
+KeysDown["F11"] := false
+; key-3: 창 등록 키를 F10으로 (숫자 팝업) -> 창 등록 메뉴가 떠 있을 때 F10 = 창 등록 키 (메뉴 닫기·바꾸기 - LockTargetChrome)
+b := DigitBind(), b["REG"] := "F10"
+Reset(), KeysSet(b)
+OpenPopup("winlock", Map("F1", Pick("창 등록", "F1")))
+Check("key-3 창 등록 F10 (숫자 팝업): 팝업 열림 -> reg 변형 (고정 PopupFKey가 먹지 않음)", WhoPress("", "F10").h, "reg")
+b := DigitBind(), b["REG"] := "F3", b["J3"] := "^F3"
+Reset(), KeysSet(b)
+OpenPopup("winlock", Map("F1", Pick("창 등록", "F1")))
+Check("  창 등록 F3 (F3 작업은 Ctrl+F3): 팝업 열림 -> reg (KeysPlan '팝업 열림 흡수'가 먼저 받지 않음)", WhoPress("", "F3").h, "reg")
+b := DigitBind(), b["HUD"] := "F1", b["J1"] := "^F1"
+Reset(), KeysSet(b)
+OpenPopup("history", Map())
+hv := WhoPress("", "F1").h
+PopupManager.Close()
+Check("  HUD 키 F1 (팝업 번호 아님): 팝업 열림 -> 흡수(drop) / 평소 -> hud (HUD는 평소에만이라 팝업 동안 흡수는 남김)", hv "|" WhoPress("", "F1").h, "drop|hud")
+; KeysApply (가짜 Hotkey·HotIf) - 끄기·켜기·같은 계획 건너뜀·실패하면 기본 키로·화면 안내 (점검 set-3·4)
+global HkCalls := [], HkFail := Map(), HkCond := ""
+FakeHotIf(c := "") {
+    global HkCond
+    HkCond := IsObject(c) ? c.Name : c
+}
+FakeHotkey(name, cb := "", opt := "") {
+    global HkCalls, HkFail
+    HkCalls.Push(name "|" (IsObject(cb) ? "on" : cb) "|" HkCond)
+    if (IsObject(cb) && HkFail.Has(name))
+        throw Error("가짜 실패")
+}
+HkCount(kind) {
+    n := 0
+    for c in HkCalls
+        n += (StrSplit(c, "|")[2] == kind) ? 1 : 0
+    return n
+}
+Reset(), KeyTbl.reg := [], KeyTbl.sig := "", KeyTbl.note := "", HkCalls := []
+KeysApply(KeysDefaultBind())
+nPlan := KeysPlan(KeysDefaultBind()).Length
+Check("KeysApply 기본 표: 계획 줄 수만큼 켬 · 등록 기억 · 안내 없음", HkCount("on") "|" KeyTbl.reg.Length "|" KeyTbl.note "|" (nPlan == 50 ? 1 : 0), nPlan "|" nPlan "||1")
+HkCalls := []
+KeysApply(KeysDefaultBind())
+Check("  같은 계획 -> 다시 등록하지 않음", HkCalls.Length, 0)
+KeysApply(KB("J2", "^F2"))
+Check("  바꾼 표 -> 앞 등록을 모두 끄고 새 계획을 켬", HkCount("Off") "|" HkCount("on") "|" KeyTbl.bind["J2"], nPlan "|" KeysPlan(KB("J2", "^F2")).Length "|^F2")
+LogLines := [], HkCalls := [], HkFail := Map("$^F3", 1)
+KeysApply(KB("J3", "^F3"))
+Check("  바꾼 표의 등록 실패 -> 기본 표로 다시 등록 · 안내 '기본 키로' · 로그 (점검 set-3)", KeyTbl.bind["J3"] "|" KeyTbl.note "|" (InStr(KeyLogs(), "KEY  단축키 등록 실패 $^F3 - 가짜 실패") ? 1 : 0) "|" (KeyTbl.sig == KeysPlanSig(KeysPlan(KeysDefaultBind())) ? 1 : 0), "F3|단축키 등록 실패 - 기본 키로|1|1")
+Check("  KeysNoteTake: 한 번 꺼내면 지움", KeysNoteTake() "#" KeysNoteTake(), " · ⚠️ 단축키 등록 실패 - 기본 키로 (설정 창 단축키 탭)#")
+HkFail := Map(), LogLines := []
+KeysApply(KeysFromOpt(Map("키_F2작업", "F1")))
+Check("  [옵션] 표가 겹침 -> 기본 표 + 로그 한 줄 + 안내 (실사용판은 로그가 없어 안내만)", KeyTbl.bind["J2"] "|" KeyTbl.note "|" KeyLogs(), "F2|단축키 설정이 맞지 않아 기본 키로|KEY  단축키 설정이 맞지 않아 기본값으로 - F2 작업 F1 - F1 작업 키와 같음")
+KeyTbl.note := "", KeyTbl.reg := [], KeyTbl.sig := ""
+; 진짜 Hotkey()로 계획의 이름·옵션·조건을 등록해 봄 ('Off'로 만듦 - 키를 잡지 않음, 개발 PC 2026-11-10)
+bad := "", nAll := 0
+for bb in [KeysDefaultBind(), DigitBind(), KB("J1", "^F1", "J2", "!F2", "J3", "+F3", "J4", "^!F4", "SF1", "^+F1", "SF2", "!+F2", "REG", "^F9", "TILDE", "!SC029", "HUD", "F6", "PAUSE", "^F8", "RELOAD", "F11", "STOP", "F10")] {
+    for e in KeysPlan(bb) {
+        nAll++
+        try {
+            HotIf(KeyCondFn(e.cond))
+            Hotkey(e.name, (*) => 0, e.opt " B0 P0 I0 Off")
+        } catch Any as err
+            bad .= e.name "(" err.Message ") "
+    }
+}
+HotIf()
+Check("진짜 Hotkey(): 세 표의 계획 " nAll "줄을 'Off'로 등록 -> 오류 없음 (이름 *F10·$^!F4·$!SC029 등)", "[" Trim(bad) "]", "[]")
+; 안내 글 바꿔 끼우기 점검 고침 - 범위(txt-5)·조사(txt-11)·한 번만(txt-1)
+Reset(), KeysSet(DigitBind())
+Check("txt-5 범위: 숫자 팝업 -> '[1 ~ 9·0·-]'·'(1~9·0·-·=)'·'(1~4)'", KeyText("[F1 ~ F11] 선택 · (F1~F12) · (F1~F4)"), "[1 ~ 9·0·-] 선택 · (1~9·0·-·=) · (1~4)")
+b := KeysDefaultBind(), b["P9"] := "9"
+KeysSet(b)
+Check("  9번만 바꿈 -> '[F1 ~ F8·9]' (가운데 F키가 보이게) · 바꾸지 않은 범위는 그대로", KeyText("[F1 ~ F9] 선택 · (F1~F4)"), "[F1 ~ F8·9] 선택 · (F1~F4)")
+b := KeysDefaultBind(), b["J3"] := "F1", b["J1"] := "^F1", b["J4"] := "^F6", b["HUD"] := "^F7"
+KeysSet(b)
+Check("txt-11 조사: 'F3를'->'F1을' · 'F3가'->'F1이' · 'F4로'->'Ctrl+F6으로' · 'F7가'->'Ctrl+F7이' · 바꾸지 않은 'F2를'은 그대로"
+    , KeyText("F3를 다시 · F3가 입력 · 이력셋은 F4로 · F7가 · F2를"), "F1을 다시 · F1이 입력 · 이력셋은 Ctrl+F6으로 · Ctrl+F7이 · F2를")
+b := KeysDefaultBind(), b["J1"] := "F2", b["J2"] := "F1"
+KeysSet(b)
+once := KeyText("확인한 뒤 F1")
+Check("txt-1 맞바꿈 F1↔F2: 한 번 바꾸면 'F2' (두 번 바꾸면 'F1'로 되돌아감 - 그래서 멈춤 툴팁은 keyed)", once "|" KeyText(once), "확인한 뒤 F2|확인한 뒤 F1")
+; 0.10.0 Shift+F4 재통화 이력셋 (사용자 2026-11-10) - Shift+F1·Shift+F2와 같은 입구 (작업 중·팝업·확인창은 버림 - 선입력에 담지 않음)
+Reset(), SetFront := false
+ShiftFKeyDown("F4")
+Check("Shift+F4 재통화 (기본 +F4): 작업 밖 -> 재통화 이력셋 팝업 · 'q' 기억", CallsText() "|" KeyQ.held["F4"], "Shift+F4 재통화|q")
+Reset(), IsMacroRunning := true
+ShiftFKeyDown("F4")
+Check("  작업 중 -> 버림 (선입력에 담지 않음)", CallsText() "|" KeyQ.list.Length "|" KeyLogs(), "|0|KEY  Shift+F4 버림 - 작업 중")
+Reset(), OpenPopup("symptom", Map())
+ShiftFKeyDown("F4")
+Check("  팝업 열림 -> 버림", KeyLogs(), "KEY  Shift+F4 버림 - 팝업 열림")
+Reset(), SetFront := true
+ShiftFKeyDown("F4")
+Check("  설정 창이 앞 -> 막음", CallsText(), "설정 창 앞 - 막음:Shift+F4")
+SetFront := false
+Reset()
+Check("  키 표 기본값·이름·변형 (평소 Shift+F4 -> shift 변형)", KeyTbl.bind["SF4"] "|" KeyLabel(KeyTbl.bind["SF4"]) "|" KeyAct("SF4").name "|" WhoPress("+", "F4").h, "+F4|Shift+F4|Shift+F4 (재통화)|shift")
+; 재점검 고침 (2026-11-10) - rk-1 ②·rk-2·rk-3·rk-4·rk-5·rt-2
+b := DigitBind(), b["STOP"] := "F11", b["J2"] := "^F11"
+Reset(), KeysSet(b), IsMacroRunning := true
+KeyQueueHeld("F11", "q", "^F11")
+StopKeyDown("F11")
+Check("rk-3 비상 중지 F11 + F2 작업 Ctrl+F11: Ctrl을 먼저 떼고 누른 F11 자동 반복('q' - 남긴 키 ^F11) -> 비상 중지 아님", CallsText(), "")
+b := DigitBind(), b["RELOAD"] := "F11", b["J2"] := "^F11"
+Reset(), KeysSet(b), IsMacroRunning := true
+KeyQueueHeld("F11", "q", "^F11")
+ReloadKeyDown("F11")
+Check("  다시 불러오기 F11도 같음 (작업 중 갈래)", CallsText(), "")
+b := DigitBind(), b["REG"] := "F2", b["J2"] := "^F2"
+Reset(), KeysSet(b)
+KeyQueueHeld("F2", "q", "+F2")
+r2 := KeyCb({ h: "reg", k: "F2", a: "", name: "$F2" }).Call("$F2")
+Check("rk-2 창 등록 F2: Shift+F2가 남긴 'q' 자동 반복 -> 창 등록 메뉴 안 엶 (부른 것 없음)", r2 "|" CallsText(), "0|")
+b := DigitBind(), b["STOP"] := "F11", b["HUD"] := "+F11"
+Reset(), KeysSet(b), BeginTask("F2 상담입력 1부"), KeysDown["Shift"] := true
+KeyQueueStar("*F11")
+KeysDown["Shift"] := false
+Check("rk-1 ② 비상 중지 F11 + HUD Shift+F11: 작업 중 Shift+F11 -> 비상 중지 아님 (그 조합은 다른 기능 키 - 흡수만)", CallsText() "|" KeyQ.held["F11"], "|q")
+Reset(), KeyTbl.note := ""
+ConfigNotice.AddWarnings("설정 [옵션]", ["3번째 줄: 키_F2작업 값 '^f2'은(는) 고를 수 없는 키라 기본값 F2을(를) 씁니다"])
+n4 := KeyTbl.note, KeyTbl.note := ""
+ConfigNotice.AddWarnings("설정 [옵션]", ["2번째 줄: 대기배율 값 'x'이(가) 숫자(예: 1.5)가 아니어서 기본값 1을(를) 씁니다"])
+Check("rk-4 [옵션] 키 줄 하나만 틀림 -> 화면 안내 / 다른 옵션 경고는 안내 없음 (지금처럼 로그만)", n4 "|" KeyTbl.note, "단축키 설정 일부가 맞지 않아 기본 키로|")
+Reset(), KeyTbl.reg := [], KeyTbl.sig := "", LogLines := [], HkCalls := [], HkFail := Map("$^F3", 1)
+KeysApply(KB("J3", "^F3"))
+Check("rk-5 바꾼 표 등록 실패 -> 로그 '기본 키로 돌림' (적용 줄 없음)", (InStr(KeyLogs(), "KEY  단축키 등록 실패 -> 기본 키로 돌림 (바꾸려던 키: F3 작업 Ctrl+F3)") ? 1 : 0) (InStr(KeyLogs(), "단축키 적용") ? 1 : 0), "10")
+HkFail := Map(), KeyTbl.note := "", KeyTbl.reg := [], KeyTbl.sig := ""
+b := KeysDefaultBind(), b["P1"] := "3", b["P2"] := "Numpad6"
+Reset(), KeysSet(b)
+Check("rt-2 대괄호 키 뒤 조사: '[F1]로'(3 = 삼) -> '[3]으로' · '[F2]로'(Num6 = 육) -> '[Num6]으로'", KeyText("Alt+Q [F1]로 등록 · Alt+Q [F2]로 등록"), "Alt+Q [3]으로 등록 · Alt+Q [Num6]으로 등록")
+; ---------- 22) 셋째 점검 고침 (2026-11-10) - sf-1 재통화 팝업 Shift+번호 키 · rk3-2 늦게 도는 *F키 · rk3-1 단축키 안내 ----------
+Out("22) 셋째 점검 고침 - 재통화 팝업 보조키 번호 키 (sf-1) · 담는 때 보조키 조합 흡수 (rk3-2) · [옵션] 단축키 안내 (rk3-1)")
+Reset(), OpenPopup("history", Map("F1", Pick("이력셋", "F1"), "F4", Pick("이력셋", "F4"), "F5", Pick("이력셋", "F5"), "F10", Pick("이력셋", "F10")), true)
+s1 := WhoPress("+", "F5").h "|" WhoPress("+", "F1").h "|" WhoPress("+", "F4").h "|" WhoPress("+", "F10").h "|" WhoPress("+", "Esc").h "|" WhoPress("", "F5").h
+Check("sf-1 재통화 팝업: Shift+F5·Shift+F1·Shift+F4·Shift+F10 -> 줄 고름 변형 (Shift+F1·F4의 '팝업 열림 버림'보다 먼저) · Shift+Esc -> 팝업 닫기 · 맨 F5는 고정 라벨 그대로", s1, "recallpop|recallpop|recallpop|recallpop|stoppop|고정:FKeyDown")
+k := FirePress("+", "F5")
+Check("  Shift+F5 -> 5번 줄 (크롬 새로고침으로 안 감) · 팝업 닫힘 / 뗌 -> 흡수 (누를 때 남긴 기록)", k "|" CallsText() "|" (PopupManager.IsOpen ? 1 : 0) "|" FirePress("+", "F5", true), "recallpop|이력셋:F5|0|poprel")
+Reset(), OpenPopup("history", Map("F1", Pick("이력셋", "F1")), true)
+k := FirePress("+", "F1")
+Check("  Shift+F1 -> 1번 줄 (Shift+F1 읽기 아님·'버림' 로그 없음)", k "|" CallsText() "|" KeyLogs(), "recallpop|이력셋:F1|")
+Reset(), OpenPopup("history", Map("F1", Pick("이력셋", "F1")), true)
+k := FirePress("+", "Esc")
+Check("  Shift+Esc -> 팝업 닫힘 (크롬 작업 관리자로 안 감)", k "|" (PopupManager.IsOpen ? 1 : 0), "stoppop|0")
+Reset(), OpenPopup("history", Map("F5", Pick("이력셋", "F5")), true), KeysDown["F5"] := true
+FirePress("+", "F5")
+h1 := KeyQ.held["F5"] "|" KeyQ.by["F5"] "|" WhoPress("+", "F5").h
+Calls := []
+FirePress("+", "F5")
+Check("  고른 뒤 계속 누름 ('q' - 남긴 키 +F5): 팝업이 닫혀도 자동 반복을 이 변형이 버림 (크롬 새로고침 안 감)", h1 "|" CallsText(), "q|+F5|recallpop|")
+KeysDown["F5"] := false, KeyQueueHeldTick()
+Check("  뗀 뒤 평소 Shift+F5 -> HK가 받지 않음 (다른 프로그램으로 - 0.9.0 그대로)", WhoPress("+", "F5").h, "")
+Reset(), OpenPopup("history", Map("F5", Pick("이력셋", "F5")))
+Check("  F4 이력셋 팝업(재통화 아님): Shift+F5 -> HK가 받지 않음 · Shift+F1 -> shift 변형 (0.9.0 그대로)", WhoPress("+", "F5").h "|" WhoPress("+", "F1").h, "|shift")
+Reset(), OpenPopup("history", Map("F5", Pick("이력셋", "F5")), true), BeginTask("이력셋 붙여넣기"), KeyQ.list := ["F2"]
+FirePress("+", "F5")
+Check("  재통화 팝업 + 남은 선입력 키 -> 맨 F5와 같게 줄에 담음", KeyQueueText(), "F2 → F5")
+IsMacroRunning := false
+Reset(), PopupManager.Close()
+Check("  작업 중(팝업 없음) Shift+F5 -> 고정 *F5 (0.9.0 그대로 - 흡수)", (BeginTask("F2 상담입력 1부"), WhoPress("+", "F5").h), "고정:KeyQueueStar")
+IsMacroRunning := false
+b := DigitBind()
+Reset(), KeysSet(b), OpenPopup("history", Map("F1", Pick("이력셋", "F1")), true)
+k := FirePress("+", "1")
+Check("  숫자 팝업 키: Shift+1 -> 1번 줄 ('!' 글자가 안 들어감)", k "|" CallsText(), "recallpop|이력셋:F1")
+pl := KeysPlanSig(KeysPlan(KB("SF4", "^+F9")))
+pl2 := KeysPlanSig(KeysPlan(KB("SF4", "F9", "P9", "9")))
+pl3 := KeysPlanSig(KeysPlan(KB("PAUSE", "+F8")))
+Check("  계획: Shift+F4 키가 Ctrl+Shift+F9 -> 그 보조키로 ($^+F5) / 보조키 없음(F9) -> 재통화 변형 없음 / 일시정지 Shift+F8 -> 그 조합은 일시정지 그대로"
+    , (InStr(pl, "$^+F5|recall|recallpop|") ? 1 : 0) (InStr(pl, "$+F5|recall") ? 1 : 0) (InStr(pl2, "|recall|") ? 1 : 0) (InStr(pl3, "$+F8|recall") ? 1 : 0) (InStr(pl3, "$+F7|recall") ? 1 : 0), "10001")
+Reset()
+srcS := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8"), nRec := 0, pS := 0
+while (pS := InStr(srcS, "ShowHistoryMenu(true)", , pS + 1))
+    nRec++
+Check("sf-6 ③ 재통화 팝업을 여는 곳은 Shift+F4 하나 (추천 선택 뒤·추천 창 없음 [F4]로 저절로 뜨는 이력셋은 재통화 아님)", nRec "|" (InStr(Body("ShiftFKeyDown(k, key := `"`") {"), "ShowHistoryMenu(true)") ? 1 : 0), "1|1")
+; rk3-2: 비상 중지 F11 · HUD Shift+F11 -> 담는 때 Shift+F11은 훅이 누른 순간 흡수 변형으로 (스레드가 늦게 돌아 Shift를 이미 뗐어도)
+b := DigitBind(), b["STOP"] := "F11", b["HUD"] := "+F11"
+Reset(), KeysSet(b), BeginTask("F2 상담입력 1부"), KeysDown["Shift"] := false
+k := FirePress("+", "F11")
+Check("rk3-2 비상 중지 F11 + HUD Shift+F11: 작업 중 Shift+F11 (스레드가 돌 때 Shift는 뗌) -> 흡수 변형 · 비상 중지 아님 · 'q'(남긴 키 +F11)", k "|" CallsText() "|" KeyQ.held["F11"] "|" KeyQ.by["F11"], "modq||q|+F11")
+IsMacroRunning := false, KeyQ.held := Map()
+Check("  평소 Shift+F11 -> HUD 그대로", WhoPress("+", "F11").h, "hud")
+b := DigitBind(), b["STOP"] := "F11", b["TILDE"] := "+F11"
+Reset(), KeysSet(b), BeginTask("F2 상담입력 1부"), SetFront := true
+k := FirePress("+", "F11")
+SetFront := false, IsMacroRunning := false
+Check("  물결 Shift+F11 + 설정 창이 앞 + 작업 중 -> 흡수 (비상 중지 아님)", k "|" CallsText(), "modq|")
+Check("  계획: 기본값·HUD가 비상 중지와 다른 바탕 키면 흡수 변형 없음", (InStr(KeysPlanSig(KeysPlan(KeysDefaultBind())), "|modq|") ? 1 : 0) (InStr(KeysPlanSig(KeysPlan(KB("STOP", "F11", "P11", "-", "HUD", "+F10"))), "|modq|") ? 1 : 0), "00")
+; rk3-1: [옵션] 단축키 안내는 실제로 기본 키로 돌아간 줄만 · 먼저 정한 안내는 덮지 않음
+Reset(), KeyTbl.note := ""
+ConfigNotice.AddWarnings("설정 [옵션]", ["4번째 줄: 알 수 없는 옵션 '키_마이크'은(는) 무시했습니다 (쓸 수 있는 키: 대기배율, 키_…(단축키))", "5번째 줄: 키_F2작업 줄이 중복되어 아래쪽 값을 사용합니다"])
+a1 := KeyTbl.note
+KeyTbl.note := "단축키 등록 실패 - 기본 키로"
+ConfigNotice.AddWarnings("설정 [옵션]", ["3번째 줄: 키_팝업1 값 'Num1'은(는) 고를 수 없는 키라 기본값 F1을(를) 씁니다"])
+a2 := KeyTbl.note
+KeyTbl.note := "단축키 설정이 맞지 않아 기본 키로"
+ConfigNotice.AddWarnings("설정 [옵션]", ["3번째 줄: 키_팝업1 값 'Num1'은(는) 고를 수 없는 키라 기본값 F1을(를) 씁니다"])
+Check("rk3-1 모르는 '키_마이크'·같은 줄 두 번 -> 안내 없음 (로그만) / 등록 실패·표 전체 기본값 안내는 그대로", "[" a1 "]|" a2 "|" KeyTbl.note, "[]|단축키 등록 실패 - 기본 키로|단축키 설정이 맞지 않아 기본 키로")
+KeyTbl.note := ""
 Reset()
 Out("== 합계: 통과 " Passes " / 실패 " Fails " ==")
 Out(Fails ? "실패 " Fails "건" : "모두 통과")

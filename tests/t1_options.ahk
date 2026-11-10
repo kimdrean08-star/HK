@@ -4,6 +4,12 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 #Requires AutoHotkey v2.0
 ; [1단계 흉내 실행] [옵션] 새 키 4개 - 실제 salesforce_auto_v7.ahk에서 뗀 OptionSpecs·ParseOptions·OptionValue·ApplyOptions (t1o_blocks.ahk)
 #Include %A_ScriptDir%\생성\t1o_blocks.ahk
+global KeysApplyLog := []
+KeysApply(bind) {   ; 0.10.0 가짜 단축키 등록 (진짜는 Hotkey()로 등록 - 시험 중 키를 잡지 않게 / 표만 맞춤) + 부를 때 로그 켜짐 적음 (점검 gap-2)
+    global KeysApplyLog, LogEnabled
+    KeysApplyLog.Push(LogEnabled ? 1 : 0)
+    KeysSet(bind)
+}
 global HudAlpha := 170, HudGui := "", RecommendWaitSec := 20, LogEnabled := true, LogKeepDays := 14
 global OptCurrent := Map(), AgentName := "", PayLineText := ""   ; 0.6.0
 global HudFontSize := 14   ; 7.7.2 [옵션] HUD글자크기
@@ -126,4 +132,10 @@ ApplyOptions(Map("로그", false))
 Check("로그 끄기 -> LogEnabled 거짓", LogEnabled, false)
 ApplyOptions(Map())
 Check("로그 기본 켜기 (0.6.0 - 예전 hud_config.ini [Debug] Log)", LogEnabled, true)
+; 0.10.0 점검 gap-2: [옵션] 로그 = 끄기면 단축키 등록(KeysApply)은 로그를 끈 뒤에 (KEY 줄·로그 파일을 쓰지 않게)
+KeysApplyLog := [], LogEnabled := true
+ApplyOptions(Map("로그", false, "키_F3작업", "^F3"))
+Check("gap-2 로그 끄기 + 단축키 바꿈 -> KeysApply는 로그가 꺼진 뒤 (부를 때 LogEnabled 0)", (KeysApplyLog.Length ? KeysApplyLog[KeysApplyLog.Length] : -1) "|" (LogEnabled ? 1 : 0), "0|0")
+LogEnabled := true
+
 ExitApp(0)

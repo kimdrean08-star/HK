@@ -7,7 +7,8 @@ $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $out = Join-Path $PSScriptRoot '생성\t13_blocks.ahk'
 $names = 'class:UiCol', 'class:HudStat', 'HudDims', 'HudTotalH', 'HudStatusH', 'HudStatusOn', 'HudStatusShow', 'HudStatusBroken', 'HudStatusFallback', 'HudStatusRest',
          'HudStatusParts', 'HudStatusSymColor', 'HudDimColor', 'HudStatusFlow', 'HudFitEll', 'HudWrapN', 'HudStatFont', 'HudStatusDraw',
-         'HudSplitText', 'HudLayout', 'HudRows', 'HudEmptyGray', 'HudVal', 'HudAnyVal', 'HudPhone', 'HudCellsJoin', 'HudNamesDiffer', 'HudNamesSame', 'HudBirthView', 'HudRowUnits', 'HudFlow', 'HudCellRects', 'HudWrapLogText', 'class:KeyQ', 'KeyQueueText', 'HudTextW', 'HudTextH', 'OneLineText', 'HudSetClientSize', 'HudKeepOnScreen', 'HudPointOnScreen', 'HudMonitorArea', 'HudGrowInside'
+         'HudSplitText', 'HudLayout', 'HudRows', 'HudEmptyGray', 'HudVal', 'HudAnyVal', 'HudPhone', 'HudCellsJoin', 'HudNamesDiffer', 'HudPhonesDiffer', 'HudPhoneShow', 'HudNamesSame', 'HudBirthView', 'HudRowUnits', 'HudFlow', 'HudCellRects', 'HudWrapLogText', 'class:KeyQ', 'KeyQueueText', 'HudTextW', 'HudTextH', 'OneLineText', 'HudSetClientSize', 'HudKeepOnScreen', 'HudPointOnScreen', 'HudMonitorArea', 'HudGrowInside'
+$names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (상태 줄 HudStatusRest가 KeyText를 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
 "블록 -> $out"

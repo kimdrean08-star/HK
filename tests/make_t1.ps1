@@ -18,7 +18,9 @@ $gen = Join-Path $PSScriptRoot '생성'   # 0.8.0 정리: 시험이 만드는 �
 New-Item -ItemType Directory -Force -Path $gen | Out-Null
 foreach ($s in $sets) {
     $o = Join-Path $gen $s.out
-    if ($s.fake) { & $ex -Src $src -Names $s.names -Out $o -Fake } else { & $ex -Src $src -Names $s.names -Out $o }
+    $nm = $s.names
+    if ($s.out -eq 't1_blocks.ahk' -or $s.out -eq 't1o_blocks.ahk') { $nm = @($nm) + (& (Join-Path $PSScriptRoot 'key_names.ps1')) }   # 0.10.0 단축키 표 (Tip·옵션이 부름)
+    if ($s.fake) { & $ex -Src $src -Names $nm -Out $o -Fake } else { & $ex -Src $src -Names $nm -Out $o }
     if ($LASTEXITCODE -ne 0) { $bad++ }
     elseif ($s.out -eq 't1_blocks.ahk') { [IO.File]::AppendAllText($o, "`n" + [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'status_fake.ahk'))) }   # 0.6.0 상태 줄 그리기 가짜
 }
