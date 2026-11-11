@@ -73,6 +73,11 @@ Check '⑨ 시작 툴팁 실사용 준비 / 판 줄 같음' ($lk1.Contains('" �
 $chF = LibChunk $hk; $chL = LibChunk $lk1
 Check '⑨ 실사용판 라이브러리 구역 = 전체판 (기계 검사 줄 + 배포본 글자 직접 비교)' (($a.out -match '라이브러리 구역 같음 \d+줄') -and $null -ne $chF -and $chF -ceq $chL) ("{0} / {1}" -f $(if ($chF) { $chF.Length } else { -1 }), $(if ($chL) { $chL.Length } else { -1 }))
 Check '⑨ 실사용판 실행 파일이 더 짧음' ($lk1.Length -lt $hk.Length) ("{0} / {1}" -f $lk1.Length, $hk.Length)
+# 0.12.0 무게 측정 [파트 0-3]은 전체판만: 실사용판에는 Perf 이름·'PERF' 줄·메모리·크롬 묻기·OnExit가 없음 (전체판에는 있음 - 검사가 헛돌지 않게)
+$perfRx = '(?<![\w])(class Perf\b|Perf[A-Z]\w*\(|Perf\.p)'
+Check '⑨-2 0.12.0 무게 측정: 실사용판에 Perf 이름·PERF 줄·메모리·OnExit 없음 / 전체판에는 있음' (-not ($lk1 -cmatch $perfRx) -and -not $lk1.Contains('"PERF ') -and -not $lk1.Contains('K32GetProcessMemoryInfo') -and -not $lk1.Contains('OnExit(') -and -not $lk1.Contains('perfT :=') -and ($hk -cmatch $perfRx) -and $hk.Contains('PerfTick("콜대기", 500)') -and $hk.Contains('OnExit(PerfOnExit)'))
+# 0.12.0 점검 g-1: 좁힌 읽기 견주기의 되돌리기(다르면 지금 조건)는 실사용판에도 남고 로그 줄만 빠짐
+Check '⑨-3 0.12.0 좁힌 읽기 견주기: 실사용판에도 되돌리기(softNarrowOff·phoneNarrowOff := true)가 있고 견주기 로그 글은 없음' ($lk1.Contains('this.softNarrowOff := true') -and $lk1.Contains('this.phoneNarrowOff := true') -and $lk1.Contains('SoftNarrowCompare(') -and -not $lk1.Contains('좁힌 읽기 판정이 지금 조건과 다름') -and -not $lk1.Contains('좁힌 읽기 견주기 20번') -and $hk.Contains('좁힌 읽기 판정이 지금 조건과 다름'))
 # ② 다시 만들기 -> 백업 2개 (판·시각 이름 / 실사용판은 '실사용_' 접두)
 Start-Sleep -Seconds 1
 $a2 = Run @('-Root', $r1)

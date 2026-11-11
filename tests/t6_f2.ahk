@@ -9,6 +9,9 @@ ErrOut(e, mode) {
 ; [6단계 흉내 실행] f2_mock_test.ahk T1~T15를 실제 v7 블록(make_t6.ps1 -> t6_blocks.ahk)으로 + D5 연속 2번 + f2 10장 3번 (a)~(d) + 1부·2부 전체 흐름
 ;  - 창·키·클립보드·크롬을 건드리지 않음 (Send·클립보드·창 함수·FlowScan·UIAHelper·SafeClick·StopMacro는 가짜)
 #Include 생성\t6_blocks.ahk
+; 0.12.0 무게 측정 가짜 (감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 실제 재기는 t14_perf)
+PerfTick(*) => ""
+PerfTickRun(*) => 0
 
 Out(s) => FileAppend(s "`n", "*", "UTF-8")
 global PassN := 0, FailN := 0
@@ -45,13 +48,9 @@ class KeyQ {   ; 0.2.1 점검 gap-4: Shift+F2 시작 전 거절이 '같은 키 �
 ; (0.6.0 사용자 선택 H2-3: 탭 전환 실패 진단 DrawerTabFailDiag를 빼며 그 흉내·DiagCalls도 뺌 - 아래 DG6·DG7은 멈춤 동작만 봄)
 global ScrollArgs := []   ; 최적화 ENG-5: ScrollToTopFor가 넘겨받은 스캔
 global CopyN := 0         ; 최적화 GAP-5: 복사 횟수
-global RecMenuGoneN := 0, MinMaxRet := 0, MacroStartTick := 0   ; 7.3.0: 추천 메뉴 저절로 닫기 센 수 / 상담 창 최소화(-1) 흉내 / 작업 시작 시각(읽는 사이 끼어든 작업)
-global TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := [], TimerLog := []   ; 7.3.0 점검: 앞 탭 제목 / 창을 앞으로 가져오면 최소화 풀림 / 키 떼기 기다림(그때 작업 중인지) / 저절로 닫기 타이머 주기
-global TargetHwndRet := 1, RecMenuWhyLogged := false   ; 7.3.0 점검 fix-9·fix-2: 상담 창 찾기 결과 / 이 메뉴에서 '판정 못 함' 이유 로그를 남겼는지
-FakeSetTimer(fn, period := "") {
-    global TimerLog
-    TimerLog.Push(period)
-}
+global MinMaxRet := 0, MacroStartTick := 0   ; 7.3.0: 상담 창 최소화(-1) 흉내 / 작업 시작 시각(읽는 사이 끼어든 작업) (0.12.0: 추천 메뉴 저절로 닫기 센 수 RecMenuGoneN을 뺌)
+global TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := []   ; 7.3.0 점검: 앞 탭 제목 / 창을 앞으로 가져오면 최소화 풀림 / 키 떼기 기다림(그때 작업 중인지) (0.12.0: 저절로 닫기 타이머 기록 TimerLog·FakeSetTimer를 뺌)
+global TargetHwndRet := 1   ; 7.3.0 점검 fix-9: 상담 창 찾기 결과 (0.12.0: 저절로 닫기의 이유 로그 표시 RecMenuWhyLogged를 뺌)
 WaitSelectKeysUp() {
     global KeysUpCalls, IsMacroRunning
     KeysUpCalls.Push(IsMacroRunning ? 1 : 0)
@@ -214,7 +213,7 @@ ShowHistoryMenu() {
     HistShown++
 }
 class PopupManager {
-    static IsOpen := false, active := "", Busy := false, cfg := 0   ; Busy: 7.3.0 추천 메뉴 저절로 닫기 (고른 작업 처리 중이면 건너뜀) / cfg: Show가 받은 설정
+    static IsOpen := false, active := "", Busy := false, cfg := 0   ; Busy: 고른 작업 처리 중 (7.3.0 - 저절로 닫기는 0.12.0에서 뺌, 값 자리는 그대로) / cfg: Show가 받은 설정
     static IsActive(id) => (this.active == id)
     static Show(config) {   ; 7.3.0 점검 recmenu-3: 실제 ShowRecommendMenu 시험용
         this.active := config.id, this.IsOpen := true, this.cfg := config
@@ -366,9 +365,9 @@ ResetAll() {
     Recs := [], TabSelFixed := ""
     SaveN := 0, HudN := 0, SavedNo := "", SavedProd := "", Begun := [], KQCancels := [], KQCancelAtRead := [], Typed := []
     ScrollArgs := [], CopyN := 0
-    MinMaxRet := 0, RecMenuGoneN := 0, PopupManager.Busy := false   ; 7.3.0
-    TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := [], TimerLog := []   ; 7.3.0 점검
-    TargetHwndRet := 1, RecMenuWhyLogged := false, FakeScan.applyH := 0
+    MinMaxRet := 0, PopupManager.Busy := false   ; 7.3.0
+    TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := []   ; 7.3.0 점검
+    TargetHwndRet := 1, FakeScan.applyH := 0
     UIAHelper.expQ := [], UIAHelper.expN := 0, UIAHelper.expDef := -1
     StopRecommendWatcher()
     PopupManager.Close()
@@ -803,92 +802,15 @@ Ck("(a8h) 점검 sweep-2: 최소화된 창 -> 앞으로 가져온 뒤 다시 확
     && LastRun() == "넘김 - 추천 창 없음(이력셋 팝업)", LastRun())
 MinMaxRet := 0, RestoreOnActivate := false
 
-; (a9) 7.3.0 추천 메뉴 저절로 닫기 (RecMenuAutoCloseTick - 0.5초 타이머의 한 번)
-RecMenuOpen() {
-    PopupManager.active := "recommend", PopupManager.IsOpen := true
-}
+; (a10) 0.12.0 (사용자 2026-11-10 '추천메뉴 저절로닫기는 삭제'): 실제 ShowRecommendMenu(RealShowRecommendMenu)는 메뉴만 띄움
+;  - 7.3.0 저절로 닫기(RecMenuAutoCloseTick·StartRecMenuAutoClose - 예전 a9·a10 절)는 뺌: 메뉴를 띄운 뒤 추천 창을 읽는 타이머가 없음 (원문은 git v0.11.0의 이 파일)
+;  - 남은 메뉴에서 고른 키는 위 (a8) [추천 창 없음]이 받음 (없음 확실 -> [F4] 이력셋 팝업·[F1]~[F3] 메뉴만 닫음 / 판정 못 함 -> 지금처럼 진행)
 ResetAll()
-RecMenuOpen()
-FakeScan.applyFn := NoDlg, FakeScan.kept := "앞 기억"
-RecMenuAutoCloseTick()
-Ck("(a9) 추천 창 없음 1번 -> 아직 닫지 않음 (센 수 1) / 결정 읽기 기억은 그대로", PopupManager.IsActive("recommend") && RecMenuGoneN == 1 && FakeScan.applyN == 1 && FakeScan.kept == "앞 기억")
-RecMenuAutoCloseTick()
-Ck("(a9b) 연달아 2번 -> 메뉴 닫음 + 로그 한 줄 (안내 없음) + 타이머 끔", !PopupManager.IsActive("recommend") && RecMenuGoneN == 0 && HasLog("REC  상담 결과 추천 창이 없어 추천 메뉴를 저절로 닫음 (0.5초 간격 2번 확인)") && Tips.Length == 0
-    && TimerLog.Length == 1 && TimerLog[1] == 0)
-ResetAll()
-RecMenuOpen()
-FakeScan.applyFn := NoDlg, TitleRet := "CSMS - 콜센터", RecMenuGoneN := 1
-RecMenuAutoCloseTick()
-Ck("(a9g) 점검 recmenu-1: 앞 탭이 CSMS -> 판정 못 함: 읽지 않고 센 수 처음부터·메뉴 그대로", FakeScan.applyN == 0 && RecMenuGoneN == 0 && PopupManager.IsActive("recommend"))
-RecMenuAutoCloseTick()
-RecMenuAutoCloseTick()
-Ck("(a9g2) 점검 fix-2: 판정 못 한 이유 로그는 이 메뉴에서 한 번만 (제목 글자 없음)", CountLog("REC  추천 창 없음 판정 못 함 (창 제목: CSMS 있음)") == 1 && !HasLog("CSMS - 콜센터"), CountLog("판정 못 함"))
-TimerLog := []
-PopupManager.Close()
-RealShowRecommendMenu()                                   ; 새 메뉴 -> 다시 한 번 남길 수 있음 (StartRecMenuAutoClose가 표시를 비움)
-RecMenuAutoCloseTick()
-Ck("(a9g3) 새 추천 메뉴에서는 다시 한 줄", CountLog("REC  추천 창 없음 판정 못 함 (창 제목: CSMS 있음)") == 2)
-ResetAll()
-RecMenuOpen()
-FakeScan.applyFn := () => { ok: false, open: false, btn: 0, btnCount: 0 }
-RecMenuAutoCloseTick()
-Ck("(a9g4) 읽기 실패 -> 이유 '화면 읽기 실패'", HasLog("REC  추천 창 없음 판정 못 함 (화면 읽기 실패)") && RecMenuGoneN == 0)
-; 점검 fix-9: 저절로 닫기도 추천 선택처럼 GetTargetChromeHwnd()의 상담 창을 읽음 (앞에 있는 아무 크롬 창이 아님)
-ResetAll()
-RecMenuOpen()
-FakeScan.applyFn := NoDlg, TargetHwndRet := 7
-RecMenuAutoCloseTick()
-Ck("(a9h) 상담 창 찾기 결과(7)를 읽음", FakeScan.applyH == 7 && FakeScan.applyN == 1 && RecMenuGoneN == 1, FakeScan.applyH)
-ResetAll()
-RecMenuOpen()
-FakeScan.applyFn := NoDlg, TargetHwndRet := 0
-RecMenuAutoCloseTick()
-Ck("(a9i) 상담 창을 못 찾음 -> 읽지 않음 (소프트폰 등 다른 크롬 창으로 가지 않음)", FakeScan.applyN == 0 && RecMenuGoneN == 0 && PopupManager.IsActive("recommend"))
-; (a10) 점검 recmenu-3: ShowRecommendMenu(실제 블록 - RealShowRecommendMenu)가 저절로 닫기 타이머를 켜고, 메뉴가 닫히면 다음 틱이 끔
-ResetAll()
-RecMenuGoneN := 5
 RealShowRecommendMenu()
-Ck("(a10) 추천 메뉴를 띄우면 저절로 닫기 타이머 켬 (0.5초)·센 수 처음부터", PopupManager.IsActive("recommend") && TimerLog.Length == 1 && TimerLog[1] == 500 && RecMenuGoneN == 0, TimerLog.Length)
-PopupManager.Close()
-RecMenuAutoCloseTick()
-Ck("(a10b) 메뉴가 닫히면 다음 틱에서 타이머 끔 (읽지 않음)", TimerLog.Length == 2 && TimerLog[2] == 0 && FakeScan.applyN == 0)
-RecMenuOpen()
-TimerLog := []
+Ck("(a10) 추천 메뉴를 띄움 (추천 창 처리 시각 적음 · 화면 읽기 없음)", PopupManager.IsActive("recommend") && RecShownTick > 0 && FakeScan.applyN == 0, RecShownTick)
+PopupManager.cfg := 0, RecShownTick := 0
 RealShowRecommendMenu()
-Ck("(a10c) 메뉴가 이미 떠 있으면 다시 그리지 않음 (타이머도 다시 켜지 않음)", TimerLog.Length == 0)
-NoDlgWithTask() {   ; 읽는 사이 다른 작업이 끼어듦 (BeginMacro가 MacroStartTick을 바꿈)
-    global MacroStartTick
-    MacroStartTick += 1
-    return NoDlg()
-}
-ResetAll()
-RecMenuOpen()
-FakeScan.applyFn := NoDlgWithTask, FakeScan.kept := "앞 기억"
-RecMenuAutoCloseTick()
-Ck("(a9f) 읽는 사이 작업이 끼어듦 -> 결정 읽기 기억을 되돌리지 않음 (끼어든 작업 기억을 덮지 않게)", FakeScan.kept == "추천적용 읽기" && RecMenuGoneN == 1, FakeScan.kept)
-ResetAll()
-RecMenuOpen()
-seqA := [NoDlg(), { ok: true, open: true, btn: 0, btnCount: 0 }, NoDlg(), { ok: false, open: false, btn: 0, btnCount: 0 }, NoDlg()]
-FakeScan.applyFn := () => seqA.RemoveAt(1)
-Loop 5
-    RecMenuAutoCloseTick()
-Ck("(a9c) 없음·있음·없음·읽기 실패·없음 -> 연달아 2번이 아니라 닫지 않음", PopupManager.IsActive("recommend") && RecMenuGoneN == 1, RecMenuGoneN)
-ResetAll()
-RecMenuOpen()
-FakeScan.applyFn := NoDlg
-IsMacroRunning := true
-RecMenuAutoCloseTick()
-IsMacroRunning := false
-PopupManager.Busy := true
-RecMenuAutoCloseTick()
-PopupManager.Busy := false
-MinMaxRet := -1
-RecMenuAutoCloseTick()
-MinMaxRet := 0
-Ck("(a9d) 작업 중·고른 작업 처리 중·상담 창 최소화 -> 건너뜀 (읽지 않음)", FakeScan.applyN == 0 && PopupManager.IsActive("recommend") && RecMenuGoneN == 0, FakeScan.applyN)
-PopupManager.active := "history", RecMenuGoneN := 1
-RecMenuAutoCloseTick()
-Ck("(a9e) 다른 팝업(이력셋) -> 읽지 않고 센 수 비움 (타이머 끔)", FakeScan.applyN == 0 && RecMenuGoneN == 0 && PopupManager.active == "history")
+Ck("(a10c) 메뉴가 이미 떠 있으면 다시 그리지 않음 (처리 시각도 다시 적지 않음)", PopupManager.cfg == 0 && RecShownTick == 0)
 ResetAll()
 
 ; (b) 감시 한도

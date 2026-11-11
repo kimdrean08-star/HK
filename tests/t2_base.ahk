@@ -162,6 +162,9 @@ RunClick(name, target, postWait := 50) {
 global FakeMissing := ""
 MissingRegistrations() => FakeMissing
 RegGuideTick() => 0
+; 0.12.0 무게 측정 가짜 (감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 실제 재기는 t14_perf)
+PerfTick(*) => ""
+PerfTickRun(*) => 0
 global FakeAuto := ""   ; 0.9.0: 시작 때 자동 등록한 역할 이름 (WinAutoRegisterMissing 흉내)
 WinAutoRegisterMissing(quiet := true) => FakeAuto
 

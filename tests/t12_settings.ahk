@@ -7,6 +7,9 @@ OnError((e, m) => (FileAppend("ERROR: " e.Message " | " e.What " | " e.Extra " |
 ;  - 창은 띄우지 않음 (설정 창 그리기는 14절 가짜 창 FakeGuiG로 배치만 / 14절 B2·F4 한 곳만 화면에 안 뜨는 숨은 창으로 칸 스타일 읽기) / ini는 tests\생성\의 시험 파일(t12_*.ini - 끝에 지움)
 #Include 생성\t12_blocks.ahk
 #Include 생성\t12m_blocks.ahk   ; 0.6.0 확인 점검 z60-f2: 창·타이머·확인창 가짜로 바꾼 설정 창 블록 (make_t12.ps1)
+; 0.12.0 무게 측정 가짜 (감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 실제 재기는 t14_perf)
+PerfTick(*) => ""
+PerfTickRun(*) => 0
 
 global HudIniFile := A_ScriptDir "\생성\t12_cfg.ini", OldHudIniFile := A_ScriptDir "\생성\t12_old.ini", SettingsGen := 1
 global HudAlphaDef := 225, HudFontSize := 14

@@ -32,7 +32,7 @@ $t = $t.Replace('csmsErr := CsmsSearchPhone(', 'csmsErr := CsmsSearchPhoneStub('
 # 7.4.0 점검 fix-5: 실제 StartSoftphoneCallWatcher를 RealStartSoftphoneCallWatcher로 (감시 타이머는 켜지 않고 RealWatcherTimers에 주기만 넣음)
 $t = [regex]::Replace($t, '(?m)^StartSoftphoneCallWatcher\(notice := ""\) \{', 'RealStartSoftphoneCallWatcher(notice := "") {
     global RealWatcherTimers')
-$t = $t.Replace('SetTimer(WatchSoftphoneCall, 200)', 'RealWatcherTimers.Push(200)')
+$t = $t.Replace('SetTimer(WatchSoftphoneCall, 500)', 'RealWatcherTimers.Push(500)')   # 0.12.0: 감시 0.5초 (0.11.0까지 200)
 # 가짜 전역을 함수 안에서 읽으므로 FakeIdle을 쓰는 함수 머리 뒤에 global 선언
 $t = $t.Replace("StalePhoneRecheckTick() {", "StalePhoneRecheckTick() {`n    global FakeIdle")
 [IO.File]::WriteAllText($out, $t, $enc)

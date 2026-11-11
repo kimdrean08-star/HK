@@ -9,6 +9,9 @@ ErrOut(e, mode) {
 ; [5단계 흉내 실행] f1w_mock_test.ahk의 DraftExtract·SoftReservePlan·RecheckDone을 실제 v7 블록(make_t5.ps1 -> t5_blocks.ahk)으로 바꾼 것
 ;  - 창·키·클립보드·크롬을 건드리지 않음 (Send·클립보드·창 함수·FlowScan은 가짜)
 #Include 생성\t5_blocks.ahk
+; 0.12.0 무게 측정 가짜 (감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 실제 재기는 t14_perf)
+PerfTick(*) => ""
+PerfTickRun(*) => 0
 
 ; ---------- 가짜 전역·함수 ----------
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", StopRecorded := false, BgStopNote := ""
@@ -245,6 +248,8 @@ class FakeScan {
         this.ticks.Push(A_TickCount)   ; 읽은 시각 (최적화 F1-2 - 보완 첫 읽기가 200ms 쉰 뒤인지)
         return this.seq[Min(this.i, this.seq.Length)]
     }
+    static incFn := 0, incN := 0   ; 0.12.0 재확인번호 흉내 (incFn(n) -> { ok, phone, full } / 없으면 0 = 좁힌 조건 못 씀 - 예전처럼 틱마다 전체 읽기 ExtractCustomerInfo)
+    static ScanIncomingPhone(h) => (this.incN += 1, this.incFn ? this.incFn.Call(this.incN) : 0)
     static softN := 0   ; 0.9.0: 업무예약·콜대기를 읽고 누른 수 (상담 창을 못 정하면 0 - 사용자 선택 '콜대기 전에 멈춤')
     static SoftphoneReserveAndCallWait(h) => (this.softN += 1, this.soft)
     static ScanCsmsPhoneSearch(h) => this.csmsFn ? this.csmsFn.Call() : this.csms
@@ -503,7 +508,7 @@ Check("  평소 콜대기 안내 문구", CallWaitTipText(), "📞 [F1] 콜대�
 global RealWatcherTimers := []
 Tips := []
 RealStartSoftphoneCallWatcher()
-Check("  fix-5 실제 콜대기 시작: 평소 안내를 0초(계속) + 감시 0.2초", (Tips.Length ? Tips[Tips.Length].msg "|" Tips[Tips.Length].ms : "") "|" (RealWatcherTimers.Length ? RealWatcherTimers[1] : ""), "📞 [F1] 콜대기 중 (F1: 기록 / Esc 두 번: 취소)|0|200")
+Check("  fix-5 실제 콜대기 시작: 평소 안내를 0초(계속) + 감시 0.5초 (0.12.0 - 0.11.0까지 0.2초)", (Tips.Length ? Tips[Tips.Length].msg "|" Tips[Tips.Length].ms : "") "|" (RealWatcherTimers.Length ? RealWatcherTimers[1] : ""), "📞 [F1] 콜대기 중 (F1: 기록 / Esc 두 번: 취소)|0|500")
 Tips := []
 RealStartSoftphoneCallWatcher(CallWaitTipText(true))
 Check("  fix-5 콜대기 단추 못 누름: notice가 안내를 대신함 (덧붙이지 않음·0초)", (Tips.Length ? Tips[Tips.Length].msg "|" Tips[Tips.Length].ms : ""), "⚠️ [F1] 콜대기 못 누름·감시 중 (F1: 기록 / Esc 두 번: 취소)|0")
@@ -672,6 +677,41 @@ Tips := []
 StartStalePhoneRecheck(1, "samePhone")
 Check("  7.4.0 점검 sweep-2: 같은 번호면 'F1: 다시 기록' (번호 없음·계속 떠 있음 / 0.6.0 '화면이 직전 고객 번호')", (Tips.Length ? Tips[1].msg "|" Tips[1].ms : ""), "📞 [F1] 화면이 직전 고객 번호 (F1: 다시 기록 / Esc: 취소)|0")
 StopStalePhoneRecheck()
+
+Out("8b) 0.12.0 재확인 좁힌 읽기 (사용자 2026-11-10 '모니터링 범위를 좁혀서' - 조사 w-3 A): 틱마다 인입번호만 보고, 새 번호가 보인 틱에만 전체 읽기")
+RcSetup(incFn) {
+    global
+    Reset([Info("01099998888", "새고객", "렌탈")])
+    StaleRecheck := { active: true, hwnd: 1, startTick: A_TickCount, checks: 0, kind: "noPhone", sec: 10 }
+    IsMacroRunning := false, IsConfirming := false, FakeIdle := 5000, InCallRet := 1, SoftHwndRet := 7, WinExistRet := true
+    LastRecordedPhone := "01011112222", CallWaitBasePhone := ""
+    FakeScan.incN := 0, FakeScan.incFn := incFn
+}
+RcSetup((n) => { ok: true, phone: "", full: 0 })
+StalePhoneRecheckTick()
+Check("번호가 아직 안 보임 -> 전체 읽기 안 함 · 재확인 그대로", FakeScan.incN "|" FakeScan.i "|" StaleRecheck.active, "1|0|1")
+RcSetup((n) => { ok: false, phone: "", full: 0 })
+StalePhoneRecheckTick()
+Check("좁힌 읽기 실패 -> 전체 읽기 안 함 · 재확인 그대로 (예전 전체 읽기 실패와 같음 - 다음 틱)", FakeScan.i "|" StaleRecheck.active, "0|1")
+RcSetup((n) => { ok: true, phone: "01011112222", full: 0 })
+StalePhoneRecheckTick()
+Check("직전 고객 번호 그대로 -> 전체 읽기 안 함", FakeScan.i "|" StaleRecheck.active, "0|1")
+RcSetup((n) => { ok: true, phone: "01099998888", full: 0 })
+StalePhoneRecheckTick()
+rcI1 := FakeScan.i
+Check("새 번호 -> 전체 읽기 -> 그 결과로 기록 (재확인 끝 · 번호)", (rcI1 >= 1 ? 1 : 0) "|" StaleRecheck.active "|" CurrentPhoneNumber, "1|0|01099998888")
+RcSetup((n) => { ok: true, phone: "01099998888", full: Info("01099998888", "새고객", "렌탈") })
+StalePhoneRecheckTick()
+Check("견주기(전체판 처음 20번)로 이미 읽은 전체 결과가 있으면 그것을 씀 (전체 읽기 1번 적음)", (FakeScan.i == rcI1 - 1 ? 1 : 0) "|" StaleRecheck.active "|" CurrentPhoneNumber, "1|0|01099998888")
+Reset([Info("01011112222", "앞고객", "렌탈")])
+StaleRecheck := { active: true, hwnd: 1, startTick: A_TickCount, checks: 0, kind: "samePhone", sec: 10 }, LastRecordedPhone := "01011112222"
+FakeScan.incN := 0, FakeScan.incFn := (n) => { ok: true, phone: "01099998888", full: 0 }
+StalePhoneRecheckTick()
+Check("새 번호를 봤는데 전체 읽기 때 다시 직전 고객 번호 -> 이 틱은 넘김 (재확인 그대로 - 다음 틱)", (FakeScan.i >= 1 ? 1 : 0) "|" StaleRecheck.active, "1|1")
+RcSetup(0)
+StalePhoneRecheckTick()
+Check("좁힌 조건을 못 씀(0) -> 예전처럼 틱마다 전체 읽기 -> 새 번호 기록", (FakeScan.i >= 1 ? 1 : 0) "|" FakeScan.incN "|" StaleRecheck.active, "1|1|0")
+SetTimer(StalePhoneRecheckTick, 0), StopStalePhoneRecheck(), FakeScan.incFn := 0, InCallRet := 0
 
 Out("9) SoftReservePlan (#36·#36b) - 실제 블록")
 Check("체크 칸 없음·글자만", SoftReservePlan(false, true, -1), "'업무예약' 체크 칸이 없고 글자만 보임")
@@ -854,7 +894,9 @@ Check("계약 목록이 다음 읽기에 그려짐 -> found (읽기 2번)", w.st
 w := WR(Always("found"), "other", "실사용자")
 Check("mode 그대로 넘김", JoinArr(FakeScan.resModes), "실사용자")
 ; 점검 csms-1: 조회 전 화면(서명)과 비교
+WaitScale := 1.0   ; 0.12.0: 확인 간격 0.5초 - 한도 5초(x 1.0) 안에서 읽기 3번 (x0.1이면 0.5초 한도라 읽기 2번에서 끝남)
 w := WR((n) => CsRes("found", true, (n >= 3) ? "" : "old"), "other")
+WaitScale := 0.1
 Check("계약 목록이 조회 전 그대로(앞 고객 계약)면 기다렸다가 바뀐 뒤 found (읽기 3번)", w.st "/" w.n "/" w.addrOk, "found/3/1")
 w := WR(Always("found", true, "old"), "other")
 Check("계약 목록이 끝내 조회 전 그대로 -> 한도 뒤 found·주소 빈 값 (앞 고객 주소 안 씀)", (w.st == "found" && !w.addrOk && w.ms >= 500) ? 1 : 0, 1)
@@ -874,8 +916,8 @@ Check("조회 전 읽기 실패 -> 서명 비교 없이 found", w.st "/" w.n, "f
 WaitScale := 1.0
 w := WR(Always("none"), "none")
 Check("[1.0배] 조회 전 이미 결과 없음 -> 0.5초 전 읽기들은 정하지 않고 0.5초 뒤 none (1.5초 기다리지 않음)", (w.st == "none" && FakeScan.resTicks[1] - w.t0 < 500 && w.n >= 2 && w.ms >= 500 && w.ms < 1500) ? 1 : 0, 1)
-w := WR((n) => CsRes((n >= 4) ? "found" : "none"), "none")
-Check("[1.0배] 0.5초 안에 새 결과가 보이면 결과 있음 (그 전의 결과 없음은 안 받음)", (w.st == "found" && w.n == 4 && w.ms < 1500) ? 1 : 0, 1)
+w := WR((n) => CsRes((A_TickCount - FakeScan.resTicks[1] >= 400) ? "found" : "none"), "none")   ; 0.12.0: 확인 간격 0.5초 - 첫 읽기 0.4초 뒤부터 새 결과 (예전: 0.15초 간격 넷째 읽기)
+Check("[1.0배] 1초(조회 전 결과 없음) 안에 새 결과가 보이면 결과 있음 (그 전의 결과 없음은 안 받음 - 0.12.0: 0.5초 간격이라 둘째 읽기)", (w.st == "found" && w.n == 2 && w.ms < 1500) ? 1 : 0, 1)
 w := WR(Always("none"), "other")
 Check("[1.0배] 조회 전 결과 없음이 아니어도 결과 없음은 0.5초 지나야 받음 (7.8.0 사용자 2026-11-02 - 계약자 결과가 나오기 전에 실사용자로 넘어가지 않게)", (w.st == "none" && w.n >= 2 && w.ms >= 500 && w.ms < 1500) ? 1 : 0, 1)
 ; 점검 fix-1: 묶음이 먼저 B 번호 -> 고객 목록 1.6초 -> 계약 목록 2.0초에 바뀜 (조회 전 앞 고객은 '계약 없음')
@@ -1239,7 +1281,9 @@ Reset([Info()])
 FakeTitle := "CSMS - 고객 통합 관리", FakeScan.csms := CsmsBox("계약자연락처", "01098765432"), InputVal := "01098765432"
 FakeScan.resN := 0, FakeScan.resModes := [], FakeScan.resAny := [], FakeScan.resPhones := []
 FakeScan.resFn := (n) => (n == 1) ? CsRes("found", true, "", "old") : CsRes("found")
+WaitScale := 1.0   ; 0.12.0: 확인 간격 0.5초 - 한도 1초(x 대기배율 1.0) 안에 읽기 3번 (x0.1이면 0.1초 한도라 읽기 2번에서 끝남)
 ShiftF1Read()
+WaitScale := 0.1
 Check("결과가 그려지는 중(첫 읽기와 다름) -> 같은 읽기 두 번까지 기다림 (읽기 3번) · 새 고객 값", FakeScan.resN "|" CurrentCsmsName "|" (LogHas("안정 확인 못 함") ? 1 : 0), "3|홍길동|0")
 Check("ShiftF1CsmsKind: 고객 줄로만 -> 계약자 / 종류 앎 / 모름 + 오른쪽 묶음 -> 계약자 / 모름 + 계약 목록 -> 실사용자"
     , ShiftF1CsmsKind("실사용자", { rowOnly: true, groupHit: false }) ShiftF1CsmsKind("실사용자", { rowOnly: false, groupHit: false }) ShiftF1CsmsKind("", { rowOnly: false, groupHit: true }) ShiftF1CsmsKind("", { rowOnly: false, groupHit: false })
@@ -1499,7 +1543,9 @@ TabBackRun(false)
 Check("  못 돌아감 -> 값 그대로 · 툴팁 '고객 통합 관리 탭에서 Shift+F1' · 결과 줄 · 로그 (결과 표는 읽지 않음)", CurrentCsmsName "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (Runs.Length ? Runs[Runs.Length] : "") "|" (LogHas("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - 값 그대로") ? 1 : 0) "|" FakeScan.resN
     , "옛이름|⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1|완료(고객 통합 관리 탭 못 돌아감)|1|0")
 LateRes(n) => (n <= 3) ? CsRes("other") : (ru3 := CsRes("found"), ru3.groupHit := false, ru3.contractHit := true, ru3)   ; 돌아간 뒤 표가 늦게 그려짐 (짐작 화면 - 3번째 읽기까지 결과 줄 없음)
+WaitScale := 1.0   ; 0.12.0: 확인 간격 0.5초 - 한도 3초(x 1.0) 안에 읽기 5번까지 (x0.1이면 0.3초 한도라 읽기 2번에서 끝남)
 TabBackRun(true, LateRes)
+WaitScale := 0.1
 Check("점검 z50-f4: 탭을 돌린 뒤 결과 표가 1초 x 대기배율보다 늦게 그려짐 -> 한도 3초 x 대기배율 안에서 받음 (거짓 '결과 없음' 아님)", CurrentCsmsName "|" (Runs.Length ? Runs[Runs.Length] : "") "|" (FakeScan.resN >= 5 ? 1 : 0), "홍길동|완료|1")
 TabBackRun(true, (n) => CsRes("none"))
 Check("  z50-f4: 탭을 돌린 뒤 '결과 없음'이 두 번 연달아 보이면 그때 판정 (한도까지 안 기다림)", FakeScan.resN "|" (Runs.Length ? Runs[Runs.Length] : ""), "2|완료(CSMS 결과 없음)")

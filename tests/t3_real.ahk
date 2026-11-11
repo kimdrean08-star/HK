@@ -131,7 +131,7 @@ FakeRect(cls, el) {
     return { x: f.x, y: f.y, w: f.w, h: f.h, cx: f.x + f.w // 2, cy: f.y + f.h // 2, ref: (el is UIAEl) ? el : UIAEl.Borrow(PtrOf(el)) }
 }
 Mock("GetRect", FakeRect)
-Mock("Scan", (cls, hwnd, cond, tag := "", kind := "base") => UIAScan(0, arrB, nB))
+Mock("Scan", (cls, hwnd, cond, tag := "", kind := "base", fill := 0) => UIAScan(0, arrB, nB))   ; (fill: 0.12.0 Scan 다섯째 인자)
 Mock("CondNameNotEmpty", (cls) => 1)
 SetFP(defs) {
     global FP, ptrs
@@ -273,6 +273,38 @@ e2 := 0
 Check("0.0.2 TreeElGone 살아 있는 요소 = 사라지지 않음 (바탕화면 루트)", !TreeElGone({ ref: root }))
 Check("0.0.2 TreeElGone 요소 없는 대상(ref 없음·0) = 판정 안 함 (SafeClick이 '요소 없음'으로 멈춤)", !TreeElGone({ x: 1 }) && !TreeElGone(0))
 Check("0.0.2 TreeElGone 종류 읽기 실패 = 사라짐 (요소가 아닌 ref)", TreeElGone({ ref: {} }))
+
+; ---------- 0.12.0 이름 일부 일치 조건 (실제 UIA - 이 시험 프로세스의 숨은 창(A_ScriptHwnd)만 읽음, 크롬 아님) ----------
+;  - 사용자 2026-11-10 "모니터링 범위를 좁힐 수 있는 부분은 에리어를 좁혀서 리소스를 줄이자" (메인 조사 w-1 B·w-3 A·c-1-2·c-6-1) - 엔진 CondNameHas·CondAnd·CondOr·SubstrOK
+NhLog(sub) {
+    global LogLines
+    for s in LogLines
+        if InStr(s, sub)
+            return 1
+    return 0
+}
+UIAHelper.NameHasOK := -1
+Check("NH-1 자가 확인 됨 (이 PC Windows 11 - 숨은 창 이름의 가운데: 일부 일치 맞음·정확히 같음 안 맞음·없는 낱말 안 맞음)", UIAHelper.SubstrOK() == 1)
+Check("NH-1b 자가 확인 로그 한 줄 '씀'", NhLog("UIA  이름 일부 일치 조건 씀 (처음 한 번 HK 숨은 창으로 자가 확인)"))
+nhMe := UIAHelper.ElementFromHandle(A_ScriptHwnd)
+nhHas := UIAHelper.CondNameHas("AutoHotkey")
+Check("NH-2 CondNameHas: 'AutoHotkey'가 든 이름 맞음 / 없는 낱말 안 맞음 / 낱말 둘(OR) 가운데 하나면 맞음"
+    , UIAHelper.HasMatch(nhMe, 1, nhHas) && !UIAHelper.HasMatch(nhMe, 1, UIAHelper.CondNameHas("없는낱말§")) && UIAHelper.HasMatch(nhMe, 1, UIAHelper.CondNameHas("없는낱말§", "AutoHotkey")))
+Check("NH-3 같은 낱말 = 쥐어 둔 같은 조건 (다시 만들지 않음)", nhHas == UIAHelper.CondNameHas("AutoHotkey"))
+nhCt := UIAHelper.GetControlType(nhMe)
+nhOther := (nhCt == 50000) ? 50004 : 50000
+Check("NH-4 CondAnd: 제 종류 AND 이름 맞음 / 다른 종류 AND 이름 안 맞음 · CondOr(다른 종류, 제 종류 AND 이름) 맞음"
+    , UIAHelper.HasMatch(nhMe, 1, UIAHelper.CondAnd(UIAHelper.CondCT(nhCt), nhHas)) && !UIAHelper.HasMatch(nhMe, 1, UIAHelper.CondAnd(UIAHelper.CondCT(nhOther), nhHas))
+    && UIAHelper.HasMatch(nhMe, 1, UIAHelper.CondOr(UIAHelper.CondCT(nhOther), UIAHelper.CondAnd(UIAHelper.CondCT(nhCt), nhHas))), nhCt)
+Check("NH-5 0을 넘기면 0 (호출부가 지금 조건)", UIAHelper.CondAnd(0, nhHas) == 0 && UIAHelper.CondOr(nhHas, 0) == 0)
+Check("NH-8 점검 nr-1 CountOf: 이 숨은 창 아래 이름 있는 요소 수(0 이상 - 캐시 없는 FindAll) · 요소 없음 -1", UIAHelper.CountOf(nhMe, UIAHelper.CondNameNotEmpty()) >= 0 && UIAHelper.CountOf(0, nhHas) == -1)
+UIAHelper.NameHasOK := 0
+Check("NH-6 자가 확인이 안 된 PC -> CondNameHas 0 · FlowScan 좁힌 조건 함수는 지금 조건 (CondCsmsResult = CondCT(50029, 50026))"
+    , UIAHelper.CondNameHas("새낱말") == 0 && FlowScan.CondCsmsResult() == UIAHelper.CondCT(50029, 50026) && FlowScan.CondCsmsSearch() == UIAHelper.CondCT(50004, 50000, 50019, 50003)
+    && FlowScan.ScanIncomingPhone(1) == 0)
+UIAHelper.NameHasOK := 1
+Check("NH-7 자가 확인 됨 -> 좁힌 조건 함수는 새 조건 (지금 조건과 다른 쥔 조건)", FlowScan.CondCsmsResult() != UIAHelper.CondCT(50029, 50026) && IsObject(FlowScan.CondCsmsSearch()) && FlowScan.CondCsmsSearch() != UIAHelper.CondCT(50004, 50000, 50019, 50003))
+nhMe := 0, nhHas := 0
 
 ; ---------- 끝: 참조 수 ----------
 UIAEl.Prototype.DefineProp("__New", OrigNew), UIAEl.Prototype.DefineProp("__Delete", OrigDel)   ; 시험 고리 떼고 원래 메서드로
