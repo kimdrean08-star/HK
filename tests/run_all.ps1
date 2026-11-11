@@ -8,7 +8,7 @@
 #  - 0.6.0 점검 C4 (2026-11-07): t13_status (make_t13.ps1 - HUD 상태 줄을 가짜 없이 그림, 화면에 띄우지 않는 숨은 Gui)
 #  - 0.6.0 (2026-11-06): t12_settings (make_t12.ps1 - 통합 설정 창의 저장 형식·기본값·저장 계획·쓰기 확인·검사·옛 hud_config.ini 옮기기 / 창은 만들지 않음)
 #  - 2026-11-02 실사용판: t11_lite (make_t11.ps1이 배포본_만들기.ps1 -LiteSource '임시 실사용 원본'에서 멈춤 도우미·전역 오류·[옵션]·FlowScan.Keep·F3Facts를 뗌)
-#  - 0.12.0 (2026-11-10): t14_perf (make_t14.ps1 - 무게 측정 [파트 0-3]: 화면 읽기 감싸기·감시 틱·요약 줄·메모리 줄·크롬 묻기 묶음 - 크롬에는 보내지 않고 이 시험 프로세스 창에만)
+#  - 0.12.0 (2026-11-10): t14_perf (make_t14.ps1 - 무게 측정 [파트 0-3]) -> 0.13.0 (2026-11-11): 무게 측정을 빼며 t14_perf·make_t14.ps1도 뺌
 #  - 0.6.0 전반 점검 E2·E3 (사용자 2026-11-07 '추천대로'): 판정을 줄 머리와 종료 코드로 바꿈 + 끝에 합계·종료 코드
 #    · 실패로 세는 것: 종료 코드가 0이 아님 / 줄 머리가 '실패'·'FAIL'(통과 줄 '  ok   ' 등과 같은 꼴의 실패 줄) / 줄 머리가 'ERR '·'ERROR:'·'UNCAUGHT '(전역 오류)·'TIMEOUT'
 #      / 합계 줄의 '실패 N'·'FAIL N'이 0보다 큼 (예전: 줄 어디든 '실패·FAIL·오류' 낱말이 있으면 '실패 줄'로 세어 통과 줄의 낱말까지 경보가 됨)
@@ -45,7 +45,7 @@ $vcode = $LASTEXITCODE
 Mark 'validate' ($vcode -eq 0)
 "== 시험 파일 다시 만들기"
 $makeBad = @{}
-foreach ($m in 'make_t1.ps1','make_t1d.ps1','make_t2.ps1','make_t3.ps1','make_t4.ps1','make_t5.ps1','make_t6.ps1','make_t7.ps1','make_t8.ps1','make_t10.ps1','make_t11.ps1','make_t12.ps1','make_t13.ps1','make_t14.ps1','make_uia_cache.ps1') {   # make_uia_cache = 라이브러리 구역 떼기 + 구역 스텁 검사 (0.8.0 점검 tooling-t1)
+foreach ($m in 'make_t1.ps1','make_t1d.ps1','make_t2.ps1','make_t3.ps1','make_t4.ps1','make_t5.ps1','make_t6.ps1','make_t7.ps1','make_t8.ps1','make_t10.ps1','make_t11.ps1','make_t12.ps1','make_t13.ps1','make_uia_cache.ps1') {   # make_uia_cache = 라이브러리 구역 떼기 + 구역 스텁 검사 (0.8.0 점검 tooling-t1)
     $o = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here $m) 2>&1
     $code = $LASTEXITCODE
     "{0}: exit={1} {2}" -f $m, $code, (($o | Select-Object -Last 1) -join '')
@@ -56,7 +56,7 @@ foreach ($m in 'make_t1.ps1','make_t1d.ps1','make_t2.ps1','make_t3.ps1','make_t4
 $makeText = @{}
 foreach ($mf in Get-ChildItem (Join-Path $here 'make_t*.ps1')) { $makeText[$mf.Name] = [IO.File]::ReadAllText($mf.FullName) }
 "== 흉내 실행"
-foreach ($t in 't1_core','t1_dump','t1_labels','t1_options','t2_base','t2_clip','t3_uia','t3_real','t4_cfg','t5_f1','t6_f2','t6_w139','t7_f3','t1_wait','t10_keyq','t11_lite','t12_settings','t13_status','t14_perf') {
+foreach ($t in 't1_core','t1_dump','t1_labels','t1_options','t2_base','t2_clip','t3_uia','t3_real','t4_cfg','t5_f1','t6_f2','t6_w139','t7_f3','t1_wait','t10_keyq','t11_lite','t12_settings','t13_status') {
     $tf = Join-Path $here ($t + '.ahk')
     $blocks = @([regex]::Matches([IO.File]::ReadAllText($tf), '(?<![\w])(\w+_blocks\.ahk)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
     $from = @(foreach ($b in $blocks) { foreach ($k in $makeText.Keys) { if ($makeText[$k] -match ('(?<![\w])' + [regex]::Escape($b))) { $k } } }) | Sort-Object -Unique

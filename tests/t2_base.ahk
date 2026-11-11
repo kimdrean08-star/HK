@@ -109,9 +109,12 @@ RunFocus(mode, want := "Search", wantCt := 50004, scale := 1.0) {
 }
 ; ---- SafeClick 가짜 ----
 ; 0.6.1 (라이브러리 0.1.1): 앞 창 차례 FakeSeq = [{ t: 시작 뒤 ms, h: 창 }] (시간이 지나면 다음 창 - 0 = 앞 창 없음) / FakeExeOf: 창 -> 프로그램 이름 ("" = 이름 못 읽음 -> 오류)
+; 0.13.0 (앞 창 바로잡기): 가짜 ActivateWin이 되면 FakeForce = 그 창 (그 뒤 앞 창은 늘 그 창 - FakeSeq·FakeAfterClick보다 먼저) / FakeActOk 거짓 = 못 가져옴
+;  - FakePidOf: 창 -> 프로세스 번호 (HK 자기 창 흉내 = ProcessExist() - 없으면 다른 프로세스) / ActCalls: 가짜 ActivateWin에 넘긴 '창@한도'
 global FakeSeq := 0, FakeSeqStart := 0, FakeExeOf := Map(), ClickLog := []
+global FakeForce := 0, FakeActOk := true, ActCalls := [], FakePidOf := Map(), ClickRefocusN := 0
 FakeWinActive(t := "") {
-    global FakeActive, FakeAfterClick, FakeSeq, FakeSeqStart
+    global FakeActive, FakeAfterClick, FakeSeq, FakeSeqStart, FakeForce
     cur := FakeActive
     if IsObject(FakeSeq) {
         el := A_TickCount - FakeSeqStart
@@ -119,9 +122,11 @@ FakeWinActive(t := "") {
             if (st.t <= el)
                 cur := st.h
     }
+    if (FakeForce)
+        cur := FakeForce
     if (t == "A")
         return cur
-    if (FakeAfterClick && !IsObject(FakeSeq))
+    if (FakeAfterClick && !IsObject(FakeSeq) && !FakeForce)
         return 0
     return (t == "ahk_id " cur && cur) ? cur : 0
 }
@@ -137,6 +142,20 @@ FakeProcName(t) {
     }
     return FakeExe
 }
+FakeWinExist(t) => Integer(RegExReplace(t, "\D"))   ; (0.13.0: 0이 아닌 창은 있음)
+FakePid(t) {
+    global FakePidOf
+    h := Integer(RegExReplace(t, "\D"))
+    return FakePidOf.Has(h) ? FakePidOf[h] : 999999
+}
+FakeTopOf(h) => h
+ActivateWin(h, timeout := 1.5) {   ; 0.13.0 가짜 - 부른 창·한도를 적고 FakeActOk면 그 창을 앞으로
+    global FakeForce, FakeActOk, ActCalls
+    ActCalls.Push(h "@" timeout)
+    if (FakeActOk)
+        FakeForce := h
+    return FakeActOk
+}
 IsBrowserExe(name) => (name = "chrome.exe")
 FakeClick(el, x, y, &why) {
     global FakeClickHow, Calls
@@ -148,13 +167,15 @@ FakeClick(el, x, y, &why) {
 StopForBgClickFail(target, why) => Calls.Push("BgFail:" why)
 StopForFocusLost(h, before := false) => Calls.Push("FocusLost:" (before ? "전" : "뒤") "#" h)
 RunClick(name, target, postWait := 50) {
-    global Calls, IsMacroRunning
-    Calls := [], IsMacroRunning := true
+    global Calls, IsMacroRunning, FakeForce, ActCalls
+    Calls := [], IsMacroRunning := true, FakeForce := 0, ActCalls := []
     t0 := A_TickCount
     r := SafeClick(target, postWait)
     s := ""
     for c in Calls
         s .= " " c
+    for a in ActCalls
+        s .= " Act:" a
     P("CLICK " name " -> " r " (" (A_TickCount - t0) "ms)" s)
     return { r: r, calls: s, ms: A_TickCount - t0 }
 }
@@ -162,9 +183,6 @@ RunClick(name, target, postWait := 50) {
 global FakeMissing := ""
 MissingRegistrations() => FakeMissing
 RegGuideTick() => 0
-; 0.12.0 무게 측정 가짜 (감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 실제 재기는 t14_perf)
-PerfTick(*) => ""
-PerfTickRun(*) => 0
 global FakeAuto := ""   ; 0.9.0: 시작 때 자동 등록한 역할 이름 (WinAutoRegisterMissing 흉내)
 WinAutoRegisterMissing(quiet := true) => FakeAuto
 
@@ -228,7 +246,7 @@ Check("A5 종류는 읽고 이름 못 읽음(50004 칸) -> -1", r.r == -1)
 
 ; 3) SafeClick (design_base 7.2 T5)
 FakeExe := "chrome.exe", FakeActive := 100, FakeAfterClick := 0, FakeClickHow := "Invoke"
-el := { x: 10, y: 20, w: 30, h: 40, cx: 25, cy: 40, ref: { p: 777 } }
+el := { x: 10, y: 20, w: 30, h: 40, cx: 25, cy: 40, ref: { p: 777 } }   ; (ref에 읽은 창 win 없음 = 0.13.0 '누를 요소의 크롬 창을 모름')
 r := RunClick("보통", el, 50)
 Check("보통 -> true, 가운데 점", r.r == true && InStr(r.calls, "Click:777@25,40") && r.ms >= 45)
 r := RunClick("요소 없음", { cx: 1, cy: 2 }, 50)
@@ -246,16 +264,16 @@ r := RunClick("postWait 0", el, 0)
 Check("postWait 0 -> 쉬지 않음", r.r == true && r.ms < 30)
 FakeExe := "EXCEL.EXE"
 r := RunClick("앞 창 엑셀", el, 50)
-Check("앞 창 크롬 아님 -> 누르기 전 포커스 잃음", r.r == false && InStr(r.calls, "FocusLost:전") && !InStr(r.calls, "Click:"))
+Check("앞 창 크롬 아님 + 누를 요소의 창을 모름(win 없음) -> 가져오지 않고 누르기 전 포커스 잃음 (0.13.0)", r.r == false && InStr(r.calls, "FocusLost:전") && !InStr(r.calls, "Click:") && !InStr(r.calls, "Act:"))
 FakeExe := "chrome.exe", FakeAfterClick := 1
 r := RunClick("누른 뒤 앞 창 바뀜", el, 10)
-Check("누른 뒤 다른 창 -> 포커스 잃음(뒤)", r.r == false && InStr(r.calls, "FocusLost:뒤"))
+Check("누른 뒤 다른 크롬 창 -> 포커스 잃음(뒤) (0.13.0: 크롬이면 가져오지 않음 - 그대로)", r.r == false && InStr(r.calls, "FocusLost:뒤") && !InStr(r.calls, "Act:"))
 FakeAfterClick := 0
 ; 0.6.1 (사용자 선택 2026-11-09 '잠깐 기다렸다 다시 확인' - 라이브러리 0.1.1): 앞 창 '없음'(0·이름 못 읽음)이면 최대 0.5초 x 대기배율 기다려 다시 판정
-SeqClick(name, seq, postWait := 50) {
+SeqClick(name, seq, postWait := 50, tgt := 0) {
     global FakeSeq, FakeSeqStart, ClickLog
     ClickLog := [], FakeSeq := seq, FakeSeqStart := A_TickCount
-    r := RunClick(name, el, postWait)
+    r := RunClick(name, tgt ? tgt : el, postWait)
     FakeSeq := 0
     r.log := ClickLog.Length ? ClickLog[1] : ""
     r.logN := ClickLog.Length
@@ -268,27 +286,92 @@ r := SeqClick("앞 창 0 -> 120ms 뒤 크롬", [{ t: 0, h: 0 }, { t: 120, h: 100
 Check("0.6.1 누르기 전 앞 창 0 -> 크롬이 다시 앞(약 120ms) -> 그대로 누름 + 로그 한 줄 'CLICK 앞 창 없음(0) -> …ms 뒤 크롬 다시 앞 - 계속'"
     , r.r == true && InStr(r.calls, "Click:777@25,40") && !InStr(r.calls, "FocusLost") && r.logN == 1 && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 뒤 크롬 다시 앞 - 계속$") && LogMs(r.log) >= 100 && LogMs(r.log) < 400)
 r := SeqClick("앞 창 0이 계속", [{ t: 0, h: 0 }])
-Check("  0.5초 넘게 앞 창 0 -> 누르지 않고 멈춤 (StopForFocusLost(0, 전)) + 로그 'CLICK 앞 창 없음(0) -> …ms 동안 없음 - 멈춤'"
-    , r.r == false && !InStr(r.calls, "Click:") && InStr(r.calls, "FocusLost:전#0") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 동안 없음 - 멈춤$") && r.ms >= 480 && r.ms < 900)
+Check("  0.5초 넘게 앞 창 0 + 요소의 창 모름 -> 누르지 않고 멈춤 (StopForFocusLost(0, 전)) + 로그 'CLICK 앞 창 없음(0) -> …ms 동안 없음 -> 누를 요소의 크롬 창을 모름 - 멈춤' (0.13.0)"
+    , r.r == false && !InStr(r.calls, "Click:") && InStr(r.calls, "FocusLost:전#0") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 동안 없음 -> 누를 요소의 크롬 창을 모름 - 멈춤$") && r.ms >= 480 && r.ms < 900)
 WaitScale := 2.0
 r := SeqClick("대기배율 2.0 - 앞 창 0이 계속", [{ t: 0, h: 0 }])
 WaitScale := 1.0
 Check("  대기배율 2.0 -> 약 1초 기다림 (WaitMs(500))", r.r == false && r.ms >= 950 && r.ms < 1500)
 r := SeqClick("처음부터 엑셀", [{ t: 0, h: 200 }])
-Check("  처음부터 다른 프로그램(엑셀)이 앞 -> 기다리지 않고 바로 멈춤 (로그 없음 - 예전과 같음)", r.r == false && InStr(r.calls, "FocusLost:전#200") && r.logN == 0 && r.ms < 60)
+Check("  처음부터 다른 프로그램(엑셀)이 앞 + 요소의 창 모름 -> 기다리지 않고 바로 멈춤 + 로그 'CLICK 앞 창 EXCEL.EXE -> 누를 요소의 크롬 창을 모름 - 멈춤' (0.13.0)"
+    , r.r == false && InStr(r.calls, "FocusLost:전#200") && r.logN == 1 && r.log == "CLICK 앞 창 EXCEL.EXE -> 누를 요소의 크롬 창을 모름 - 멈춤" && r.ms < 60)
 r := SeqClick("앞 창 0 -> 80ms 뒤 엑셀", [{ t: 0, h: 0 }, { t: 80, h: 200 }])
-Check("  앞 창 0 -> 다른 프로그램이 앞 -> 멈춤 + 로그 '… -> …ms 뒤 다른 창(EXCEL.EXE) - 멈춤' (창 제목 없음)"
-    , r.r == false && !InStr(r.calls, "Click:") && InStr(r.calls, "FocusLost:전#200") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 뒤 다른 창\(EXCEL\.EXE\) - 멈춤$"))
+Check("  앞 창 0 -> 다른 프로그램이 앞 + 요소의 창 모름 -> 멈춤 + 로그 '… -> …ms 뒤 다른 창(EXCEL.EXE) -> 누를 요소의 크롬 창을 모름 - 멈춤' (창 제목 없음)"
+    , r.r == false && !InStr(r.calls, "Click:") && InStr(r.calls, "FocusLost:전#200") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 뒤 다른 창\(EXCEL\.EXE\) -> 누를 요소의 크롬 창을 모름 - 멈춤$"))
 r := SeqClick("이름 못 읽는 창 -> 크롬", [{ t: 0, h: 300 }, { t: 100, h: 100 }])
 Check("  이름을 못 읽는 창(방금 닫힌 창) -> '앞 창 없음(이름 못 읽음)'으로 기다려 크롬이면 누름", r.r == true && RegExMatch(r.log, "^CLICK 앞 창 없음\(이름 못 읽음\) -> \d+ms 뒤 크롬 다시 앞 - 계속$"))
 r := SeqClick("누른 뒤 앞 창 0 -> 크롬 다시 앞", [{ t: 0, h: 100 }, { t: 30, h: 0 }, { t: 250, h: 100 }], 60)
 Check("  누른 뒤 앞 창 0 -> 누르기 전 크롬이 다시 앞 -> 통과 + 로그 'CLICK 누른 뒤 앞 창 없음(0) -> …ms 뒤 크롬 다시 앞 - 계속'"
     , r.r == true && InStr(r.calls, "Click:777") && !InStr(r.calls, "FocusLost") && RegExMatch(r.log, "^CLICK 누른 뒤 앞 창 없음\(0\) -> \d+ms 뒤 크롬 다시 앞 - 계속$"))
 r := SeqClick("누른 뒤 앞 창 0 -> 엑셀", [{ t: 0, h: 100 }, { t: 30, h: 0 }, { t: 150, h: 200 }], 60)
-Check("  누른 뒤 앞 창 0 -> 다른 프로그램 -> 지금처럼 멈춤(뒤) + 로그 '… 뒤 다른 창(EXCEL.EXE) - 멈춤'", r.r == false && InStr(r.calls, "FocusLost:뒤#200") && InStr(r.log, "CLICK 누른 뒤 앞 창 없음(0) -> ") && InStr(r.log, "뒤 다른 창(EXCEL.EXE) - 멈춤"))
+Check("  누른 뒤 앞 창 0 -> 다른 프로그램 + 요소의 창 모름 -> 멈춤(뒤) + 로그 '… 뒤 다른 창(EXCEL.EXE) -> 누를 요소의 크롬 창을 모름 - 멈춤'", r.r == false && InStr(r.calls, "FocusLost:뒤#200") && InStr(r.log, "CLICK 누른 뒤 앞 창 없음(0) -> ") && InStr(r.log, "뒤 다른 창(EXCEL.EXE) -> 누를 요소의 크롬 창을 모름 - 멈춤"))
 r := SeqClick("누른 뒤 앞 창 0이 계속", [{ t: 0, h: 100 }, { t: 30, h: 0 }], 60)
-Check("  누른 뒤 0.5초 넘게 앞 창 0 -> 멈춤(뒤, 앞 창 0) + 로그 '… 동안 없음 - 멈춤'", r.r == false && InStr(r.calls, "FocusLost:뒤#0") && InStr(r.log, "동안 없음 - 멈춤"))
-FakeExeOf := Map()
+Check("  누른 뒤 0.5초 넘게 앞 창 0 + 요소의 창 모름 -> 멈춤(뒤, 앞 창 0) + 로그 '… 동안 없음 -> 누를 요소의 크롬 창을 모름 - 멈춤'", r.r == false && InStr(r.calls, "FocusLost:뒤#0") && InStr(r.log, "동안 없음 -> 누를 요소의 크롬 창을 모름 - 멈춤"))
+; 0.13.0 (사용자 선택 2026-11-11 '2' · '안전장치 빼기'): 다른 프로그램이 앞이거나 '없음'이 이어지면 누를 요소가 든 크롬 창(ref.win)을 한 번 앞으로 가져와 이어 감
+;  - 창 100 = 그 요소를 읽은 크롬 창 / 200 메신저(업무 PC 0.12.0 NEXUSCUBE-M.exe) / 400 HK 자기 창 (같은 프로세스) / 500 다른 크롬 창
+elW := { x: 10, y: 20, w: 30, h: 40, cx: 25, cy: 40, ref: { p: 778, win: 100 } }
+FakeExeOf := Map(100, "chrome.exe", 200, "NEXUSCUBE-M.exe", 300, "", 400, "AutoHotkey64.exe", 500, "chrome.exe")
+FakePidOf := Map(400, ProcessExist())
+Check("RF-0 누를 요소의 크롬 창 (ClickTargetWin): 읽은 창 100(크롬) / 창 없음·0·요소 없음 0 / 읽은 창이 크롬이 아님(200) 0"
+    , ClickTargetWin(elW) == 100 && ClickTargetWin(el) == 0 && ClickTargetWin({ ref: { p: 1, win: 0 } }) == 0 && ClickTargetWin(0) == 0 && ClickTargetWin({ ref: { p: 1, win: 200 } }) == 0)
+Check("RF-0b 앞 창이 다른 프로그램인지 (ClickFrontIsOther - 점검 A1·A2·T3): 메신저 참 / 크롬·다른 크롬 창·HK 자기 창·0·이름 못 읽는 창 거짓"
+    , (ClickFrontIsOther(200) "|" ClickFrontIsOther(100) "|" ClickFrontIsOther(500) "|" ClickFrontIsOther(400) "|" ClickFrontIsOther(0) "|" ClickFrontIsOther(300)) == "1|0|0|0|0|0")
+FakeActOk := true, ClickRefocusN := 0
+r := SeqClick("RF-1 메신저 앞 -> 가져옴", [{ t: 0, h: 200 }], 50, elW)
+Check("RF-1 누르기 전 다른 프로그램(메신저)이 앞 -> 요소의 크롬 창(100)을 한도 0.75초로 앞으로 -> 그대로 누름 + 로그 'CLICK 앞 창 NEXUSCUBE-M.exe -> 크롬 다시 앞으로 (…ms) - 계속' · 1번 셈"
+    , r.r == true && InStr(r.calls, "Click:778@25,40") && !InStr(r.calls, "FocusLost") && InStr(r.calls, "Act:100@0.75") && r.logN == 1
+    && RegExMatch(r.log, "^CLICK 앞 창 NEXUSCUBE-M\.exe -> 크롬 다시 앞으로 \(\d+ms\) - 계속$") && ClickRefocusN == 1)
+FakeActOk := false, ClickRefocusN := 0
+r := SeqClick("RF-2 메신저 앞 -> 못 가져옴", [{ t: 0, h: 200 }], 50, elW)
+Check("RF-2 못 가져옴 -> 누르지 않고 지금처럼 멈춤(전, 메신저 창) + 로그 '… -> 크롬을 앞으로 못 가져옴 (…ms) - 멈춤'"
+    , r.r == false && !InStr(r.calls, "Click:") && InStr(r.calls, "FocusLost:전#200") && InStr(r.calls, "Act:100@0.75")
+    && RegExMatch(r.log, "^CLICK 앞 창 NEXUSCUBE-M\.exe -> 크롬을 앞으로 못 가져옴 \(\d+ms\) - 멈춤$"))
+FakeActOk := true, ClickRefocusN := 0
+r := SeqClick("RF-3 앞 창 0이 계속 -> 가져옴", [{ t: 0, h: 0 }], 50, elW)
+Check("RF-3 앞 창 '없음'이 0.5초 넘게 -> 크롬을 앞으로 -> 누름 + 로그 'CLICK 앞 창 없음(0) -> …ms 동안 없음 -> 크롬 다시 앞으로 (…ms) - 계속'"
+    , r.r == true && InStr(r.calls, "Click:778") && !InStr(r.calls, "FocusLost") && InStr(r.calls, "Act:100@0.75") && r.ms >= 480 && r.logN == 1
+    && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 동안 없음 -> 크롬 다시 앞으로 \(\d+ms\) - 계속$"))
+r := SeqClick("RF-4 앞 창 0 -> 80ms 뒤 메신저 -> 가져옴", [{ t: 0, h: 0 }, { t: 80, h: 200 }], 50, elW)
+Check("RF-4 앞 창 0 -> 다른 프로그램 -> 크롬을 앞으로 -> 누름 + 로그 '… -> …ms 뒤 다른 창(NEXUSCUBE-M.exe) -> 크롬 다시 앞으로 (…ms) - 계속'"
+    , r.r == true && InStr(r.calls, "Click:778") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 뒤 다른 창\(NEXUSCUBE-M\.exe\) -> 크롬 다시 앞으로 \(\d+ms\) - 계속$"))
+ClickRefocusN := 0
+rf5 := ""
+Loop 3 {
+    r := SeqClick("RF-5 " A_Index "번째", [{ t: 0, h: 200 }], 0, elW)
+    rf5 .= r.r
+}
+r := SeqClick("RF-5 4번째 -> 한도", [{ t: 0, h: 200 }], 0, elW)
+Check("RF-5 한 작업 3번까지 가져옴 -> 4번째는 가져오지 않고 멈춤(전) + 로그 '… -> 한 작업에서 3번 넘음 - 멈춤'"
+    , rf5 == "111" && r.r == false && !InStr(r.calls, "Click:") && !InStr(r.calls, "Act:") && InStr(r.calls, "FocusLost:전#200")
+    && r.log == "CLICK 앞 창 NEXUSCUBE-M.exe -> 한 작업에서 3번 넘음 - 멈춤" && ClickRefocusN == 3)
+ClickRefocusN := 0
+r := SeqClick("RF-6 HK 자기 창 앞", [{ t: 0, h: 400 }], 50, elW)
+Check("RF-6 HK 자기 창(같은 프로세스)이 앞 -> 가져오지 않고 지금처럼 바로 멈춤(전) · 로그 없음 · 세지 않음"
+    , r.r == false && !InStr(r.calls, "Click:") && !InStr(r.calls, "Act:") && InStr(r.calls, "FocusLost:전#400") && r.logN == 0 && r.ms < 60 && ClickRefocusN == 0)
+r := SeqClick("RF-6b 앞 창 0 -> HK 자기 창", [{ t: 0, h: 0 }, { t: 80, h: 400 }], 50, elW)
+Check("RF-6b 앞 창 0 -> HK 자기 창 -> 가져오지 않고 멈춤(전) + 로그 '… 뒤 다른 창(AutoHotkey64.exe) - 멈춤' (0.6.1 그대로)"
+    , r.r == false && !InStr(r.calls, "Act:") && InStr(r.calls, "FocusLost:전#400") && RegExMatch(r.log, "^CLICK 앞 창 없음\(0\) -> \d+ms 뒤 다른 창\(AutoHotkey64\.exe\) - 멈춤$"))
+FakeActOk := true, ClickRefocusN := 0
+r := SeqClick("RF-7 누른 뒤 메신저 -> 가져옴", [{ t: 0, h: 100 }, { t: 30, h: 200 }], 60, elW)
+Check("RF-7 누른 뒤 다른 프로그램이 앞 -> 크롬을 앞으로 -> 계속(true) + 로그 'CLICK 누른 뒤 앞 창 NEXUSCUBE-M.exe -> 크롬 다시 앞으로 (…ms) - 계속'"
+    , r.r == true && InStr(r.calls, "Click:778") && !InStr(r.calls, "FocusLost") && InStr(r.calls, "Act:100@0.75")
+    && RegExMatch(r.log, "^CLICK 누른 뒤 앞 창 NEXUSCUBE-M\.exe -> 크롬 다시 앞으로 \(\d+ms\) - 계속$"))
+FakeActOk := false
+r := SeqClick("RF-8 누른 뒤 메신저 -> 못 가져옴", [{ t: 0, h: 100 }, { t: 30, h: 200 }], 60, elW)
+Check("RF-8 누른 뒤 못 가져옴 -> 지금처럼 멈춤(뒤, 메신저 창) + 로그 'CLICK 누른 뒤 앞 창 NEXUSCUBE-M.exe -> 크롬을 앞으로 못 가져옴 (…ms) - 멈춤'"
+    , r.r == false && InStr(r.calls, "FocusLost:뒤#200") && RegExMatch(r.log, "^CLICK 누른 뒤 앞 창 NEXUSCUBE-M\.exe -> 크롬을 앞으로 못 가져옴 \(\d+ms\) - 멈춤$"))
+FakeActOk := true, ClickRefocusN := 0
+r := SeqClick("RF-9 누른 뒤 앞 창 0이 계속 -> 가져옴", [{ t: 0, h: 100 }, { t: 30, h: 0 }], 60, elW)
+Check("RF-9 누른 뒤 앞 창 '없음'이 0.5초 넘게 (업무 PC 0.12.0 F2 10:09:12 경우) -> 크롬을 앞으로 -> 계속 + 로그 'CLICK 누른 뒤 앞 창 없음(0) -> …ms 동안 없음 -> 크롬 다시 앞으로 (…ms) - 계속'"
+    , r.r == true && !InStr(r.calls, "FocusLost") && InStr(r.calls, "Act:100@0.75") && RegExMatch(r.log, "^CLICK 누른 뒤 앞 창 없음\(0\) -> \d+ms 동안 없음 -> 크롬 다시 앞으로 \(\d+ms\) - 계속$"))
+r := SeqClick("RF-9b 누른 뒤 앞 창 0 -> 메신저 -> 가져옴", [{ t: 0, h: 100 }, { t: 30, h: 0 }, { t: 150, h: 200 }], 60, elW)
+Check("RF-9b 누른 뒤 앞 창 '없음' -> 다른 프로그램(메신저)이 앞 -> 크롬을 앞으로 -> 계속 + 로그 'CLICK 누른 뒤 앞 창 없음(0) -> …ms 뒤 다른 창(NEXUSCUBE-M.exe) -> 크롬 다시 앞으로 (…ms) - 계속' (점검 C5)"
+    , r.r == true && !InStr(r.calls, "FocusLost") && InStr(r.calls, "Act:100@0.75") && RegExMatch(r.log, "^CLICK 누른 뒤 앞 창 없음\(0\) -> \d+ms 뒤 다른 창\(NEXUSCUBE-M\.exe\) -> 크롬 다시 앞으로 \(\d+ms\) - 계속$"))
+r := SeqClick("RF-10 누른 뒤 다른 크롬 창", [{ t: 0, h: 100 }, { t: 30, h: 500 }], 60, elW)
+Check("RF-10 누른 뒤 다른 크롬 창이 앞 -> 가져오지 않고 지금처럼 멈춤(뒤) · 로그 없음", r.r == false && !InStr(r.calls, "Act:") && InStr(r.calls, "FocusLost:뒤#500") && r.logN == 0)
+r := SeqClick("RF-11 누른 뒤 HK 자기 창", [{ t: 0, h: 100 }, { t: 30, h: 400 }], 60, elW)
+Check("RF-11 누른 뒤 HK 자기 창이 앞 -> 가져오지 않고 지금처럼 멈춤(뒤) · 로그 없음", r.r == false && !InStr(r.calls, "Act:") && InStr(r.calls, "FocusLost:뒤#400") && r.logN == 0)
+FakeExeOf := Map(), FakePidOf := Map(), FakeActOk := true, ClickRefocusN := 0
 IsMacroRunning := false
 Check("실행 중 아님 -> false", SafeClick(el) == false)
 

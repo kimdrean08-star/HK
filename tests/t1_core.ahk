@@ -156,9 +156,15 @@ Check("7.4.0 점검 TODO 줄이 STOP 줄 바로 뒤 (시각 + 'TODO [F2] …')",
 tdBody := (td != "") ? FileRead(LogDir "\" td, "UTF-8") : ""
 Check("7.4.0 점검 오류 파일 머리 '할 일:' 줄 (이미 끝난 일 다음)", InStr(tdBody, "이미 끝난 일: -`n할 일: 증상 선택과 [저장]은 직접`n창: ") > 0)
 Check("7.4.0 점검 할 일이 있어도 툴팁은 한 줄 그대로", Shown[Shown.Length] == "⚠️ [F2] 멈춤 (로그 확인)", Shown[Shown.Length])
+ClickRefocusN := 3   ; 0.13.0 점검 C2: 앞 작업에서 크롬을 3번 다시 앞으로 가져온 뒤 (라이브러리 SafeClick의 한 작업 한도)
 BeginMacro("F3 발송업무")
+Check("0.13.0 BeginMacro가 크롬 다시 앞으로 횟수(ClickRefocusN)를 0으로 (새 작업 F3)", ClickRefocusN == 0, ClickRefocusN)
 StopMacro("할 일 없는 멈춤")
 Check("7.4.0 점검 할 일이 없으면 TODO 줄 없음", !InStr(AutoLog(), "TODO [F3]"))
+ClickRefocusN := 2
+BeginMacro("F2 상담입력 2부", true)
+Check("0.13.0 keepRunLog 참(F2 2부 - 1부 로그를 이어 씀)도 횟수는 0 (작업마다 새로)", ClickRefocusN == 0, ClickRefocusN)
+EndMacro("완료")
 ; 7.4.0 점검 lib-2·tips-3: 결과가 '완료…'인 멈춤 = 완료 꼴 툴팁 (짧은 낱말 = opt.tipWord)
 BeginMacro("F1 고객정보 추출")
 StopMacro("CSMS 입력칸 못 찾음 시험", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함", todo: "CSMS 조회는 직접" })

@@ -7,9 +7,6 @@ OnError((e, m) => (FileAppend("ERROR: " e.Message " | " e.What " | " e.Extra " |
 ;  - 창은 띄우지 않음 (설정 창 그리기는 14절 가짜 창 FakeGuiG로 배치만 / 14절 B2·F4 한 곳만 화면에 안 뜨는 숨은 창으로 칸 스타일 읽기) / ini는 tests\생성\의 시험 파일(t12_*.ini - 끝에 지움)
 #Include 생성\t12_blocks.ahk
 #Include 생성\t12m_blocks.ahk   ; 0.6.0 확인 점검 z60-f2: 창·타이머·확인창 가짜로 바꾼 설정 창 블록 (make_t12.ps1)
-; 0.12.0 무게 측정 가짜 (감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 실제 재기는 t14_perf)
-PerfTick(*) => ""
-PerfTickRun(*) => 0
 
 global HudIniFile := A_ScriptDir "\생성\t12_cfg.ini", OldHudIniFile := A_ScriptDir "\생성\t12_old.ini", SettingsGen := 1
 global HudAlphaDef := 225, HudFontSize := 14
@@ -1086,5 +1083,50 @@ Check("원본: Alt+Q 메뉴 [F3] CSMS 창 줄·'[F1 / F2 / F3] 선택'·대상�
         && InStr(mm, "csmsNote := isMain ? `"지금 상담 창 - 2번 탭이면 누르지 않음`" : mainEmpty ? KeyText(`"상담 창이면 [F1] - 2번 탭이면 누르지 않음`") : csmsState")   ; (0.10.0: [F1] = 팝업 1번 키 이름)
         && InStr(mm, "mainEmpty := (mainState == `"미등록`" && InStr(title, `"CSMS`"))") && InStr(mm, "width: isMain ? 500 : 380")
         && InStr(bd2, "c[`"r_csms`"]") && InStr(bd2, "SettingsRegStart(`"csms`")") && InStr(bd2, "2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요") && !InStr(bd2, "CSMS 창은 비워 둡니다") && !InStr(ms, "Csms")) ? 1 : 0, 1)
+; ---------- 13) 0.13.0 통화 끝 알림음 설정 (사용자 2026-11-11 '알람 설정에 넣어줘' -> '켜기 + 소리 고르기 (추천)') ----------
+Out("13) 0.13.0 통화 끝 알림음 - [옵션] 통화끝알림음·통화끝소리 · 소리 목록 · 동작 탭 칸")
+JoinA(a) {
+    s := ""
+    for x in a
+        s .= ((A_Index > 1) ? "," : "") x
+    return s
+}
+Check("기본값: 켜기 · 'Speech Off.wav' · 동작 탭(2) · 이름", OptionValue(Map(), "통화끝알림음") "|" OptionValue(Map(), "통화끝소리") "|" SettingsOptTab("통화끝알림음") SettingsOptTab("통화끝소리") "|" SettingsOptName("통화끝알림음") "|" SettingsOptName("통화끝소리")
+    , "1|Speech Off.wav|22|통화 끝 알림음|통화 끝 알림 소리")
+st := DefState()
+Check("  기본이면 [Option]에 안 씀 (사용자 ini를 덮어쓰지 않음 - 없으면 기본)", (SettingsPlan(st)[1].HasOwnProp("del") ? 1 : 0), 1)
+Clean()
+st.opt["통화끝알림음"] := false, st.opt["통화끝소리"] := "Windows Ding.wav"
+bad := SettingsWrite(SettingsPlan(st))
+rd := ParseOptions(SettingsOptionText()).data
+Check("  끄기·다른 소리 -> 저장·다시 읽기 (파일 이름만)", bad.Length "|" (rd.Has("통화끝알림음") ? (rd["통화끝알림음"] ? 1 : 0) : "없음") "|" (rd.Has("통화끝소리") ? rd["통화끝소리"] : "없음"), "0|0|Windows Ding.wav")
+long := ""
+Loop 81
+    long .= "a"
+st.opt["통화끝소리"] := long
+Check("  81자 이름 -> 저장 안 함 (동작 탭)", ErrsText(st), "2:통화 끝 알림 소리 - 80자까지")
+Clean()
+Check("SoundListMerge: 이름순(대소문자 무시)·같은 이름 한 번 / 저장한 이름·기본 이름이 없으면 맨 앞 / 빈 이름 = 기본"
+    , JoinA(SoundListMerge(["b.wav", "Speech Off.wav", "A.wav", "b.wav"], "Speech Off.wav")) "#" JoinA(SoundListMerge(["b.wav"], "없는.wav")) "#" JoinA(SoundListMerge([], ""))
+    , "A.wav,b.wav,Speech Off.wav#없는.wav,Speech Off.wav,b.wav#Speech Off.wav")
+mf := SoundMediaFiles(), mfOk := false
+for x in mf
+    if (x = "Speech Off.wav")
+        mfOk := true
+Check("SoundMediaFiles: 이 PC의 Windows\Media .wav 이름 (경로 없이 - 읽기만) · 'Speech Off.wav' 있음", (mf.Length > 0 && mfOk && !InStr(mf[1], "\")) ? 1 : 0, 1)
+SetWin.gui := "", SetWin.c := Map(), SetWin.le := Map(), SetWin.adv := [], SetWin.advOn := false, SetWin.filling := true
+gS := FakeGuiG()
+stS := DefState(), stS.opt["통화끝소리"] := "다른 PC 소리.wav"
+SettingsBuild(gS, stS, 2)
+SetWin.filling := false
+dd := SetWin.c["o_통화끝소리"]
+Check("동작 탭: 소리 목록(저장한 이름이 이 PC에 없어도 맨 앞에 그대로·골라짐) · 켜기 칸 켬 · [들어 보기] 단추 · 모두 동작 탭"
+    , dd.type "|" SettingsSoundName() "|" SetWin.sndItems[1] "|" dd.tab "|" SetWin.c["o_통화끝알림음"].Value "|" SetWin.c["o_통화끝알림음"].tab "|" SetWin.c["sndTry"].type "|" SetWin.c["sndTry"].tab
+    , "DropDownList|다른 PC 소리.wav|다른 PC 소리.wav|2|1|2|Button|2")
+SettingsSetOpt("통화끝소리")
+Check("  [이 탭 기본값으로] -> 'Speech Off.wav' 골라짐", SettingsSoundName(), "Speech Off.wav")
+dd.Value := 99
+Check("  고른 차례가 목록 밖 -> 기본 이름", SettingsSoundName(), "Speech Off.wav")
+SetWin.gui := "", SetWin.c := Map(), SetWin.le := Map(), SetWin.adv := [], SetWin.sndItems := []
 Out((Fails == 0) ? "t12_settings: 통과 " Passes " / 실패 0" : "t12_settings: 통과 " Passes " / 실패 " Fails)
 ExitApp(Fails ? 1 : 0)

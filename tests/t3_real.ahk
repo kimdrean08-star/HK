@@ -74,10 +74,10 @@ Out("정보: 최상위 창 " nS "개 중 " cnt "개 비교, 캐시 '패턴 있�
 
 ; ---------- 3) 감싸개 세기 ----------
 global NewN := 0, DelN := 0
-CntNew(this, p, sc := false) {
+CntNew(this, p, sc := false, win := 0) {   ; (0.13.0: 읽은 창 win - UIAScan이 열거할 때 넘김)
     global NewN
     NewN++
-    this.Ptr := p, this.sc := sc
+    this.Ptr := p, this.sc := sc, this.win := win
 }
 CntDel(this) {
     global DelN
@@ -308,6 +308,18 @@ nhMe := 0, nhHas := 0
 
 ; ---------- 끝: 참조 수 ----------
 UIAEl.Prototype.DefineProp("__New", OrigNew), UIAEl.Prototype.DefineProp("__Delete", OrigDel)   ; 시험 고리 떼고 원래 메서드로
+; 0.13.0 읽은 창 (SafeClick 앞 창 바로잡기 - ClickTargetWin이 누를 요소의 크롬 창을 정함): 스캔 결과를 열거한 요소마다 UIAScan의 win이 그대로 / 스캔이 아닌 목록·감싸개는 0
+winN := 0, winOk := 0
+for e in UIAScan(0, arrB, nB, false, 4242)
+    winN++, winOk += (e.win == 4242) ? 1 : 0
+for e in UIAScan(0, arrB, nB)
+    winOk += (e.win == 0) ? 1 : 0
+win2N := 0, win2Ok := 0   ; (0.13.0 점검 C1: 두 변수 열거 'for i, e' - __Enum의 다른 갈래도 win을 넘김)
+for i, e in UIAScan(0, arrB, nB, false, 4242)
+    win2N++, win2Ok += (e.win == 4242 && i == win2N) ? 1 : 0
+winOk += (win2N == nB && win2Ok == nB) ? 0 : 1000   ; (두 변수 열거가 틀리면 아래 확인이 실패)
+e := 0
+Check("WIN-1 0.13.0 스캔 결과 요소마다 읽은 창(win) 4242 (한 변수·두 변수 열거 모두) · win 없이 만든 목록·감싸개는 0 (실제 감싸개 - 바탕화면 아래 최상위 창 요소)", winN == nB && winOk == 2 * nB && UIAEl(0).win == 0 && UIAScan().win == 0, winN "/" winOk "/" nB "/" win2N "/" win2Ok)
 arrS := 0
 Check("바탕화면 루트 참조 수 시작과 같음", RefOf(root.Ptr) == rootBase, RefOf(root.Ptr) " / " rootBase)
 Out("t3_real: 통과 " PassN " / 실패 " FailN)

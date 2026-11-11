@@ -131,10 +131,31 @@ OnError(HandleGlobalError)
 ;    · 추천 메뉴 저절로 닫기(7.3.0 StartRecMenuAutoClose·RecMenuAutoCloseTick)를 뺌 - 추천 창이 닫혀도 메뉴는 Esc·고르기 전까지 남음 (고른 키는 ProcessRecommendSelect [추천 창 없음]이 받음)
 ;    · 감시 간격 0.5초: 콜대기 0.2 -> 0.5 · 추천대기 0.35 -> 0.5 · 창 등록 안내 0.3 -> 0.5 · CSMS 결과 기다림 0.15 -> 0.5 · Shift+F1 CSMS 결과 기다림 0.05 -> 0.5 (재확인은 이미 0.5)
 ;    · 누수 점검 고침: UIAHelper.WokenMap·TopReadMap에서 닫힌 창 칸 지움(PruneGone - 라이브러리 L6) / 켜 둔 채 날짜가 바뀌면 옛 로그 정리도 한 번(LogToFile)
+;  - 0.13.0 (정리 판 - 사용자 2026-11-10 '추천대로'·2026-11-11 '실측은 여기까지만 하고 진행' / 앞 창 - 사용자 선택 2026-11-11 '2'·'안전장치 빼기'):
+;    · 무게 측정([파트 0-3] 'PERF' 줄)을 통째로 뺌 - 업무 PC 0.12.0 로그(2026-11-11 08:52~10:45)로 판정 끝: HK 메모리·핸들은 켠 뒤 약 20분에 멈추고 2시간 그대로(누수 없음)
+;      / 콜대기 감시 한 번 읽기 평균 약 20ms·그동안 크롬 응답 늦음 0번 (크롬이 늦은 때는 모두 HK가 읽지 않던 때 - 감시는 더 줄이지 않음)
+;    · 좁힌 읽기 견주기·되돌리기(SoftNarrowCompare·PhoneNarrowCompare - 처음 20번 등 두 조건으로 함께 읽기)를 뺌 - 같은 로그에서 40번 모두 같음
+;      (좁힌 읽기·처음 쓸 때 자가 확인 SubstrOK·찬 화면 판정 nr-1·재확인 새 번호 틱의 전체 읽기 확인은 그대로 / 견주기·측정만 쓰던 UIAHelper.lastWay·fillWay도 뺌)
+;    · 라이브러리 SafeClick: 누르기 전·뒤 앞 창이 크롬이 아닌 다른 프로그램이거나 '없음'이 0.5초 넘게 이어지면 -> 누를 요소가 든 크롬 창을 한 번 앞으로 가져와 이어 감
+;      (업무 PC 0.12.0 F1 CSMS 조회·F3 발송업무 '포커스 잃음(클릭 전) - 앞 창 NEXUSCUBE-M.exe'(메신저 창) · F2 '누른 뒤 앞 창 없음(0) -> 531ms 동안 없음 - 멈춤')
+;      / 가져올 창 = 그 요소를 읽은 화면 읽기의 창(UIAEl.win - 스캔이 요소를 줄 때 적음) / 한도 0.75초 x 대기배율 / 한 작업 3번까지 (ClickRefocus)
+;      / 못 가져옴·3번 넘음·요소의 창을 모름·HK 자기 창·다른 크롬 창이면 지금처럼 멈춤 / 키보드를 치는 중인지는 보지 않음 (사용자 '안전장치 빼기')
+;      (점검 A1·A2 - 사용자 '적용 (추천)': F1 CSMS 연락처 종류 고르기·고객 줄 고르기 앞의 '앞 창이 상담 크롬인지' 확인도 다른 프로그램이면 건너뛰고 SafeClick에 맡김 - ClickFrontIsOther)
+;    · 소프트폰 상태 감시 (사용자 2026-11-11 "아래 내용만 모니터링하면 되고 요기가 통화중, 후처리, 대기 중 하나일거야" · "'발신중' 일때도 있어" · '감시 = HK 켜진 동안 늘'):
+;      소프트폰 아래쪽 상태 칸 하나만 읽음 (찾은 뒤에는 틱마다 이름 하나 - FlowScan.IsSoftphoneInCall) / '통화중'·'발신중' = 통화 / 콜대기 감시를 HK가 켜진 동안 늘 도는 감시 하나로
+;    · 통화 끝 알림음 (사용자 "해당칸이 통화중에서 후처리로 변경되면 비프음 한번" · 'Speech Off.wav' · '알람 설정에 넣어줘'): '통화중' -> '후처리'에 한 번 (SoftEndAlarmStep)
+;      / 설정 창 동작 탭 '통화 끝 알림음' 켜기 + 소리 고르기(Windows\Media .wav) + [들어 보기] ([옵션] 통화끝알림음·통화끝소리)
+;      (소프트폰 창이 등록돼 있어야 울림 - HK를 켤 때 저절로 / F1 한 번 / Alt+Q [F2] · 콜대기 밖에서는 자동 등록하지 않음)
+;    · F1 발신중 넘김 (사용자 2026-11-11 "발신 중이랑 통화 중일 때만 그 부분을 스킵하고 CSMS부터 확인"): 소프트폰 상태 칸이 '발신중'이면 '통화중'처럼
+;      업무예약·콜대기를 누르지 않고 고객정보 읽기로 (FlowScan.SoftphoneReserveAndCallWait r 2·dial / 결과 '넘김 - 발신중이라 고객정보 추출로')
+;    · F1·Shift+F1 고객명은 연락처 카드 '고객명' 칸에서만 (사용자 "F1에서 이름을 추출할 때 아래 위치에서 추출해야 돼" · '연락처 카드만'): 카드 안 제목이 딱 하나일 때
+;      그 아래 값 (FlowScan.CardParentOf·CardNameIn·ContactCardNamePick) / 못 읽으면 이름 빈칸 + 완료 안내 ⚠️ ' · 이름 못 읽음' / 인사말·탭에서는 더 읽지 않음
+;    · F1 상담 화면 읽기 좁히기 (사용자 '좁혀 보기' - 업무 PC 0.12.0 오후 읽기 2.2~2.4초): ExtractCustomerInfo는 이름에 인입번호·ARS·고객명이 든 요소만,
+;      ScanContactCardPhone은 '전화번호1'·'전화하려면 클릭'이 든 요소만 (이름 일부 일치를 못 쓰면 지금 조건)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.12.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.13.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -207,6 +228,9 @@ global WaitScale           := 1.0                    ; [옵션] 대기배율 (0.
 ; [단계 통과 기록] 사용자 요청 (2026-10-24 - 점검 모드 ② '서브 로직이 필요한 곳 가리기'): 작업 중 WaitUntil이 끝날 때 'WAIT' 한 줄 (WaitUntil 설명)
 ;  - 결정 c10(흩어진 측정 로그 빼기)과 다른 점: 공통 대기 한 곳에서만, 서브 로직 판단용으로 사용자가 정함 / [옵션] '단계기록' (실행 파일 ApplyOptions가 넣음)
 global StepLogOn           := true                   ; [옵션] 단계기록 (켜기 = true 기본 / 끄기 = false)
+; [앞 창 바로잡기 횟수] 0.13.0 (사용자 선택 2026-11-11 '2'): 이번 작업에서 SafeClick이 크롬을 다시 앞으로 가져온 횟수 (ClickRefocus - 한 작업 3번까지)
+;  - 실행 파일 BeginMacro가 작업마다 0으로 (이 구역 안에서는 늘리기만)
+global ClickRefocusN       := 0
 
 ; 허용 브라우저(크롬) 창 조건 "ahk_group SfBrowser" - 크롬 창 목록(ChromeWinList - 0.9.0, 예전 GetTargetChromeHwnd·GetSoftphoneChromeHwnd)과 실행 파일 창 등록이 씀 (IsBrowserExe와 같은 기준)
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
@@ -723,6 +747,17 @@ BindAction(fn, args*) => (*) => fn(args*)
 ;    · 누른 뒤 앞 창이 '없음'이면 같은 방식으로 최대 0.5초 기다려 누르기 전 크롬이 다시 앞인지 봄 (아니면 지금처럼 멈춤)
 ;    · 앞 창이 크롬이 아닌 다른 프로그램으로 바로 읽히면 기다리지 않고 지금처럼 바로 멈춤 / 키 입력은 크롬이 앞일 때만 (그대로)
 ;    · 기다린 때마다 로그 한 줄 'CLICK 앞 창 없음(0) -> 120ms 뒤 크롬 다시 앞 - 계속' 등 (프로그램 이름만 - 창 제목은 남기지 않음)
+;    (0.13.0부터 '다른 프로그램이면 멈춤'·'끝까지 없으면 멈춤'은 크롬을 다시 앞으로 가져와 보고 못 할 때만 멈춤 - 아래)
+;  - 0.13.0 (사용자 선택 2026-11-11 '2' · '안전장치 빼기' - 업무 PC 0.12.0 오류 2026-11-11: 09:44:59 F1 CSMS 조회·10:28:44 F3 발송업무
+;    '포커스 잃음(클릭 전) - 앞 창 NEXUSCUBE-M.exe'(메신저 알림 창이 앞으로 옴) / 10:09:12 F2 'CLICK 누른 뒤 앞 창 없음(0) -> 531ms 동안 없음 - 멈춤' - 사용자 '여러 번'):
+;    · 누르기 전: 앞 창이 크롬이 아닌 다른 프로그램이거나, '없음'이 0.5초 기다려도 그대로면 -> 누를 요소가 든 크롬 창을 한 번 앞으로 가져옴 (ClickRefocus)
+;      -> 한도 안에 그 창이 앞이면 로그 한 줄 남기고 그대로 누름 / 못 가져오면 지금처럼 멈춤 (StopForFocusLost)
+;    · 누른 뒤: 다른 프로그램이 앞이거나 '없음'이 이어지면 같은 방식으로 다시 앞으로 -> 되면 계속 (누르기는 이미 요소에 들어감 - 뒤따르는 글자 넣기는 WaitFocus가 그대로 확인)
+;    · 지금처럼 멈추는 경우 (가져오지 않음): HK 자기 창(같은 프로세스 - 팝업·설정 창·안내창)이 앞 / 누른 뒤 다른 크롬 창이 앞 / 요소의 창을 모름 / 한 작업 3번 넘음
+;    · 가져올 창 = 누를 요소가 든 크롬 창: 그 요소를 읽은 화면 읽기(UIAHelper.Scan)에 넘긴 창의 최상위 창 (UIAEl.win - ClickTargetWin)
+;      (마지막으로 앞에 있던 크롬 창은 쓰지 않음 - F1이 CSMS 창으로 넘어간 뒤처럼 작업이 여러 크롬 창을 쓰면 다른 창일 수 있음)
+;    · 키보드를 치는 중인지 기다리는 장치는 넣지 않음 (사용자 '안전장치 빼기')
+;    · 로그 (프로그램 이름만 - 창 제목 없음): 'CLICK 앞 창 NEXUSCUBE-M.exe -> 크롬 다시 앞으로 (120ms) - 계속' 등 (ClickRefocus 머리)
 ;  - 반환: 누름 true / 못 누름 false (그때는 이미 안내창 + 비상 중지로 감)
 ; ==========================================================
 SafeClick(target, postWait := 50) {
@@ -731,22 +766,33 @@ SafeClick(target, postWait := 50) {
         return false
     activeBefore := WinActive("A")
     ; [앞 창 확인] 누르기 전에 앞 창이 크롬인지 확인 (진행 중 사용자가 다른 프로그램을 눌러 앞 창이 바뀐 경우)
-    ;  -> 다른 프로그램 화면을 훑지 않고 바로 '다른 창이 앞에 있음'으로 멈춤 (검토 확정 지적 2026-10-22)
-    ;  - 0.1.1: 앞 창이 '없음'이면 먼저 최대 0.5초 기다려 다시 읽음 (위 머리 주석)
-    exe := ClickFrontExe(activeBefore)
+    ;  - 다른 프로그램 화면을 훑지 않음 (검토 확정 지적 2026-10-22) / 0.1.1: 앞 창이 '없음'이면 먼저 최대 0.5초 기다려 다시 읽음 (위 머리 주석)
+    ;  - 0.13.0: 다른 프로그램이거나 '없음'이 이어지면 크롬을 다시 앞으로 가져와 이어 감 (fix = 그 로그 머리 / HK 자기 창은 지금처럼 바로 멈춤)
+    exe := ClickFrontExe(activeBefore), fix := ""
     if (exe == "") {
         fw := ClickFrontWait(activeBefore, 0)
-        activeBefore := fw.hwnd, exe := fw.exe
+        activeBefore := fw.hwnd, exe := fw.exe, fix := fw.fix
         if (!IsMacroRunning)        ; 기다리는 동안 작업이 멈춤(Esc 등) -> 누르지 않음
             return false
-        if (exe == "") {
-            StopForFocusLost(0, true)
+        if (fix == "" && !IsBrowserExe(exe)) {   ; (기다린 뒤 HK 자기 창 - ClickFrontWait가 '멈춤' 줄을 남김)
+            StopForFocusLost(activeBefore, true)
             return false
         }
+    } else if !IsBrowserExe(exe) {
+        if ClickOwnWin(activeBefore) {           ; HK 자기 창 -> 지금처럼 바로 멈춤 (로그 없음 - 예전과 같음)
+            StopForFocusLost(activeBefore, true)
+            return false
+        }
+        fix := "CLICK 앞 창 " exe " -> "
     }
-    if !IsBrowserExe(exe) {
-        StopForFocusLost(activeBefore, true)
-        return false
+    if (fix != "") {
+        h := ClickRefocus(target, fix)
+        if (!h) {
+            if (IsMacroRunning)
+                StopForFocusLost(activeBefore, true)   ; (앞 창 0이면 '없음(앞 창 0)' - 0.6.1)
+            return false
+        }
+        activeBefore := h                        ; 누른 뒤 확인은 가져온 크롬 창으로
     }
     if !(IsObject(target) && target.HasOwnProp("ref") && IsObject(target.ref)) {   ; c19: 요소가 없으면 좌표로 찾지 않고 멈춤
         StopForBgClickFail(target, "찾아 둔 요소가 없음")
@@ -765,14 +811,19 @@ SafeClick(target, postWait := 50) {
         Sleep(postWait)             ; 컴포넌트 렌더링 안정화 짧은 쉼
     ; [포커스 확인] 클릭 뒤 다른 창이 앞으로 나왔으면(그 창이 클릭을 받음) 뒤따르는 입력이 그 창에 들어가기 전에 중지
     ;  - 0.1.1: 앞 창이 '없음'이면 최대 0.5초 기다려 누르기 전 크롬(activeBefore)이 다시 앞인지 봄 (ClickFrontWait)
+    ;  - 0.13.0: 다른 프로그램이 앞이거나 '없음'이 이어지면 크롬을 다시 앞으로 가져와 계속 (HK 자기 창·다른 크롬 창이면 지금처럼 멈춤)
     if (IsMacroRunning && !WinActive("ahk_id " activeBefore)) {
         nowHwnd := WinActive("A")
-        if (ClickFrontExe(nowHwnd) == "") {
+        exe := ClickFrontExe(nowHwnd), fix := ""
+        if (exe == "") {
             fw := ClickFrontWait(nowHwnd, activeBefore)
             if (fw.back)
                 return true
-            nowHwnd := fw.hwnd
-        }
+            nowHwnd := fw.hwnd, fix := fw.fix
+        } else if (!IsBrowserExe(exe) && !ClickOwnWin(nowHwnd))
+            fix := "CLICK 누른 뒤 앞 창 " exe " -> "
+        if (fix != "" && IsMacroRunning && ClickRefocus(target, fix))
+            return true
         if (IsMacroRunning)
             StopForFocusLost(nowHwnd)
         return false
@@ -788,12 +839,30 @@ ClickFrontExe(hwnd) {
     return ""
 }
 
+; [HK 자기 창인지] 0.13.0 - 앞 창이 이 스크립트(같은 프로세스)의 창이면 true (팝업·설정 창·안내창 - 크롬을 다시 앞으로 가져오지 않고 지금처럼 멈춤)
+ClickOwnWin(hwnd) {
+    if !hwnd
+        return false
+    try return (WinGetPID("ahk_id " hwnd) == ProcessExist())   ; ProcessExist() = 이 스크립트의 프로세스 번호
+    return false
+}
+
+; [앞 창이 다른 프로그램인지] 0.13.0 점검 A1·A2 (사용자 2026-11-11 '적용 (추천)') - 크롬도 HK 자기 창도 아닌, 이름이 읽히는 프로그램 창이면 true
+;  - 흐름이 '앞 창이 상담 크롬인지' 미리 보는 곳(CSMS 고객 줄 고르기·연락처 종류 고르기)이 이 경우에는 확인을 건너뛰고 SafeClick의 '크롬 다시 앞으로'에 맡김
+;    (다른 크롬 창·HK 자기 창·앞 창 없음이면 false - 그 흐름은 지금처럼)
+ClickFrontIsOther(hwnd) {
+    exe := ClickFrontExe(hwnd)
+    return (exe != "" && !IsBrowserExe(exe) && !ClickOwnWin(hwnd))
+}
+
 ; [앞 창 없음 - 잠깐 기다림] 0.1.1 (사용자 선택 2026-11-09) - SafeClick이 앞 창 '없음'을 봤을 때 최대 WaitMs(500)(50ms마다) 기다려 다시 읽음
 ;  - first: 처음 읽은 앞 창 (0 또는 이름을 못 읽은 창) / backHwnd: 누른 뒤 확인이면 누르기 전 크롬 (0 = 누르기 전 확인)
 ;  - 끝나는 때: 이름이 읽히는 앞 창이 생김 (누른 뒤 확인이면 그 창이 backHwnd인지로 판정) / 한도 / 작업이 멈춤
-;  - 반환 { hwnd, exe, back } - back = 누른 뒤 확인에서 누르기 전 크롬이 다시 앞 / 로그 한 줄 (프로그램 이름만 - 창 제목 없음)
-;    · 'CLICK 앞 창 없음(0) -> 120ms 뒤 크롬 다시 앞 - 계속' / '… -> 500ms 동안 없음 - 멈춤' / '… -> 80ms 뒤 다른 창(EXCEL.EXE) - 멈춤'
-;    · 누른 뒤 확인은 머리가 'CLICK 누른 뒤 앞 창 없음(0)' / 처음 창이 0이 아니고 이름만 못 읽었으면 '(0)' 대신 '(이름 못 읽음)'
+;  - 반환 { hwnd, exe, back, fix } - back = 누른 뒤 확인에서 누르기 전 크롬이 다시 앞
+;    · 머리 'CLICK 앞 창 없음(0) -> ' (누른 뒤 확인은 'CLICK 누른 뒤 앞 창 없음(0) -> ' / 처음 창이 0이 아니고 이름만 못 읽었으면 '(0)' 대신 '(이름 못 읽음)')
+;    · 판정이 끝나면 로그 한 줄 (프로그램 이름만 - 창 제목 없음): '… -> 120ms 뒤 크롬 다시 앞 - 계속' / '… -> 80ms 뒤 다른 창(chrome.exe) - 멈춤'(누른 뒤 다른 크롬 창·HK 자기 창)
+;    · 0.13.0: '없음'이 이어짐·다른 프로그램이면 줄을 남기지 않고 fix에 머리 '… -> 500ms 동안 없음 -> ' / '… -> 80ms 뒤 다른 창(EXCEL.EXE) -> '를 줌
+;      -> SafeClick이 크롬을 다시 앞으로 가져오고 ClickRefocus가 결과를 붙여 한 줄 (예전 0.1.1: '… 동안 없음 - 멈춤' / '… 뒤 다른 창(EXCEL.EXE) - 멈춤')
 ;  - WaitUntil의 단계 통과 기록(WAIT 줄)은 남기지 않음 (위 CLICK 줄 하나로)
 ClickFrontWait(first, backHwnd := 0) {
     t0 := A_TickCount, cur := 0, exe := ""
@@ -807,13 +876,61 @@ ClickFrontWait(first, backHwnd := 0) {
     ms := A_TickCount - t0
     back := (backHwnd && cur == backHwnd)
     head := "CLICK " (backHwnd ? "누른 뒤 " : "") "앞 창 없음(" (first ? "이름 못 읽음" : "0") ") -> "
+    fix := ""
     if (exe == "")
-        Log(head ms "ms 동안 없음 - 멈춤")
+        fix := head ms "ms 동안 없음 -> "
     else if (backHwnd ? back : IsBrowserExe(exe))
         Log(head ms "ms 뒤 크롬 다시 앞 - 계속")
-    else
+    else if (IsBrowserExe(exe) || ClickOwnWin(cur))
         Log(head ms "ms 뒤 다른 창(" exe ") - 멈춤")
-    return { hwnd: cur, exe: exe, back: back }
+    else
+        fix := head ms "ms 뒤 다른 창(" exe ") -> "
+    return { hwnd: cur, exe: exe, back: back, fix: fix }
+}
+
+; [크롬 다시 앞으로] 0.13.0 (사용자 선택 2026-11-11 '2' - SafeClick 머리 주석) - 누를 요소가 든 크롬 창을 ActivateWin으로 한 번 앞으로
+;  - head: 로그 머리 (SafeClick·ClickFrontWait가 만든 'CLICK 앞 창 NEXUSCUBE-M.exe -> ' 등) - 결과를 붙여 한 줄 (프로그램 이름만 - 창 제목 없음)
+;    · 'CLICK 앞 창 NEXUSCUBE-M.exe -> 크롬 다시 앞으로 (120ms) - 계속' / '… -> 크롬을 앞으로 못 가져옴 (760ms) - 멈춤'
+;    · '… -> 한 작업에서 3번 넘음 - 멈춤' / '… -> 누를 요소의 크롬 창을 모름 - 멈춤'
+;  - 한도 0.75초 x 대기배율 (ActivateWin의 timeout x WaitScale = WaitMs(750)과 같음):
+;    창은 이미 떠 있어 앞으로 바꾸기만 하면 돼 보통 바로 됨 (최소화돼 있으면 되살리는 시간까지 넉넉) / 못 가져올 때 멈춤이 1초 넘게 늦지 않게 0.5~1초의 가운데
+;  - 한 작업 3번까지 (ClickRefocusN - BeginMacro가 0으로): 알림 창이 한 작업 동안 몇 번 뜨는 것은 넘기고, 창이 계속 앞을 빼앗으면(4번째) 지금처럼 멈춤
+;    (가져오기를 끝없이 되풀이하며 작업이 길어지지 않게 / 못 가져온 번도 셈)
+;  - 반환: 앞으로 가져온 크롬 창 번호 (0 = 못 함 -> 부르는 쪽이 지금처럼 StopForFocusLost)
+ClickRefocus(target, head) {
+    global ClickRefocusN, IsMacroRunning
+    static maxN := 3
+    want := ClickTargetWin(target)
+    if (!want) {
+        Log(head "누를 요소의 크롬 창을 모름 - 멈춤")
+        return 0
+    }
+    if (ClickRefocusN >= maxN) {
+        Log(head "한 작업에서 " maxN "번 넘음 - 멈춤")
+        return 0
+    }
+    ClickRefocusN += 1
+    t0 := A_TickCount
+    ok := ActivateWin(want, 0.75)
+    ms := A_TickCount - t0
+    if (!IsMacroRunning)            ; 기다리는 동안 작업이 멈춤(Esc 등) -> 이어 가지 않음 (멈춤 줄은 비상 중지가 남김)
+        return 0
+    if (ok && WinActive("ahk_id " want)) {
+        Log(head "크롬 다시 앞으로 (" ms "ms) - 계속")
+        return want
+    }
+    Log(head "크롬을 앞으로 못 가져옴 (" ms "ms) - 멈춤")
+    return 0
+}
+
+; [누를 요소가 든 크롬 창] 0.13.0 - 그 요소를 읽은 화면 읽기(UIAHelper.Scan)에 넘긴 창(UIAEl.win)의 최상위 창 (UIAHelper.TopOf)
+;  - 요소는 그 창의 화면 트리(렌더 창 또는 최상위 창의 웹 문서) 안에서 찾은 것이라 이 창이 '요소가 든 창' (짐작이 아님)
+;  - 0 = 정할 수 없음 -> 가져오지 않고 지금처럼 멈춤 (짐작으로 고르지 않음): 스캔이 아닌 곳에서 받은 요소(win 0)·창이 닫힘·크롬 창이 아님
+ClickTargetWin(target) {
+    if !(IsObject(target) && target.HasOwnProp("ref") && IsObject(target.ref) && target.ref.HasOwnProp("win") && target.ref.win)
+        return 0
+    h := UIAHelper.TopOf(target.ref.win)
+    return (h && WinExist("ahk_id " h) && IsBrowserExe(ClickFrontExe(h))) ? h : 0
 }
 
 ; 대상의 누를 점: 스캔 영역의 가운데(cx, cy) / 가운데가 없는 대상(F2 연필 판정 결과 - ref만)은 0, 0 (연필은 점을 쓰지 않는 종류)
@@ -856,10 +973,12 @@ LogOnce(text) {
 ;    (Name·CT·Cls·Off·Rect는 스캔 캐시 값 우선, 없으면 실시간 - v6 GetName 등과 같음 / Enabled·Hwnd는 실시간·상태 캐시)
 ;  - sc: 상태 캐시 요청(CacheReq "state"·"dump")으로 받은 요소 (UIA-v2 ① - stateCacheOK일 때만 그 캐시 상태를 읽음)
 ;  - 규칙: 감싸개는 늘 참 -> '없음'은 0으로 돌려줌 / 감싸개의 Ptr을 숫자로 꺼내 따로 쥐지 않음 (결과에는 감싸개 자체를 담음)
+;  - win: 0.13.0 이 요소를 읽은 화면 읽기(UIAHelper.Scan)에 넘긴 창 번호 (UIAScan이 열거할 때 적음 / 0 = 모름 - 스캔이 아닌 곳에서 받은 요소)
+;    -> SafeClick이 앞 창을 잃었을 때 '누를 요소가 든 크롬 창'을 정하는 데만 씀 (ClickTargetWin - 그 창의 최상위 창 / 요소가 그 창 트리 안에서 찾아졌으므로 짐작이 아님)
 ; ==========================================================
 class UIAEl {
-    __New(p, sc := false) {
-        this.Ptr := p, this.sc := sc
+    __New(p, sc := false, win := 0) {
+        this.Ptr := p, this.sc := sc, this.win := win
     }
     static Borrow(p, sc := false) {
         ObjAddRef(p)
@@ -885,14 +1004,15 @@ class UIAEl {
 ;    · 같은 sc를 두 번 열거해도 됨 (목록을 쥐고 있음 - 예: ScanF2Entry의 연필 판정 + 서랍 판정)
 ;  - 루트·목록은 ComValue로 쥐어 sc가 사라질 때 저절로 놓임
 ;  - UIAScan(0, 목록, 개수, sc): 스캔이 아닌 곳(웹 문서 고르기·안쪽 요소)에서 받은 목록도 같은 방식으로 열거 (목록에서 꺼내는 곳은 여기 한 곳뿐)
+;  - win: 0.13.0 읽은 창 (ScanInner가 Scan에 넘긴 창을 줌 - 열거하는 요소마다 UIAEl.win으로 적음 / 스캔이 아닌 목록은 0)
 ; ==========================================================
 class UIAScan {
-    __New(root := 0, arr := 0, n := -1, sc := false) {
-        this.root := root, this.arr := arr, this.n := n, this.sc := sc
+    __New(root := 0, arr := 0, n := -1, sc := false, win := 0) {
+        this.root := root, this.arr := arr, this.n := n, this.sc := sc, this.win := win
         this.ok := (arr && n > 0) ? true : false
     }
     __Enum(nv) {
-        i := 0, arr := this.arr, len := this.ok ? this.n : 0, sc := this.sc
+        i := 0, arr := this.arr, len := this.ok ? this.n : 0, sc := this.sc, win := this.win
         Next(&a, &b := 0) {
             while (i < len) {
                 p := 0
@@ -901,9 +1021,9 @@ class UIAScan {
                 if (!p)
                     continue
                 if (nv == 1)
-                    a := UIAEl(p, sc)
+                    a := UIAEl(p, sc, win)
                 else
-                    a := i, b := UIAEl(p, sc)
+                    a := i, b := UIAEl(p, sc, win)
                 return true
             }
             return false
@@ -925,12 +1045,9 @@ class UIAHelper {
     static conds     := Map()    ; 조건 필터 캐시 (ControlType 조합 / 이름 있음) -> ComValue (끝날 때까지 쥠)
     static rawWalker := 0        ; 부모 요소를 거슬러 올라가는 트리 탐색기 (RawViewWalker - ComValue, 처음 쓸 때 받음)
     static lastLen   := -1       ; 마지막 Scan의 n (-1 = 읽기 실패 / 0 = 정상 스캔인데 조건에 맞는 요소 없음 / 받은 개수)
-    static lastWay   := -1       ; 0.12.0 마지막 Scan이 간 길 (ScanInner·TreeFilled): -1 트리를 읽기 전에 끝남 / 0 받은 요소 5개 이상 / 1 5개 밑이라 단추 확인(FindFirst)으로 찬 화면
-                                 ;  / 4 단추가 없어 '찬 화면 판정 조건'으로 다시 세어 찬 화면 (좁힌 조건 - 점검 nr-1) / 2 빈 화면이라 웹 문서에서 읽음 / 3 빈 화면(깨우기만)
-                                 ;  - 좁힌 조건 비교·무게 측정이 셈 (값은 lastLen과 같은 한계 - 끼어든 다른 스캔이 바꿀 수 있음)
+    ; (0.13.0: 0.12.0 '마지막 Scan이 간 길' lastWay·fillWay를 뺌 - 그것을 세던 좁힌 읽기 견주기·무게 측정을 뺐으므로 / 판정은 그대로)
     static fillCond  := 0        ; 0.12.0 점검 nr-1: 지금 Scan의 '찬 화면 판정 조건' (Scan 다섯째 인자 - 좁힌 조건으로 읽을 때 지금 조건을 넘김 / 0 = 없음) - TreeFilled
-    static fillWay   := 0        ;  TreeFilled가 정한 길 (위 lastWay 값 0·1·4·3) / fillN: 그때 센 지금 조건 요소 수 (-1 = 세지 않음·못 셈)
-    static fillN     := -1
+    static fillN     := -1       ;  TreeFilled가 그때 센 지금 조건 요소 수 (-1 = 세지 않음·못 셈) - ScanInner의 빈 화면 판정(-1·0)이 씀
     static lastHwnd  := 0        ; 마지막 Scan에 넘긴 창 (DumpEls '같은 창의 직전 스캔이 읽기 실패면 덤프 생략' 규칙 - 검토 지적 #15·#40, design_uia 2.9 규칙 7)
                                  ;  (한계: 모든 스캔이 함께 쓰는 값이라 그 사이 끼어든 타이머 스캔 결과로 판단할 수 있음 - v6 못 찾음 후보 기록과 같음)
     ; [결정 읽기용 마지막 화면 읽기] 2026-10-26 오류 파일 '결정 읽기' 장 (ErrDecisionLines) - 멈추기로 판단할 때 본 화면이 어느 읽기였는지
@@ -1353,7 +1470,6 @@ class UIAHelper {
         return sc
     }
     static ScanInner(hwnd, cond, tag, kind) {
-        this.lastWay := -1                                       ; 0.12.0: 트리를 읽기 전에 끝나면 -1 (아래 way)
         if !this.Init()
             return UIAScan()                                     ; ok false, n -1
         if (!cond) {                                             ; [c33] 조건을 못 만들었으면 전체 스캔으로 대신하지 않음
@@ -1369,9 +1485,9 @@ class UIAHelper {
             return UIAScan()
         len := this.ArrLen(arr)
         ; 트리가 비어 보임(크롬 접근성 꺼짐/탭 전환 직후) - 필터 스캔은 결과가 적은 게 정상일 수 있어 단추가 하나라도 있으면 '켜짐' (TreeFilled)
-        this.fillWay := (len >= 5) ? 0 : 1, this.fillN := -1
+        this.fillN := -1
         emptyTree := !this.TreeFilled(root, len, cond)
-        way := emptyTree ? 3 : this.fillWay, fullN := this.fillN  ; 0.12.0 lastWay: 0 5개 이상 / 1 단추 확인 / 4 다시 셈 / 3 빈 화면 (2는 아래 웹 문서) / fullN: 렌더 창에서 센 지금 조건 수 (nr-1)
+        fullN := this.fillN                                      ; 0.12.0 nr-1: 렌더 창에서 센 지금 조건 수 (-1 = 세지 않음)
         if (emptyTree) {
             ; [c31 두기] 렌더 창이 비었으면 최상위 창 안의 웹 문서를 같은 조건으로 읽음 (빈 트리 기준을 통과할 때만 채택)
             ;  - 렌더 창을 읽은 경우만 (렌더 창이 없어 넘겨받은 창을 읽었으면 최상위 창 = 그 창이라 생략)
@@ -1379,7 +1495,6 @@ class UIAHelper {
             renderLen := len
             if (targetHwnd != topHwnd && this.UseTopDoc(topHwnd, cond, &root, &arr, &len, kind)) {
                 emptyTree := false                               ; 실제로 읽은 루트(웹 문서)가 빈 트리 기준을 통과함 -> 정상 스캔
-                way := 2
                 if !this.TopReadMap.Has(topHwnd) {
                     this.PruneGone(this.TopReadMap)              ; 0.12.0 누수 점검 tm-1: 새 칸을 넣기 전에 이미 닫힌 창의 칸을 지움 (닫힌 크롬 창마다 한 칸씩 남던 것)
                     this.TopReadMap[topHwnd] := true             ; 바뀔 때만 로그 (같은 상태가 이어지는 동안은 다시 남기지 않음)
@@ -1396,8 +1511,7 @@ class UIAHelper {
         }
         ; [c48 스캔 실패와 빈 목록 구분] 깨워도 비었고 0개 = 읽기 실패(-1) / 단추가 있는 정상 화면의 0개 = 0 (통화 감시가 1회 실패를 '통화 끝'으로 보지 않게)
         n := (emptyTree && len == 0 && fullN <= 0) ? -1 : len   ; (0.12.0 nr-1: 좁힌 조건 읽기에서 지금 조건 요소가 1~4개면 0 - 0.11.0도 그 요소를 읽어 판정함)
-        this.lastWay := way
-        return (len > 0) ? UIAScan(root, arr, n, (kind == "state" || kind == "dump")) : UIAScan(0, 0, n)   ; (0.12.0 c-1-1: 상태 캐시 표시는 state·dump만 - noOff는 base처럼)
+        return (len > 0) ? UIAScan(root, arr, n, (kind == "state" || kind == "dump"), hwnd) : UIAScan(0, 0, n)   ; (0.12.0 c-1-1: 상태 캐시 표시는 state·dump만 - noOff는 base처럼 / 0.13.0 hwnd: 받은 요소에 '읽은 창'을 적음 - UIAScan 머리)
     }
 
     ; ----------------------------------------------------------
@@ -1437,18 +1551,16 @@ class UIAHelper {
     ;    · 빈 화면이어도 지금 조건 요소가 1~4개면 ScanInner가 -1(판정 불가) 대신 0(정상인데 맞는 요소 없음) - 0.11.0도 그 1~4개를 읽어 판정했음
     ;    · 단추가 있는 보통 화면은 예전처럼 FindFirst 한 번 / 단추가 없는 드문 화면만 개수 세기(캐시 없는 FindAll) 한 번 더
     ;    · ('이름 있는 요소가 하나라도'(FindFirst)만 보면 1~4개뿐인 거의 빈 화면(로딩 중)을 찬 화면으로 봐 0.11.0과 달라짐 - 그래서 개수를 셈)
-    ;  - fillWay: 정한 길 (lastWay 값 - 1 단추로 찬 화면 / 4 다시 세어 찬 화면 / 3 빈 화면 / 0 5개 이상 - 부르는 쪽 ScanInner가 먼저 0·1로 둠)
     static TreeFilled(el, n, cond) {
         if (n >= 5)
             return true
         if (cond && this.HasMatch(el, 4, this.CondCT(50000)))
             return true
         if (this.fillCond) {
-            this.fillWay := 4, this.fillN := this.CountOf(el, this.fillCond)
+            this.fillN := this.CountOf(el, this.fillCond)
             if (this.fillN >= 5)
                 return true
         }
-        this.fillWay := 3
         return false
     }
     ; 조건에 맞는 하위 요소 수 (FindAll = vtable 6 - 캐시 없이 개수만 / 못 읽으면 -1)
@@ -2942,6 +3054,13 @@ global CallWaitAfterCnt     := 0
 ;  - tick: 못 찾음 경고(4초 툴팁)를 띄운 시각 (0 = 되돌릴 기록 없음 - 감시 시작·끝·Esc 안내·되돌림 판단 뒤 비움) / run: 그때의 MacroStartTick (그 뒤 다른 작업이 시작됐는지 비교)
 ;  - seq: 경고를 띄운 직후의 TipSeq ([파트 0] Tip 순번 - 3차 점검 T1 - 그 뒤 다른 Tip이 떴는지 비교, 4초 시간 비교 대신)
 global CallWaitSoftWarn     := { tick: 0, run: 0, seq: 0 }
+; [통화 끝 알림음] 0.13.0 (사용자 2026-11-11 "해당칸이 통화중에서 후처리로 변경되면 비프음 한번" · "자주 사용이 안 되는 알람음으로" -> 'Speech Off.wav'
+;   · '알람 설정에 넣어줘' -> '켜기 + 소리 고르기 (추천)') - 소프트폰 상태 감시(WatchSoftphoneCall)가 콜대기와 상관없이 봄 (SoftEndAlarmStep)
+;  - SoftEndAlarmOn: [옵션] 통화끝알림음 (기본 켜기) / SoftEndSound: [옵션] 통화끝소리 (Windows\Media의 파일 이름만 - 기본 'Speech Off.wav')
+;  - SoftLastCell: 감시가 마지막으로 읽은 상태 칸 글 (못 읽은 틱·작업 중이라 건너뛴 틱에는 그대로 - 작업이 끝난 뒤 '후처리'를 읽으면 울림)
+global SoftEndAlarmOn       := true
+global SoftEndSound         := "Speech Off.wav"
+global SoftLastCell         := ""
 ; 통화 연결 감지 후 화면이 아직 직전 고객이거나(kind "samePhone") 인입번호가 아직 안 보일 때(kind "noPhone") 백그라운드 재확인 상태 (약 재확인초 - sec: 시작할 때 담은 [옵션] 재확인초)
 ;  (7.4.0 툴팁 간소화: 화면 안내에 보이던 직전 고객 번호 shownPhone은 뺌 - 안내에 고객 번호를 넣지 않음)
 global StaleRecheck         := { active: false, hwnd: 0, startTick: 0, checks: 0, kind: "samePhone", sec: 10 }
@@ -3100,7 +3219,7 @@ if (stopLine != "")   ; (점검 F2 - 사용자 선택 C7: 비상 중지는 멈�
 autoNote := ""
 if !StartupWindowRegistration((stopLine != "") ? stopLine " · " : "", hudOffNote, &autoNote)
     Tip((stopLine != "") ? stopLine autoNote hudOffNote : "✅ HK v" ScriptVersion " 준비" autoNote hudOffNote, 3000, , false)   ;@실사용 대신: Tip((stopLine != "") ? stopLine autoNote hudOffNote : "✅ HK v" ScriptVersion " 실사용 준비" autoNote hudOffNote, 3000, , false)
-PerfStart()   ;@실사용 빼기 - 0.12.0 무게 측정 시작 (화면 읽기 입구 감싸기·1초 타이머·끝낼 때 남은 몫 - [파트 0-3] / 창 등록을 되살린 뒤라 크롬 메모리도 잼)
+SetTimer(WatchSoftphoneCall, 500)   ; 0.13.0 소프트폰 상태 감시 - HK가 켜진 동안 늘 0.5초마다 (사용자 2026-11-11 '감시 = HK 켜진 동안 늘' - 콜대기 밖에서는 통화 끝 알림음만, [파트 6] WatchSoftphoneCall)
 
 ; ==========================================================
 ; [메인 단축키 (F1 ~ F4 · F8 단독 실행 + 팝업 오픈 시 F1 ~ F12 선택 자동 전환)]
@@ -3375,7 +3494,6 @@ StartupWindowRegistration(prefix := "", suffix := "", &autoNote := "") {
     RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }
     Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
     Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" autoNote suffix, 6000, , false)
-    PerfTickRun("창등록")   ;@실사용 빼기 - 0.12.0 무게 측정: 감시를 (다시) 켬 - 앞 틱과의 사이를 밀림으로 세지 않음 ([파트 0-3])
     SetTimer(RegGuideTick, 500)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로"): 0.5초 (0.11.0까지 0.3초 - 크롬 창을 누른 뒤 등록 메뉴가 뜨기까지 최대 0.2초 더)
     return true
 }
@@ -3405,7 +3523,6 @@ StopRegGuide(msg := "") {
 ;    · 자동·수동으로 등록된 창(CSMS 창 포함)을 앞에 두어도 메뉴를 띄우지 않음
 RegGuideTick() {
     global RegGuide, IsMacroRunning, IsConfirming, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
-    perfT := PerfTick("창등록", 500)   ;@실사용 빼기 - 0.12.0 무게 측정: 이 틱의 시간·밀림 (함수가 끝나 perfT가 사라질 때 잼 - [파트 0-3])
     if (!RegGuide.active) {
         SetTimer(RegGuideTick, 0)
         return
@@ -4073,10 +4190,12 @@ MacroShortName(name) {
 ;  - 점검 A4 (2026-10-24): 마지막 오류 파일 이름(LastStopFile)도 작업마다 새로 (이번 작업에서 파일을 못 쓴 채 Esc면 앞 작업 파일 이름을 안내하지 않게)
 BeginMacro(name, keepRunLog := false) {
     global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote, StopRecorded, StopRecordedFor, RunLog, RunLogDrop, RunLogName, LastStopFile   ;@실사용 대신: global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote
+    global ClickRefocusN
     IsMacroRunning := true
     MacroName      := name
     MacroStartTick := A_TickCount
     MacroStep      := ""
+    ClickRefocusN  := 0   ; 0.13.0: SafeClick이 크롬을 다시 앞으로 가져온 횟수 - 작업마다 새로 (한 작업 3번까지 - 라이브러리 ClickRefocus)
     ; 0.6.0 UI/UX T1: 작업 시작 전에 미리 띄운 진행 안내(-1 - F2 '누르자마자')는 이 작업 것으로 이어받고, 그 밖의 남은 진행 안내는 버림
     if (TipBg.runTick == -1)
         TipBg.runTick := MacroStartTick
@@ -4145,17 +4264,14 @@ FmtMs(ms) {
 ;  - AHK v2 스택 한 줄 형식(실측): '파일 경로 (줄) : [함수 이름] 코드 내용' / 맨 끝 '> 스레드 이름' 줄은 형식이 달라 건너뜀
 ;  - 파일 경로·코드 내용은 버림 (코드 줄에 값이 들어갈 수 있음) / 최상위 코드는 함수 이름이 비어 '[-]'
 ;  - 예: "[Inner] (10) < [K.M] (6) < [Outer] (13) < [-] (15)"
-;  - 0.12.0 점검 pf-3: 무게 측정 감싸개 [PerfRead] 칸은 건너뛰고 나머지로 maxLines칸을 셈 (화면 읽기 입구 안 오류에서 실제로 부른 바깥 칸이 잘리지 않게)
+;  - 0.13.0: 0.12.0 점검 pf-3의 '무게 측정 감싸개 칸 건너뛰기'를 뺌 (무게 측정을 뺐으므로 - 0.11.0 꼴로 되돌림)
 ErrStackBrief(stack, maxLines := 4) {
-    out := "", kept := 0
+    out := ""
     for line in StrSplit(stack, "`n", "`r") {
-        if (kept >= maxLines)
+        if (A_Index > maxLines)
             break
-        if RegExMatch(line, "^.*?\((\d+)\) : \[([^\]]*)\]", &m) {   ; 경로에 괄호가 있어도 첫 '(줄) : [' 에서 끊음
-            if (m[2] == "PerfRead")
-                continue
-            out .= (out != "" ? " < " : "") "[" (m[2] != "" ? m[2] : "-") "] (" m[1] ")", kept += 1
-        }
+        if RegExMatch(line, "^.*?\((\d+)\) : \[([^\]]*)\]", &m)   ; 경로에 괄호가 있어도 첫 '(줄) : [' 에서 끊음
+            out .= (out != "" ? " < " : "") "[" (m[2] != "" ? m[2] : "-") "] (" m[1] ")"
     }
     return out
 }
@@ -5990,544 +6106,6 @@ KeyTextOne(s, tok, p) {
 }
 
 ; ##########################################################
-; ## [파트 0-3] 무게 측정 (0.12.0 - 전체판만 / 사용자 2026-11-10 "지금 스크립트가 무거워진 것 같아. 크롬도 간헐적으로 멈추고" -> "측정판부터 시작하자" · "메모리 누수는 없는지도 확인해 봐야 할 것 같아")
-; ##########################################################
-;  - 동작은 바꾸지 않음: 로그 'PERF' 줄만 늘어남 (간격·판정·화면 그대로) / 이 파트 전체가 실사용판 빼기 구역 + 부르는 줄도 실사용판에서 뺌
-;  - [옵션] 로그 = 끄기: 아무것도 쓰지 않고 세지 않음 (감싼 화면 읽기는 켜짐 확인 한 번 뒤 원래 메서드를 그대로 부름 · 감시 틱은 재기 틀을 만들지 않음 · 1초 타이머는 확인만)
-;  - 재는 것 (줄 보는 법·글자 그대로는 버전기록.md 0.12.0):
-;    ① 화면 읽기 - UIAHelper 입구별 횟수·걸린 시간(합·평균·최대)·받은 요소 수(평균·최대)·읽기 실패 수 / 작업 중(IsMacroRunning)과 작업 밖을 나눔
-;       · 입구 12곳: Scan(이름표 그대로 - '통화확인'·'추천적용' 등) / GetFocused '커서확인' / GetValue '값읽기' / GetSelectedState·GetIsSelected·GetToggleState·
-;         GetExpandState·GetEnabled·InnerCheckState '상태읽기' / InSubList·Parent '부모' / ClickElement '누름'
-;       · 못 셈: 요소 하나씩 읽는 이름·종류·영역(el.Name·el.Rect 등 - 대부분 스캔 캐시 값이라 크롬에 묻지 않고, 스캔마다 수천 번이라 재면 무거움)
-;         / 스크롤 요청(ScrollAncestorsTop의 스크롤 패턴 - 그 안 Parent는 '부모'로 셈) / Focused를 바로 부르는 곳(오류 파일 요소 정보뿐) / 창 제목·창 목록(크롬 화면 읽기가 아님)
-;       · 라이브러리 구역은 고치지 않음: 시작 때 PerfWrapUIA가 UIAHelper의 그 메서드 자리를 재는 함수(PerfRead)로 바꿔 끼움
-;         (구역 안 'this.Scan(…)' 부르기도 바뀐 자리로 감 - 개발 PC 시험 t14 / &변수 인자도 그대로 넘어감)
-;       · 입구 안에서 부른 다른 입구(GetFocused 안 GetValue 등 - 스캔이 아닌 입구끼리)는 바깥 입구 몫으로만 셈
-;         / Scan은 다른 입구를 부르지 않으므로, 스캔이 열린 채 다른 읽기가 오면 다른 스레드(단축키 작업·다른 타이머)가 끼어든 것
-;           -> 끼어든 읽기·틱은 따로 세고, 그 스레드가 걸린 시간은 끼어들린 틀의 걸린 시간에서 뺌 (PerfSubBelow - 점검 pf-1: 느린 읽기가 최대·합에 그대로 남게)
-;           / 틀이 열린 사이 작업이 시작됐을 때만(그 작업의 쉬는 시간까지 섞임) 그 몫을 '끼어듦'으로 시간을 안 셈
-;       · 스캔 꼬리 '단추확인 n'·'다시셈 n'·'웹문서 n'·'깨우기 n': 받은 요소가 5개 밑이라 엔진이 단추 확인(FindFirst)을 한 수 / 그중 단추가 없어 지금 조건으로 다시 센 수
-;         (좁힌 조건 - 0.11.0과 같은 판정) / 렌더 창이 비어 웹 문서로 읽은 수 / 빈 화면이라 깨우기만 한 수 (UIAHelper.lastWay - 점검 nr-2)
-;         (0.12.0 좁힌 조건은 받는 요소가 적어 이 길이 늘 수 있음 - 단추가 없는 화면이면 오히려 무거워질 수 있어 셈, 메인 조사 검증 지적)
-;    ② 감시 틱 - 콜대기(WatchSoftphoneCall)·재확인(StalePhoneRecheckTick)·추천대기(WatchRecommendModal)·창등록(RegGuideTick)·측정(이 파트 1초 타이머)
-;       · 1분 틱 수·한 번 걸린 시간 평균·최대(읽기 포함)·밀림(앞 틱 시작부터 정한 간격 x 1.5보다 늦게 시작 - 감시를 다시 켠 첫 틱은 안 셈, PerfTickRun)
-;       · 함수 첫 줄 'perfT := PerfTick(이름, 간격)' - 함수가 끝나며 perfT가 사라질 때(어느 return이든) 끝 시각을 잼 (PerfTickEnd.__Delete - 개발 PC 시험 t14)
-;       · 틱 도중 작업이 시작됐으면(MacroStartTick 바뀜 - 감시가 고객정보 기록 작업을 시작한 틱 등) 그 틱 시간은 끼어듦으로 셈
-;    ③ 크롬 응답 - 1초마다, 작업 밖일 때만 등록된 상담·소프트폰·CSMS 창에 WM_NULL을 SendMessageTimeout(SMTO_ABORTIFHUNG, 한도 100ms)으로 물음
-;       · 늦음(50ms 이상)·응답 없음(한도 넘김·Windows가 '응답 없음'으로 본 창)일 때만 한 줄 (1분에 'HK 늦음'과 합쳐 10줄까지 - 넘으면 요약 줄의 수만)
-;       · 같은 크롬 프로세스의 창들은 같은 UI 스레드가 받음 -> 창 스레드(GetWindowThreadProcessId)가 같으면 한 번만 물음
-;         (사용자 데이터 폴더를 달리해 따로 띄운 크롬이면 따로 - 같은 폴더의 다른 프로필은 같은 프로세스, 점검 pf-4)
-;       · 간격·한도 까닭: 바로 답하는 크롬은 1ms도 안 걸려 1초마다여도 HK 부담이 거의 0 / 바쁜 크롬에 막히면 HK는 묶음마다 최대 100ms
-;         (보통 크롬 프로세스 하나 = 묶음 하나라 1초에 최대 100ms - 묶음이 셋이면 최대 300ms, 점검 pf-4)
-;         / Windows가 '응답 없음'으로 본 창(5초 넘게 메시지를 안 받음)은 ABORTIFHUNG로 바로 돌아옴 / 작업 중에는 묻지 않음 (작업 시간에 끼어들지 않게 - 작업의 화면 읽기 시간이 대신 보여 줌)
-;       · 렌더 창(Chrome_RenderWidgetHostHWND)도 같은 크롬 본 프로세스 UI 스레드 것이라 최상위 창에 물음 (탭 화면 프로세스의 멈춤은 이 물음으로 보이지 않음 - 짐작, 화면 읽기 시간으로 봄)
-;    ④ HK 늦음 - 이 1초 타이머가 2.5초 넘게 늦게 돌면 한 줄 (그 사이 HK가 한 가지 일에 묶임 - 보통 답이 늦은 크롬 화면 읽기 / 1분 넘으면 절전·잠금일 수 있음)
-;    ⑤ 메모리 - HK 개인 바이트·작업 집합(K32GetProcessMemoryInfo)·핸들 수(GetProcessHandleCount)·GDI·USER 개체 수(GetGuiResources) - 시작 값과의 차이
-;       + 상담 창 크롬 프로세스(창 주인 = 크롬 본 프로세스 - 화면 읽기 답을 만드는 곳) 개인 바이트·작업 집합 (처음 잰 값과의 차이 - 크롬을 다시 켜 pid가 바뀌면 처음부터)
-;       · 탭 화면 프로세스(세일즈포스 페이지)는 창이 없어 찾으려면 모든 크롬 프로세스를 훑어야 하고, 샌드박스라 열리지 않을 수 있어 뺌 (짐작)
-;  - 줄: 1분마다 그 1분에 읽기·감시가 있었을 때만 'PERF 1분 읽기 | …'·'PERF 1분 감시 | …' + 'PERF 메모리 | …' / 메모리 줄은 쉬는 동안에도 5분마다 한 번
-;    / 끝낼 때·F12(새로고침)·비상 중지 새로고침 때 남은 몫 'PERF 끝(…) n초 …' (OnExit) / 숫자·이름표만 (고객 정보·창 제목·화면 글자 없음)
-;    / 7자리 넘는 수는 쓰지 않음 (Log가 7자리 이상 숫자를 고객 번호로 보고 가림 - 1분 넘는 늦음은 초로)
-;  - 측정 자체 무게 (개발 PC 시험 t14): 감싼 읽기 한 번에 몇 µs · 1초 타이머 한 번 0.1ms 안팎 (요약 줄 '측정' 틱이 업무 PC 값을 보여 줌)
-; ==========================================================
-;@실사용 빼기 시작 - 실사용판: 무게 측정 파트 전체 (부르는 줄 - 시작 PerfStart·감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 도 실사용판에서 뺌)
-class Perf {
-    static pWin       := 0          ; 지금 몫 (PerfWinNew - 1분마다·끝낼 때 새로)
-    static pStack     := []         ; 열린 재기 틀 { k: "r"(읽기)·"t"(틱), kind, taint } - 끼어듦 가리기 (PerfRead 머리)
-    static pLastTick  := Map()      ; 감시 이름 -> 지난 틱 시작 (PerfNow ms) - 밀림 / PerfTickRun이 지움
-    static pMem0      := 0          ; 시작 때 HK 메모리 (PerfMemRead)
-    static pChrome0   := 0          ; 처음 잰 크롬 메모리 { pid, priv } (pid가 바뀌면 다시)
-    static pMemTick   := 0          ; 마지막 메모리 줄 시각 (A_TickCount)
-    static pTimerTick := 0          ; 1초 타이머가 지난번 돈 시각 (A_TickCount - HK 늦음)
-    static pEvents    := 0          ; 이번 몫에 남긴 '크롬'·'HK 늦음' 줄 수 (10줄까지)
-    static pOff       := false      ; [옵션] 로그 끄기로 쉬는 중
-    static pStarted   := false
-}
-
-; [시작] 실행 파일 시작 코드 끝에서 한 번 (F12 새로고침은 새 프로세스라 다시 처음부터)
-PerfStart() {
-    global LogEnabled
-    if (Perf.pStarted)
-        return
-    Perf.pStarted := true
-    Perf.pWin := PerfWinNew()
-    Perf.pMem0 := PerfMemRead()
-    Perf.pTimerTick := A_TickCount
-    Perf.pOff := !LogEnabled
-    n := PerfWrapUIA()
-    SetTimer(PerfTimerTick, 1000)
-    OnExit(PerfOnExit)
-    PerfLog("PERF 측정 시작 (화면 읽기 입구 " n "곳 · 1분 요약 · 크롬 응답 1초마다 한도 100ms · 메모리 5분마다)")
-    PerfMemLog(" 시작")
-}
-
-; [PERF 줄 쓰기] 0.12.0 점검 g-2: 실행 로그 파일에만 씀 - 작업 중이어도 그 작업의 로그 모음(RunLog)에 넣지 않음
-;  (넣으면 멈춘 작업의 오류 파일 '이번 작업 로그'에 작업 전 감시까지 합친 1분 요약·메모리 줄이 섞임) / 글 꼴·가림·로그 끄기·작업 밖이면 닫기는 Log와 같음
-PerfLog(msg) {
-    global LogEnabled, IsMacroRunning
-    if (!LogEnabled)
-        return
-    LogToFile(FormatTime(, "HH:mm:ss") "." Format("{:03}", A_MSec) "  " MaskDigits(msg))
-    if (!IsMacroRunning)
-        LogRelease()
-}
-
-; [화면 읽기 입구 감싸기] UIAHelper 메서드 자리를 PerfRead로 바꿔 끼움 -> 바꾼 수 (없는 이름은 건너뜀)
-PerfWrapUIA() {
-    static kinds := [["Scan", "scan"], ["GetFocused", "커서확인"], ["GetValue", "값읽기"]
-        , ["GetSelectedState", "상태읽기"], ["GetIsSelected", "상태읽기"], ["GetToggleState", "상태읽기"], ["GetExpandState", "상태읽기"]
-        , ["GetEnabled", "상태읽기"], ["InnerCheckState", "상태읽기"], ["InSubList", "부모"], ["Parent", "부모"], ["ClickElement", "누름"]]
-    n := 0
-    for p in kinds {
-        if !UIAHelper.HasOwnProp(p[1])
-            continue
-        d := UIAHelper.GetOwnPropDesc(p[1])
-        if !d.HasProp("Call")
-            continue
-        UIAHelper.DefineProp(p[1], { Call: PerfRead.Bind(d.Call, p[2]) })
-        n += 1
-    }
-    return n
-}
-
-; [화면 읽기 재기] orig: 원래 메서드 / kind: "scan"(이름표는 셋째 인자) 또는 이름표 / me: UIAHelper / args: 원래 인자 그대로 (&변수도)
-;  - 결과·오류는 원래 그대로 돌려줌 (재는 줄의 오류는 try로 삼킴 - 동작에 닿지 않게)
-;  - [끼어든 시간 빼기] 0.12.0 점검 pf-1 (2026-11-10): 열린 틀 위에서 다른 스레드(감시·측정 타이머 틱, 스캔 도중의 다른 읽기)가 돌면
-;    그 스레드가 걸린 시간을 열린 틀마다 '뺄 시간'(sub)에 더하고, 틀이 끝날 때 걸린 시간에서 뺌 -> 느린 읽기가 평균·최대·합에 그대로 남음
-;    (예전: 열린 틀을 통째로 '끼어듦'으로 빼서, 1초 측정 타이머가 거의 늘 끼는 0.5~2.5초 읽기가 최대·합에서 사라졌음)
-;    · 그래도 틀이 열린 사이 작업이 시작됐으면(MacroStartTick 바뀜 - 단축키 작업이 끼어듦, 그 작업의 쉬는 시간까지 섞임) 그 몫만 '끼어듦'으로 시간을 안 셈
-PerfRead(orig, kind, me, args*) {
-    global LogEnabled, IsMacroRunning, MacroStartTick
-    if (!LogEnabled || !IsObject(Perf.pWin))
-        return orig(me, args*)
-    st := Perf.pStack
-    intr := false
-    if (st.Length) {
-        top := st[st.Length]
-        if (top.k == "r") {
-            if (top.kind != "scan" && kind != "scan")       ; 스캔이 아닌 입구 안에서 부른 입구 = 바깥 몫 (따로 세지 않음)
-                return orig(me, args*)
-            intr := true                                    ; 스캔이 열린 채 다른 읽기 = 다른 스레드가 끼어듦 (Scan은 다른 입구를 부르지 않음) -> 끝나면 아래 틀에서 뺌
-        }
-    }
-    inRun := IsMacroRunning
-    fr := { k: "r", kind: kind, sub: 0, intr: intr, below: st.Length, mt: MacroStartTick }
-    st.Push(fr)
-    t0 := PerfNow()
-    try {
-        r := orig(me, args*)
-    } finally {
-        try {
-            self := PerfNow() - t0 - fr.sub
-            PerfPop(fr)
-            if (fr.intr)
-                PerfSubBelow(fr.below, self)
-            n := -1, way := 0
-            if (kind == "scan" && IsSet(r) && IsObject(r) && r.HasOwnProp("n"))
-                n := r.n, way := UIAHelper.HasOwnProp("lastWay") ? UIAHelper.lastWay : 0   ; (way: 0.12.0 엔진이 간 길 - UIAHelper.lastWay 머리)
-            lab := (kind == "scan") ? ((args.Length >= 3 && args[3] != "") ? args[3] : "기타") : kind
-            PerfAddRead(Perf.pWin, inRun, lab, self, (n >= 0) ? n : -1, (kind == "scan" && n < 0), MacroStartTick != fr.mt, way)
-        }
-    }
-    return r
-}
-
-; 열린 틀 빼기 (그 틀 위에 끝나지 못하고 남은 틀이 있으면 함께 - 보통은 맨 위)
-PerfPop(fr) {
-    st := Perf.pStack
-    i := st.Length
-    while (i >= 1) {
-        if (st[i] == fr) {
-            st.RemoveAt(i, st.Length - i + 1)
-            return
-        }
-        i -= 1
-    }
-}
-; 끼어든 스레드가 걸린 시간(ms)을 그 스레드가 시작할 때 열려 있던 아래 틀 n개에 '뺄 시간'으로 더함 (pf-1)
-;  - 끼어든 틀 자신도 그 안에 또 끼어든 몫을 이미 뺀 '제 시간'만 넘김 (겹쳐 빼지 않게 - 더 위 틀은 끝날 때 이미 이 아래 틀에 더했음)
-PerfSubBelow(n, ms) {
-    st := Perf.pStack
-    Loop Min(n, st.Length)
-        st[A_Index].sub += ms
-}
-
-; [감시 틱 재기] 감시 함수 첫 줄 'perfT := PerfTick(이름, 간격)' - 로그 끄기면 "" (틀 없음)
-PerfTick(name, period) {
-    global LogEnabled
-    return (LogEnabled && IsObject(Perf.pWin)) ? PerfTickEnd(name, period) : ""
-}
-; [감시를 (다시) 켤 때] 앞 틱과의 사이를 밀림으로 세지 않게 (감시 시작 함수가 부름)
-PerfTickRun(name) {
-    try Perf.pLastTick.Delete(name)
-}
-; 틱 한 번의 틀 - 감시 함수가 끝나며 지역 변수가 사라질 때 __Delete가 끝 시각을 잼 (스택에는 따로 만든 틀 fr만 둠 - 이 객체를 쥐면 사라지지 않음)
-;  - 다른 틀이 열린 채 시작한 틱(= 그 일에 끼어든 타이머 - 측정 틱·작업 중 바로 돌아가는 감시 틱 포함)은 끝날 때 제 시간을 아래 틀에서 뺌 (pf-1 - 흐리지 않음)
-;  - 틱 도중 작업이 시작됐으면(MacroStartTick 바뀜 - 감시가 고객정보 기록 작업을 시작한 틱 등) 그 틱 시간은 '끼어듦'으로 안 셈 (작업 시간이 섞임)
-class PerfTickEnd {
-    __New(name, period) {
-        global MacroStartTick
-        st := Perf.pStack
-        now := PerfNow()
-        this.tName := name, this.tPeriod := period, this.tRun := MacroStartTick
-        this.tGap := Perf.pLastTick.Has(name) ? now - Perf.pLastTick[name] : -1
-        Perf.pLastTick[name] := now
-        this.fr := { k: "t", kind: name, sub: 0, intr: st.Length > 0, below: st.Length }
-        st.Push(this.fr)
-        this.t0 := now
-    }
-    __Delete() {
-        global MacroStartTick
-        try {
-            self := PerfNow() - this.t0 - this.fr.sub
-            PerfPop(this.fr)
-            if (this.fr.intr)
-                PerfSubBelow(this.fr.below, self)
-            PerfAddTick(Perf.pWin, this.tName, this.tPeriod, this.tGap, self, MacroStartTick != this.tRun)
-        }
-    }
-}
-
-; [1초 타이머] HK 늦음 · 크롬 응답(작업 밖) · 1분 요약 · 5분 메모리
-PerfTimerTick() {
-    global LogEnabled, IsMacroRunning
-    if (!LogEnabled) {                                      ; [옵션] 로그 = 끄기: 쉼 (몫·밀림 기억을 한 번 비우고 확인만)
-        if (!Perf.pOff)
-            Perf.pOff := true, Perf.pWin := PerfWinNew(), Perf.pLastTick := Map(), Perf.pStack := []
-        Perf.pTimerTick := A_TickCount
-        return
-    }
-    if (Perf.pOff)                                          ; 다시 켜짐 -> 새 몫부터
-        Perf.pOff := false, Perf.pWin := PerfWinNew(), Perf.pEvents := 0, Perf.pMemTick := A_TickCount, Perf.pTimerTick := A_TickCount
-    perfT := PerfTick("측정", 1000)
-    now := A_TickCount
-    gap := now - Perf.pTimerTick, Perf.pTimerTick := now
-    if (gap > 2500) {
-        h := Perf.pWin.hk
-        h.n += 1
-        if (gap > h.max)
-            h.max := gap
-        if (Perf.pEvents < 10)
-            Perf.pEvents += 1, PerfLog("PERF HK 늦음 " PerfGapText(gap) " (1초 측정 타이머가 늦게 돎 - 그동안 HK가 한 가지 일에 묶임) | " PerfWho())
-    }
-    if (!IsMacroRunning)
-        PerfProbe()
-    if (now - Perf.pWin.t0 >= 60000)
-        PerfFlush()
-    else if (now - Perf.pMemTick >= 300000)
-        PerfMemLog()
-}
-
-; [크롬 응답 묻기] 작업 밖에서만 (PerfTimerTick) - 창 스레드가 같은 창은 한 번 / 늦음·응답 없음만 한 줄
-PerfProbe() {
-    global TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
-    for g in PerfProbeGroups([["상담", TargetChromeHwnd], ["소프트폰", SoftphoneChromeHwnd], ["CSMS", CsmsChromeHwnd]], PerfWinThread) {
-        res := 0
-        t0 := PerfNow()
-        ok := DllCall("SendMessageTimeoutW", "Ptr", g.hwnd, "UInt", 0, "Ptr", 0, "Ptr", 0, "UInt", 0x0002, "UInt", 100, "Ptr*", &res, "Ptr")   ; WM_NULL · SMTO_ABORTIFHUNG · 100ms
-        ms := PerfNow() - t0
-        if (!ok && A_LastError == 1400)                     ; 그 사이 창이 닫힘 (ERROR_INVALID_WINDOW_HANDLE) - 세지 않음
-            continue
-        what := PerfProbeAdd(Perf.pWin, ok ? ms : -1, !ok && DllCall("IsHungAppWindow", "Ptr", g.hwnd))
-        if (what != "" && Perf.pEvents < 10)
-            Perf.pEvents += 1, PerfLog("PERF 크롬 " what " (" g.kinds ") | " PerfWho())
-    }
-}
-PerfWinThread(h) => DllCall("IsWindow", "Ptr", h) ? DllCall("GetWindowThreadProcessId", "Ptr", h, "Ptr", 0, "UInt") : 0
-
-; [요약 내보내기] 지금 몫을 줄로 쓰고 새 몫 / endWord: 끝낼 때 '끝(새로고침)' 꼴 ("" = 1분 요약)
-PerfFlush(endWord := "") {
-    w := Perf.pWin
-    Perf.pWin := PerfWinNew(), Perf.pEvents := 0
-    sec := Round((A_TickCount - w.t0) / 1000)
-    title := (endWord != "") ? endWord " " sec "초" : (sec >= 58 && sec <= 62) ? "1분" : sec "초"
-    outLines := PerfLines(w, title)
-    if (!outLines.Length && endWord != "")
-        outLines.Push("PERF " title " | 읽기·감시 없음")
-    for oneLine in outLines
-        PerfLog(oneLine)
-    if (outLines.Length || A_TickCount - Perf.pMemTick >= 300000)
-        PerfMemLog((endWord != "") ? " 끝" : "")
-}
-
-; [끝낼 때] OnExit - 남은 몫 (값을 돌려주지 않음 = 끝내기를 막지 않음)
-PerfOnExit(reason, code) {
-    global LogEnabled
-    if (!LogEnabled || !Perf.pStarted || !IsObject(Perf.pWin))
-        return
-    try PerfFlush(PerfExitWord(reason))
-}
-PerfExitWord(r) {   ; OnExit 까닭 -> 줄 머리 낱말 (순수 함수 - t14)
-    static words := Map("Reload", "끝(새로고침)", "Single", "끝(다시 실행)", "Exit", "끝(끝냄)", "Menu", "끝(트레이 메뉴)", "Logoff", "끝(로그오프·끄기)", "Shutdown", "끝(로그오프·끄기)", "Error", "끝(오류)")
-    return words.Has(r) ? words[r] : "끝(닫힘)"
-}
-
-; [메모리 줄 쓰기] head: "" / " 시작" / " 끝"
-PerfMemLog(head := "") {
-    global TargetChromeHwnd
-    cur := PerfMemRead()
-    cm := PerfChromeMem(TargetChromeHwnd)
-    if (IsObject(cm) && !cm.HasOwnProp("fail") && !(IsObject(Perf.pChrome0) && Perf.pChrome0.pid == cm.pid))
-        Perf.pChrome0 := { pid: cm.pid, priv: cm.priv }
-    Perf.pMemTick := A_TickCount
-    PerfLog(PerfMemLine(head, cur, (head == " 시작") ? 0 : Perf.pMem0, cm, Perf.pChrome0))
-}
-; 프로세스 메모리 { priv, ws, handles, gdi, user } (h = -1: HK 자신 - 핸들·GDI·USER도 / 다른 프로세스는 메모리만) 또는 0
-;  - PROCESS_MEMORY_COUNTERS_EX: cb·PageFaultCount(4+4) 뒤 SIZE_T 9개 - WorkingSetSize = 둘째, PrivateUsage = 아홉째
-PerfMemRead(h := -1) {
-    pmc := Buffer(8 + 9 * A_PtrSize, 0)
-    NumPut("UInt", pmc.Size, pmc, 0)
-    if !DllCall("K32GetProcessMemoryInfo", "Ptr", h, "Ptr", pmc, "UInt", pmc.Size)
-        return 0
-    m := { ws: NumGet(pmc, 8 + A_PtrSize, "UPtr"), priv: NumGet(pmc, 8 + 8 * A_PtrSize, "UPtr"), handles: -1, gdi: -1, user: -1 }
-    if (h == -1) {
-        hc := 0
-        if DllCall("GetProcessHandleCount", "Ptr", h, "UInt*", &hc)
-            m.handles := hc
-        m.gdi := DllCall("GetGuiResources", "Ptr", h, "UInt", 0, "UInt")
-        m.user := DllCall("GetGuiResources", "Ptr", h, "UInt", 1, "UInt")
-    }
-    return m
-}
-; 창 주인 프로세스 메모리 { pid, priv, ws } / 열지 못함 { pid, fail } / 창 없음 0 (읽기 권한만 - 아래, 바로 닫음)
-;  - 0.12.0 점검 pf-2: 읽기 권한 QUERY_LIMITED(0x1000)만으로 먼저 열어 읽음 (Windows 8 뒤로는 이것만으로 메모리 값이 나옴 - 개발 PC 시험, 값은 0x1010과 같음)
-;    -> 열기·읽기가 안 될 때만 문서대로 VM_READ를 더해(0x1010) 한 번 더 (보안 프로그램이 브라우저를 VM_READ로 여는 것을 싫어할 수 있어 뒤로 미룸 - 짐작)
-PerfChromeMem(hwnd) {
-    if !(hwnd && DllCall("IsWindow", "Ptr", hwnd))
-        return 0
-    pid := 0
-    DllCall("GetWindowThreadProcessId", "Ptr", hwnd, "UInt*", &pid)
-    if (!pid)
-        return 0
-    for acc in [0x1000, 0x1010] {
-        if !(hp := DllCall("OpenProcess", "UInt", acc, "Int", 0, "UInt", pid, "Ptr"))
-            continue
-        m := PerfMemRead(hp)
-        DllCall("CloseHandle", "Ptr", hp)
-        if IsObject(m) {
-            m.pid := pid
-            return m
-        }
-    }
-    return { pid: pid, fail: true }
-}
-
-; [지금 누가 도는지] 작업 이름·단계(고정 낱말)·돌던 감시·팝업 (PERF 늦음 줄 꼬리)
-PerfWho() {
-    global IsMacroRunning, MacroName, MacroStep, IsWaitingCall, StaleRecheck, RecommendWatchActive, RegGuide
-    watches := [], pop := false
-    try {
-        if (IsWaitingCall)
-            watches.Push("콜대기")
-        if (StaleRecheck.active)
-            watches.Push("재확인")
-        if (RecommendWatchActive)
-            watches.Push("추천대기")
-        if (RegGuide.active)
-            watches.Push("창등록")
-        pop := PopupManager.IsOpen
-    }
-    return PerfWhoText(IsMacroRunning, MacroName, MacroStep, watches, pop)
-}
-
-; ---------- 아래는 순수 함수 (화면·전역 없음 - 시험 t14) ----------
-PerfNow() {   ; 지금 ms (QueryPerformanceCounter - 소수 / 주소는 한 번만 찾음)
-    static f := 0, q := 0
-    if (!f) {
-        DllCall("QueryPerformanceFrequency", "Int64*", &f)
-        q := DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandle", "Str", "kernel32", "Ptr"), "AStr", "QueryPerformanceCounter", "Ptr")
-    }
-    c := 0
-    DllCall(q, "Int64*", &c)
-    return c * 1000 / f
-}
-PerfWinNew() => { t0: A_TickCount, reads: Map(), ticks: Map(), probe: { asks: 0, late: 0, none: 0, max: 0 }, hk: { n: 0, max: 0 } }
-
-; 읽기 한 번 더하기 - inRun: 작업 중 / lab: 이름표 / ms: 걸린 시간 / n: 받은 요소 수 (-1 = 셀 수 없음) / fail: 읽기 실패 / taint: 끼어들림 (시간은 안 셈)
-PerfAddRead(win, inRun, lab, ms, n := -1, fail := false, taint := false, way := 0) {   ; way: 엔진이 간 길 (UIAHelper.lastWay - 1~4 단추 확인 · 2 웹 문서 · 3 깨우기 · 4 지금 조건으로 다시 셈)
-    k := (inRun ? "1|" : "0|") lab
-    if !win.reads.Has(k)
-        win.reads[k] := { inRun: inRun, lab: lab, n: 0, sum: 0, max: 0, els: 0, elsN: 0, elMax: 0, fail: 0, taint: 0, small: 0, doc: 0, wake: 0, recount: 0 }
-    s := win.reads[k]
-    s.n += 1
-    if (fail)
-        s.fail += 1
-    if (taint) {
-        s.taint += 1
-    } else {
-        s.sum += ms
-        if (ms > s.max)
-            s.max := ms
-    }
-    if (n >= 0) {
-        s.els += n, s.elsN += 1
-        if (n > s.elMax)
-            s.elMax := n
-    }
-    if (way >= 1 && way <= 4)
-        s.small += 1
-    if (way == 2)
-        s.doc += 1
-    if (way == 3)
-        s.wake += 1
-    if (way == 4)
-        s.recount += 1
-}
-; 틱 한 번 더하기 - gap: 앞 틱 시작부터 이번 시작까지 ms (-1 = 첫 틱) / dur: 걸린 시간 / 밀림 = gap이 period x 1.5보다 큼
-PerfAddTick(win, name, period, gap, dur, taint := false) {
-    if !win.ticks.Has(name)
-        win.ticks[name] := { n: 0, sum: 0, max: 0, late: 0, gapMax: 0, taint: 0 }
-    s := win.ticks[name]
-    s.n += 1
-    if (taint) {
-        s.taint += 1
-    } else {
-        s.sum += dur
-        if (dur > s.max)
-            s.max := dur
-    }
-    if (gap > period * 1.5) {
-        s.late += 1
-        if (gap > s.gapMax)
-            s.gapMax := gap
-    }
-}
-; 크롬 응답 한 번 더하기 - ms: 답이 온 시간 (-1 = 응답 없음) / hung: '응답 없음' 창 -> 남길 글 ("" = 남기지 않음 - 50ms 밑)
-PerfProbeAdd(win, ms, hung := false) {
-    p := win.probe
-    p.asks += 1
-    if (ms < 0) {
-        p.none += 1
-        return hung ? "응답 없음 - 창이 '응답 없음' 상태" : "응답 없음 - 100ms 넘게 기다림"
-    }
-    if (ms > p.max)
-        p.max := ms
-    if (ms >= 50) {
-        p.late += 1
-        return "늦음 " Round(ms) "ms"
-    }
-    return ""
-}
-; 물을 창 묶기 - wins: [[종류, 창], …] / tidFn(창) -> 창 스레드 (0 = 창 없음) -> [{ hwnd, kinds: '상담·소프트폰' }, …] (스레드가 같으면 한 묶음 - 첫 창에 물음)
-PerfProbeGroups(wins, tidFn) {
-    out := [], at := Map()
-    for w in wins {
-        if (!w[2] || !(tid := tidFn(w[2])))
-            continue
-        if at.Has(tid)
-            at[tid].kinds .= "·" w[1]
-        else
-            out.Push(at[tid] := { hwnd: w[2], kinds: w[1] })
-    }
-    return out
-}
-PerfWhoText(inRun, name, step, watches, pop) {
-    w := ""
-    for x in watches
-        w .= ((w != "") ? "·" : "") x
-    return (inRun ? "작업 [" name "]" ((step != "") ? " 단계 '" step "'" : "") : "작업 밖") " · 감시 " ((w != "") ? w : "없음") (pop ? " · 팝업 열림" : "")
-}
-PerfFmtMs(ms) => (ms < 10) ? Format("{:.1f}", ms) : String(Round(ms))
-PerfGapText(ms) => (ms >= 60000) ? Round(ms / 1000) "초 (1분 넘음 - 절전·잠금일 수 있음)" : Round(ms) "ms"
-PerfMB(b) => Round(b / 1048576)
-PerfSigned(n) => (n >= 0) ? "+" n : String(n)
-PerfSortSum(arr) {   ; 걸린 시간 합이 큰 차례 (제자리)
-    Loop arr.Length - 1 {
-        i := A_Index + 1, cur := arr[i], j := i - 1
-        while (j >= 1 && arr[j].sum < cur.sum) {
-            arr[j + 1] := arr[j]
-            j -= 1
-        }
-        arr[j + 1] := cur
-    }
-    return arr
-}
-PerfReadText(s) {
-    okN := s.n - s.taint
-    return s.lab " " s.n "번 평균 " PerfFmtMs(okN ? s.sum / okN : 0) "ms 최대 " PerfFmtMs(s.max) "ms"
-        . (s.elsN ? " 요소 평균 " Round(s.els / s.elsN) " 최대 " s.elMax : "") (s.small ? " 단추확인 " s.small : "") (s.recount ? " 다시셈 " s.recount : "") (s.doc ? " 웹문서 " s.doc : "") (s.wake ? " 깨우기 " s.wake : "")
-        . (s.fail ? " 실패 " s.fail : "") (s.taint ? " 끼어듦 " s.taint : "")
-}
-PerfTickText(name, s) {
-    okN := s.n - s.taint
-    return name " " s.n "틱 평균 " PerfFmtMs(okN ? s.sum / okN : 0) "ms 최대 " PerfFmtMs(s.max) "ms"
-        . (s.late ? " 밀림 " s.late "(최대 " PerfGapText(s.gapMax) ")" : "") (s.taint ? " 끼어듦 " s.taint : "")
-}
-; 요약 줄 - win 한 몫 -> 줄 배열 (읽기가 없고 '측정' 말고 감시·크롬 늦음·HK 늦음도 없으면 빈 배열) / title: '1분' · 'n초' · '끝(새로고침) n초'
-PerfLines(win, title) {
-    outLines := []
-    outA := [], inA := [], inN := 0, inSum := 0, inMax := 0, inMaxLab := "", inFail := 0, inTaint := 0
-    for k, s in win.reads {
-        if (s.inRun) {
-            inA.Push(s), inN += s.n, inSum += s.sum, inFail += s.fail, inTaint += s.taint
-            if (s.max > inMax)
-                inMax := s.max, inMaxLab := s.lab
-        } else
-            outA.Push(s)
-    }
-    PerfSortSum(outA), PerfSortSum(inA)
-    if (outA.Length || inA.Length) {
-        o := ""
-        for i, s in outA {
-            if (i > 6) {
-                restN := 0, restSum := 0
-                Loop outA.Length - 6
-                    restN += outA[6 + A_Index].n, restSum += outA[6 + A_Index].sum
-                o .= " · 그 밖 " (outA.Length - 6) "가지 " restN "번 합 " Round(restSum) "ms"
-                break
-            }
-            o .= ((i > 1) ? " · " : "") PerfReadText(s)
-        }
-        t := ""
-        if (inN) {
-            t := inN "번 합 " Round(inSum) "ms 최대 " PerfFmtMs(inMax) "ms(" inMaxLab ")" (inFail ? " 실패 " inFail : "") (inTaint ? " 끼어듦 " inTaint : "") " - 많이 쓴 곳 "
-            Loop Min(3, inA.Length)
-                t .= ((A_Index > 1) ? ", " : "") inA[A_Index].lab " " inA[A_Index].n "번 " Round(inA[A_Index].sum) "ms"
-        }
-        outLines.Push("PERF " title " 읽기 | 작업 밖: " ((o != "") ? o : "없음") " | 작업 중: " ((t != "") ? t : "없음"))
-    }
-    hasWatch := false
-    for name in win.ticks
-        if (name != "측정")
-            hasWatch := true
-    p := win.probe, h := win.hk
-    if (hasWatch || p.late || p.none || h.n) {
-        tt := "", order := ["콜대기", "재확인", "추천대기", "창등록"]
-        for name in order
-            if win.ticks.Has(name)
-                tt .= ((tt != "") ? " · " : "") PerfTickText(name, win.ticks[name])
-        for name, s in win.ticks
-            if (name != "측정" && name != "콜대기" && name != "재확인" && name != "추천대기" && name != "창등록")
-                tt .= ((tt != "") ? " · " : "") PerfTickText(name, s)
-        if win.ticks.Has("측정")
-            tt .= ((tt != "") ? " · " : "") PerfTickText("측정", win.ticks["측정"])
-        pp := p.asks ? "크롬 물음 " p.asks "번 늦음 " p.late "번 응답 없음 " p.none "번 최대 " PerfFmtMs(p.max) "ms" : "크롬 물음 없음"
-        outLines.Push("PERF " title " 감시 | " tt " | " pp " | HK 늦음 " h.n "번" (h.n ? " 최대 " PerfGapText(h.max) : ""))
-    }
-    return outLines
-}
-; 메모리 줄 - head: "" · " 시작" · " 끝" / cur·base: PerfMemRead (base 0 = 차이 없음) / cm: PerfChromeMem (0 = 상담 창 없음) / chrBase: { pid, priv } (pid가 같을 때만 차이)
-PerfMemLine(head, cur, base, cm, chrBase) {
-    d := IsObject(base)
-    Dif(a, b) => d ? "(" PerfSigned(a - b) ")" : ""
-    if !IsObject(cur)
-        s := "PERF 메모리" head " | HK 못 잼"
-    else
-        s := "PERF 메모리" head " | HK 개인 " PerfMB(cur.priv) "MB" (d ? Dif(Round((cur.priv - base.priv) / 1048576), 0) : "")
-            . " 작업집합 " PerfMB(cur.ws) "MB" (d ? Dif(Round((cur.ws - base.ws) / 1048576), 0) : "")
-            . " 핸들 " cur.handles (d ? Dif(cur.handles, base.handles) : "") " GDI " cur.gdi (d ? Dif(cur.gdi, base.gdi) : "") " USER " cur.user (d ? Dif(cur.user, base.user) : "")
-    s .= " | 크롬(상담 창 프로세스) "
-    if !IsObject(cm)
-        s .= "상담 창 없음"
-    else if cm.HasOwnProp("fail")
-        s .= "못 잼 (프로세스를 열지 못함)"
-    else
-        s .= "개인 " PerfMB(cm.priv) "MB" ((IsObject(chrBase) && chrBase.pid == cm.pid && head != " 시작") ? "(" PerfSigned(Round((cm.priv - chrBase.priv) / 1048576)) ")" : "") " 작업집합 " PerfMB(cm.ws) "MB"
-    return s
-}
-;@실사용 빼기 끝
-
-; ##########################################################
 ; ## [파트 1] 계약번호 규칙 · F2 클립보드 되돌리기 (실행 파일)
 ; ##########################################################
 ;  - v7 (2026-10-24, 8단계): 공통 도우미(툴팁·로그·조건 대기·작업 시작/끝·클립보드·붙여넣기·창 도구·SafeClick)는 라이브러리 HK_lib.ahk L1~L5로 옮김 (7.5.0: 툴팁·로그·작업 시작/끝은 다시 이 파일 [파트 0]으로 / 0.8.0: 라이브러리는 이 파일 [라이브러리 구역])
@@ -7029,126 +6607,131 @@ class FlowScan {
     ; ==========================================================
     ; F1: 소프트폰·고객 정보·CSMS
     ; ==========================================================
-    ; [소프트폰 통화중 여부] 순수 UIA 판별 (창이 가려져 있어도 DOM 텍스트로 즉시 감지)
-    ;    반환: 1 = 통화중 / 0 = 아님 / -1 = 판정 불가 (스캔 실패 - 1회 실패를 '통화 끝'으로 보지 않도록 구분, c48)
-    ;    - status (선택): [소프트폰에서 직접 대기 취소] 2026-10-22 사용자 요청 - 같은 스캔에서 읽은 상태 글자
-    ;      "대기" / "후처리" / "" (통화중·스캔 실패·못 찾음·애매함)
-    ;      · 이름이 정확히 '대기' 또는 '후처리'인 글자 요소(50020)이면서 화면 안인 것만 셈 ('콜대기' 단추처럼 이름에 '대기'가 든 요소는 제외)
-    ;      · 둘 중 하나만 보일 때만 그 값 (둘 다 보이면 상태 목록 등 다른 글자가 섞인 것일 수 있어 "" - 애매하면 판정하지 않음)
-    ;      · 같은 스캔에 소프트폰 표지(이름에 '업무예약' 또는 '콜대기')가 있을 때만 그 값 (검토 지적 2026-10-22)
-    ;        -> 소프트폰 창에 다른 탭(세일즈포스 등)이 앞에 있으면 그 페이지의 '후처리' 글자를 소프트폰 상태로 보지 않음 (크롬은 앞 탭만 읽힘)
-    ;    - v7 (결정 c35 빼기): 센 개수를 로그용 정적 값에 남기던 것을 뺌
-    ;    - 0.12.0 (사용자 2026-11-10 "모니터링 범위를 좁힐 수 있는 부분은 에리어를 좁혀서 리소스를 줄이자" - 메인 조사 w-1 B): 조건을 '이름 있는 요소 전부' 대신
-    ;      '이름에 통화중·전화끊기·업무예약·대기·후처리가 든 요소'로 (UIAHelper.CondNameHas - '콜대기'는 '대기'에 듦) / 판정 루프(SoftCallJudge)는 그대로
-    ;      · 판정에 쓰는 요소는 모두 이 다섯 낱말 중 하나를 품음 (통화중·전화끊기 -> 1 / 업무예약·콜대기 -> 표지 / 다듬은 이름 '대기'·'후처리' -> 상태) + 문서 순서 그대로 -> 판정이 같음
-    ;      · 받는 요소가 보통 5개 밑이라 엔진이 단추 확인(FindFirst)을 한 번 더 함 / 단추도 없으면 지금 조건(이름 있는 요소)으로 수를 세어
-    ;        찬 화면·빈 화면(-1)을 지금 조건으로 읽던 0.11.0과 같게 정함 (Scan 다섯째 인자 - 점검 nr-1: 예전 초안은 그 화면에서 0이 -1로 바뀌었음)
-    ;      · 이름 일부 일치를 못 쓰면 지금 조건 (c33 예외 - 메인이 정함, UIAHelper.CondNameHas 머리)
-    ;      · [견주기 - 두 판 모두] 작업 밖에서 ① 처음 20번 ② 좁힌 판정·상태 글자가 바뀐 틱(대기 -> 통화중·후처리 등) ③ 좁힌 읽기 120번마다(콜대기 약 1분) 한 번
-    ;        지금 조건으로도 읽어 견줌 -> 다르면 이 실행 동안 지금 조건 (SoftNarrowCompare - 점검 g-1: 실사용판에도 되돌리기를 남기고 로그만 뺌)
-    ;        무게: 견준 틱만 읽기 2번 (콜대기 한 번에 처음 20번 + 판정이 바뀔 때 3~4번 + 1분에 1번 - 나머지 틱은 좁힌 읽기 1번)
-    static softNarrowOff := false   ; 0.12.0 좁힌 읽기를 끔 (견주기에서 판정이 다름 - 이 실행 동안)
-    static softCmp := { n: 0, calls: 0, last: "", same: 0, diff: 0, el: 0, elN: 0, elMax: 0, fail: 0, small: 0, recount: 0, doc: 0, wake: 0, full: 0, fullN: 0 }   ; 견주기 셈 (숫자만 - NarrowCmpAdd)
-    static IsSoftphoneInCall(softHwnd, &status := "") {
-        global IsMacroRunning
-        status := ""
-        nc := this.softNarrowOff ? 0 : UIAHelper.CondNameHas("통화중", "전화끊기", "업무예약", "대기", "후처리")
-        sc := UIAHelper.Scan(softHwnd, nc ? nc : UIAHelper.CondNameNotEmpty(), "통화확인", "base", nc ? UIAHelper.CondNameNotEmpty() : 0)   ; (다섯째: 찬 화면 판정은 지금 조건으로 - 점검 nr-1)
-        r := this.SoftCallJudge(sc, &status)
-        if (nc && !IsMacroRunning) {
-            c := this.softCmp, c.calls += 1, key := r "|" status
-            if (c.n < 20 || key != c.last || Mod(c.calls, 120) == 0)
-                r := this.SoftNarrowCompare(softHwnd, r, &status, sc.n, UIAHelper.lastWay)
-            c.last := key
-        }
-        return r
+    ; [소프트폰 상태 칸] 0.13.0 (사용자 2026-11-11 "아래 내용만 모니터링하면 되고 요기가 통화중, 후처리, 대기 중 하나일거야" · "해당칸이 '발신중' 일때도 있어"
+    ;   · 질문 답 '발신중 = 바로 통화로 봄' · '감시 = HK 켜진 동안 늘') - 소프트폰 아래쪽 상태 칸 하나만 읽음
+    ;  - 실측 (업무 PC uia_test F10 2026-11-11 11:28:29, 소프트폰 창 렌더 창 웹 화면 1500x155): 글자 요소 50020 · 이름 3자(통화중·후처리) · 창 기준 197,124 36x17
+    ;    · 화면 안 · ARIA 역할 description · 부모 묶음 50026 'slds-size_1-of-12' 124x39 -> 'slds-scope' 1478x103 -> 문서 50030 1498x110
+    ;    (예전 실측 2026-10-22 F10: '후처리'·'대기'도 같은 자리 205,124 - v6 주석 [소프트폰에서 직접 대기 취소])
+    ;  - 찾기 (SoftCellFind - 기억한 칸이 없을 때만): 이름에 업무예약·대기·통화중·후처리·발신중이 든 요소만 읽음 (UIAHelper.CondNameHas - '콜대기'는 '대기'에 듦
+    ;    / 이름 일부 일치를 못 쓰는 PC면 이름 있는 요소 전부 - c33 예외, 0.12.0과 같음 / 찬 화면 판정은 이름 있는 요소로 - 점검 nr-1)
+    ;    · 다듬은 이름(NBSP·앞뒤 빈칸)이 정확히 '대기'·'통화중'·'후처리'·'발신중'인 화면 안 글자 요소(50020)가 딱 하나면 그 요소를 기억
+    ;      - '대기'·'후처리'는 같은 읽기에 소프트폰 표지(이름에 '업무예약' 또는 '콜대기')가 있을 때만 (0.12.0 상태 글자 규칙과 같음 - 소프트폰 창에 다른 탭이 앞이면
+    ;        그 페이지 글자를 상태로 보지 않음)
+    ;      - '통화중'·'발신중'은 표지 없이도 받음 (0.13.0 점검 S1 - 0.12.0 SoftCallJudge도 '통화중'은 표지 없이 통화로 봄: 통화 중에 HK를 켜거나 F12·Esc 뒤,
+    ;        칸을 잃어 다시 찾을 때 표지가 안 보여도 통화를 놓치지 않게)
+    ;    · 맞는 글자 요소가 둘 이상이면 기억하지 않고 판정 안 함 (-1 - 애매하면 판정하지 않음, 예전 '대기·후처리가 둘 다 보이면 ""'과 같은 뜻)
+    ;  - 틱마다 (SoftStatusRead): 기억한 요소의 이름만 실시간으로 읽음 (get_CurrentName 하나 - 화면을 훑지 않음)
+    ;    · 읽기가 실패하거나(요소가 사라짐 - 페이지 새로 고침 등) 빈 글이면 잊고 다시 찾음 (빈 글: 사라진 요소가 빈 이름을 돌려줄 수 있어 다시 찾음 - 짐작)
+    ;    · 읽혔는데 네 글자 밖(예: '교육')이면 같은 칸으로 보고 '그 밖'(0)으로 판정 (상태 글자가 늘어난 것으로 봄 - 짐작)
+    ;    · 소프트폰 창이 바뀌면(등록 창 번호가 다름) 다시 찾음
+    ;  - 판정 (SoftStatusJudge - 순수): '통화중'·'발신중' = 1 (통화 - 콜대기 자동 고객정보 기록 기준) / '대기'·'후처리' = 0 + 상태 글자 / 그 밖 = 0
+    ;    · 0.12.0까지의 '이름에 통화중·전화끊기가 든 요소가 하나라도 있으면 통화'는 뺌 (상태 칸 하나만 - 사용자 2026-11-11)
+    ;  - 반환: 1 통화 / 0 아님(표지·상태 칸 없음 포함) / -1 판정 불가 (읽기 실패·상태 칸 둘 이상) - 호출부는 == 1 / == 0 으로 비교 (c48 그대로)
+    ;    · status: '대기' / '후처리' / "" · cell: 읽은 상태 칸 글 그대로 (다듬음 - 못 읽음·판정 불가면 "") - 콜대기 감시의 통화 끝 알림음(SoftEndAlarmStep)이 씀
+    ;  - 이 칸 글은 고객 정보가 아님 (상태 낱말) - 로그에 그대로 씀
+    static softCell := 0      ; 기억한 상태 칸 (UIAEl - 쥔 동안 살아 있음)
+    static softCellWin := 0   ; 그 칸을 찾은 소프트폰 창
+    static softFindWhy := ""  ; 마지막 찾기 결과 (바뀔 때만 로그)
+    static softLostN := 0     ; '못 읽어 다시 찾음' 수 (로그는 20번까지 - 되풀이되면 로그가 쌓이지 않게)
+    static IsSoftphoneInCall(softHwnd, &status := "", &cell := "") {
+        status := "", cell := ""
+        if (this.SoftStatusRead(softHwnd, &cell) < 0)
+            return -1
+        return this.SoftStatusJudge(cell, &status)
     }
-    ; [통화중 판정 루프] 0.12.0: IsSoftphoneInCall에서 뗌 (글자 그대로 - 좁힌 읽기·지금 조건 읽기가 함께 씀)
-    static SoftCallJudge(sc, &status) {
-        status := ""
+    ; [상태 칸 판정] 순수 (t3 SC) - cell: 다듬은 칸 글 ("" = 칸 없음)
+    static SoftStatusJudge(cell, &status) {
+        status := (cell == "대기" || cell == "후처리") ? cell : ""
+        return (cell == "통화중" || cell == "발신중") ? 1 : 0
+    }
+    static SoftCellTrim(name) => Trim(StrReplace(name, Chr(0xA0), " "), " `t`r`n")
+    static SoftCellWord(t) => (t == "대기" || t == "통화중" || t == "후처리" || t == "발신중")
+    ; 기억한 상태 칸이 이 소프트폰 창 것인지 (감시가 찾기를 줄일 때 봄)
+    static SoftCellKnown(softHwnd) => (IsObject(this.softCell) && this.softCellWin == softHwnd)
+    ; [상태 칸 읽기] 1 = 칸 글을 읽음(cell) / 0 = 정상인데 칸 없음 / -1 = 판정 불가
+    static SoftStatusRead(softHwnd, &cell) {
+        cell := ""
+        if this.SoftCellKnown(softHwnd) {
+            t := ""
+            if (this.SoftCellName(this.softCell, &t) && (t := this.SoftCellTrim(t)) != "") {
+                cell := t
+                return 1
+            }
+            this.softCell := 0, this.softCellWin := 0, this.softLostN += 1
+            if (this.softLostN <= 20) {   ; (21번째부터는 이 줄도 다시 찾은 '찾음' 줄도 남기지 않음)
+                this.softFindWhy := ""
+                Log("SOFT 소프트폰 상태 칸을 못 읽음 -> 다시 찾음")
+            }
+        } else if IsObject(this.softCell)
+            this.softCell := 0, this.softCellWin := 0, this.softFindWhy := ""   ; (다른 소프트폰 창 - 다시 찾음)
+        return this.SoftCellFind(softHwnd, &cell)
+    }
+    ; 이름 실시간 읽기 (get_CurrentName = vtable 23) - 실패(요소가 사라짐 등)면 false (UIAHelper.GetBStrProp은 실패를 ""로 돌려 가리지 못해 따로 둠)
+    static SoftCellName(el, &txt) {
+        txt := "", b := 0
+        try ComCall(23, el, "Ptr*", &b)
+        catch
+            return false
+        txt := UIAHelper.TakeBStr(b)
+        return true
+    }
+    ; [상태 칸 찾기] 위 머리 주석 - 찾으면 기억하고 1 (cell = 그 글) / 0 / -1
+    static SoftCellFind(softHwnd, &cell) {
+        cell := ""
+        nc := UIAHelper.CondNameHas("업무예약", "대기", "통화중", "후처리", "발신중")
+        sc := UIAHelper.Scan(softHwnd, nc ? nc : UIAHelper.CondNameNotEmpty(), "상태칸", "base", nc ? UIAHelper.CondNameNotEmpty() : 0)   ; (다섯째: 찬 화면 판정은 이름 있는 요소로 - 점검 nr-1)
         if !sc.ok
-            return (sc.n == 0) ? 0 : -1                           ; [c48] 정상인데 이름 있는 요소 없음 = 아님 / 읽기 실패 = 판정 불가
-        waitN := 0, afterN := 0, softMark := false
+            return (sc.n == 0) ? this.SoftFindNote("상태 글자 없음", 0) : -1   ; [c48] 정상인데 맞는 요소 없음 = 아님 / 읽기 실패 = 판정 불가 (로그 없음)
+        mark := false, cands := [], words := []
         for el in sc {
             name := el.Name
-            if (InStr(name, "통화중") || InStr(name, "전화끊기"))
-                return 1                                         ; status는 "" 그대로 (v6와 같음)
-            if (!softMark && (InStr(name, "업무예약") || InStr(name, "콜대기")))
-                softMark := true
-            if (StrLen(name) <= 10) {   ; 상태 글자 후보만 정리해 비교 (긴 이름은 건너뜀 - 스캔 시간 그대로)
-                st := Trim(StrReplace(name, Chr(0xA0), " "), " `t`r`n")
-                if ((st == "대기" || st == "후처리") && el.CT == 50020 && !el.Off)
-                    (st == "대기") ? waitN++ : afterN++
+            if (!mark && (InStr(name, "업무예약") || InStr(name, "콜대기")))
+                mark := true
+            if (StrLen(name) <= 10) {   ; 상태 글자 후보만 다듬어 비교 (긴 이름은 건너뜀)
+                t := this.SoftCellTrim(name)
+                if (this.SoftCellWord(t) && el.CT == 50020 && !el.Off)
+                    cands.Push(el), words.Push(t)
             }
         }
-        if (softMark)
-            status := (waitN && !afterN) ? "대기" : (afterN && !waitN) ? "후처리" : ""
-        return 0
+        if (!cands.Length)
+            return this.SoftFindNote(mark ? "상태 글자 없음" : "소프트폰 표지 없음 - 다른 탭이 앞일 수 있음", 0)
+        if (cands.Length > 1)
+            return this.SoftFindNote("상태 글자 " cands.Length "개 - 판정 안 함", -1)
+        if (!mark && !(words[1] == "통화중" || words[1] == "발신중"))   ; (점검 S1: 표지가 없으면 '통화중'·'발신중'만 받음)
+            return this.SoftFindNote("소프트폰 표지 없음 - 다른 탭이 앞일 수 있음", 0)
+        this.softCell := cands[1], this.softCellWin := softHwnd
+        cell := words[1]
+        this.SoftFindNote("찾음 ('" cell "')", 1)
+        return 1
     }
-    ; [통화확인 견주기] 같은 틱에 지금 조건으로 한 번 더 읽어(이름표 '통화확인(비교)') 판정·상태 글자가 같은지 셈 -> 다르면 이 실행 동안 지금 조건 + 이번은 지금 조건 판정을 씀
-    ;  - 두 읽기 사이에 화면이 바뀌어도 '다름'이 됨 (그러면 좁힌 읽기를 끌 뿐 - 안전한 쪽) / 로그는 판정 숫자·고정 낱말·개수만 (전체판만 - 실사용판은 로그 줄만 빠짐)
-    static SoftNarrowCompare(softHwnd, rN, &status, nN, wayN) {
-        stN := status, stF := ""
-        scF := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "통화확인(비교)")
-        rF := this.SoftCallJudge(scF, &stF)
-        same := (rN == rF && stN == stF)
-        c := this.NarrowCmpAdd(this.softCmp, same, nN, wayN, scF.n)
-        if (!same) {
-            this.softNarrowOff := true
-            Log("UIA  통화확인 좁힌 읽기 판정이 지금 조건과 다름 (" c.n "번째 견주기 - 좁힘 " rN "·'" stN "' / 지금 " rF "·'" stF "') -> 이 실행 동안 지금 조건으로 읽음")   ;@실사용 빼기
-            status := stF
-            return rF
+    ; 찾기 결과 로그 - 까닭이 바뀔 때만 한 줄 (감시가 0.5초마다 부름) / r 그대로 돌려줌
+    static SoftFindNote(why, r) {
+        k := (r == 1) ? "찾음" : why
+        if (k != this.softFindWhy) {
+            this.softFindWhy := k
+            Log("SOFT 소프트폰 상태 칸 " why)
         }
-        if (c.n == 20)   ;@실사용 빼기
-            Log("UIA  통화확인 좁힌 읽기 견주기 20번 (처음 20번 두 조건으로 함께 읽음 - 그 뒤는 판정이 바뀐 틱·1분에 한 번): " this.NarrowCmpText(c))   ;@실사용 빼기
-        return rN
-    }
-    ; [견주기 한 번 더하기] 순수 (t3 NR) - same: 판정 같음 / nN: 좁힌 읽기 요소 수(-1 읽기 실패) / wayN: 그 읽기가 간 길(UIAHelper.lastWay) / nF: 지금 조건 읽기 요소 수
-    static NarrowCmpAdd(c, same, nN, wayN, nF) {
-        c.n += 1
-        if (same)
-            c.same += 1
-        else
-            c.diff += 1
-        if (nN >= 0) {
-            c.el += nN, c.elN += 1
-            if (nN > c.elMax)
-                c.elMax := nN
-        } else
-            c.fail += 1
-        if (wayN >= 1 && wayN <= 4)
-            c.small += 1
-        if (wayN == 4)
-            c.recount += 1
-        if (wayN == 2)
-            c.doc += 1
-        if (wayN == 3)
-            c.wake += 1
-        if (nF >= 0)
-            c.full += nF, c.fullN += 1
-        return c
-    }
-    static NarrowCmpText(c) {
-        return "같음 " c.same " · 다름 " c.diff " · 좁힌 읽기 요소 평균 " (c.elN ? Round(c.el / c.elN) : "-") " 최대 " c.elMax " · 읽기 실패 " c.fail "번"
-            . " (5개 밑이라 단추 확인 " c.small "번 · 그중 다시 셈 " c.recount "번 · 웹 문서 " c.doc "번 · 깨우기 " c.wake "번) · 지금 조건 요소 평균 " (c.fullN ? Round(c.full / c.fullN) : "-")
+        return r
     }
 
     ; [소프트폰 업무예약 확인 + 콜대기 누르기] (design_review B9 합친 초안 - 반환은 f1 객체, 뼈대는 UIA-v2 ②, 누르기는 엔진 ClickElement 하나로)
     ;  - 창 활성화·마우스 없이 백그라운드 (SafeClick의 '앞 창이 크롬' 확인은 안 탐 - F1은 사용자가 다른 창을 보던 중에도 소프트폰을 누르는 기능)
     ;    누르는 동작 자체는 SafeClick과 같은 엔진 입구(UIAHelper.ClickElement -> ClickAction, 동작 1개만 - c36 note '클릭 엔진 하나로')
     ;  - 같은 스캔에서 '통화중'·'전화끊기'가 보이면 아무것도 누르지 않음 (r 2 - 안전장치 #48)
+    ;  - 0.13.0 (사용자 2026-11-11 "F1 눌렀을 때 발신 중이랑 통화 중 빼고는 그냥 다 대기로 누르면 되고, 발신 중이랑 통화 중일 때만 그 부분을 스킵하고 CSMS부터 확인"):
+    ;    같은 스캔에 다듬은 이름이 정확히 '발신중'인 화면 안 글자 요소(50020 - 소프트폰 상태 칸)가 있으면 '통화중'처럼 r 2 (dial 참 - 아무것도 누르지 않고 고객정보 읽기로)
     ;  - #36b (2026-10-23 결정): 업무예약 체크 칸이 없으면(글자만 보여도) 콜대기를 누르기 전에 멈춤 (예전: 라벨만 누름 / 콜대기만 누르고 계속)
     ;  - #36 (2026-10-23 결정): 1번 누른 뒤 1.5초(x 대기배율) 안에 체크가 확인 안 되면 다시 누르지 않고 멈춤
     ;    (예전: 판정 불가면 0.2초 뒤 다시 읽기(w50) / Toggle 실패면 Invoke / 라벨 다시 누르기 + 0.3초·1초·0.2초(w51·w52) - 모두 뺌)
     ;    (Toggle 직후 Invoke를 연달아 보내면 다시 해제됨 - v6 실측 / ClickAction은 동작 1개만 보냄)
     ;  - 체크 상태는 실시간으로 읽음 (누른 뒤 같은 요소를 다시 확인 - UIA-v2 ① 캐시를 쓰지 않음)
     ;  - 반환 { r, why, reservePressed }
-    ;    r: 2 통화중 / 1 업무예약 켜짐 + 콜대기 누름 / -1 업무예약 켜짐, 콜대기 단추 없음·못 누름 / 0 멈춤 (why - 고정 낱말, 고객 정보 없음)
+    ;    r: 2 통화중·발신중(dial) / 1 업무예약 켜짐 + 콜대기 누름 / -1 업무예약 켜짐, 콜대기 단추 없음·못 누름 / 0 멈춤 (why - 고정 낱말, 고객 정보 없음)
     ;    reservePressed: 업무예약 체크 칸을 눌렀는지 (멈춤 안내의 '이미 끝난 일')
     ;  - 첫 읽기 재시도 없음 (결정 c80 - 아무것도 누르기 전이라 F1을 다시 누르면 됨) / 콜대기를 누른 뒤 고정 대기 없음 (이후는 통화 연결 감시뿐)
     static SoftphoneReserveAndCallWait(softHwnd) {
         global IsMacroRunning
-        res := { r: 0, why: "", reservePressed: false }
+        res := { r: 0, why: "", reservePressed: false, dial: false }   ; dial: 0.13.0 발신중이라 넘김
         sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "소프트폰")
         if !sc.ok {
             res.why := (sc.n == 0) ? "소프트폰에서 이름 있는 요소를 찾지 못함" : "소프트폰 화면을 읽지 못함"
@@ -7159,6 +6742,10 @@ class FlowScan {
             name := el.Name
             if (InStr(name, "통화중") || InStr(name, "전화끊기")) {
                 res.r := 2                                       ; 통화중 -> 아무것도 누르지 않음 (c48 안전장치)
+                return this.Keep("SoftphoneReserveAndCallWait", res)
+            }
+            if (StrLen(name) <= 10 && el.CT == 50020 && this.SoftCellTrim(name) == "발신중" && !el.Off) {
+                res.r := 2, res.dial := true                     ; 0.13.0 발신중 -> 통화중처럼 아무것도 누르지 않고 고객정보 읽기로 (사용자 2026-11-11)
                 return this.Keep("SoftphoneReserveAndCallWait", res)
             }
             if InStr(name, "업무예약") {
@@ -7213,19 +6800,28 @@ class FlowScan {
     ;    - 웹페이지 전체 복사(Ctrl+A -> Ctrl+C) 없이 UIA DOM 요소들에서 직접 추출
     ;    - v7 (결정 c37 - 2026-10-23, design_uia 3.3 + design_f1 3-8 + q_answers Q4): 화면 안 요소만 씀
     ;      (예전: 화면 밖 값·창 제목을 보조값으로 씀 - 콘솔에 숨은 이전 고객 워크스페이스 값이 섞일 수 있었음 / 화면 밖 번호·문구 표시 필드 뺌)
-    ;      고객명 2순위는 '선택된' 워크스페이스 탭 '콜센터-이름' 또는 화면 안 제목 항목 '콜센터 | 이름 |' (Q4 답 (나): 화면 안 값이라 남김)
     ;    - verified: 고객명 위 빨간 안내 문구 "ARS를 통해 이름 및 전화번호가 확인된 고객입니다." 가 '화면에 보이면' true
     ;    - arsNameY: 화면에 보이는 인입정보 "ARS 이름 일치여부(인입) : Y" 이면 true (안내 문구가 늦게 뜰 때 기다릴지 판단용)
     ;    - arsSeen: 'ARS 구분' 항목은 있는데 값이 원래 비어 있음 (값이 아직 안 그려진 것과 구분 - F1이 ARS 구분을 기다리지 않도록)
-    ;    - nameSrc: 고객명을 어디서 읽었는지 "인사말" / "탭" / "제목" / "" (로그용 고정 낱말 - design_f1 3-8, 제목은 Q4로 더함)
-    ;    - 반환 { phone, name, nameSrc, ars, arsSeen, verified, arsNameY }
-    static ExtractCustomerInfo(chromeHwnd) {
-        res := { ok: false, phone: "", name: "", nameSrc: "", ars: "", arsSeen: false, verified: false, arsNameY: false }   ; ok: 0.5.0 점검 v50-k2 (읽기 성공 - Shift+F1 카드 모드)
-        sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondNameNotEmpty(), "F1정보")
-        if !sc.ok
+    ;    - 0.13.0 고객명 (사용자 2026-11-11 "F1에서 이름을 추출할 때 아래 위치에서 추출해야 돼" · 못 읽으면 '연락처 카드만'): 연락처 카드의 '고객명' 칸에서만 (CardNameOf)
+    ;      · 예전 1순위 인사말('김지원 고객님')·2순위 선택된 워크스페이스 탭('콜센터-이름')·제목 항목('콜센터 | 이름 |')은 뺌 - 카드에서 못 읽으면 이름 빈칸
+    ;      · nameSrc: "연락처 카드" / "" (로그 'F1   고객명 출처 …'용 고정 낱말) · nameWhy: 못 읽은 까닭 (고정 낱말 - 시험·결정 읽기용, 로그에는 쓰지 않음)
+    ;    - 0.13.0 읽는 범위 좁히기 (사용자 2026-11-11 '좁혀 보기' - 업무 PC 0.12.0 로그 2026-11-11 13:28·13:33: 이 읽기(이름표 F1정보 - 상담 창의 이름 있는 요소 전부)가
+    ;      한 번에 2.2~2.4초(오전 0.3~0.5초), 'PERF HK 늦음 2657ms … 단계 '상담 창 찾기'' · '3016ms … 단계 '인입번호 읽기'' - 인입번호가 뜰 때까지 이 읽기를 되풀이함):
+    ;      · 조건을 '이름에 인입번호·ARS·고객명이 든 요소'로 (UIAHelper.CondNameHas) - 이 함수가 쓰는 요소는 모두 이 낱말을 품음
+    ;        (인입번호 줄 / 'ARS 구분' 줄 / ARS 본인확인 안내 문구 'ARS를 통해 …' / 'ARS 이름 일치여부' 줄 / 연락처 카드 제목 '고객명' - 인사말·탭은 위에서 뺌)
+    ;      · 이름 일부 일치를 못 쓰는 PC면 지금 조건 (c33 예외 - 다른 좁힌 읽기와 같음) / 찬 화면 판정은 이름 있는 요소로 (Scan 다섯째 인자 - 점검 nr-1)
+    ;      · 고객명 값(이름 글자에는 낱말이 없어 받지 않음)은 받은 제목 '고객명'에서 그 칸 안만 따로 읽음 (CardParentOf·CardNameIn - 제목마다 부모 2~3번 + 칸 읽기 1번)
+    ;      · 조기 종료는 뺌: 받는 요소가 몇 개뿐이고, 끝까지 보아야 '고객명' 제목이 둘 이상인지 앎 (예전: 인입번호·ARS·이름·안내 문구를 다 찾으면 멈춤)
+    ;    - 반환 { ok, phone, name, nameSrc, nameWhy, titleN, valN, ars, arsSeen, verified, arsNameY } (ok: 읽기가 됨 - 맞는 요소 0개여도 참)
+    static ExtractCustomerInfo(chromeHwnd, wantName := 1) {
+        res := { ok: false, phone: "", name: "", nameSrc: "", nameWhy: "", titleN: 0, valN: 0, ars: "", arsSeen: false, verified: false, arsNameY: false }   ; ok: 0.5.0 점검 v50-k2 (읽기 성공 - Shift+F1 카드 모드)
+        nc := UIAHelper.CondNameHas("인입번호", "ARS", "고객명")
+        sc := UIAHelper.Scan(chromeHwnd, nc ? nc : UIAHelper.CondNameNotEmpty(), "F1정보", "base", nc ? UIAHelper.CondNameNotEmpty() : 0)   ; (다섯째: 찬 화면 판정은 이름 있는 요소로 - 점검 nr-1)
+        if (sc.n < 0)          ; 읽기 실패 (3차 점검 G2: 좁힌 조건에 맞는 요소가 0개여도 읽기 자체가 됐으면 ok - ScanIncomingPhone과 같음, Shift+F1 카드 모드가 '읽기 실패'로 멈추지 않게)
             return res
         res.ok := true
-        fallbackName := "", fallbackSrc := ""
+        titles := []   ; 화면 안 연락처 카드 제목 '고객명' (글자 50020 - 0.13.0)
         for el in sc {
             txt := Trim(StrReplace(el.Name, Chr(0xA0), " "), " `t`r`n")   ; NBSP(&nbsp;)를 일반 공백으로 정규화
             if (txt == "")
@@ -7251,52 +6847,109 @@ class FlowScan {
             if (!res.arsNameY && InStr(txt, "일치") && RegExMatch(txt, "ARS\s*이름\s*일치\s*여부[^:：]*[:：]\s*(\S*)", &mM)
                 && StrUpper(mM[1]) == "Y" && !el.Off)
                 res.arsNameY := true
-            ; (3) 고객명 1순위: [텍스트(50020)] "김지원 고객님 " (또는 "김지원 고객님 안녕하세요") - 텍스트 요소만 인정
-            if (res.name == "" && InStr(txt, "고객님") && el.CT == 50020) {
-                cand := ""
-                if RegExMatch(txt, "^([^\s\r\n,*]+)\s+고객님(?:\s*안녕하세요)?$", &mN)
-                    cand := Trim(mN[1])
-                else if (InStr(txt, "안녕하세요") && RegExMatch(txt, "([^\s\r\n,*]+)\s*고객님\s*안녕하세요", &mN2))
-                    cand := Trim(mN2[1])
-                if (cand != "" && !el.Off)
-                    res.name := cand, res.nameSrc := "인사말"
-            }
-            ; (4) 고객명 2순위(DOM 백업): '현재 선택된' 워크스페이스 탭 항목(50019) "콜센터-김춘우" 또는 화면에 보이는 제목 항목("콜센터 | 김춘우 |")
-            ;     (선택되지 않은 이전 고객 탭 및 그 하위 텍스트/닫기 단추 등은 사용하지 않음 / 탭 선택 상태는 실시간 - 이 이름의 탭에서만 읽어 몇 개뿐)
-            if (fallbackName == "" && InStr(txt, "콜센터")) {
-                if (InStr(txt, "콜센터-") && RegExMatch(txt, "콜센터-([^\s|/]+)", &mTab)) {
-                    if (el.CT == 50019 && UIAHelper.GetSelectedState(el) == 1)
-                        fallbackName := Trim(mTab[1]), fallbackSrc := "탭"
-                } else if (InStr(txt, "콜센터 |") && RegExMatch(txt, "콜센터\s*\|\s*([^\s|]+)", &mTitleItem)) {
-                    if !el.Off
-                        fallbackName := Trim(mTitleItem[1]), fallbackSrc := "제목"
-                }
-            }
-            ; 안내 문구까지 찾았을 때만 조기 종료 (미확인 고객은 문구가 없으므로 끝까지 확인)
-            if (res.phone != "" && (res.ars != "" || res.arsSeen) && res.name != "" && res.verified)
-                break
+            ; (3) 0.13.0 고객명 제목: [텍스트(50020)] '고객명' (다듬은 이름이 정확히 같고 화면 안 - 값은 아래 CardNameOf가 그 칸 안에서 읽음)
+            if (txt == "고객명" && el.CT == 50020 && !el.Off)
+                titles.Push(el)
         }
-        ; [c37] 화면 밖 값·창 제목(3순위)으로 채우던 보조 길은 뺌 (예전: 인입번호를 화면 밖에서 가져오면 화면 밖 이름·ARS도 합침)
-        if (res.name == "" && fallbackName != "")
-            res.name := fallbackName, res.nameSrc := fallbackSrc
+        ; [고객명] 0.13.0 연락처 카드에서만 - 카드 안 제목이 없거나 둘 이상이면 빈칸 (애매하면 판정하지 않음)
+        ;  - wantName (3차 점검 F5): 1 늘 / 2 인입번호를 찾았을 때만 (F1 - 번호가 없으면 받지 않는 읽기) / 0 안 읽음 (콜대기 전 기준 번호) -> 건너뛰면 nameWhy ''고객명' 읽지 않음'
+        ;  - 3차 점검 F1: 제목마다 카드 확인을 먼저 (CardParentOf) -> 카드 안 제목이 딱 하나일 때만 값을 읽음 / '여럿'은 카드 안 제목이 둘 이상일 때만
+        ;    (카드 밖 같은 글 - 표 머리글 등 - 은 세지 않음 / 카드 안 제목이 없으면 까닭은 마지막 제목의 카드 확인 까닭)
+        ;  - titleN: 화면 안 '고객명' 제목 수 (카드 안팎 모두) · valN: 값을 고른 칸 안 글자 수 - 로그 'F1   고객명 출처 없음 (…)'용 개수 (3차 점검 F3)
+        if (wantName == 0 || (wantName == 2 && res.phone == "")) {
+            res.nameWhy := "'고객명' 읽지 않음"
+            return res
+        }
+        res.titleN := titles.Length
+        cards := [], why := "'고객명' 칸 제목 없음"
+        for tl in titles {
+            w := ""
+            if (p := this.CardParentOf(tl, &w))
+                cards.Push({ t: tl, p: p })
+            else
+                why := w
+        }
+        if (cards.Length == 1) {
+            vn := 0
+            res.name := this.CardNameIn(cards[1].p, cards[1].t, &why, &vn), res.valN := vn
+        } else if (cards.Length > 1)
+            why := "'고객명' 칸 제목이 여럿"
+        res.nameSrc := (res.name != "") ? "연락처 카드" : "", res.nameWhy := (res.name != "") ? "" : why
         return res
+    }
+
+    ; [연락처 카드 '고객명' 칸] 0.13.0 (사용자 2026-11-11 "F1에서 이름을 추출할 때 아래 위치에서 추출해야 돼" - ExtractCustomerInfo가 받은 제목 '고객명'에서)
+    ;  - 실측 (업무 PC uia_test F10, 상담 화면 렌더 창 1920x911): 제목 '고객명' = 글자 50020 창 기준 49,481 34x17 · 부모 1단계 'slds-form-element slds-form-element_readonly' 244x43
+    ;    -> 'slds-card cSC_ContactCard' 536x394 / 값(이름) = 글자 50020 49,498 40x20 (제목 바로 아래 17px · x 같음) · 부모 1단계 'slds-form-element__static' 220x21
+    ;    -> 2단계 같은 'slds-form-element_readonly' 244x43 (= 제목의 부모 1단계) -> 'cSC_ContactCard'  ('전화번호1' 제목·링크 짝과 같은 꼴 - ContactCardPick)
+    ;  - CardParentOf (제목마다 - 3차 점검 F1: 카드 밖 같은 글(표 머리글 등)을 세지 않게 카드 확인을 먼저): 제목의 부모(1단계) class에 'slds-form-element'
+    ;    + 2단계 또는 3단계 class에 'cSC_ContactCard' (실측은 2단계 - 감싸는 칸이 하나 더 있어도 되게 3단계까지) -> 그 부모 (칸 하나) / 0 (why)
+    ;  - CardNameIn (카드 안 제목이 딱 하나일 때만): 그 칸 아래 글자 요소(50020)만 읽어 짝 고르기 (ContactCardNamePick - 제목 높이 비율로 아래·x 근처, 좌표를 짐작하지 않음)
+    ;    · 값 글은 그대로 이름 (사용자 2026-11-11 "지금도 이름을 못 읽으면 '미확인' 뜨고 넘어가거든 앞으로도 그렇고" -> '미확인' 같은 글도 따로 다루지 않고 그대로)
+    ;  - 무게: 제목마다 부모 읽기 2~3번 (화면 안 '고객명' 제목 수만큼 - 보통 1개) + 카드 안 제목이 하나면 작은 칸 읽기 1번 (화면 전체를 다시 읽지 않음)
+    ;  - why (못 읽은 까닭 - 고정 낱말): ''고객명' 칸을 읽지 못함' / ''고객명' 칸이 연락처 카드가 아님' / ContactCardNamePick의 까닭 / "" (읽음)
+    static CardParentOf(titleEl, &why) {
+        why := ""
+        p1 := 0, cls := ""
+        try p1 := UIAHelper.Parent(titleEl)
+        if IsObject(p1)
+            try cls := p1.Cls
+        if (!IsObject(p1) || !InStr(cls, "slds-form-element")) {
+            why := IsObject(p1) ? "'고객명' 칸이 연락처 카드가 아님" : "'고객명' 칸을 읽지 못함"
+            return 0
+        }
+        cur := p1
+        Loop 2 {                                               ; 2단계(실측)·3단계
+            nx := 0, c2 := ""
+            try nx := UIAHelper.Parent(cur)
+            if !IsObject(nx)
+                break
+            try c2 := nx.Cls
+            if InStr(c2, "cSC_ContactCard")
+                return p1
+            cur := nx
+        }
+        why := "'고객명' 칸이 연락처 카드가 아님"
+        return 0
+    }
+    ; 반환: 이름 (다듬은 글 - 고객 정보: 로그·결정 읽기에 넣지 않음) / "" / valN: 그 칸 안 화면 안 글자 수 (제목 빼고 - 로그용 개수)
+    static CardNameIn(p1, titleEl, &why, &valN) {
+        why := "", valN := 0
+        if !(kids := this.CardTexts(p1)) {
+            why := "'고객명' 칸을 읽지 못함"
+            return ""
+        }
+        tr := titleEl.Rect, vals := []
+        for e in kids {
+            t := Trim(StrReplace(e.Name, Chr(0xA0), " "), " `t`r`n")
+            if (t == "" || t == "고객명" || e.Off)
+                continue
+            r := e.Rect
+            vals.Push({ x: r.x, y: r.y, name: t })
+        }
+        valN := vals.Length
+        pk := ContactCardNamePick({ x: tr.x, y: tr.y, h: tr.h }, vals)
+        why := pk.why
+        return pk.name
+    }
+    ; [카드 칸 안 글자] 그 칸(제목의 부모) 아래 글자 요소(50020)만 한 번에 (FindAllBuildCache - 작은 칸이라 몇 개) -> 열거할 목록(UIAScan) / 0 = 못 읽음 (흉내 시험 t3이 바꿔 끼움)
+    static CardTexts(p1) {
+        arr := UIAHelper.FindAllElements(p1, UIAHelper.CondCT(50020))
+        return arr ? UIAScan(0, arr, UIAHelper.ArrLen(arr)) : 0
     }
 
     ; [재확인용 인입번호만 읽기] 0.12.0 (사용자 2026-11-10 "모니터링 범위를 좁힐 수 있는 부분은 에리어를 좁혀서 리소스를 줄이자" - 메인 조사 w-3 A)
     ;  - 직전 고객 화면 재확인(StalePhoneRecheckTick)이 틱마다 부름: 이름에 '인입번호'가 든 요소만 받아(UIAHelper.CondNameHas) 번호만 봄
     ;    (예전: 틱마다 상담 화면의 이름 있는 요소 전부를 읽는 ExtractCustomerInfo - 새 번호가 보인 틱에만 그것을 한 번 더 읽어 preInfo로 넘김)
     ;  - 번호 규칙은 ExtractCustomerInfo (1) 그대로: 글 다듬기(NBSP·앞뒤 빈칸) · 정규식 · 문서 순서 첫 일치 · 화면 밖이면 다음 일치로
-    ;  - 반환 { ok, phone, full } / 0 = 좁힌 조건을 못 씀 (이름 일부 일치를 못 씀·끔 - 호출부가 지금처럼 전체 읽기, c33 예외 - 메인이 정함)
-    ;    · full: 견주기(PhoneNarrowCompare)에서 읽은 ExtractCustomerInfo 결과 (그 밖 0) - 번호가 다르면 전체 읽기 번호를 phone에 씀
-    ;  - [견주기 - 두 판 모두] 작업 밖에서 ① 처음 20번 ② 좁힌 번호가 바뀐 틱 ③ 좁힌 읽기 10번마다(재확인 약 5초) 한 번 ExtractCustomerInfo로도 읽어 번호를 견줌
-    ;    -> 다르면 이 실행 동안 지금 조건 (점검 g-1: 실사용판에도 되돌리기를 남기고 로그만 뺌 / 무게: 견준 틱만 전체 읽기 1번 더 - 그 결과는 preInfo로 다시 씀)
-    static phoneNarrowOff := false   ; 0.12.0 좁힌 읽기를 끔 (견주기에서 번호가 다름 - 이 실행 동안)
-    static phoneCmp := { n: 0, calls: 0, last: "", same: 0, diff: 0, el: 0, elN: 0, elMax: 0, fail: 0, small: 0, recount: 0, doc: 0, wake: 0, full: 0, fullN: 0 }   ; 견주기 셈 (숫자만)
+    ;  - 반환 { ok, phone } / 0 = 좁힌 조건을 못 씀 (이름 일부 일치를 못 씀 - 호출부가 지금처럼 전체 읽기, c33 예외 - 메인이 정함)
+    ;  - (0.13.0: 0.12.0의 견주기·되돌리기 - 작업 밖에서 처음 20번·번호가 바뀐 틱·10번마다 ExtractCustomerInfo로도 읽어 번호를 견주고 다르면 이 실행 동안 지금 조건
+    ;     (PhoneNarrowCompare·결과 칸 full) - 를 뺌 / 업무 PC 0.12.0 견주기 결과(통화확인 40번 모두 같음)로 메인이 판정 - 사용자 2026-11-10 '추천대로'·2026-11-11 '실측은 여기까지만 하고 진행')
+    ;    · 새 번호가 보인 틱에만 전체 읽기를 한 번 더 해 확인하는 일은 그대로 (호출부 StalePhoneRecheckTick)
     static ScanIncomingPhone(chromeHwnd) {
-        global IsMacroRunning
-        if (this.phoneNarrowOff || !(c := UIAHelper.CondNameHas("인입번호")))
+        if !(c := UIAHelper.CondNameHas("인입번호"))
             return 0
-        res := { ok: false, phone: "", full: 0 }
+        res := { ok: false, phone: "" }
         sc := UIAHelper.Scan(chromeHwnd, c, "재확인번호", "base", UIAHelper.CondNameNotEmpty())   ; (다섯째: 찬 화면 판정은 ExtractCustomerInfo의 지금 조건으로 - 점검 nr-1)
         if (sc.n >= 0) {
             res.ok := true
@@ -7308,28 +6961,7 @@ class FlowScan {
                 }
             }
         }
-        if (!IsMacroRunning) {
-            pc := this.phoneCmp, pc.calls += 1, key := res.phone
-            if (pc.n < 20 || key != pc.last || Mod(pc.calls, 10) == 0)
-                this.PhoneNarrowCompare(chromeHwnd, res, sc.n, UIAHelper.lastWay)
-            pc.last := key
-        }
         return res
-    }
-    ; [재확인번호 견주기] 같은 틱에 ExtractCustomerInfo로도 읽어 번호가 같은지 셈 (res.full에 담아 호출부가 다시 읽지 않게) -> 다르면 이 실행 동안 지금 조건 + 이번은 전체 읽기 번호
-    ;  - 로그는 같음·다름 수와 자리 수만 (번호 글자는 남기지 않음 - 전체판만, 실사용판은 로그 줄만 빠짐)
-    static PhoneNarrowCompare(chromeHwnd, res, nN, wayN) {
-        full := this.ExtractCustomerInfo(chromeHwnd)
-        res.full := full
-        same := (res.phone == full.phone)
-        pc := this.NarrowCmpAdd(this.phoneCmp, same, nN, wayN, UIAHelper.lastLen)
-        if (!same) {
-            this.phoneNarrowOff := true
-            Log("UIA  재확인번호 좁힌 읽기 번호가 지금 조건과 다름 (" pc.n "번째 견주기 - 좁힘 " StrLen(res.phone) "자리 / 지금 " StrLen(full.phone) "자리) -> 이 실행 동안 지금 조건으로 읽음")   ;@실사용 빼기
-            res.phone := full.phone
-        }
-        if (same && pc.n == 20)   ;@실사용 빼기
-            Log("UIA  재확인번호 좁힌 읽기 견주기 20번 (처음 20번 두 조건으로 함께 읽음 - 그 뒤는 번호가 바뀐 틱·10번에 한 번): " this.NarrowCmpText(pc))   ;@실사용 빼기
     }
 
     ; [연락처 카드 '전화번호1' 번호] 0.5.0 D (사용자 2026-11-06 '다른 곳에서 Shift+F1을 하면 셀포스 창으로 가서 지금 보내준 곳에 있는 전화번호 기준으로 HUD에 입력하고 CSMS도 그 번호로 조회'
@@ -7343,7 +6975,11 @@ class FlowScan {
     ;  - 반환 ContactCardPick 결과 + ok (읽기 실패면 why '화면 읽기 실패') / 결정 읽기에는 개수·이유만 (번호는 Keep에 넣지 않음)
     static ScanContactCardPhone(hwnd) {
         titles := [], links := []
-        sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50005, 50020, 50026, 50025), "연락처카드")
+        ; 0.13.0 (사용자 2026-11-11 '좁혀 보기'): 그 종류 가운데 이름에 '전화번호1'·'전화하려면 클릭'이 든 요소만 (UIAHelper.CondNameHas AND 지금 종류 - 아래 루프의 종류·이름 판정은 그대로)
+        ;  - 이름 일부 일치를 못 쓰면 지금 조건 (c33 예외) / 찬 화면 판정은 지금 조건으로 (점검 nr-1)
+        full := UIAHelper.CondCT(50005, 50020, 50026, 50025)
+        nc := UIAHelper.CondAnd(full, UIAHelper.CondNameHas("전화번호1", "전화하려면 클릭"))
+        sc := UIAHelper.Scan(hwnd, nc ? nc : full, "연락처카드", "base", nc ? full : 0)
         if !sc.ok {
             this.Keep("ScanContactCardPhone", { ok: false, why: "화면 읽기 실패", titleN: 0, linkN: 0, pairN: 0 })
             return { ok: false, phone: "", why: "화면 읽기 실패", titleN: 0, linkN: 0, pairN: 0 }
@@ -9482,7 +9118,9 @@ OptionSpecs() {
         { key: "같은키간격", kind: "num",   def: 150,         min: 0,   max: 2000 },  ; KeyQ.dupMs (7.7.1: 같은 F키를 이 ms 안에 두 번 = 둘째 버림, 0 = 끔)
         { key: "상담사",     kind: "name",  def: "",          maxLen: 20 },           ; AgentName (0.6.0 - 발송문구 {상담사})
         { key: "납부방법줄", kind: "text",  def: "{제품군} 납부방법 변경 완료 하였습니다." },   ; PayLineText (0.6.0 - {제품군} = 제품군)
-        { key: "재통화문구", kind: "name",  def: "[재통화] {오늘} 고객요청", maxLen: 60 } ]   ; RecallLine (0.10.0 Shift+F4 - 'name'이라 빈 값 그대로 = 이력셋만, 사용자 2026-11-10)
+        { key: "재통화문구", kind: "name",  def: "[재통화] {오늘} 고객요청", maxLen: 60 },   ; RecallLine (0.10.0 Shift+F4 - 'name'이라 빈 값 그대로 = 이력셋만, 사용자 2026-11-10)
+        { key: "통화끝알림음", kind: "onoff", def: true },                              ; SoftEndAlarmOn (0.13.0 - 소프트폰 '통화중' -> '후처리'에 알림음, 사용자 2026-11-11)
+        { key: "통화끝소리", kind: "name",  def: "Speech Off.wav", maxLen: 80 } ]   ; SoftEndSound (0.13.0 - Windows\Media의 파일 이름만, 사용자 '켜기 + 소리 고르기 (추천)')
     for id in KeyIds() {   ; 0.10.0 단축키 (차례 = 설정 창 줄 차례)
         a := KeyAct(id)
         specs.Push({ key: a.opt, kind: "key", def: a.def, act: id })
@@ -9601,7 +9239,7 @@ OptionValue(data, key) {
 ;  - 상담사 이름은 로그에 글자 수만 (0.6.0)
 ApplyOptions(data) {
     global RecommendWaitSec, LogEnabled, LogKeepDays   ;@실사용 대신: global RecommendWaitSec
-    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, OptCurrent, AgentName, PayLineText, RecallLine
+    global WaitScale, StaleRecheckSec, CsmsLookupOn, F3ResultTarget, StepLogOn, OptCurrent, AgentName, PayLineText, RecallLine, SoftEndAlarmOn, SoftEndSound
     static lastSummary := ""   ;@실사용 빼기
     OptCurrent := data                  ; 0.6.0 설정 창이 열 때 칸 값으로 씀
     popupA := OptionValue(data, "팝업투명도")
@@ -9624,6 +9262,8 @@ ApplyOptions(data) {
     AgentName         := OptionValue(data, "상담사")     ; 0.6.0 - 다음 F3부터 (BuildSendContentText)
     PayLineText       := OptionValue(data, "납부방법줄") ; 0.6.0 - 다음 F3부터 (SendPayLine)
     RecallLine        := OptionValue(data, "재통화문구") ; 0.10.0 - 다음 Shift+F4부터 (RecallPasteText)
+    SoftEndAlarmOn    := OptionValue(data, "통화끝알림음") ; 0.13.0 - 다음 감시 틱부터 (SoftEndAlarmStep)
+    SoftEndSound      := Trim(OptionValue(data, "통화끝소리")) ; 0.13.0 - 다음 알림부터 (SoftEndPlay - 빈 값 = 'Speech Off.wav')
     kb := KeysFromOpt(data)             ; 0.10.0 - 단축키 표 (등록은 맨 끝 KeysApply - 로그 켜기·끄기 뒤, 점검 gap-2)
     RefreshScreenLabels()               ; v7 - 오류 파일 라벨 목록에 처리결과 이름 (q_answers Q2)
 
@@ -9635,6 +9275,7 @@ ApplyOptions(data) {
              . " · 같은키간격 " KeyQ.dupMs " · 상담사 " ((AgentName != "") ? StrLen(AgentName) "자" : "(빈칸)")
              . " · 납부방법줄 " (data.Has("납부방법줄") ? "고침" : "기본")
              . (data.Has("재통화문구") ? " · 재통화문구 " ((RecallLine != "") ? "고침" : "(빈칸)") : "")   ; 0.10.0 (기본값이면 0.9.0과 같은 글 - 문구 글자는 남기지 않음)
+             . " · 통화끝알림음 " (SoftEndAlarmOn ? "켜기" : "끄기") " · 통화끝소리 " ((SoftEndSound != "") ? SoftEndSound : "(기본)")   ; 0.13.0 (파일 이름만 - 고객 정보 아님)
              . (KeysIsDefault(kb) ? "" : " · 단축키 바꿈")   ; 0.10.0 (바꾼 키 이름은 KeysApply 'KEY  단축키 적용' 줄 - 기본값이면 0.9.0과 같은 글)
     first   := (lastSummary == "")      ; 이번이 처음 적용인지 (갱신 전에 잡아 둠 - 검토 지적 #20)
     changed := (summary != lastSummary) && (!first || data.Count > 0)
@@ -12356,6 +11997,7 @@ class SetWin {
     static sendSel := 1       ; 발송문구 탭 고른 줄 (1 제목 / 2 내용 / 3 납부방법 변경 줄)
     static adv     := []      ; 동작 탭 고급 칸 (펼침·접힘)
     static advOn   := false
+    static sndItems := []     ; 0.13.0 동작 탭 통화 끝 알림 소리 목록 (SoundListMerge - 칸의 고른 차례 = 이 배열 차례)
     static filling := false   ; 칸을 코드로 채우는 중 (바뀜 이벤트 무시)
     static prev    := 0       ; 열 때 앞에 있던 창 (닫을 때 다시 앞으로)
     static open    := ""      ; 연 때 값의 표시 글 (SettingsSig - 바뀐 것이 있는지)
@@ -12554,19 +12196,33 @@ SettingsBuild(g, st, tab) {
     Num("추천대기초", 28, 204, 5, 120)
     Lab(430, 184, "같은 F키 두 번 막기", "0~2000 - 1000 = 1초, 0 = 끔", 260)   ; 0.6.0 UI/UX S9 ② (예전 'ms' 낱말)
     Num("같은키간격", 430, 204, 0, 2000)
-    Line(242)
-    c["advBtn"] := g.Add("Button", "x28 y252 w220 h30", "▸ 고급 설정 펼치기")
+    ; 0.13.0 통화 끝 알림음 (사용자 2026-11-11 '알람 설정에 넣어줘' -> '켜기 + 소리 고르기 (추천)'): 켜기 칸 + 소리 고르기(Windows\Media의 .wav - 열 때 채움) + [들어 보기]
+    ;  - 목록은 이름순 · 저장한 이름이 이 PC에 없으면 그 이름도 그대로 보임 (재생은 삑 두 번 - SoftEndPlay) / [들어 보기]는 고른 소리를 기다리지 않고 한 번 (작업 중에도 됨)
+    ;  - 아래 구분선·고급 칸은 이 줄만큼(48) 아래로 (구분선 242 -> 290 · 고급 단추 252 -> 300 · 고급 칸 294 -> 342)
+    g.SetFont("s10 bold")
+    c["o_통화끝알림음"] := g.Add("Checkbox", "x28 y246 w300", "통화 끝 알림음")
+    g.SetFont("s9 norm c" UiCol.SetHint)
+    g.Add("Text", "x48 y268 w280", "소프트폰 '통화중' → '후처리'로 바뀌면 한 번")
+    g.SetFont("s10 norm cDefault")
+    c["o_통화끝알림음"].Value := st.opt["통화끝알림음"] ? 1 : 0
+    SetWin.sndItems := SoundListMerge(SoundMediaFiles(), st.opt["통화끝소리"])
+    c["o_통화끝소리"] := g.Add("DropDownList", "x340 y244 w300", SetWin.sndItems)
+    SettingsSoundShow(st.opt["통화끝소리"])
+    c["sndTry"] := g.Add("Button", "x650 y242 w120 h30", "▶ 들어 보기")   ; (디자인 A: 단추 h30)
+    c["sndTry"].OnEvent("Click", SettingsSoundTry)
+    Line(290)
+    c["advBtn"] := g.Add("Button", "x28 y300 w220 h30", "▸ 고급 설정 펼치기")
     c["advBtn"].OnEvent("Click", SettingsAdvToggle)
-    AdvAll(Lab(28, 294, "대기 배율", "0.5~3.0 - 느린 PC는 1.5처럼 크게", 300))
-    Adv(c["o_대기배율"] := g.Add("Edit", "x28 y314 w90", st.opt["대기배율"]))
-    AdvAll(Lab(28, 350, "F1 직전 고객 재확인", "초, 3~30", 200))
-    Adv(Num("재확인초", 28, 370, 3, 30)), Adv(c["u_재확인초"])
+    AdvAll(Lab(28, 342, "대기 배율", "0.5~3.0 - 느린 PC는 1.5처럼 크게", 300))
+    Adv(c["o_대기배율"] := g.Add("Edit", "x28 y362 w90", st.opt["대기배율"]))
+    AdvAll(Lab(28, 398, "F1 직전 고객 재확인", "초, 3~30", 200))
+    Adv(Num("재확인초", 28, 418, 3, 30)), Adv(c["u_재확인초"])
     ;@실사용 빼기 시작 - 실사용판: 실행 로그·단계 기록 칸 없음
-    Adv(c["o_로그"] := g.Add("Checkbox", "x430 y294 w420", "실행 로그 남기기 (logs 폴더)"))
+    Adv(c["o_로그"] := g.Add("Checkbox", "x430 y342 w420", "실행 로그 남기기 (logs 폴더)"))
     c["o_로그"].Value := st.opt["로그"] ? 1 : 0
-    AdvAll(Lab(430, 326, "로그 보관일", "1~365일", 200))
-    Adv(Num("로그보관일", 430, 346, 1, 365)), Adv(c["u_로그보관일"])
-    Adv(c["o_단계기록"] := g.Add("Checkbox", "x430 y382 w420", "단계 기록 (작업 중 화면 대기 WAIT 줄)"))
+    AdvAll(Lab(430, 374, "로그 보관일", "1~365일", 200))
+    Adv(Num("로그보관일", 430, 394, 1, 365)), Adv(c["u_로그보관일"])
+    Adv(c["o_단계기록"] := g.Add("Checkbox", "x430 y430 w420", "단계 기록 (작업 중 화면 대기 WAIT 줄)"))
     c["o_단계기록"].Value := st.opt["단계기록"] ? 1 : 0
     ;@실사용 빼기 끝
 
@@ -13231,6 +12887,10 @@ SettingsSetOpt(key) {
         return
     }
     v := OptionValue(Map(), key)
+    if (key == "통화끝소리") {   ; (0.13.0 소리 목록 - 이름으로 고름)
+        SettingsSoundShow(v)
+        return
+    }
     for s in OptionSpecs()
         if (s.key == key)
             v := (s.kind == "onoff") ? (v ? 1 : 0) : (s.kind == "dec") ? SettingsDecText(v) : v
@@ -13259,8 +12919,66 @@ SettingsOptName(key) {
         case "상담사":     return "상담사 이름"
         case "납부방법줄": return "납부방법 변경 줄"
         case "재통화문구": return "재통화 문구"   ; (0.10.0)
+        case "통화끝알림음": return "통화 끝 알림음"   ; (0.13.0)
+        case "통화끝소리": return "통화 끝 알림 소리"   ; (0.13.0)
     }
     return key
+}
+
+; ---------- 통화 끝 알림 소리 (0.13.0 - 사용자 2026-11-11 '알람 설정에 넣어줘' -> '켜기 + 소리 고르기 (추천)') ----------
+; [이 PC의 소리 파일] Windows\Media의 .wav 파일 이름 (경로 없이 - 설정 창을 열 때마다 읽음 / 폴더가 없으면 빈 배열)
+SoundMediaFiles() {
+    out := []
+    try {
+        Loop Files, A_WinDir "\Media\*.wav"
+            out.Push(A_LoopFileName)
+    }
+    return out
+}
+; [소리 목록] 순수 함수 (t12) - files를 이름순(대소문자 무시)으로, 같은 이름은 한 번
+;  - cur(저장한 이름)·기본 'Speech Off.wav'가 목록에 없으면 맨 앞에 그대로 (이 PC에 없는 파일 - 재생은 삑 두 번 / [이 탭 기본값으로]가 늘 고를 수 있게)
+;  - cur가 비면 기본 이름으로 봄 (OptionValue가 빈 값을 그대로 줄 때)
+SoundListMerge(files, cur) {
+    if (Trim(cur) == "")
+        cur := "Speech Off.wav"
+    s := "", seen := Map(), seen.CaseSense := "Off"
+    for f in files
+        if !seen.Has(f)
+            seen[f] := true, s .= ((s != "") ? "`n" : "") f
+    s := Sort(s, "C0")   ; (이름순 - 대소문자 무시)
+    out := []
+    for x in [cur, "Speech Off.wav"]
+        if !seen.Has(x)
+            seen[x] := true, out.Push(x)
+    if (s != "")
+        for f in StrSplit(s, "`n")
+            out.Push(f)
+    return out
+}
+; [칸에 소리 이름 보이기] 목록(SetWin.sndItems)에서 그 이름(대소문자 무시)의 차례를 고름 (목록에는 늘 저장한 이름·기본 이름이 있음 - SoundListMerge)
+SettingsSoundShow(name) {
+    c := SetWin.c
+    if !c.Has("o_통화끝소리")
+        return
+    if (Trim(name) == "")
+        name := "Speech Off.wav"
+    for i, it in SetWin.sndItems
+        if (it = name) {
+            c["o_통화끝소리"].Value := i
+            return
+        }
+}
+; [칸에서 고른 소리 이름] 차례 -> 이름 (고른 것이 없으면 기본 이름) - [저장]·[들어 보기]
+SettingsSoundName() {
+    i := 0
+    try i := SetWin.c["o_통화끝소리"].Value
+    return (IsInteger(i) && i >= 1 && i <= SetWin.sndItems.Length) ? SetWin.sndItems[i] : "Speech Off.wav"
+}
+; [들어 보기] 고른 소리를 기다리지 않고 한 번 (SoftEndPlay - 없으면 삑 두 번) / 작업 중에도 됨 (키·창 바꿈 없음)
+SettingsSoundTry(*) {
+    if (SetWin.gui == "")
+        return
+    SoftEndPlay(SettingsSoundName())
 }
 
 ; ---------- 창 등록 탭 ----------
@@ -13362,7 +13080,7 @@ SettingsCollect() {
             opt[s.key] := SettingsKeyCollect(s)
             continue
         }
-        v := c["o_" s.key].Value
+        v := (s.key == "통화끝소리") ? SettingsSoundName() : c["o_" s.key].Value   ; (0.13.0 소리 목록은 고른 이름)
         opt[s.key] := (s.kind == "onoff") ? (v ? true : false) : v
     }
     rows := Map()
@@ -13795,7 +13513,7 @@ ProcessFirstChromeData() {
             try sfTitle := WinGetTitle("ahk_id " sfHwnd)
         }
         if (minMax != -1 && !InStr(sfTitle, "CSMS"))
-            CallWaitBasePhone := FlowScan.ExtractCustomerInfo(sfHwnd).phone
+            CallWaitBasePhone := FlowScan.ExtractCustomerInfo(sfHwnd, 0).phone   ; (0.13.0 점검 F5: 번호만 - 카드 이름은 읽지 않음)
         ; [업무예약 + 콜대기] 소프트폰을 1번 읽고 처리 (FlowScan.SoftphoneReserveAndCallWait - 반환 { r, why, reservePressed })
         ;  - r: 2 = 이미 통화중(아무것도 안 누름) / 1 = 업무예약 켜짐 + 콜대기 누름 / -1 = 업무예약 켜짐, 콜대기 단추 없음·못 누름 / 0 = 멈춤(why)
         SetStep("소프트폰 업무예약·콜대기")
@@ -13808,7 +13526,7 @@ ProcessFirstChromeData() {
             return
         }
         ; [실행 결과] 2 = 이미 통화중 -> 고객정보 추출(따로 기록되는 'F1 고객정보 추출' 실행)로 넘김 / -1 = 콜대기 단추 실행 못 함은 감시는 시작하므로 '완료(…)'
-        runResult := (sr.r == 2) ? "넘김 - 이미 통화중이라 고객정보 추출로"
+        runResult := (sr.r == 2) ? ((sr.HasOwnProp("dial") && sr.dial) ? "넘김 - 발신중이라 고객정보 추출로" : "넘김 - 이미 통화중이라 고객정보 추출로")   ; (0.13.0 발신중)
                    : (sr.r == -1) ? "완료(콜대기 단추 실행 못 함)" : "완료"
     } finally {
         EndMacro(runResult)   ; 멈춤 도우미가 이미 끝냈으면 아무것도 안 함
@@ -13968,14 +13686,15 @@ ShiftF1CsmsSame(a, b, pa := "", pb := "") => (IsObject(a) && IsObject(b) && a.cu
 ;  - 번호로 가리지 못함(rowOnly) -> 계약자 (사용자 2026-11-06 - 모르면 계약자로 보고 맨 위 계약 주소) / 종류를 앎 -> 그 종류 / 모름 -> 번호가 보인 곳 (오른쪽 묶음이면 계약자 - F1과 같음)
 ShiftF1CsmsKind(mode, res) => res.rowOnly ? "계약자" : (mode != "") ? mode : (res.groupHit ? "계약자" : "실사용자")
 
-; 소프트폰이 '통화중' 상태인지 순수 UIA DOM 텍스트("통화중" / "전화끊기")로 판별 (창 활성화 불필요)
-;  - 반환: 1 = 통화중 / 0 = 아님(창 없음 포함) / -1 = 판정 불가(스캔 실패) -> 호출부는 반드시 == 1 / == 0 으로 비교
-;  - status (선택): 같은 스캔에서 읽은 상태 글자 "대기" / "후처리" / "" (FlowScan.IsSoftphoneInCall 참고 - 콜대기 감시만 씀)
-IsSoftphoneInCall(softHwnd, &status := "") {
-    status := ""
+; 소프트폰이 통화 중인지 - 0.13.0부터 소프트폰 아래쪽 상태 칸 하나로 판별 ('통화중'·'발신중' = 통화 - FlowScan.IsSoftphoneInCall 머리 / 창 활성화 불필요)
+;  - 반환: 1 = 통화 / 0 = 아님(창 없음 포함) / -1 = 판정 불가(읽기 실패·상태 칸 둘 이상) -> 호출부는 반드시 == 1 / == 0 으로 비교
+;  - status (선택): 상태 글자 "대기" / "후처리" / "" (콜대기 감시의 직접 대기 취소) · cell (선택): 읽은 상태 칸 글 (통화 끝 알림음 - 콜대기 감시만 씀)
+;  - 부르는 곳 (같은 판정): 소프트폰 상태 감시 WatchSoftphoneCall · F1 재확인 중 F1 · 직전 고객 재확인 StalePhoneRecheckTick
+IsSoftphoneInCall(softHwnd, &status := "", &cell := "") {
+    status := "", cell := ""
     if (!softHwnd || !WinExist("ahk_id " softHwnd))
         return 0
-    return FlowScan.IsSoftphoneInCall(softHwnd, &status)
+    return FlowScan.IsSoftphoneInCall(softHwnd, &status, &cell)
 }
 
 ; ==========================================================
@@ -13983,9 +13702,13 @@ IsSoftphoneInCall(softHwnd, &status := "") {
 ; F1 재입력: 즉시 수동 추출 / Esc 두 번(0.5초 안): 대기 취소 (한 번이면 안내만 - 개선사항 2-2, c7 두기)
 ;  - 소프트폰에서 대기를 직접 취소(상태 글자 '대기' -> '후처리')해도 감시를 끝냄 (2026-10-22 사용자 요청 - CallWaitCancelStep)
 ;  - 소프트폰 창을 못 찾아도 감시를 끝내지 않음 (#84 단순안): 경고 4초 툴팁 1번 + 로그 1번 뒤 감시 주기(0.5초) 그대로 창만 다시 찾다가, 찾으면 감시를 이어 감
-;  - v7 (2026-10-23): c83 감시 주기 자동 조절(스캔 시간 2배·1분 뒤 500ms)을 뺌 -> 늘 0.2초(0.12.0부터 늘 0.5초 - 소프트폰 상태 칸만 읽게 바꾸는 일은 업무 PC 실측 뒤, 할일.md) / c85 다시 찾은 창이 바뀌었는지 안내를 뺌
+;  - v7 (2026-10-23): c83 감시 주기 자동 조절(스캔 시간 2배·1분 뒤 500ms)을 뺌 -> 늘 0.2초(0.12.0부터 늘 0.5초 - 0.13.0: 업무 PC 실측 2026-11-11 뒤 소프트폰 상태 칸 하나만 읽음) / c85 다시 찾은 창이 바뀌었는지 안내를 뺌
 ;    / c82 '대기' 확인·5초 확인 못 함 기록 줄을 뺌
 ;  - notice: 콜대기 안내 대신 띄울 한 줄 (7.4.0 툴팁 간소화 - 예전에는 콜대기 안내 앞에 덧붙여 두 줄 / 계속 떠 있음)
+;  - 0.13.0 (사용자 2026-11-11 '감시 = HK 켜진 동안 늘' · '통화중→후처리만' 알림): 콜대기 감시를 '소프트폰 상태 감시' 하나로 합침
+;    · 타이머 WatchSoftphoneCall은 HK가 켜진 동안 늘 0.5초마다 (시작 코드가 켬 - 끄지 않음 / 이 함수는 콜대기 표시만 켜고 타이머를 다시 맞춤)
+;    · 읽는 곳은 소프트폰 아래쪽 상태 칸 하나 (FlowScan.IsSoftphoneInCall - 칸을 기억한 뒤에는 틱마다 이름 하나만 읽음)
+;    · 콜대기 중(IsWaitingCall)이면 지금의 통화 연결 기록·미룸·대기 취소·안내 그대로 / 콜대기 밖에서는 통화 끝 알림음만 (누르기·키·창 바꾸기·클립보드 없음)
 ; ==========================================================
 StartSoftphoneCallWatcher(notice := "") {
     global IsWaitingCall, CallDeferNoticed, CallDeferPending
@@ -13996,15 +13719,13 @@ StartSoftphoneCallWatcher(notice := "") {
     CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
     ; 소프트폰에서 직접 대기 취소 감지도 새로 시작 ('대기'를 이번 콜대기에서 다시 봐야 취소를 셈)
     CallWaitSawWait := false, CallWaitAfterCnt := 0
-    PerfTickRun("콜대기")   ;@실사용 빼기 - 0.12.0 무게 측정: 감시를 (다시) 켬 - 앞 틱과의 사이를 밀림으로 세지 않음 ([파트 0-3])
-    SetTimer(WatchSoftphoneCall, 500)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로"): 늘 0.5초 (c83 - 0.11.0까지 늘 0.2초 / 통화 연결을 알아채는 데 최대 0.3초 더 걸림)
+    SetTimer(WatchSoftphoneCall, 500)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로"): 늘 0.5초 (c83 - 0.11.0까지 늘 0.2초 / 통화 연결을 알아채는 데 최대 0.3초 더 걸림) - 0.13.0: 늘 도는 타이머를 다시 맞춤 (콜대기 첫 틱이 0.5초 뒤)
     Tip((notice != "") ? notice : CallWaitTipText(), 0, "wait")   ; 0.6.0 T1: 콜대기 바탕 안내 (짧은 툴팁이 끝나면 되살아남)
 }
 
 StopSoftphoneCallWatcher() {
     global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn
-    if (IsWaitingCall)
-        SetTimer(WatchSoftphoneCall, 0)
+    ; (0.13.0: 타이머는 끄지 않음 - 소프트폰 상태 감시는 HK가 켜진 동안 늘 돎, 콜대기 표시만 끔)
     IsWaitingCall := false
     ; 감시가 끝나면 Esc 1번 기억·소프트폰 못 찾음 상태·직접 대기 취소 감지도 비움 (다음 콜대기에 남지 않도록)
     CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
@@ -14024,6 +13745,49 @@ CallWaitCancelStep(sawWait, afterCnt, status) {
     if (status == "후처리" && sawWait)
         return { sawWait: true, afterCnt: afterCnt + 1, stop: (afterCnt + 1 >= 2) }
     return { sawWait: sawWait, afterCnt: 0, stop: false }
+}
+
+; [통화 끝 알림음] 0.13.0 (사용자 2026-11-11 "해당칸이 통화중에서 후처리로 변경되면 비프음 한번" · 질문 답 '통화중→후처리만' · 소리 'Speech Off.wav'
+;   · '알람 설정에 넣어줘' -> '켜기 + 소리 고르기 (추천)') - 소프트폰 상태 감시(WatchSoftphoneCall)가 틱마다 부름 (콜대기와 상관없이)
+;  - cell: 이번에 읽은 상태 칸 글 ("" = 못 읽음·판정 안 함·칸 없음 -> 직전 값 SoftLastCell을 그대로 둠)
+;  - 직전 값이 '통화중'이고 이번이 '후처리'일 때만 한 번 울림 (SoftEndAlarmDue) - '발신중 -> 후처리'·'대기 -> 후처리'는 울리지 않음
+;    · 작업 중이라 건너뛴 틱 뒤에도 직전 값은 '통화중'으로 남아 작업이 끝난 뒤 첫 틱에 울림 / [옵션] 통화끝알림음 = 끄기면 직전 값만 새로 (나중에 켜도 옛 값으로 울리지 않게)
+;  - 반환: 울렸으면 true / 로그 한 줄 'SOFT 통화 끝 ('통화중' -> '후처리') - 알림음' (상태 낱말만 - 고객 정보 없음)
+SoftEndAlarmStep(cell) {
+    global SoftLastCell, SoftEndAlarmOn, SoftEndSound
+    if (cell == "")
+        return false
+    prev := SoftLastCell, SoftLastCell := cell
+    if (!SoftEndAlarmOn || !SoftEndAlarmDue(prev, cell))
+        return false
+    SoftEndPlay(SoftEndSound)
+    Log("SOFT 통화 끝 ('" prev "' -> '" cell "') - 알림음")
+    return true
+}
+SoftEndAlarmDue(prev, cell) => (prev == "통화중" && cell == "후처리")   ; 순수 (t5)
+
+; [알림 소리 내기] 0.13.0 - Windows\Media의 그 파일을 기다리지 않고 한 번 (SoundPlay) / 파일이 없거나 못 내면 짧은 삑 두 번 (SoundBeep - 약 0.2초 묶임)
+;  - name: 파일 이름만 (경로 없이 - 늘 A_WinDir "\Media"에서 찾음 / "" = 기본 'Speech Off.wav') - 설정 창 [들어 보기]도 부름
+;  - 파일이 없거나 못 낼 때 로그는 그 실행에서 처음 한 번만 'SOFT 알림 소리 파일 없음·못 냄 (이름) - 짧은 삑 두 번으로 대신' (다른 PC로 옮긴 ini 등)
+;  - 반환: "file" 파일 소리 / "beep" 삑 두 번
+SoftEndPlay(name) {
+    static warned := false
+    if (name == "")
+        name := "Speech Off.wav"
+    f := A_WinDir "\Media\" name
+    if FileExist(f) {
+        try {
+            SoundPlay(f)   ; (기다리지 않음 - 둘째 인자 없음)
+            return "file"
+        }
+    }
+    if (!warned) {
+        warned := true
+        Log("SOFT 알림 소리 파일 없음·못 냄 (" name ") - 짧은 삑 두 번으로 대신")
+    }
+    SoundBeep(1000, 80)
+    SoundBeep(1000, 80)
+    return "beep"
 }
 
 ; [콜대기 안내 문구] 감시 시작·창 다시 찾음이 같은 문구를 쓰도록 한 곳에 둠 (v7 결정 c84·c93: 못 찾음 문구 갈래를 빼고 1~2줄로)
@@ -14069,21 +13833,30 @@ IsEscDoublePress(prevTick, nowTick, windowMs := 500) {
     return (prevTick != 0 && nowTick >= prevTick && nowTick - prevTick <= windowMs)
 }
 
+; [소프트폰 상태 감시] 0.13.0 - HK가 켜진 동안 늘 0.5초마다 (위 [F1 보조] 머리 0.13.0) - 콜대기 밖에서는 통화 끝 알림음만
+;  - 작업 중(IsMacroRunning)이면 그 틱을 건너뜀 (화면 읽기가 작업과 겹치지 않게 - 예전 콜대기 감시와 같음)
+;  - 콜대기 밖 (개발자 결정 2026-11-11 - 가볍게): 알림음을 껐으면 읽지 않음 / 소프트폰 창은 살아 있는 등록 창만 (등록이 비었거나 창이 없으면 그 틱은 건너뜀 - 자동 등록·로그·툴팁 없음
+;    - 0.13.0 점검 S4 - 메인 결정: 콜대기 밖 자동 등록은 지시에 없던 새 자동 동작이라 뺌 / 콜대기 중·F1의 자동 등록은 그대로 GetSoftphoneChromeHwnd)
+;    / 상태 칸을 아직 못 찾았으면 찾기(화면 훑기)는 2초에 한 번 (칸을 기억한 뒤에는 틱마다 이름 하나만 읽음) / 창 못 찾음 경고·툴팁 없음
+;  - 콜대기 중: 창 찾기·못 찾음 경고·통화 연결 기록·미룸·대기 취소는 예전 그대로 (찾기도 틱마다)
 WatchSoftphoneCall() {
     global IsWaitingCall, IsMacroRunning, IsConfirming, CallDeferNoticed, CallDeferPending
-    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq
-    perfT := PerfTick("콜대기", 500)   ;@실사용 빼기 - 0.12.0 무게 측정: 이 틱의 시간·밀림 (함수가 끝나 perfT가 사라질 때 잼 - [파트 0-3])
-    if (!IsWaitingCall) {
-        SetTimer(WatchSoftphoneCall, 0)
-        return
-    }
+    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq, SoftEndAlarmOn, SoftLastCell, SoftphoneChromeHwnd
+    static findTick := 0, noRegLogged := false   ; noRegLogged: 3차 점검 R2 (아래 '등록돼 있지 않아' 줄 - 실행마다 한 번)
     ; 다른 자동화 진행 중이면 다음 주기에 재확인
     ;  - (0.6.0 사용자 선택 H1-3: F2 계약번호 확인창 동안 통화 연결을 따로 기억하던 타이머 ConfirmCallScanTick을 뺌 - F2가 끝난 뒤 아직 통화중이면 아래에서 기록,
     ;     그 사이 끝났으면 '후처리'로 콜대기 끝)
     if (IsMacroRunning)
         return
+    if (!IsWaitingCall && !SoftEndAlarmOn) {   ; 0.13.0: 콜대기 밖 + 알림음 끔 -> 읽을 까닭 없음
+        SoftLastCell := ""                     ;  (직전 값을 비움 - 나중에 다시 켤 때 옛 '통화중'으로 울리지 않게)
+        return
+    }
 
-    softHwnd := GetSoftphoneChromeHwnd()
+    if (IsWaitingCall)
+        softHwnd := GetSoftphoneChromeHwnd()   ; (콜대기 중: 등록 창 / 비었으면 후보 1개 자동 등록 - 예전 그대로)
+    else
+        softHwnd := (SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd)) ? SoftphoneChromeHwnd : 0   ; (콜대기 밖: 살아 있는 등록 창만 - 점검 S4)
     ; [소프트폰 창을 못 찾음] #84 단순안 (2026-10-23 결정) - 감시를 끝내지 않고 0.5초마다(0.12.0 - 예전 0.2초) 창만 다시 찾음 (창 찾기는 WinExist 수준이라 부담 적음)
     ;  - 경고는 처음 못 찾았을 때 1번, 4초 툴팁 (오래된 경고가 남지 않게 시간 제한) / 로그도 1번
     ;  - 1초 주기 전환은 뺌 / [점검 M1 2026-10-24 메인 결정] 다시 찾으면 평소 콜대기 안내(CallWaitTipText)로 되돌림
@@ -14096,6 +13869,13 @@ WatchSoftphoneCall() {
     ;  - 못 찾는 동안은 스캔·클릭·자동 추출 없음 / Esc 두 번·F1은 IsWaitingCall이 켜져 있어 그대로 동작
     ;    (예전: 한 번만 못 찾아도 감시를 끝냄 -> 소프트폰 화면을 새로 고치거나 그 창에서 다른 탭을 보기만 해도 콜대기가 끝났음)
     if (!softHwnd) {
+        if (!IsWaitingCall) {   ; 0.13.0: 콜대기 밖 -> 그 틱은 건너뜀 (등록 창 확인만 - 경고·툴팁 없음, 점검 S4·T5)
+            if (!noRegLogged) {   ; 3차 점검 R2: 알림이 켜져 있는데 소프트폰 등록이 비었거나 창이 없으면 그 실행에서 처음 한 번만 로그 한 줄
+                noRegLogged := true
+                Log("SOFT 소프트폰 창이 등록돼 있지 않아 통화 끝 알림음 감시를 쉼 (HK를 켤 때 저절로 / F1 한 번 / Alt+Q [F2]로 등록)")
+            }
+            return
+        }
         if (!CallWaitSoftMissing) {
             CallWaitSoftMissing := true
             CallWaitAfterCnt := 0   ; 직접 대기 취소: 못 찾는 틈이 끼면 '후처리' 연속 횟수를 처음부터 (다시 찾은 뒤 연달아 2번이어야 끝)
@@ -14120,9 +13900,16 @@ WatchSoftphoneCall() {
             Tip(CallWaitTipText(), 0, "wait")
         }                                               ; 확인창·팝업 중 -> 기록을 두고 다음 틱에 다시
     }
-    softStatus := ""
-    inCall := IsSoftphoneInCall(softHwnd, &softStatus)   ; 같은 스캔에서 상태 글자('대기'/'후처리')도 읽음 - 소프트폰에서 직접 대기 취소 (아래 끝부분)
-    if (!IsWaitingCall)   ; 스캔 도중 F1(수동 추출)·Esc(대기 취소)가 끼어든 경우 -> 자동 추출하지 않음 (타이머는 이미 꺼짐)
+    ; 0.13.0: 콜대기 밖에서 상태 칸을 아직 못 찾았으면 찾기(화면 훑기)는 2초에 한 번 (위 머리)
+    if (!IsWaitingCall && !FlowScan.SoftCellKnown(softHwnd)) {
+        if (A_TickCount - findTick < 2000)
+            return
+        findTick := A_TickCount
+    }
+    softStatus := "", cell := ""
+    inCall := IsSoftphoneInCall(softHwnd, &softStatus, &cell)   ; 상태 칸 하나 - 상태 글자('대기'/'후처리')는 소프트폰에서 직접 대기 취소 (아래 끝부분) / cell은 통화 끝 알림음
+    SoftEndAlarmStep(cell)   ; 0.13.0 통화 끝 알림음 ('통화중' -> '후처리' - 콜대기와 상관없이)
+    if (!IsWaitingCall)   ; 콜대기 밖 / 읽는 도중 F1(수동 추출)·Esc(대기 취소)가 끼어든 경우 -> 자동 추출하지 않음
         return
     ; [지금 기록을 시작하면 안 되는 때] 매크로 진행 중(스캔 도중 시작된 작업) / 확인창 /
     ;  선택 팝업(증상 선택·이력셋/변수·추천 선택 등)이 열려 있음 / 팝업에서 고른 작업이 시작되는 중(PopupManager.Busy - 팝업은 닫혔지만 매크로 시작 전)
@@ -14201,7 +13988,6 @@ StartStalePhoneRecheck(targetHwnd, kind := "samePhone") {
     global StaleRecheck, StaleRecheckSec
     sec := StaleRecheckSec   ; [옵션] 재확인초 (기본 10, 3~30)
     StaleRecheck := { active: true, hwnd: targetHwnd, startTick: A_TickCount, checks: 0, kind: kind, sec: sec }
-    PerfTickRun("재확인")   ;@실사용 빼기 - 0.12.0 무게 측정: 감시를 (다시) 켬 - 앞 틱과의 사이를 밀림으로 세지 않음 ([파트 0-3])
     SetTimer(StalePhoneRecheckTick, 500)
     Tip((kind == "noPhone") ? "📞 [F1] 새 번호 기다림 약 " sec "초 (F1: 기록 / Esc: 취소)" : "📞 [F1] 화면이 직전 고객 번호 (F1: 다시 기록 / Esc: 취소)", 0, "recheck")   ; (0.6.0 T1 재확인 바탕 안내 / 기호 ⏳ -> 📞)
 }
@@ -14229,7 +14015,6 @@ StopStalePhoneRecheck() {
 
 StalePhoneRecheckTick() {
     global StaleRecheck, IsMacroRunning, IsConfirming
-    perfT := PerfTick("재확인", 500)   ;@실사용 빼기 - 0.12.0 무게 측정: 이 틱의 시간·밀림 (함수가 끝나 perfT가 사라질 때 잼 - [파트 0-3])
     rc := StaleRecheck          ; 이번 주기의 재확인 (스캔 도중 Esc·F1로 끝나거나 새 재확인으로 바뀌었는지 아래에서 비교)
     if (!rc.active) {
         SetTimer(StalePhoneRecheckTick, 0)
@@ -14298,9 +14083,8 @@ StalePhoneRecheckTick() {
             return
         if (np.phone == "" || IsOldCustomerPhone(np.phone))
             return                                              ; 새 번호 없음 -> 다음 틱 (전체 읽기 안 함)
-        info := IsObject(np.full) ? np.full : FlowScan.ExtractCustomerInfo(rc.hwnd)   ; (전체판 처음 20번 견주기에서 이미 읽었으면 그것)
-    } else
-        info := FlowScan.ExtractCustomerInfo(rc.hwnd)
+    }
+    info := FlowScan.ExtractCustomerInfo(rc.hwnd, 2)            ; (0.13.0 점검 F5: 이름은 인입번호를 찾았을 때만) 새 번호가 보인 틱 (좁힌 조건을 못 쓰면 틱마다) - 0.13.0: 견주기가 읽어 둔 결과(np.full)를 쓰던 갈래는 뺌
     if !StillMine()
         return
     if (info.phone != "" && !IsOldCustomerPhone(info.phone)) {
@@ -14420,11 +14204,21 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         cardMode := (keyName == "Shift+F1")
         SetStep(cardMode ? "연락처 카드 번호 읽기" : "인입번호 읽기")
         phoneNum := "", custName := "", nameSrc := "", arsType := ""
+        nameWhy := "", nameTN := 0, nameVN := 0   ; 0.13.0 (3차 점검 F2·F3): 고객명을 못 읽은 까닭(고정 낱말)·화면 안 '고객명' 제목 수·칸 안 글자 수 - 보완 대기·로그용
         inPhone := "", lastCard := 0          ; inPhone: 화면 인입번호 (F1은 phoneNum과 같음) / lastCard: 마지막 연락처 카드 읽기 (Shift+F1 - 못 찾은 이유·개수)
         arsSeen := false                       ; 'ARS 구분' 항목은 있는데 값이 원래 비어 있음 (아래 보완 대기에서 기다리지 않음)
         verified := false, arsNameY := false   ; ARS 본인확인 안내 문구 표시 여부 / ARS 이름 일치여부 Y
         ; 화면에서 읽은 정보를 받을지 판정 후 받음 (1차·2차 공통) - 빠른 모드: 이전 고객 번호는 자동 기록 안 함
         ;  (닫힌 함수가 바꾸는 바깥 변수는 모두 위에서 먼저 대입해 둠 - ahk-dev 함정)
+        ; [고객명 받기] 0.13.0 - 이름·출처와 함께 못 읽은 까닭·개수도 (가짜 읽기처럼 칸이 없으면 빈 값)
+        TakeName(x) {
+            custName := x.name, nameSrc := x.nameSrc
+            nameWhy := x.HasOwnProp("nameWhy") ? x.nameWhy : "", nameTN := x.HasOwnProp("titleN") ? x.titleN : 0, nameVN := x.HasOwnProp("valN") ? x.valN : 0
+        }
+        ; 그 읽기가 이름을 읽어 봤는지 (wantName 0·2로 건너뛴 읽기는 아님 - 까닭 칸이 없는 읽기는 예전처럼 이름이 있을 때만)
+        NameRead(x) => x.HasOwnProp("nameWhy") ? (x.nameWhy != "'고객명' 읽지 않음") : (x.name != "")
+        ; [이름을 기다릴지] 3차 점검 F2: 이름이 비었고 까닭이 '아직 안 그려짐'(제목 없음·짝 값 없음 - 까닭 모름 포함)일 때만 / '여럿'·'카드 아님'·'칸 못 읽음'이면 기다리지 않음
+        NameWait() => (custName == "" && (nameWhy == "" || nameWhy == "'고객명' 칸 제목 없음" || nameWhy == "'고객명' 짝 값 없음" || nameWhy == "'고객명' 읽지 않음"))
         TakeInfo(info) {
             if (cardMode) {                      ; 0.5.0 D: 카드 '전화번호1'을 찾으면 받음 (CSMS 탭이 앞이라 읽지 않은 1차 { phone: "" }는 건너뜀)
                 if !(info.HasOwnProp("ok") && info.ok)   ; 점검 v50-k2: 상담 화면 읽기가 성공했을 때만 (실패를 '인입번호 없음'으로 보지 않게)
@@ -14432,7 +14226,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
                 lastCard := FlowScan.ScanContactCardPhone(targetHwnd)
                 if (lastCard.phone == "")
                     return false
-                phoneNum := lastCard.phone, inPhone := info.phone, custName := info.name, nameSrc := info.nameSrc
+                phoneNum := lastCard.phone, inPhone := info.phone, TakeName(info)
                 if (inPhone == "")                 ; D 보완: 인입번호 없음 -> 인입 유형·(확인) 빈 값 (보완 대기도 건너뜀 - 아래 NeedMore)
                     arsType := "", arsSeen := true, verified := false, arsNameY := false
                 else
@@ -14441,7 +14235,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             }
             if !(info.phone != "" && (!fast || !IsOldCustomerPhone(info.phone)))
                 return false
-            phoneNum := info.phone, inPhone := info.phone, custName := info.name, nameSrc := info.nameSrc, arsType := info.ars
+            phoneNum := info.phone, inPhone := info.phone, arsType := info.ars, TakeName(info)
             arsSeen := info.arsSeen, verified := info.verified, arsNameY := info.arsNameY
             return true
         }
@@ -14470,7 +14264,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             try csmsTitle := WinGetTitle("ahk_id " targetHwnd)
             if !InStr(csmsTitle, "CSMS")
                 csmsTitle := ""
-            uiaInfo := (csmsTitle != "") ? { phone: "" } : FlowScan.ExtractCustomerInfo(targetHwnd)
+            uiaInfo := (csmsTitle != "") ? { phone: "" } : FlowScan.ExtractCustomerInfo(targetHwnd, cardMode ? 1 : 2)   ; (0.13.0 점검 F5: F1은 인입번호를 찾았을 때만 이름 - 번호가 없으면 받지 않는 읽기)
         }
         TakeInfo(uiaInfo)
 
@@ -14488,7 +14282,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             ; 최적화 F1-3: CSMS 탭에서 왔으면 크롬이 ^1을 처리할 때까지(창 제목이 바뀔 때까지) 최대 60ms 본 뒤 첫 읽기 (F2 ^1 뒤와 같은 방식 - 첫 읽기가 CSMS 화면을 읽지 않게)
             if (csmsTitle != "")
                 WaitUntil(() => WinTitleChanged(targetHwnd, csmsTitle), 60, 10, 1)
-            WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd)), WaitMs(fast ? 4000 : 1600), 200, fast ? 10 : 4)
+            WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd, cardMode ? 1 : 2)), WaitMs(fast ? 4000 : 1600), 200, fast ? 10 : 4)
             if (!IsMacroRunning)
                 return
         }
@@ -14496,10 +14290,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         ; 0.5.0 점검 v50-k2: 카드는 받았는데 인입번호가 비었으면 덜 그려진 화면일 수 있어 짧게(0.4초 x 대기배율) 한 번 더 - 보이면 인입번호·ARS도 받음
         if (cardMode && phoneNum != "" && inPhone == "") {
             m := 0
-            if WaitUntil(() => ((m := FlowScan.ExtractCustomerInfo(targetHwnd)).ok && m.phone != ""), WaitMs(400), 100, 2) {
+            if WaitUntil(() => ((m := FlowScan.ExtractCustomerInfo(targetHwnd, (custName == "") ? 1 : 0)).ok && m.phone != ""), WaitMs(400), 100, 2) {   ; (점검 F5: 이름을 이미 받았으면 읽지 않음)
                 inPhone := m.phone, arsType := m.ars, arsSeen := m.arsSeen, verified := m.verified, arsNameY := m.arsNameY
-                if (custName == "" && m.name != "")
-                    custName := m.name, nameSrc := m.nameSrc
+                if (custName == "" && NameRead(m))
+                    TakeName(m)
                 Log("F1   Shift+F1 인입번호가 늦게 보임 -> 인입번호·ARS도 받음")
             }
             if (!IsMacroRunning)
@@ -14542,25 +14336,26 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         }
 
         ; [보완] 고객명 / ARS 구분 / ARS 확인 문구가 늦게 그려지는 경우 (c88 - 공통 WaitUntil 1개: 최대 3초 x 대기배율, 새 읽기 최소 7회)
+        ;  - 0.13.0: 고객명은 연락처 카드 '고객명' 칸 기준 (FlowScan.ExtractCustomerInfo - 카드가 늦게 그려지면 그 이름을 기다림 / 카드가 없는 화면이면 한도까지 기다린 뒤 빈칸)
         ;  - 조건 함수 안에 v6 규칙 셋을 그대로: 번호가 빈 회차는 무효(다시 봄) / 번호가 다른 값으로 바뀌면 그만(다른 고객) / 빈 값만 채워 모음
         ;  - ARS 확인 문구: 'ARS 이름 일치여부'가 Y인데 문구가 아직 안 보이면 기다림 (Y가 아니면 문구가 뜨지 않는 고객이라 기다리지 않음)
         ;  - ARS 구분 값이 원래 비어 있는 고객(arsSeen)은 ARS 구분을 기다리지 않음 (기록마다 늦어지지 않도록)
         ;  - 최적화 F1-2 (2026-10-24): 첫 회는 읽지 않고 거짓 (1차·2차가 방금 읽은 같은 화면을 다시 읽지 않음 - 200ms 쉰 뒤부터 읽음)
         ;    -> 최소 횟수는 '첫 회 + 읽기 7회'로 넘겨 새 읽기 수(7.0.0과 같음)·한도 3초·'보완 대기 끝' 기록은 그대로
-        NeedMore() => !(cardMode && inPhone == "") && (custName == "" || (arsType == "" && !arsSeen) || (!verified && arsNameY))   ; (0.5.0 D 보완: 인입번호 없는 Shift+F1은 보완 대기 안 함)
+        NeedMore() => !(cardMode && inPhone == "") && (NameWait() || (arsType == "" && !arsSeen) || (!verified && arsNameY))   ; (0.13.0 점검 F2: 이름은 NameWait - 아직 안 그려진 까닭일 때만)   ; (0.5.0 D 보완: 인입번호 없는 Shift+F1은 보완 대기 안 함)
         supFirst := true
         Sup() {
             if (supFirst) {
                 supFirst := false
                 return false
             }
-            more := FlowScan.ExtractCustomerInfo(targetHwnd)
+            more := FlowScan.ExtractCustomerInfo(targetHwnd, NameWait() ? 1 : 0)   ; (점검 F5·F2: 이름을 기다리지 않으면 카드를 읽지 않음)
             if (more.phone == "")
                 return false
             if (more.phone != inPhone)          ; (0.5.0 D: 화면 인입번호로 같은 화면인지 봄 - Shift+F1은 phoneNum이 카드 번호)
                 return true
-            if (custName == "" && more.name != "")
-                custName := more.name, nameSrc := more.nameSrc
+            if (custName == "" && NameRead(more))
+                TakeName(more)
             if (arsType == "")
                 arsType := more.ars
             if (!arsSeen)
@@ -14588,7 +14383,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         if (cardMode)
             Log("F1   Shift+F1 -> 연락처 카드 '전화번호1' 번호로 HUD·조회 (" StrLen(phoneNum) "자리 · 인입번호 " ((inPhone == "") ? "없음" : (phoneNum == inPhone) ? "같음" : "다름") " · 제목 " lastCard.titleN "개 · 링크 " lastCard.linkN "개)")
 
-        Log("F1   고객명 출처 " (nameSrc != "" ? nameSrc : "없음"))   ; #37 확인용 (고정 낱말뿐 - 인사말/탭/제목/없음, 고객 정보 없음 / 확인이 끝나면 뺌)
+        Log("F1   고객명 출처 " (nameSrc != "" ? nameSrc : "없음 (" ((nameWhy != "") ? nameWhy : "까닭 모름") " · 제목 " nameTN "개 · 값 " nameVN "개)"))   ; (3차 점검 F3: 고정 낱말·개수만 - 이름 글자 없음)   ; #37 확인용 (고정 낱말뿐 - 0.13.0부터 연락처 카드/없음 (예전 인사말/탭/제목), 고객 정보 없음 / 확인이 끝나면 뺌)
 
         ; [세션 전역 변수에 할당] -> HUD·상태 파일 (7.8.0부터 F1이 고객정보를 넣는 곳은 여기뿐 - 업무.txt에는 쓰지 않음)
         CurrentCustomerName := custName
@@ -14686,7 +14481,12 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         cTail := (cState == "found") ? "CSMS " csms.kind : (cState == "none") ? "CSMS 결과 없음" : "CSMS 조회"
         ; 0.5.0 점검 r50-f3·d7·g2: 클립보드에 인입번호를 못 넣었으면(phoneClip 거짓) 따로 툴팁으로 덮지 않고, 여기서 띄우는 완료 안내 끝에 ' · 클립보드 확인'을 붙여 한 번만
         ;  (예전: 아래 갈래 툴팁 뒤 '⚠️ [F1] 완료 - 클립보드에 전화번호 못 넣음 (클립보드 확인)'이 덮어 청약·아래 고객 선택 못 함 안내가 사라짐) / 첫 글자 ✅는 ⚠️로
-        DoneTip(msg, ms) => Tip(phoneClip ? msg : StrReplace(msg, "✅", "⚠️", , , 1) " · 클립보드 확인", phoneClip ? ms : Max(ms, 4000))
+        ;  - 0.13.0 (3차 점검 G1): 고객명을 아예 못 읽어 빈칸이면 끝에 ' · 이름 못 읽음' + 첫 글자 ⚠️ (결과 글·선입력은 그대로 - 사용자 2026-11-11 '선입력은 추천대로' = 안내만)
+        ;    (카드 값이 '미확인' 같은 글이면 그 글이 이름이라 이 꼬리가 붙지 않음 - 사용자 "지금도 이름을 못 읽으면 '미확인' 뜨고 넘어가거든 앞으로도 그렇고")
+        DoneTip(msg, ms) {
+            warn := (!phoneClip || custName == "")
+            Tip((warn ? StrReplace(msg, "✅", "⚠️", , , 1) : msg) ((custName == "") ? " · 이름 못 읽음" : "") (phoneClip ? "" : " · 클립보드 확인"), warn ? Max(ms, 4000) : ms)
+        }
         if (!CsmsLookupOn) {
             runResult := "완료"
             DoneTip("✅ [F1] 완료 (CSMS 조회 끔)", 2000)
@@ -15133,6 +14933,37 @@ ContactCardPick(titles, links) {
     return out
 }
 
+; [연락처 카드 '고객명' 짝 고르기] 0.13.0 (사용자 2026-11-11 - FlowScan.CardNameIn이 그 칸 안 글자들로 부름) - 순수 함수 (흉내 시험 t3_uia EC-P·EC-P2)
+;  - title { x, y, h } (제목 '고객명' 왼쪽 위·높이 - h가 없거나 0이면 17 = 100% 실측) / vals [{ x, y, name }] (그 칸 안 화면 안 글자 - 제목 글은 뺌) -> { name, why, valN, pairN }
+;  - 짝 규칙 (3차 점검 F4 - 화면 배율이 달라도 맞게 제목 높이 비율로): 값 위쪽이 제목 위쪽보다 0.5h~2h 아래 + 왼쪽 x 차 h 안 / 거리 = 세로 차 + 가로 차 / 가장 가까운 값
+;    · 실측 100%: h 17 · 아래 17px(1h) · x 차 0 / 150%·200%면 h·간격이 함께 커짐 / 다음 줄(실측 칸 높이 43 ≈ 2.5h)·옆 칸(x 차 약 260)은 들지 않음
+;    · 같은 거리로 다른 글 둘이면 애매 -> 빈칸 (애매하면 판정하지 않음)
+;    · (같은 꼴인 '전화번호1' ContactCardPick은 0.5.0부터 고정 10~30px로 문제가 없어 그대로)
+;  - why: ''고객명' 짝 값 없음' / ''고객명' 짝이 여럿이라 애매' / "" (찾음)
+ContactCardNamePick(title, vals) {
+    out := { name: "", why: "", valN: vals.Length, pairN: 0 }
+    best := 0, tie := false
+    h := (title.HasOwnProp("h") && title.h > 0) ? title.h : 17
+    for v in vals {
+        dy := v.y - title.y
+        if (dy < 0.5 * h || dy > 2 * h || Abs(v.x - title.x) > h)
+            continue
+        d := dy + Abs(v.x - title.x)
+        out.pairN++
+        if (!best || d < best.d)
+            best := { d: d, name: v.name }, tie := false
+        else if (d == best.d && v.name != best.name)
+            tie := true
+    }
+    if (!best)
+        out.why := "'고객명' 짝 값 없음"
+    else if (tie)
+        out.why := "'고객명' 짝이 여럿이라 애매"
+    else
+        out.name := best.name
+    return out
+}
+
 ; ==========================================================
 ; [생년월일 있는 고객 줄 고르기] 0.5.0 C (사용자 2026-11-06 'CSMS 조회할 때 생년월일이 없는 계약권이 나올 경우 그 밑에 있는 걸로 옮겨줘
 ;   - 밑에 있는 걸 조회해서 변수를 등록하기는 했는데 그 위에 있는 것에 선택이 되어 있어 - 선택을 생년월일이 있는 걸로 해 줘')
@@ -15244,7 +15075,9 @@ CsmsPickRow(targetHwnd, phoneNum, mode, w := 0) {
     if !IsObject(cell)
         return NameOnly("고를 줄 이름 칸을 못 찾음")
     ; ② 앞 창 (점검 r50-g1)
-    if !WinActive("ahk_id " targetHwnd)
+    ;  - 0.13.0 점검 A2 (사용자 2026-11-11 '적용 (추천)'): 앞 창이 크롬도 HK 창도 아닌 다른 프로그램(메신저 알림 등)이면 이 확인은 건너뛰고
+    ;    SafeClick의 '크롬 다시 앞으로'에 맡김 (가져오지 못하면 SafeClick이 지금처럼 멈춤) / 다른 크롬 창·HK 창·앞 창 없음이면 지금처럼 이름만 넣음 (r50-g1)
+    if (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A")))
         return NameOnly("앞 창이 상담 크롬 창이 아니라 고객 줄을 누르지 않음")
     if !SafeClick(cell, 50) {
         out.err := "중지됨"
@@ -15558,7 +15391,10 @@ CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
     Scan() => FlowScan.ScanCsmsListOption(targetHwnd, want, combo)
 
     ; 시작 전 확인: 상담 크롬 창이 앞 + CSMS 탭 (아니면 다른 탭 콤보를 누르지 않고 멈춤 - 검토 지적 2026-10-22)
-    if (!WinActive("ahk_id " targetHwnd) || !isCsms())
+    ;  - 0.13.0 점검 A1 (사용자 2026-11-11 '적용 (추천)'): 앞 창이 크롬도 HK 창도 아닌 다른 프로그램(메신저 알림 등)이면 이 앞 창 확인은 건너뛰고
+    ;    아래 SafeClick(콤보)의 '크롬 다시 앞으로'에 맡김 (커서가 그 프로그램에 있어 FocusOk가 거짓 -> 늘 SafeClick으로 감)
+    ;    / 다른 크롬 창·HK 창·앞 창 없음이면 지금처럼 멈춤 / CSMS 탭 확인(창 제목)과 키 보내기 전 KeyCheck(앞 창 확인 포함)는 그대로
+    if (!isCsms() || (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A"))))
         return "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
     ; 커서가 이미 그 콤보·목록 항목이면 다시 누르지 않음 (열린 목록이 다시 누름에 닫힐 수 있음 - 검토 지적 2026-10-22)
     if !FocusOk() {
@@ -17033,7 +16869,6 @@ StartRecommendWatcher() {
     RecommendWatchMaxMs     := RecommendWaitSec * 1000   ; [옵션] 추천대기초 (대기배율은 곱하지 않음 - 명세 2장 2 / 감시 도중 옵션이 바뀌어도 이번 감시는 그대로)
     RecommendWatchStartTick := A_TickCount
     RecommendWatchActive    := true
-    PerfTickRun("추천대기")   ;@실사용 빼기 - 0.12.0 무게 측정: 감시를 (다시) 켬 - 앞 틱과의 사이를 밀림으로 세지 않음 ([파트 0-3])
     SetTimer(WatchRecommendModal, 500)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로"): 0.5초 (0.11.0까지 0.35초 - 추천 창이 뜬 뒤 메뉴가 뜨기까지 최대 0.15초 더)
 }
 
@@ -17049,7 +16884,6 @@ StopRecommendWatcher() {
 ;  - 한도 뒤에는 F2로 언제든 메뉴를 열 수 있음 (F2 시작 때 추천 창이 떠 있으면 메뉴를 띄움)
 WatchRecommendModal() {
     global IsMacroRunning, RecommendWatchStartTick, RecommendWatchActive, RecommendWatchMaxMs
-    perfT := PerfTick("추천대기", 500)   ;@실사용 빼기 - 0.12.0 무게 측정: 이 틱의 시간·밀림 (함수가 끝나 perfT가 사라질 때 잼 - [파트 0-3])
     if (!RecommendWatchActive) {   ; 이미 꺼진 감시의 남은 틱
         SetTimer(WatchRecommendModal, 0)
         return

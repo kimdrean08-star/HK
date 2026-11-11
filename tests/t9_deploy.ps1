@@ -73,11 +73,15 @@ Check '⑨ 시작 툴팁 실사용 준비 / 판 줄 같음' ($lk1.Contains('" �
 $chF = LibChunk $hk; $chL = LibChunk $lk1
 Check '⑨ 실사용판 라이브러리 구역 = 전체판 (기계 검사 줄 + 배포본 글자 직접 비교)' (($a.out -match '라이브러리 구역 같음 \d+줄') -and $null -ne $chF -and $chF -ceq $chL) ("{0} / {1}" -f $(if ($chF) { $chF.Length } else { -1 }), $(if ($chL) { $chL.Length } else { -1 }))
 Check '⑨ 실사용판 실행 파일이 더 짧음' ($lk1.Length -lt $hk.Length) ("{0} / {1}" -f $lk1.Length, $hk.Length)
-# 0.12.0 무게 측정 [파트 0-3]은 전체판만: 실사용판에는 Perf 이름·'PERF' 줄·메모리·크롬 묻기·OnExit가 없음 (전체판에는 있음 - 검사가 헛돌지 않게)
+# 0.13.0 (2026-11-11 정리 판): 0.12.0 무게 측정 [파트 0-3]·좁힌 읽기 견주기를 뺌 -> 두 판 모두 Perf 이름·'PERF' 줄·메모리 재기·OnExit·견주기 이름이 없음
+#  (좁힌 읽기 자체·이름 일부 일치 자가 확인은 두 판 모두 남음 - 검사가 헛돌지 않게)
 $perfRx = '(?<![\w])(class Perf\b|Perf[A-Z]\w*\(|Perf\.p)'
-Check '⑨-2 0.12.0 무게 측정: 실사용판에 Perf 이름·PERF 줄·메모리·OnExit 없음 / 전체판에는 있음' (-not ($lk1 -cmatch $perfRx) -and -not $lk1.Contains('"PERF ') -and -not $lk1.Contains('K32GetProcessMemoryInfo') -and -not $lk1.Contains('OnExit(') -and -not $lk1.Contains('perfT :=') -and ($hk -cmatch $perfRx) -and $hk.Contains('PerfTick("콜대기", 500)') -and $hk.Contains('OnExit(PerfOnExit)'))
-# 0.12.0 점검 g-1: 좁힌 읽기 견주기의 되돌리기(다르면 지금 조건)는 실사용판에도 남고 로그 줄만 빠짐
-Check '⑨-3 0.12.0 좁힌 읽기 견주기: 실사용판에도 되돌리기(softNarrowOff·phoneNarrowOff := true)가 있고 견주기 로그 글은 없음' ($lk1.Contains('this.softNarrowOff := true') -and $lk1.Contains('this.phoneNarrowOff := true') -and $lk1.Contains('SoftNarrowCompare(') -and -not $lk1.Contains('좁힌 읽기 판정이 지금 조건과 다름') -and -not $lk1.Contains('좁힌 읽기 견주기 20번') -and $hk.Contains('좁힌 읽기 판정이 지금 조건과 다름'))
+Check '⑨-2 0.13.0 무게 측정 뺌: 두 판 모두 Perf 이름·PERF 줄·메모리 재기·OnExit 없음' (-not ($lk1 -cmatch $perfRx) -and -not ($hk -cmatch $perfRx) -and -not $lk1.Contains('"PERF ') -and -not $hk.Contains('"PERF ') -and -not $hk.Contains('K32GetProcessMemoryInfo') -and -not $hk.Contains('OnExit(') -and -not $lk1.Contains('OnExit(') -and -not $hk.Contains('perfT :='))
+Check '⑨-3 0.13.0 견주기 뺌: 두 판 모두 SoftNarrowCompare·PhoneNarrowCompare·되돌리기 없음 / 좁힌 읽기·자가 확인은 남음' (-not $hk.Contains('NarrowCompare') -and -not $lk1.Contains('NarrowCompare') -and -not $hk.Contains('NarrowOff') -and -not $lk1.Contains('NarrowOff') -and $hk.Contains('UIAHelper.CondNameHas("업무예약", "대기", "통화중", "후처리", "발신중")') -and $lk1.Contains('UIAHelper.CondNameHas("업무예약", "대기", "통화중", "후처리", "발신중")') -and $lk1.Contains('static SubstrOK()'))
+# 0.13.0 앞 창 바로잡기 (라이브러리 SafeClick - 사용자 선택 2026-11-11 '2'): 두 판 모두 ClickRefocus가 있고 작업마다 횟수를 0으로 (BeginMacro - 실사용판 대신 줄 아래)
+# 0.13.0 소프트폰 상태 감시 늘 + 통화 끝 알림음 (사용자 2026-11-11 - 두 판 모두): 시작 코드가 감시를 켬 · 알림 함수·옵션 키·동작 탭 소리 목록
+Check '⑨-5 0.13.0 상태 감시 늘·통화 끝 알림음: 두 판 모두 감시 타이머를 켜는 줄 2곳(시작 코드·콜대기 시작) + 끄는 줄 없음 (점검 T1 - 0.12.0 배포본은 1곳·끄는 줄 있음) · SoftEndAlarmStep·SoftEndPlay · [옵션] 통화끝알림음·통화끝소리 · 동작 탭 [들어 보기]' (([regex]::Matches($hk, '(?m)^\s*SetTimer\(WatchSoftphoneCall, 500\)')).Count -ge 2 -and ([regex]::Matches($lk1, '(?m)^\s*SetTimer\(WatchSoftphoneCall, 500\)')).Count -ge 2 -and -not $hk.Contains('SetTimer(WatchSoftphoneCall, 0)') -and -not $lk1.Contains('SetTimer(WatchSoftphoneCall, 0)') -and $lk1.Contains("`nSoftEndAlarmStep(cell) {") -and $lk1.Contains("`nSoftEndPlay(name) {") -and $lk1.Contains('key: "통화끝알림음"') -and $lk1.Contains('key: "통화끝소리"') -and $lk1.Contains('"▶ 들어 보기"') -and $hk.Contains('"▶ 들어 보기"'))
+Check '⑨-4 0.13.0 앞 창 바로잡기: 두 판 모두 ClickRefocus·ClickTargetWin·BeginMacro 횟수 0' ($hk.Contains("`nClickRefocus(target, head) {") -and $lk1.Contains("`nClickRefocus(target, head) {") -and $lk1.Contains("`nClickTargetWin(target) {") -and ($hk -cmatch '(?m)^\s*ClickRefocusN\s+:= 0\b') -and ($lk1 -cmatch '(?m)^\s*ClickRefocusN\s+:= 0\b') -and ($lk1 -cmatch '(?m)^\s*global ClickRefocusN\s*$'))   # (배포본은 들여쓰기·주석을 뺌)
 # ② 다시 만들기 -> 백업 2개 (판·시각 이름 / 실사용판은 '실사용_' 접두)
 Start-Sleep -Seconds 1
 $a2 = Run @('-Root', $r1)

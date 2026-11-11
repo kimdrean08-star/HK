@@ -9,9 +9,6 @@ ErrOut(e, mode) {
 ; [6단계 흉내 실행] f2_mock_test.ahk T1~T15를 실제 v7 블록(make_t6.ps1 -> t6_blocks.ahk)으로 + D5 연속 2번 + f2 10장 3번 (a)~(d) + 1부·2부 전체 흐름
 ;  - 창·키·클립보드·크롬을 건드리지 않음 (Send·클립보드·창 함수·FlowScan·UIAHelper·SafeClick·StopMacro는 가짜)
 #Include 생성\t6_blocks.ahk
-; 0.12.0 무게 측정 가짜 (감시 함수 첫 줄 PerfTick·감시 시작 PerfTickRun - 실제 재기는 t14_perf)
-PerfTick(*) => ""
-PerfTickRun(*) => 0
 
 Out(s) => FileAppend(s "`n", "*", "UTF-8")
 global PassN := 0, FailN := 0

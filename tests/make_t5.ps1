@@ -13,6 +13,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'SoftReservePlan', 'RecheckDone', 'For
          'ForgetCsmsInfo', 'CsmsSetInfo', 'CsmsMainTabReady', 'OneLineText',   # 7.6.0 HUD: F1 시작 때 CSMS 값 비우기 / CSMS 이름·주소 한 줄로
          'class:TipBg', 'PauseTipText',   # 0.6.0 UI/UX T1 바탕 안내 (재확인 끝이 비움) · T4 일시정지 글
          'CsmsGoTo', 'ChromeRoleCands', 'WinRegNow', 'CsmsRegHwnd', 'WinAutoRegister', 'WinRoleSet', 'WinRoleName', 'WinRoleWhy', 'WinRoleFail',   # 0.9.0 CSMS 화면으로 옮기기 (① 등록한 창 ② 2번 탭 ③ 따로 띄운 창 자동 등록 - 창 목록 ChromeWinList·크롬 확인 SavedBrowserHwnd는 시험 파일 가짜)
+         'SoftEndAlarmStep', 'SoftEndAlarmDue', 'SoftEndPlay',   # 0.13.0 통화 끝 알림음 (소리는 가짜 - 아래 바꿈)
          'StartSoftphoneCallWatcher'   # 7.4.0 점검 fix-5: 실제 콜대기 시작 툴팁 (아래에서 RealStartSoftphoneCallWatcher로 이름을 바꾸고 타이머는 셈만 - 시험 파일의 가짜와 겹치지 않게)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -27,6 +28,10 @@ $t = [regex]::Replace($t, '(?<![\w.])A_TimeIdle\b', 'FakeIdle')
 $t = $t.Replace('try FakeClipboard := phoneNum', 'try FakeClipboard := FakeClipSet(phoneNum)')
 # ExtractCustomerInfo 안의 CSMS 조회만 가짜로 (실제 CsmsSearchPhone 블록은 D1 시험에 따로 씀)
 $t = $t.Replace('csmsErr := CsmsSearchPhone(', 'csmsErr := CsmsSearchPhoneStub(')
+# 0.13.0 통화 끝 알림음: 소리 내기·소리 파일 있음은 가짜 (실제 소리를 내지 않음)
+$t = [regex]::Replace($t, '(?<![\w.])SoundPlay\(', 'FakeSoundPlay(')
+$t = [regex]::Replace($t, '(?<![\w.])SoundBeep\(', 'FakeSoundBeep(')
+$t = $t.Replace('    if FileExist(f) {', '    if FakeFileExist(f) {')
 # (7.8.0: ExtractCustomerInfo 안의 업무.txt 둘째 줄 넣기와 메모장 칸 함수(SendMessage·ControlGetText 등) 가짜 바꿈을 뺌 - 뗀 블록에 메모장 부르기가 없음
 #  - t5_f1 4절이 t5_blocks.ahk 글을 읽어 메모장·업무.txt 함수·칸 함수 이름이 없는지 봄)
 # 7.4.0 점검 fix-5: 실제 StartSoftphoneCallWatcher를 RealStartSoftphoneCallWatcher로 (감시 타이머는 켜지 않고 RealWatcherTimers에 주기만 넣음)

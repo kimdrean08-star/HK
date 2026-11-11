@@ -134,6 +134,13 @@ btn := () => FE("콜대기", 50000)
 
 r := Soft([chk(), FE("통화중", 50020), btn()], 0)
 Check("T2-1 통화중 r2", r.r == 2 && Clicks.Length == 0, r.r " / 누름 " Clicks.Length)
+; 0.13.0 (사용자 2026-11-11 "발신 중이랑 통화 중일 때만 그 부분을 스킵하고 CSMS부터 확인"): 상태 칸 '발신중'도 r 2 (dial 참 - 아무것도 안 누름)
+r := Soft([chk(), FE(" 발신중" Chr(0xA0), 50020), btn()], 0)
+Check("T2-1b 발신중(글자 50020 - 다듬은 이름) r2 · dial 참 · 누름 0 / 통화중 r2는 dial 거짓", r.r == 2 && r.dial && Clicks.Length == 0 && !Soft([chk(), FE("통화중", 50020), btn()], 0).dial, r.r " / 누름 " Clicks.Length)
+r1b := Soft([chk(), FE("발신중", 50020, 0, 0, 10, 10, true), btn()], 0, 1)
+r2b := Soft([chk(), FE("발신중", 50000), btn()], 0, 1)
+r3b := Soft([chk(), FE("발신중 안내", 50020), btn()], 0, 1)
+Check("T2-1c 화면 밖 발신중·글자 요소가 아닌 발신중·'발신중 안내'(다른 글)는 넘기지 않음 -> 업무예약·콜대기 r1", r1b.r == 1 && r2b.r == 1 && r3b.r == 1 && !r1b.dial, r1b.r "/" r2b.r "/" r3b.r)
 r := Soft([], 0, 0, 0)
 Check("T2-2a 요소 0개 r0", r.r == 0 && InStr(r.why, "찾지 못함") && Clicks.Length == 0, r.why)
 r := Soft([], 0, 0, -1)
@@ -259,7 +266,8 @@ Cs := { root: 1, arr: 1, len: 4, filled: true, doc: 0 }
 sc := UIAHelper.Scan(66, 1, "진단")
 Check("T3-9b 이름표 '진단' = lastLen·lastHwnd만 (결정 읽기 값 그대로)", sc.n == 4 && UIAHelper.lastLen == 4 && UIAHelper.lastHwnd == 66 && UIAHelper.decTag == "시험" && UIAHelper.decLen == 10 && UIAHelper.decHwnd == 55 && UIAHelper.decTick == t9)
 ; T3-10 0.12.0 점검 nr-1·nr-2: 실제 TreeFilled(단추 확인 HasMatch·지금 조건 세기 CountOf만 가짜) - 좁힌 조건 읽기(Scan 다섯째 인자)의 빈 화면 판정이
-;  지금 조건으로 읽던 0.11.0과 같은지 ('지금 조건 5개 이상 또는 단추 있음'이면 찬 화면 / 빈 화면이어도 지금 조건 1~4개면 0) · 간 길 lastWay
+;  지금 조건으로 읽던 0.11.0과 같은지 ('지금 조건 5개 이상 또는 단추 있음'이면 찬 화면 / 빈 화면이어도 지금 조건 1~4개면 0)
+;  (0.13.0: 엔진이 간 길 lastWay를 빼며 그 확인을 뺌 - 세기·깨우기 수로 같은 길을 봄)
 UIAHelper.DefineProp("TreeFilled", OrigTreeFilled)
 global FillBtn := true, FillCount := 0, FillCountN := 0
 FakeCountOf(cls, el, cond) {
@@ -275,20 +283,25 @@ ScanFill(c, btn, cnt, fill) {
     return UIAHelper.Scan(55, 1, "시험", "base", fill)
 }
 sc := ScanFill({ root: 1, arr: 1, len: 2, doc: 0 }, true, 0, "지금")
-Check("T3-10a 좁힌 2개 + 단추 있음 -> 찬 화면 n 2 · 세지 않음 · 길 1(단추 확인)", sc.n == 2 && FillCountN == 0 && WakeForce == 0 && UIAHelper.lastWay == 1, sc.n "/" FillCountN "/" UIAHelper.lastWay)
+Check("T3-10a 좁힌 2개 + 단추 있음 -> 찬 화면 n 2 · 세지 않음 · 깨우기 없음", sc.n == 2 && FillCountN == 0 && WakeForce == 0, sc.n "/" FillCountN "/" WakeForce)
 sc := ScanFill({ root: 1, arr: 1, len: 0, doc: 0 }, false, 7, "지금")
-Check("T3-10b 좁힌 0개 + 단추 없음 + 지금 조건 7개 -> 찬 화면 n 0 (예전 초안은 -1) · 웹 문서·깨우기 없음 · 길 4(다시 셈)", sc.n == 0 && FillCountN == 1 && WakeForce == 0 && UIAHelper.lastWay == 4, sc.n "/" WakeForce "/" UIAHelper.lastWay)
+Check("T3-10b 좁힌 0개 + 단추 없음 + 지금 조건 7개 -> 찬 화면 n 0 (예전 초안은 -1) · 1번 셈 · 웹 문서·깨우기 없음", sc.n == 0 && FillCountN == 1 && WakeForce == 0, sc.n "/" FillCountN "/" WakeForce)
 sc := ScanFill({ root: 1, arr: 1, len: 0, doc: 0 }, false, 3, "지금")
-Check("T3-10c 좁힌 0개 + 단추 없음 + 지금 조건 3개 -> 빈 화면(깨우기 1번)이지만 n 0 (0.11.0도 그 3개를 읽어 판정) · 길 3", sc.n == 0 && WakeForce == 1 && UIAHelper.lastWay == 3, sc.n "/" WakeForce "/" UIAHelper.lastWay)
+Check("T3-10c 좁힌 0개 + 단추 없음 + 지금 조건 3개 -> 빈 화면(깨우기 1번)이지만 n 0 (0.11.0도 그 3개를 읽어 판정)", sc.n == 0 && FillCountN == 1 && WakeForce == 1, sc.n "/" FillCountN "/" WakeForce)
 sc := ScanFill({ root: 1, arr: 1, len: 0, doc: 0 }, false, 0, "지금")
-Check("T3-10d 지금 조건도 0개 -> -1 (0.11.0과 같음) · 길 3", sc.n == -1 && WakeForce == 1 && UIAHelper.lastWay == 3, sc.n "/" UIAHelper.lastWay)
+Check("T3-10d 지금 조건도 0개 -> -1 (0.11.0과 같음) · 깨우기 1번", sc.n == -1 && WakeForce == 1, sc.n "/" WakeForce)
 sc := ScanFill({ root: 1, arr: 1, len: 0, doc: 0 }, false, 3, 0)
 Check("T3-10e 다섯째 인자 없음(좁히지 않은 읽기) -> 예전 그대로 -1 · 세지 않음", sc.n == -1 && FillCountN == 0, sc.n "/" FillCountN)
 sc := ScanFill({ root: 1, arr: 1, len: 2, doc: 4 }, false, 0, "지금")
-Check("T3-10f 빈 화면 + 웹 문서 참 -> 웹 문서 4개 · 길 2", sc.n == 4 && UIAHelper.lastWay == 2, sc.n "/" UIAHelper.lastWay)
+Check("T3-10f 빈 화면 + 웹 문서 참 -> 웹 문서 4개 · 깨우기 없음", sc.n == 4 && WakeForce == 0, sc.n "/" WakeForce)
 sc := ScanFill({ root: 1, arr: 1, len: 9, doc: 0 }, false, 0, "지금")
-Check("T3-10g 5개 이상 -> 단추 확인·세기 없음 · 길 0", sc.n == 9 && FillCountN == 0 && UIAHelper.lastWay == 0, sc.n "/" UIAHelper.lastWay)
+Check("T3-10g 5개 이상 -> 단추 확인·세기 없음", sc.n == 9 && FillCountN == 0, sc.n "/" FillCountN)
 Check("T3-10h 끝난 뒤 찬 화면 판정 조건은 되돌림 (다음 읽기에 남지 않음)", UIAHelper.fillCond == 0, UIAHelper.fillCond)
+; T3-11 0.13.0 읽은 창: 스캔 결과(UIAScan)에 Scan에 넘긴 창이 담김 -> 열거한 요소마다 UIAEl.win (SafeClick 앞 창 바로잡기의 '누를 요소가 든 크롬 창' - 열거는 t3_real WIN-1)
+sc := ScanFill({ root: 1, arr: 1, len: 9, doc: 0 }, false, 0, 0)
+sc0 := ScanFill({ root: 1, arr: 1, len: 0, doc: 0 }, false, 0, 0)
+Check("T3-11 0.13.0 스캔 결과의 읽은 창 = Scan에 넘긴 창 55 · 요소 없는 결과는 0 · 감싸개 win 인자", sc.win == 55 && sc0.win == 0 && UIAEl(0, false, 77).win == 77 && UIAEl(0).win == 0, sc.win "/" sc0.win)
+sc := 0, sc0 := 0
 UIAHelper.DefineProp("TreeFilled", { Call: (cls, el, n, cond) => Cs.filled }), UIAHelper.DefineProp("HasMatch", OrigHasMatch)
 UIAHelper.TopReadMap := Map()
 
@@ -1469,10 +1482,10 @@ UIAHelper.DefineProp("Parent", origParent)
 
 ; ---------- NR) 0.12.0 읽는 범위 좁히기 (사용자 2026-11-10 "모니터링 범위를 좁힐 수 있는 부분은 에리어를 좁혀서 리소스를 줄이자" - 메인 조사 w-1 B·w-3 A·c-1-1·c-1-2·c-6-1) ----------
 ;  - 조건은 가짜 글자로 만들어 어느 조건·캐시 종류를 넘기는지 봄 (실제 조건 만들기·자가 확인은 t3_real NH 절) / 판정은 실제 FlowScan 블록
-global NrCond := "", NrKind := "", NrQ := [], NrFill := ""
+global NrCond := "", NrKind := "", NrQ := [], NrFill := "", NrScanN := 0   ; NrScanN: 0.13.0 읽은 수 (견주기를 뺀 뒤 틱마다 한 번인지)
 NrScan(cls, hwnd, cond, tag := "", kind := "base", fill := 0) {
-    global NrCond, NrKind, NrQ, NextScan, NrFill
-    NrFill := fill
+    global NrCond, NrKind, NrQ, NextScan, NrFill, NrScanN
+    NrFill := fill, NrScanN += 1
     NrCond := cond, NrKind := kind
     return NrQ.Length ? NrQ.RemoveAt(1) : NextScan
 }
@@ -1483,7 +1496,6 @@ NrJoin(a) {
     return s
 }
 NrEq(name, got, want) => Check(name, String(got) == String(want), "[" got "] (기대 [" want "])")
-NrCmpNew() => { n: 0, calls: 0, last: "", same: 0, diff: 0, el: 0, elN: 0, elMax: 0, fail: 0, small: 0, recount: 0, doc: 0, wake: 0, full: 0, fullN: 0 }
 NrLog(sub) {
     global LogLines
     n := 0
@@ -1509,8 +1521,8 @@ FlowScan.ScanCsmsPhoneSearch(1)
 Check("NR-3 CSMS 번호 검색 줄: (입력칸 AND '입력하세요.') OR (단추 AND '조회') OR (탭 AND '고객 통합 관리') OR 콤보 전부 · 캐시 base"
     , NrCond == "or(and(ct(50004),has(입력하세요.)),and(ct(50000),has(조회)),and(ct(50019),has(고객 통합 관리)),ct(50003))" && NrKind == "base", NrCond)
 NrEq("NR-3b 점검 nr-1: 찬 화면 판정은 지금 조건", NrFill, "ct(50004,50000,50019,50003)")
-FlowScan.IsSoftphoneInCall(1)
-Check("NR-4 통화확인: 이름에 통화중·전화끊기·업무예약·대기·후처리 (작업 중이라 견주기 없음)", NrCond == "has(통화중,전화끊기,업무예약,대기,후처리)", NrCond)
+FlowScan.softCell := 0, FlowScan.IsSoftphoneInCall(1)
+Check("NR-4 통화확인(0.13.0 상태 칸 찾기): 이름에 업무예약·대기·통화중·후처리·발신중 (아래 SC)", NrCond == "has(업무예약,대기,통화중,후처리,발신중)", NrCond)
 NrEq("NR-4b 점검 nr-1: 찬 화면 판정은 이름 있는 요소", NrFill, "named")
 FlowScan.ScanIncomingPhone(1)
 Check("NR-5 재확인번호: 이름에 인입번호", NrCond == "has(인입번호)", NrCond)
@@ -1518,89 +1530,202 @@ NrEq("NR-5b 점검 nr-1: 찬 화면 판정은 이름 있는 요소 (ExtractCusto
 UIAHelper.DefineProp("CondNameHas", { Call: (cls, words*) => 0 })
 FlowScan.ScanCsmsResult(1, "01011112222", "계약자"), nr6a := NrCond, nr6f := NrFill
 FlowScan.ScanCsmsPhoneSearch(1), nr6b := NrCond
-FlowScan.IsSoftphoneInCall(1), nr6c := NrCond
+FlowScan.softCell := 0, FlowScan.IsSoftphoneInCall(1), nr6c := NrCond
 NrEq("NR-6 이름 일부 일치를 못 씀 -> 지금 조건 그대로 (c33 예외 - 찬 화면 판정 조건 없음) · 재확인번호는 0 (호출부가 전체 읽기)", nr6a "|" nr6f "|" nr6b "|" nr6c "|" FlowScan.ScanIncomingPhone(1)
     , "ct(50029,50026)|0|ct(50004,50000,50019,50003)|named|0")
 UIAHelper.DefineProp("CondNameHas", { Call: (cls, words*) => "has(" NrJoin(words) ")" })
-; 판정 루프 (SoftCallJudge - 예전 IsSoftphoneInCall 루프 그대로)
-Sj(list, &st) => FlowScan.SoftCallJudge(FS(list), &st)
-r1 := Sj([FE("업무예약", 50002), FE("콜대기", 50000), FE("대기", 50020)], &s1)
-r2 := Sj([FE("콜대기", 50000), FE("후처리", 50020), FE("대기", 50020)], &s2)
-r3 := Sj([FE("콜대기", 50000), FE("통화중", 50020)], &s3)
-r4 := Sj([FE("대기", 50020)], &s4)
-r5 := FlowScan.SoftCallJudge(FS([], -1), &s5)
-r6 := FlowScan.SoftCallJudge(FS([], 0), &s6)
-NrEq("NR-7 판정 루프: 대기 / 둘 다 보이면 '' / 통화중 1 / 표지 없으면 '' / 읽기 실패 -1 / 정상 0개 0", r1 s1 "|" r2 s2 "|" r3 s3 "|" r4 s4 "|" r5 "|" r6, "0대기|0|1|0|-1|0")
-; 견주기 (작업 밖 처음 20번 - 두 조건으로 읽음)
-IsMacroRunning := false, LogLines := []
-FlowScan.softCmp := NrCmpNew(), FlowScan.softNarrowOff := false
-UIAHelper.lastWay := 1
-NrQ := [FS([FE("콜대기", 50000), FE("대기", 50020)]), FS([FE("콜대기", 50000), FE("대기", 50020), FE("아무 이름", 50020), FE("메뉴", 50000), FE("설정", 50000), FE("기록", 50000)])]
-r := FlowScan.IsSoftphoneInCall(1, &st)
-NrEq("NR-8 견주기: 같음 -> 좁힌 판정 · 1번 셈 · 좁힌 요소 2(단추 확인 1) · 지금 조건 6 · 마지막 읽기는 지금 조건(이름표 '통화확인(비교)')", r st "|" FlowScan.softCmp.n "|" FlowScan.softCmp.same "|" FlowScan.softCmp.el "|" FlowScan.softCmp.small "|" FlowScan.softCmp.full "|" NrCond "|" FlowScan.softNarrowOff
-    , "0대기|1|1|2|1|6|named|0")
-NrQ := [FS([FE("콜대기", 50000), FE("대기", 50020)]), FS([FE("콜대기", 50000), FE("후처리", 50020)])]
-r := FlowScan.IsSoftphoneInCall(1, &st)
-NrEq("NR-9 견주기: 다름 -> 이번은 지금 조건 판정('후처리') · 좁힌 읽기 끔 · 로그 한 줄(숫자·고정 낱말만)", r st "|" FlowScan.softNarrowOff "|" NrLog("UIA  통화확인 좁힌 읽기 판정이 지금 조건과 다름 (2번째 견주기 - 좁힘 0·'대기' / 지금 0·'후처리') -> 이 실행 동안 지금 조건으로 읽음")
-    , "0후처리|1|1")
-FlowScan.IsSoftphoneInCall(1)
-NrEq("NR-9b 끈 뒤 -> 지금 조건으로 읽음", NrCond, "named")
-FlowScan.softCmp := NrCmpNew(), FlowScan.softNarrowOff := false, LogLines := []
+; ---------- SC) 0.13.0 소프트폰 상태 칸 하나 (사용자 2026-11-11 "요기가 통화중, 후처리, 대기 중 하나일거야" · "'발신중' 일때도 있어" · '발신중 = 바로 통화로 봄') ----------
+;  - 찾기(SoftCellFind)는 가짜 화면 읽기(NrScan) / 기억한 칸의 이름 읽기(SoftCellName - 실제는 get_CurrentName)는 가짜 FE의 Name (CellGone이면 실패 = 요소가 사라짐)
+global CellGone := false
+FakeCellName(cls, el, &txt) {
+    global CellGone
+    txt := ""
+    if (CellGone || !IsObject(el) || !el.HasOwnProp("Name"))
+        return false
+    txt := el.Name
+    return true
+}
+OrigCellName := FlowScan.GetOwnPropDesc("SoftCellName")
+FlowScan.DefineProp("SoftCellName", { Call: FakeCellName })
+ScReset() {
+    global NrScanN, LogLines, NrQ, CellGone
+    FlowScan.softCell := 0, FlowScan.softCellWin := 0, FlowScan.softFindWhy := "", FlowScan.softLostN := 0
+    NrScanN := 0, LogLines := [], NrQ := [], CellGone := false
+}
+ScTick(h := 1) {   ; 한 틱 -> '판정|상태 글자|칸 글'
+    st := "", cl := ""
+    r := FlowScan.IsSoftphoneInCall(h, &st, &cl)
+    return r "|" st "|" cl
+}
+; 판정 (순수)
+Sjd(t) => (r := FlowScan.SoftStatusJudge(t, &s)) "" s
+NrEq("SC-1 판정: 통화중·발신중 = 1 / 대기·후처리 = 0 + 상태 글자 / 그 밖·빈 글 = 0", Sjd("통화중") "|" Sjd("발신중") "|" Sjd("대기") "|" Sjd("후처리") "|" Sjd("교육") "|" Sjd(""), "1|1|0대기|0후처리|0|0")
+IsMacroRunning := false
+ScReset()
+cell := FE("통화중", 50020)
+NextScan := FS([FE("업무예약", 50002), FE("콜대기", 50000), FE("상담사 김", 50020), cell])
+a := ScTick()
+NrEq("SC-2 찾기: 표지(업무예약·콜대기) + 상태 글자 하나 -> 기억 · 통화중 1 · 좁힌 조건(업무예약·대기·통화중·후처리·발신중 - 찬 화면 판정은 이름 있는 요소) · 로그 '찾음'"
+    , a "|" NrCond "|" NrFill "|" IsObject(FlowScan.softCell) "|" NrLog("SOFT 소프트폰 상태 칸 찾음 ('통화중')"), "1||통화중|has(업무예약,대기,통화중,후처리,발신중)|named|1|1")
+cell.Name := "후처리", b := ScTick()
+cell.Name := " 대기" Chr(0xA0), c := ScTick()
+cell.Name := "발신중", d := ScTick()
+cell.Name := "교육", e := ScTick()
+NrEq("SC-3 기억한 뒤 틱마다 이름만 읽음 (화면 읽기 1번뿐): 후처리 / 대기(NBSP·빈칸 다듬음) / 발신중 1 / 그 밖 '교육' 0 (같은 칸)"
+    , NrScanN "|" b "|" c "|" d "|" e, "1|0|후처리|후처리|0|대기|대기|1||발신중|0||교육")
+CellGone := true
+cell2 := FE("후처리", 50020)
+NextScan := FS([FE("콜대기", 50000), cell2])
+f := ScTick(), CellGone := false
+NrEq("SC-4 기억한 칸을 못 읽음(사라짐) -> 다시 찾음 (화면 읽기 1번 더) + 로그 · 새 칸 기억", f "|" NrScanN "|" NrLog("SOFT 소프트폰 상태 칸을 못 읽음 -> 다시 찾음") "|" (FlowScan.softCell == cell2), "0|후처리|후처리|2|1|1")
+cell2.Name := "", g1 := ScTick()
+NrEq("SC-4b 읽힌 이름이 빈 글 -> 다시 찾음 (사라진 요소일 수 있음 - 짐작)", NrScanN, 3)
+ScReset()
+cellL := FE("통화중", 50020)
+NextScan := FS([FE("콜대기", 50000), cellL])
+ScTick()
+Loop 21 {
+    CellGone := true
+    ScTick()
+    CellGone := false
+}
+NrEq("SC-4c 칸을 21번 잃음 -> '못 읽음 -> 다시 찾음' 줄은 20줄까지 · 다시 찾은 '찾음' 줄도 21번째에는 안 남음 (점검 T6 - 로그가 쌓이지 않게)"
+    , NrLog("SOFT 소프트폰 상태 칸을 못 읽음 -> 다시 찾음") "|" NrLog("SOFT 소프트폰 상태 칸 찾음") "|" FlowScan.softLostN "|" (FlowScan.softCell == cellL), "20|21|21|1")
+ScReset()
+NextScan := FS([FE("통화중", 50020), FE("상담 메뉴", 50000)])
+s1 := ScTick()
+NextScan := FS([FE("발신중", 50020)])
+FlowScan.softCell := 0, FlowScan.softCellWin := 0
+s2 := ScTick()
+NrEq("SC-4d 표지가 없어도 '통화중'·'발신중' 칸은 받음 (점검 S1 - 통화 중에 켜거나 칸을 다시 찾을 때) · 기억함", s1 "|" s2 "|" IsObject(FlowScan.softCell), "1||통화중|1||발신중|1")
+ScReset()
+NextScan := FS([FE("콜대기", 50000), FE("대기", 50020), FE("후처리", 50020)])
+h1 := ScTick(), h2 := ScTick()
+NrEq("SC-5 상태 글자가 둘 이상 -> 기억하지 않고 판정 안 함(-1) · 로그 한 번 (다음 틱도 다시 찾음 - 같은 까닭은 로그 안 함)"
+    , h1 "|" h2 "|" IsObject(FlowScan.softCell) "|" NrLog("SOFT 소프트폰 상태 칸 상태 글자 2개 - 판정 안 함") "|" NrScanN, "-1||" "|-1||" "|0|1|2")
+ScReset()
+NextScan := FS([FE("후처리", 50020), FE("상담 메뉴", 50000)])
+NrEq("SC-6 소프트폰 표지 없음(다른 탭이 앞) -> 0 · 기억 안 함 · 로그", ScTick() "|" IsObject(FlowScan.softCell) "|" NrLog("SOFT 소프트폰 상태 칸 소프트폰 표지 없음 - 다른 탭이 앞일 수 있음"), "0|||0|1")
+ScReset()
+NextScan := FS([FE("콜대기", 50000), FE("대기", 50020, 0, 0, 10, 10, true), FE("대기중 고객 3", 50020), FE("통화중", 50000)])
+NrEq("SC-7 화면 밖 글자·다른 글(대기중 고객 3)·글자 요소가 아닌 '통화중'(단추)은 상태 칸이 아님 -> 0 · '상태 글자 없음'", ScTick() "|" NrLog("SOFT 소프트폰 상태 칸 상태 글자 없음"), "0|||1")
+NextScan := FS([], -1)
+NrEq("SC-8 읽기 실패 -> -1 (판정 불가 - 로그 없음) / 정상 0개 -> 0", ScTick() "|" (NextScan := FS([], 0), ScTick()), "-1|||0||")
+ScReset()
+cell3 := FE("통화중", 50020)
+NextScan := FS([FE("콜대기", 50000), cell3])
+ScTick(1), ScTick(1)
 NextScan := FS([FE("콜대기", 50000), FE("대기", 50020)])
-Loop 22
-    FlowScan.IsSoftphoneInCall(1)
-NrEq("NR-10 20번 견준 뒤 끝 줄 한 번 · 21번째부터는 좁힌 읽기만", FlowScan.softCmp.n "|" NrLog("UIA  통화확인 좁힌 읽기 견주기 20번 (처음 20번 두 조건으로 함께 읽음 - 그 뒤는 판정이 바뀐 틱·1분에 한 번): 같음 20 · 다름 0 · 좁힌 읽기 요소 평균 2 최대 2 · 읽기 실패 0번 (5개 밑이라 단추 확인 20번 · 그중 다시 셈 0번 · 웹 문서 0번 · 깨우기 0번) · 지금 조건 요소 평균 2") "|" NrCond
-    , "20|1|has(통화중,전화끊기,업무예약,대기,후처리)")
+NrEq("SC-9 소프트폰 창이 바뀜 -> 다시 찾음", ScTick(2) "|" NrScanN "|" FlowScan.softCellWin, "0|대기|대기|2|2")
+ScReset()
+FlowScan.DefineProp("SoftCellName", OrigCellName)
+; 0.13.0 (사용자 2026-11-10 '추천대로'·2026-11-11 '실측은 여기까지만 하고 진행'): 견주기·되돌리기(SoftNarrowCompare·PhoneNarrowCompare)를 뺌 -> 작업 밖에서도 틱마다 한 번만 읽음
+;  (예전 NR-7~NR-11·NR-13~NR-17 견주기·통화확인 판정 루프 시험은 뺌 - 통화확인은 위 SC 상태 칸 시험 / 원문은 백업 배포\백업\원본_v0.12.0_20261111)
+IsMacroRunning := false, LogLines := [], NrScanN := 0
+NrScanN := 0
+NextScan := FS([FE("인입번호 : 010-3333-4444", 50007)])
+Loop 12
+    p := FlowScan.ScanIncomingPhone(1)
+NrEq("NR-10 0.13.0 재확인번호도 작업 밖 12틱 -> 읽기 12번 (전체 읽기 ExtractCustomerInfo를 함께 하지 않음 - 결과에 full 칸 없음) · 로그 없음"
+    , NrScanN "|" NrCond "|" p.phone "|" p.HasOwnProp("full") "|" NrLog("좁힌 읽기"), "12|has(인입번호)|01033334444|0|0")
+; ---------- EC) 0.13.0 F1 고객정보 읽기 (사용자 2026-11-11 '좁혀 보기' · "F1에서 이름을 추출할 때 아래 위치에서 추출해야 돼" - 연락처 카드 '고객명' 칸만) ----------
 IsMacroRunning := true
-FlowScan.softCmp.n := 0
-NrQ := []
-FlowScan.IsSoftphoneInCall(1)
-NrEq("NR-11 작업 중에는 견주지 않음 (한 번만 읽음)", FlowScan.softCmp.n "|" NrCond, "0|has(통화중,전화끊기,업무예약,대기,후처리)")
-; 점검 g-1: 처음 20번 뒤에도 판정이 바뀐 틱·120번마다 견줌 (두 판 모두 - 실사용판은 로그 줄만 빠짐)
-IsMacroRunning := false, LogLines := []
-FlowScan.softCmp := NrCmpNew(), FlowScan.softCmp.n := 20, FlowScan.softCmp.calls := 50, FlowScan.softCmp.last := "0|대기", FlowScan.softNarrowOff := false
-NrQ := [FS([FE("콜대기", 50000), FE("대기", 50020)])]
-FlowScan.IsSoftphoneInCall(1)
-nr15a := FlowScan.softCmp.n
-NrQ := [FS([FE("콜대기", 50000), FE("통화중", 50020)]), FS([FE("콜대기", 50000), FE("통화중", 50020)])]
-r := FlowScan.IsSoftphoneInCall(1)
-NrEq("NR-15 20번 뒤: 판정이 그대로면 견주지 않음 · 판정이 바뀐 틱(대기 -> 통화중)은 견줌", nr15a "|" FlowScan.softCmp.n "|" r "|" FlowScan.softCmp.last, "20|21|1|1|")
-FlowScan.softCmp.calls := 118, NextScan := FS([FE("콜대기", 50000), FE("통화중", 50020)]), NrQ := []
-FlowScan.IsSoftphoneInCall(1), nr16a := FlowScan.softCmp.n
-FlowScan.IsSoftphoneInCall(1)
-NrEq("NR-16 판정이 그대로여도 좁힌 읽기 120번째에 한 번 견줌", nr16a "|" FlowScan.softCmp.n, "21|22")
-FlowScan.phoneCmp := NrCmpNew(), FlowScan.phoneCmp.n := 20, FlowScan.phoneCmp.calls := 3, FlowScan.phoneCmp.last := ""
-NrQ := [FS([FE("인입번호 : 010-3333-4444", 50007)]), FS([FE("인입번호 : 010-3333-4444", 50007)])]
-p := FlowScan.ScanIncomingPhone(1)
-nr17a := FlowScan.phoneCmp.n
-NextScan := FS([FE("인입번호 : 010-3333-4444", 50007)]), NrQ := []
-FlowScan.ScanIncomingPhone(1), nr17b := FlowScan.phoneCmp.n
-FlowScan.phoneCmp.calls := 9
-FlowScan.ScanIncomingPhone(1)
-NrEq("NR-17 재확인번호 20번 뒤: 번호가 바뀐 틱은 견줌 · 그대로면 안 견줌 · 10번째에 한 번 견줌", nr17a "|" nr17b "|" FlowScan.phoneCmp.n, "21|21|22")
-FlowScan.softCmp := NrCmpNew(), FlowScan.phoneCmp := NrCmpNew()
+NextScan := FS([])
+FlowScan.ExtractCustomerInfo(1)
+NrEq("EC-1 F1정보: 이름에 인입번호·ARS·고객명이 든 요소만 · 찬 화면 판정은 이름 있는 요소 (점검 nr-1)", NrCond "|" NrFill, "has(인입번호,ARS,고객명)|named")
+FlowScan.ScanContactCardPhone(1)
+NrEq("EC-2 연락처카드(Shift+F1 카드 모드): 지금 종류 AND 이름에 전화번호1·전화하려면 클릭 · 찬 화면 판정은 지금 종류", NrCond "|" NrFill, "and(ct(50005,50020,50026,50025),has(전화번호1,전화하려면 클릭))|ct(50005,50020,50026,50025)")
+UIAHelper.DefineProp("CondNameHas", { Call: (cls, words*) => 0 })
+FlowScan.ExtractCustomerInfo(1), ec3a := NrCond "|" NrFill
+FlowScan.ScanContactCardPhone(1), ec3b := NrCond "|" NrFill
+UIAHelper.DefineProp("CondNameHas", { Call: (cls, words*) => "has(" NrJoin(words) ")" })
+NrEq("EC-3 이름 일부 일치를 못 씀 -> 지금 조건 그대로 (c33 예외 - 찬 화면 판정 조건 없음)", ec3a "#" ec3b, "named|0#ct(50005,50020,50026,50025)|0")
+; 짝 고르기 (순수 - 실측 꼴: 제목 49,481 / 값 49,498 · 옆 칸 308 · 아래 줄 +43)
+pk1 := ContactCardNamePick({ x: 49, y: 481, h: 17 }, [{ x: 49, y: 498, name: "홍길동" }, { x: 308, y: 498, name: "옆 칸" }, { x: 49, y: 524, name: "아래 줄" }])
+pk2 := ContactCardNamePick({ x: 49, y: 481 }, [{ x: 308, y: 498, name: "옆 칸" }])
+pk3 := ContactCardNamePick({ x: 49, y: 481 }, [{ x: 49, y: 498, name: "홍길동" }, { x: 49, y: 498, name: "김철수" }])
+pk4 := ContactCardNamePick({ x: 49, y: 481 }, [{ x: 49, y: 498, name: "홍길동" }, { x: 49, y: 498, name: "홍길동" }])
+NrEq("EC-P 짝: 제목 아래 10~30px·x 10px 안만 (옆 칸·아래 줄 아님) / 값 없음 / 같은 거리 다른 글 둘 = 애매 / 같은 글 둘은 그 글"
+    , pk1.name "|" pk1.why "|" pk1.pairN "#" pk2.name "|" pk2.why "#" pk3.name "|" pk3.why "#" pk4.name "|" pk4.why
+    , "홍길동||1#|'고객명' 짝 값 없음#|'고객명' 짝이 여럿이라 애매#홍길동|")
+; 3차 점검 F4: 제목 높이 비율 (0.5h~2h 아래 · x 차 h 안) - 150%(h 26 · 아래 26px)·200%(h 34 · 아래 34px)도 / 다음 줄(2.5h)·옆 칸은 아님 / h가 없으면 17(100% 실측)
+p150 := ContactCardNamePick({ x: 74, y: 722, h: 26 }, [{ x: 74, y: 748, name: "홍길동" }, { x: 74, y: 787, name: "다음 줄" }, { x: 462, y: 748, name: "옆 칸" }])
+p200 := ContactCardNamePick({ x: 98, y: 962, h: 34 }, [{ x: 99, y: 996, name: "홍길동" }, { x: 98, y: 1048, name: "다음 줄" }, { x: 616, y: 996, name: "옆 칸" }])
+pNoH := ContactCardNamePick({ x: 49, y: 481 }, [{ x: 49, y: 498, name: "홍길동" }])
+pOld := (996 - 962 > 30)   ; (예전 고정 10~30px이면 200%에서 못 찾았음)
+NrEq("EC-P2 150%·200% 화면 배율도 제목 바로 아래 값 (다음 줄·옆 칸 아님) · h 없으면 17 · (대조) 200%는 예전 30px 한도 밖", p150.name "|" p150.pairN "#" p200.name "|" p200.pairN "#" pNoH.name "#" pOld, "홍길동|1#홍길동|1#홍길동#1")
+; 연락처 카드 '고객명' 칸 읽기 (CardNameOf - 부모 읽기·칸 안 읽기는 가짜: FE.par·FE.kids)
+OrigParent := UIAHelper.GetOwnPropDesc("Parent"), OrigCardTexts := FlowScan.GetOwnPropDesc("CardTexts")
+UIAHelper.DefineProp("Parent", { Call: (cls, el) => (IsObject(el) && el.HasOwnProp("par")) ? el.par : 0 })
+FlowScan.DefineProp("CardTexts", { Call: (cls, p) => p.HasOwnProp("kids") ? FS(p.kids) : 0 })
+CardT(valName := "홍길동", opt := "") {   ; 실측 꼴 카드 칸 -> 제목 요소 (opt: notCard 카드가 아님 / two 같은 자리 값 둘 / deep 감싸는 칸 하나 더 / noKids 칸 안을 못 읽음)
+    t := FE("고객명", 50020, 49, 481, 34, 17)
+    p := FE("", 50026, 49, 478, 244, 43, false, "slds-form-element slds-form-element_readonly")
+    g := FE("", 50026, 40, 300, 536, 394, false, (opt == "notCard") ? "slds-card other" : "slds-card cSC_ContactCard")
+    t.par := p
+    if (opt == "deep") {
+        w := FE("", 50026, 40, 300, 536, 394, false, "slds-grid")
+        p.par := w, w.par := g
+    } else
+        p.par := g
+    if (opt != "noKids") {
+        kids := [t]
+        if (valName != "")
+            kids.Push(FE(valName, 50020, 49, 498, 40, 20))
+        if (opt == "two")
+            kids.Push(FE("김철수", 50020, 49, 498, 40, 20))
+        p.kids := kids
+    }
+    return t
+}
+EcName(els*) {   ; 인입번호·ARS 구분 + els -> '이름|출처|까닭'
+    global NextScan
+    a := [FE("인입번호 : 010-1234-5678", 50007), FE("ARS 구분 : 렌탈", 50007)]
+    for e in els
+        a.Push(e)
+    NextScan := FS(a)
+    r := FlowScan.ExtractCustomerInfo(1)
+    return r.name "|" r.nameSrc "|" r.nameWhy
+}
+NrEq("EC-4 카드 '고객명' 칸 -> 제목 바로 아래 값 · 출처 '연락처 카드' (감싸는 칸이 하나 더 있어도)", EcName(CardT()) "#" EcName(CardT("홍길동", "deep")), "홍길동|연락처 카드|#홍길동|연락처 카드|")
+NrEq("EC-5 제목 없음 -> 빈칸 (인사말 '김지원 고객님'·선택된 탭 '콜센터-김춘우'·제목 '콜센터 | 박 |'은 더 읽지 않음 - 사용자 '연락처 카드만')"
+    , EcName(FE("김지원 고객님", 50020), FE("콜센터-김춘우", 50019), FE("콜센터 | 박 |", 50007)), "||'고객명' 칸 제목 없음")
+; 3차 점검 F1: 카드 밖 같은 글(표 머리글 등 - 부모가 연락처 카드 칸이 아님)은 세지 않음 -> 카드 안 제목 하나면 그 값
+hdr := FE("고객명", 50020, 300, 100, 40, 17), hdr.par := FE("", 50026, 290, 90, 120, 30, false, "slds-th__action")
+hdr2 := FE("고객명", 50020, 300, 140, 40, 17)   ; (부모를 못 읽는 제목)
+NextScan := FS([FE("인입번호 : 010-1234-5678", 50007), hdr, CardT(), hdr2])
+r6 := FlowScan.ExtractCustomerInfo(1)
+NrEq("EC-6a 카드 밖 '고객명'(표 머리글·부모 못 읽음)은 세지 않음 -> 카드 안 제목 하나의 값 · 제목 3개 · 값 1개", r6.name "|" r6.nameSrc "|" r6.titleN "|" r6.valN, "홍길동|연락처 카드|3|1")
+NextScan := FS([FE("인입번호 : 010-1234-5678", 50007), hdr])
+r6b := FlowScan.ExtractCustomerInfo(1)
+NrEq("EC-6b 카드 밖 제목뿐 -> 빈칸 · 까닭 '카드가 아님' · 제목 1개 · 값 0개", r6b.name "|" r6b.nameWhy "|" r6b.titleN "|" r6b.valN, "|'고객명' 칸이 연락처 카드가 아님|1|0")
+NrEq("EC-6 제목 둘 -> 빈칸 / 화면 밖·글자 요소가 아닌 '고객명'은 제목이 아님", EcName(CardT(), CardT()) "#" EcName(FE("고객명", 50020, 49, 481, 34, 17, true), FE("고객명", 50000)), "||'고객명' 칸 제목이 여럿#||'고객명' 칸 제목 없음")
+NrEq("EC-7 값 없음 / 같은 자리 값 둘(애매) / 카드가 아님 / 칸 안을 못 읽음 -> 빈칸"
+    , EcName(CardT("")) "#" EcName(CardT("홍길동", "two")) "#" EcName(CardT("홍길동", "notCard")) "#" EcName(CardT("홍길동", "noKids"))
+    , "||'고객명' 짝 값 없음#||'고객명' 짝이 여럿이라 애매#||'고객명' 칸이 연락처 카드가 아님#||'고객명' 칸을 읽지 못함")
+; 3차 점검 F5: wantName - 0 안 읽음 / 2 인입번호를 찾았을 때만 / G2: 맞는 요소 0개여도 읽기가 됐으면 ok
+NextScan := FS([FE("인입번호 : 010-1234-5678", 50007), CardT()])
+w0 := FlowScan.ExtractCustomerInfo(1, 0), w2 := FlowScan.ExtractCustomerInfo(1, 2)
+NextScan := FS([FE("ARS 구분 : 렌탈", 50007), CardT()])
+w2n := FlowScan.ExtractCustomerInfo(1, 2)
+NrEq("EC-10 wantName 0 -> 이름 안 읽음 (번호는 읽음) / 2 + 번호 있음 -> 읽음 / 2 + 번호 없음 -> 안 읽음", w0.phone "|" w0.name "|" w0.nameWhy "#" w2.name "#" w2n.name "|" w2n.nameWhy
+    , "01012345678||'고객명' 읽지 않음#홍길동#|'고객명' 읽지 않음")
+NextScan := FS([], 0), g0 := FlowScan.ExtractCustomerInfo(1)
+NextScan := FS([], -1), g1 := FlowScan.ExtractCustomerInfo(1)
+NrEq("EC-11 맞는 요소 0개(읽기는 됨) -> ok · 이름 까닭 '제목 없음' / 읽기 실패 -> ok 0", g0.ok "|" g0.nameWhy "#" g1.ok, "1|'고객명' 칸 제목 없음#0")
+NextScan := FS([FE("인입번호 : 010-1234-5678", 50007), FE("ARS 구분 : 렌탈", 50007), FE("ARS를 통해 이름 및 전화번호가 확인된 고객입니다.", 50020), FE("ARS 이름 일치여부(인입) : Y", 50007), CardT()])
+r := FlowScan.ExtractCustomerInfo(1)
+NrEq("EC-8 인입번호·ARS 구분·본인확인 문구·일치여부 Y·카드 이름 함께", r.phone "|" r.ars "|" r.verified "|" r.arsNameY "|" r.name, "01012345678|렌탈|1|1|홍길동")
 ; 재확인번호 (ScanIncomingPhone - ExtractCustomerInfo (1) 규칙 그대로: 첫 정규식 일치 · 화면 밖이면 다음)
 IsMacroRunning := true
 NextScan := FS([FE("인입번호 : 010-1111-2222", 50007, 0, 0, 10, 10, true), FE("ARS 인입번호 안내", 50020), FE(" 인입번호 : 010-3333-4444 ", 50007), FE("인입번호 : 010-5555-6666", 50007)])
 p := FlowScan.ScanIncomingPhone(1)
-NrEq("NR-12 재확인번호: 화면 밖 첫 일치는 건너뛰고 다음 일치 (정규식 안 맞는 이름도 건너뜀)", p.ok "|" p.phone "|" IsObject(p.full), "1|01033334444|0")
+NrEq("NR-12 재확인번호: 화면 밖 첫 일치는 건너뛰고 다음 일치 (정규식 안 맞는 이름도 건너뜀)", p.ok "|" p.phone "|" p.HasOwnProp("full"), "1|01033334444|0")
 NextScan := FS([], 0)
 p := FlowScan.ScanIncomingPhone(1)
 NextScan := FS([], -1)
 p2 := FlowScan.ScanIncomingPhone(1)
 NrEq("NR-12b 인입번호 요소 없음(정상 0개) -> ok·빈 번호 / 읽기 실패 -> ok 0·빈 번호", p.ok "|" p.phone "|" p2.ok "|" p2.phone, "1||0|")
-IsMacroRunning := false, LogLines := []
-FlowScan.phoneCmp := NrCmpNew(), FlowScan.phoneNarrowOff := false
-NrQ := [FS([FE("인입번호 : 010-3333-4444", 50007)]), FS([FE("인입번호 : 010-3333-4444", 50007), FE("홍길동 고객님", 50020)])]
-p := FlowScan.ScanIncomingPhone(1)
-NrEq("NR-13 재확인번호 견주기: 같음 -> 전체 읽기 결과를 full에 (호출부가 다시 읽지 않음) · 1번 셈", p.phone "|" (IsObject(p.full) ? p.full.phone "|" p.full.name : "없음") "|" FlowScan.phoneCmp.same "|" FlowScan.phoneNarrowOff
-    , "01033334444|01033334444|홍길동|1|0")
-NrQ := [FS([FE("인입번호 : 010-3333-4444", 50007)]), FS([FE("인입번호 : 010-7777-8888", 50007)])]
-p := FlowScan.ScanIncomingPhone(1)
-NrEq("NR-14 재확인번호 견주기: 다름 -> 전체 읽기 번호를 씀 · 끔 · 로그는 자리 수만 (번호 없음)", p.phone "|" FlowScan.phoneNarrowOff "|" NrLog("UIA  재확인번호 좁힌 읽기 번호가 지금 조건과 다름 (2번째 견주기 - 좁힘 11자리 / 지금 11자리) -> 이 실행 동안 지금 조건으로 읽음") "|" NrLog("3333") NrLog("7777")
-    , "01077778888|1|1|00")
-NrEq("NR-14b 끈 뒤 -> 0 (호출부가 지금처럼 전체 읽기)", FlowScan.ScanIncomingPhone(1), 0)
-FlowScan.phoneNarrowOff := false
 ; ---------- NQ) 0.12.0 점검 nr-3: 좁힌 조건으로 실제로 거른 화면의 결과 = 지금 조건으로 거른 화면의 결과 (조건 = 가짜 거르기 함수, 판정은 실제 FlowScan) ----------
 ;  - 화면은 단추가 있는 보통 화면 (빈 화면 판정은 위 T3-10) / 지금 조건 = 이름 일부 일치를 못 쓸 때 FlowScan이 쓰는 조건 그대로
 NqIn(a, v) {
@@ -1646,15 +1771,14 @@ UIAHelper.DefineProp("CondCT", { Call: NqCT })
 UIAHelper.DefineProp("CondAnd", { Call: NqAnd })
 UIAHelper.DefineProp("CondOr", { Call: NqOr })
 UIAHelper.DefineProp("CondNameNotEmpty", { Call: (cls) => (el) => (el.Name != "") })
-IsMacroRunning := true   ; (견주기 없이 한 번씩만 읽음)
-FlowScan.softNarrowOff := false, FlowScan.phoneNarrowOff := false
+IsMacroRunning := true   ; (한 번씩만 읽음 - 0.13.0부터 작업 밖도 같음)
 SoftBoth(extra) {
     global NqScreen
     NqScreen := [FE("상담사 김", 50020), FE("메뉴", 50000), FE("설정", 50000), FE("기록", 50000), FE("", 50000)]
     for el in extra
         NqScreen.Push(el)
-    NqOld(), r0 := FlowScan.IsSoftphoneInCall(1, &s0)
-    NqNew(), r1 := FlowScan.IsSoftphoneInCall(1, &s1)
+    NqOld(), FlowScan.softCell := 0, r0 := FlowScan.IsSoftphoneInCall(1, &s0)   ; (0.13.0: 기억한 상태 칸을 지우고 두 조건 모두 찾기부터)
+    NqNew(), FlowScan.softCell := 0, r1 := FlowScan.IsSoftphoneInCall(1, &s1)
     return (r0 == r1 && s0 == s1) ? "1" : "[" r0 "'" s0 "' / " r1 "'" s1 "']"
 }
 nb := Chr(0xA0)
@@ -1716,6 +1840,22 @@ nq4 := PhoneBoth([FE("인입번호 : 010-1111-2222", 50007, 0, 0, 10, 10, true),
     . PhoneBoth([FE("인입번호" nb ": 010-5555-6666" nb, 50007)])
     . PhoneBoth([FE("인입 번호 : 010-7777-8888", 50007), FE("인입번호 : ", 50007), FE("인입번호 안내", 50020)])
 NrEq("NQ-4 재확인번호 4가지 (화면 밖 첫 일치·번호 없음·NBSP·비슷한 글): 번호가 ExtractCustomerInfo와 같음", nq4, "1111")
+EcBoth(screen) {   ; 0.13.0 F1정보 좁힌 조건(인입번호·ARS·고객명)으로 거른 화면 = 지금 조건(이름 있는 요소)으로 거른 화면의 결과
+    global NqScreen
+    NqScreen := screen
+    NqOld(), e0 := FlowScan.ExtractCustomerInfo(1)
+    NqNew(), e1 := FlowScan.ExtractCustomerInfo(1)
+    S(e) => e.ok e.phone "|" e.ars "|" e.arsSeen "|" e.verified "|" e.arsNameY "|" e.name "|" e.nameSrc "|" e.nameWhy
+    return (S(e0) == S(e1)) ? "1" : "[" S(e0) " / " S(e1) "]"
+}
+cardV := CardT()
+nq5 := EcBoth([FE("김지원 고객님 안녕하세요", 50020), FE("인입번호 : 010-1111-2222", 50007, 0, 0, 10, 10, true), FE(" 인입번호 : 010-3333-4444 ", 50007), FE("ARS 구분 : 렌탈해지", 50007)
+        , FE("김지원 고객님 ARS를 통해 이름 및 전화번호가 확인된 고객입니다.", 50020), FE("ARS 이름 일치여부(인입) : Y", 50007), FE("콜센터-김지원", 50019), cardV, FE("홍길동", 50020, 49, 498, 40, 20), FE("메뉴", 50000)])
+    . EcBoth([FE("인입번호 : 010-5555-6666", 50007), FE("ARS 구분 : ", 50007), FE("ARS 이름 일치여부(인입) : ", 50007), FE("상담 메모", 50020)])
+    . EcBoth([FE("인입번호 : 010-7777-8888", 50007), FE("ARS 구분 : 해지", 50007, 0, 0, 10, 10, true), FE("ARS 구분 : 렌탈", 50007), FE("ARS를 통해 이름 및 전화번호가 확인된 고객이 아닌 경우", 50020), CardT("")])
+    . EcBoth([FE("고객명", 50020, 49, 481, 34, 17, true), FE("인입번호 : 010-9999-0000", 50007), CardT(), CardT()])
+NrEq("EC-9 F1정보 4가지 (화면 밖 번호·ARS·제목 무시 · 빈 ARS · 부정문 안내 · 인사말·탭 · 카드 값 없음 · 카드 둘): 좁힌 조건 결과 = 지금 조건 결과", nq5, "1111")
+UIAHelper.DefineProp("Parent", OrigParent), FlowScan.DefineProp("CardTexts", OrigCardTexts)   ; (EC 가짜 되돌림)
 UIAHelper.DefineProp("CondNameHas", { Call: (cls, words*) => 0 })
 IsMacroRunning := true
 UIAHelper.DefineProp("Scan", OrigScan)
