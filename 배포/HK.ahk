@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.13.0"
+global ScriptVersion        := "0.13.1"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -2021,6 +2021,7 @@ global CallWaitEscTick      := 0
 global CallWaitSoftMissing  := false
 global CallWaitSawWait      := false
 global CallWaitAfterCnt     := 0
+global CallWaitDial         := false
 global CallWaitSoftWarn     := { tick: 0, run: 0, seq: 0 }
 global SoftEndAlarmOn       := true
 global SoftEndSound         := "Speech Off.wav"
@@ -4445,17 +4446,22 @@ res := { r: 0, why: "", reservePressed: false, dial: false }
 sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "소프트폰")
 if !sc.ok {
 res.why := (sc.n == 0) ? "소프트폰에서 이름 있는 요소를 찾지 못함" : "소프트폰 화면을 읽지 못함"
+Log("F1   소프트폰 상태 '못 읽음' -> 멈춤")
 return this.Keep("SoftphoneReserveAndCallWait", res)
 }
-chk := 0, btn := 0, txtFound := false
+chk := 0, btn := 0, txtFound := false, seen := ""
 for el in sc {
 name := el.Name
+if (seen == "" && StrLen(name) <= 10 && el.CT == 50020 && !el.Off && this.SoftCellWord(w := this.SoftCellTrim(name)))
+seen := w
 if (InStr(name, "통화중") || InStr(name, "전화끊기")) {
 res.r := 2
+Log("F1   소프트폰 상태 '" ((seen != "") ? seen : "통화중") "' -> 업무예약·콜대기 안 누름 (고객정보 추출로)")
 return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 if (StrLen(name) <= 10 && el.CT == 50020 && this.SoftCellTrim(name) == "발신중" && !el.Off) {
 res.r := 2, res.dial := true
+Log("F1   소프트폰 상태 '발신중' -> 업무예약·콜대기 안 누름 (고객정보 추출로)")
 return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 if InStr(name, "업무예약") {
@@ -4471,7 +4477,10 @@ if (!chk && !txtFound && !btn) {
 res.why := "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
 return this.Keep("SoftphoneReserveAndCallWait", res)
 }
+Log("F1   소프트폰 상태 '" ((seen != "") ? seen : "그 밖") "' -> 업무예약·콜대기")
 plan := SoftReservePlan(chk ? true : false, txtFound, chk ? UIAHelper.GetToggleState(chk, true) : -1)
+if (plan == "press" && this.SoftCallingNow(softHwnd, "업무예약", res))
+return this.Keep("SoftphoneReserveAndCallWait", res)
 if (plan == "press") {
 how := UIAHelper.ClickElement(chk, 0, 0)
 res.reservePressed := (how != "")
@@ -4487,11 +4496,21 @@ if (plan != "pass") {
 res.why := plan
 return this.Keep("SoftphoneReserveAndCallWait", res)
 }
+if (btn && this.SoftCallingNow(softHwnd, "콜대기", res))
+return this.Keep("SoftphoneReserveAndCallWait", res)
 if (btn) {
 res.r := (UIAHelper.ClickElement(btn, 0, 0) != "") ? 1 : -1
 } else
 res.r := -1
 return this.Keep("SoftphoneReserveAndCallWait", res)
+}
+static SoftCallingNow(softHwnd, what, res) {
+cell := ""
+if (this.SoftStatusRead(softHwnd, &cell) != 1 || !(cell == "발신중" || cell == "통화중"))
+return false
+res.r := 2, res.dial := (cell == "발신중")
+Log("F1   소프트폰 상태가 " what " 누르기 직전 '" cell "' -> 누르지 않음 (고객정보 추출로" (res.reservePressed ? " - 업무예약은 누름)" : ")"))
+return true
 }
 static IsArsVerifiedText(txt) {
 if !(InStr(txt, "ARS") && InStr(txt, "확인된"))
@@ -9468,7 +9487,7 @@ StopMacro(sr.why, { step: "소프트폰 업무예약·콜대기"
 , todo: "소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1" })
 return
 }
-runResult := (sr.r == 2) ? ((sr.HasOwnProp("dial") && sr.dial) ? "넘김 - 발신중이라 고객정보 추출로" : "넘김 - 이미 통화중이라 고객정보 추출로")
+runResult := (sr.r == 2) ? ((sr.HasOwnProp("dial") && sr.dial) ? "넘김 - 발신중이라 연락처 카드 번호로 고객정보 추출" : "넘김 - 이미 통화중이라 고객정보 추출로")
 : (sr.r == -1) ? "완료(콜대기 단추 실행 못 함)" : "완료"
 } finally {
 EndMacro(runResult)
@@ -9476,6 +9495,9 @@ EndMacro(runResult)
 if (sr.r != 1)
 CallWaitBasePhone := ""
 if (sr.r == 2) {
+if (sr.HasOwnProp("dial") && sr.dial)
+ShiftF1Read()
+else
 ExtractCustomerInfo(false)
 return
 }
@@ -9582,19 +9604,19 @@ return FlowScan.IsSoftphoneInCall(softHwnd, &status, &cell)
 }
 StartSoftphoneCallWatcher(notice := "") {
 global IsWaitingCall, CallDeferNoticed, CallDeferPending
-global CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn
+global CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, CallWaitDial
 IsWaitingCall := true
 CallDeferNoticed := false, CallDeferPending := false
 CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
-CallWaitSawWait := false, CallWaitAfterCnt := 0
+CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitDial := false
 SetTimer(WatchSoftphoneCall, 500)
 Tip((notice != "") ? notice : CallWaitTipText(), 0, "wait")
 }
 StopSoftphoneCallWatcher() {
-global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn
+global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, CallWaitDial
 IsWaitingCall := false
 CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
-CallWaitSawWait := false, CallWaitAfterCnt := 0
+CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitDial := false
 TipBg.wait := ""
 }
 CallWaitCancelStep(sawWait, afterCnt, status) {
@@ -9660,7 +9682,7 @@ return (prevTick != 0 && nowTick >= prevTick && nowTick - prevTick <= windowMs)
 }
 WatchSoftphoneCall() {
 global IsWaitingCall, IsMacroRunning, IsConfirming, CallDeferNoticed, CallDeferPending
-global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq, SoftEndAlarmOn, SoftLastCell, SoftphoneChromeHwnd
+global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq, SoftEndAlarmOn, SoftLastCell, SoftphoneChromeHwnd, CallWaitDial
 static findTick := 0, noRegLogged := false
 if (IsMacroRunning)
 return
@@ -9713,6 +9735,8 @@ if (!IsWaitingCall)
 return
 busy := (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
 if (inCall == 1) {
+if (cell == "발신중")
+CallWaitDial := true
 if (busy) {
 if (!CallDeferPending)
 Log("F1   통화 연결 감지 - " (IsMacroRunning ? "다른 작업 진행 중" : "선택 팝업·확인창이 열려 있음") "이라 고객정보 기록을 미룸")
@@ -9723,7 +9747,12 @@ Tip("📞 [F1] 통화 연결 - 열린 창을 닫으면 기록", 4000)
 }
 return
 }
+dial := CallWaitDial
 StopSoftphoneCallWatcher()
+if (dial) {
+Log("F1   콜대기 중 발신중으로 잡힘 -> 연락처 카드 번호로 고객정보 추출")
+ShiftF1Read()
+} else
 ExtractCustomerInfo(true, true)
 return
 }

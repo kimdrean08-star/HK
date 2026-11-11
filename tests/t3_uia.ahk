@@ -112,9 +112,11 @@ FakeClick(cls, el, x, y, &why := "") {
     return r
 }
 ; 체크 상태: TogSeq 앞에서 하나씩 (마지막 값은 계속) / 누른 뒤에는 TogAfter
-global TogBefore := 0, TogAfter := 0
+global TogBefore := 0, TogAfter := 0, TogHook := 0   ; TogHook: 0.13.1 체크 상태를 읽을 때마다 부름 (누르기 직전 상태 칸이 바뀌는 흉내)
 FakeToggle(cls, el, live := false) {
-    global Clicks, TogBefore, TogAfter
+    global Clicks, TogBefore, TogAfter, TogHook
+    if IsObject(TogHook)
+        TogHook.Call()
     return Clicks.Length ? TogAfter : TogBefore
 }
 UIAHelper.DefineProp("ClickElement", { Call: FakeClick })
@@ -123,6 +125,7 @@ UIAHelper.DefineProp("GetToggleState", { Call: FakeToggle })
 Soft(els, before, after := 0, n := -2) {
     global NextScan, Clicks, TogBefore, TogAfter
     NextScan := FS(els, n), Clicks := [], TogBefore := before, TogAfter := after
+    FlowScan.softCell := 0, FlowScan.softCellWin := 0, FlowScan.softFindWhy := ""   ; (0.13.1: 누르기 직전 다시 읽기가 기억한 칸 없이 이 화면에서 찾게)
     t0 := A_TickCount
     r := FlowScan.SoftphoneReserveAndCallWait(123)
     r.ms := A_TickCount - t0
@@ -141,6 +144,36 @@ r1b := Soft([chk(), FE("발신중", 50020, 0, 0, 10, 10, true), btn()], 0, 1)
 r2b := Soft([chk(), FE("발신중", 50000), btn()], 0, 1)
 r3b := Soft([chk(), FE("발신중 안내", 50020), btn()], 0, 1)
 Check("T2-1c 화면 밖 발신중·글자 요소가 아닌 발신중·'발신중 안내'(다른 글)는 넘기지 않음 -> 업무예약·콜대기 r1", r1b.r == 1 && r2b.r == 1 && r3b.r == 1 && !r1b.dial, r1b.r "/" r2b.r "/" r3b.r)
+; 0.13.1 (업무 PC 0.13.0 로그 2026-11-11 16:01:19 - 사용자 '발신중에 f1 눌렀을 때 진행이 안 됨'): 판정 로그 + 누르기 직전 상태 칸 다시 읽기
+LogLines := []
+Soft([chk(), FE("후처리", 50020), btn()], 0, 1), Soft([chk(), btn()], 0, 1), Soft([chk(), FE("통화중", 50020), btn()], 0), Soft([chk(), FE("발신중", 50020), btn()], 0)
+Check("T2-1d 판정 로그 (본 상태 낱말 - 고정 낱말만): 후처리 -> 업무예약·콜대기 / 상태 칸 없음 '그 밖' / 통화중·발신중 -> 안 누름"
+    , NrLog("F1   소프트폰 상태 '후처리' -> 업무예약·콜대기") && NrLog("F1   소프트폰 상태 '그 밖' -> 업무예약·콜대기")
+    && NrLog("F1   소프트폰 상태 '통화중' -> 업무예약·콜대기 안 누름 (고객정보 추출로)") && NrLog("F1   소프트폰 상태 '발신중' -> 업무예약·콜대기 안 누름 (고객정보 추출로)"))
+stc := FE("대기", 50020)
+SetDial() {
+    global stc
+    stc.Name := "발신중"
+}
+TogHook := SetDial, LogLines := []
+r := Soft([chk(), stc, btn()], 0, 1)
+TogHook := 0
+Check("T2-1e 업무예약 누르기 직전 상태 칸이 '발신중'으로 바뀜 -> 아무것도 안 누름 · r 2·dial · 로그", r.r == 2 && r.dial && Clicks.Length == 0 && !r.reservePressed
+    && NrLog("F1   소프트폰 상태 '대기' -> 업무예약·콜대기") && NrLog("F1   소프트폰 상태가 업무예약 누르기 직전 '발신중' -> 누르지 않음 (고객정보 추출로)"), r.r " / 누름 " Clicks.Length)
+stc := FE("대기", 50020)
+SetCallAfterPress() {
+    global stc, Clicks
+    if (Clicks.Length)
+        stc.Name := "통화중"
+}
+TogHook := SetCallAfterPress, LogLines := []
+r := Soft([chk(), stc, btn()], 0, 1)
+TogHook := 0
+Check("T2-1f 업무예약을 누른 뒤 콜대기 누르기 직전 '통화중' -> 콜대기 안 누름 · r 2 (dial 아님) · reservePressed 그대로 · 로그"
+    , r.r == 2 && !r.dial && Clicks.Length == 1 && Clicks[1] == "업무예약" && r.reservePressed
+    && NrLog("F1   소프트폰 상태가 콜대기 누르기 직전 '통화중' -> 누르지 않음 (고객정보 추출로 - 업무예약은 누름)"), r.r " / 누름 " Clicks.Length)
+r := Soft([chk(), FE("대기", 50020), btn()], 0, 1)
+Check("T2-1g (대조) 누르기 직전에도 '대기' -> 지금처럼 업무예약·콜대기 r1", r.r == 1 && Clicks.Length == 2, r.r " / 누름 " Clicks.Length)
 r := Soft([], 0, 0, 0)
 Check("T2-2a 요소 0개 r0", r.r == 0 && InStr(r.why, "찾지 못함") && Clicks.Length == 0, r.why)
 r := Soft([], 0, 0, -1)
@@ -165,7 +198,7 @@ Check("T2-6 0 -> 누름 1번 -> 켜짐 r1", r.r == 1 && r.reservePressed && Clic
 LogLines := []
 r := Soft([chk(), btn()], 0, 0)
 Check("T2-7 계속 0 -> 약 1.5초 뒤 r0·reservePressed", r.r == 0 && r.reservePressed && Clicks.Length == 1 && r.ms >= 1400 && r.ms < 2500 && InStr(r.why, "확인 안 됨"), r.ms "ms / " r.why)
-Check("T2-7 로그 'SOFT 업무예약 체크 누름 (Invoke)'", LogLines.Length >= 1 && InStr(LogLines[1], "SOFT 업무예약 체크 누름 (Invoke)"), LogLines.Length ? LogLines[1] : "")
+Check("T2-7 로그 'SOFT 업무예약 체크 누름 (Invoke)' (0.13.1: 앞에 F1 판정 줄이 있어 첫 줄이 아님)", NrLog("SOFT 업무예약 체크 누름 (Invoke)") >= 1, LogLines.Length ? LogLines[1] : "")
 ClickRet["업무예약"] := ""
 r := Soft([chk(), btn()], 0, 1)
 Check("T2-8 누르기 실패 r0, reservePressed 거짓", r.r == 0 && !r.reservePressed && InStr(r.why, "누를 동작") && Clicks.Length == 1, r.why)

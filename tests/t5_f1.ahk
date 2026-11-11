@@ -161,8 +161,8 @@ KeyQueueCancel(why, showTip := true) {
     return false
 }
 StopSoftphoneCallWatcher() {
-    global IsWaitingCall
-    IsWaitingCall := false
+    global IsWaitingCall, CallWaitDial
+    IsWaitingCall := false, CallWaitDial := false   ; (0.13.1: 실제처럼 '발신중으로 잡힘' 표시도 비움)
 }
 StartSoftphoneCallWatcher(notice := "") {
     global WatcherNotice, IsWaitingCall
@@ -557,14 +557,23 @@ ProcessFirstChromeData()
 Check("정상 -> 감시 시작, 안내 앞말 없음", WatcherNotice, "")
 StopSoftphoneCallWatcher()
 ; 0.13.0 (사용자 2026-11-11 "발신 중이랑 통화 중일 때만 그 부분을 스킵하고 CSMS부터 확인"): 발신중도 r 2 (FlowScan이 dial 참 - 실제 판정은 t3 T2-1b)
+; 0.13.1 (사용자 2026-11-11 발신중에 F1 = "연락처 카드 번호 (Shift+F1처럼)"): 발신중이면 Shift+F1 길 (지금 화면 연락처 카드 '전화번호1' 번호 / CSMS 화면이 앞이면 화면 결과만)
 Reset([Info("01012345678", "가")])
-FakeScan.soft := { r: 2, why: "", reservePressed: false, dial: true }
+FakeTitle := "상담 - Salesforce", FakeScan.soft := { r: 2, why: "", reservePressed: false, dial: true }
 ProcessFirstChromeData()
-Check("0.13.0 발신중(r 2·dial) -> 콜대기 안 걸고 고객정보 읽기로 · 결과 '넘김 - 발신중이라 고객정보 추출로'", (Runs.Length ? Runs[1] : "") "|" IsWaitingCall, "넘김 - 발신중이라 고객정보 추출로|0")
+Check("0.13.1 발신중(r 2·dial) -> 결과 '넘김 - 발신중이라 연락처 카드 번호로 고객정보 추출' · Shift+F1 길(카드 '전화번호1' 번호로 HUD·조회) · 콜대기 안 검"
+    , (Runs.Length ? Runs[1] : "") "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 연락처 카드 '전화번호1' 번호로 HUD·조회") "|" IsWaitingCall, "넘김 - 발신중이라 연락처 카드 번호로 고객정보 추출|01055556666|1|0")
 Reset([Info("01012345678", "가")])
-FakeScan.soft := { r: 2, why: "", reservePressed: false }
+FakeTitle := "CSMS - 고객 통합 관리", FakeScan.soft := { r: 2, why: "", reservePressed: false, dial: true }
+FakeScan.csms := CsmsBox("계약자연락처", "01098765432"), InputVal := "01098765432"   ; (CSMS 화면 흉내 - 18절과 같음)
 ProcessFirstChromeData()
-Check("  (대조) 통화중(r 2·dial 없음) -> '넘김 - 이미 통화중이라 고객정보 추출로'", Runs.Length ? Runs[1] : "", "넘김 - 이미 통화중이라 고객정보 추출로")
+FakeScan.csms := 0
+Check("  발신중 + CSMS 화면이 앞 -> Shift+F1처럼 화면의 CSMS 결과만 읽음 (인입번호·카드 읽기 없음)", LogHas("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)") "|" FakeScan.i, "1|0")
+Reset([Info("01012345678", "가")])
+FakeTitle := "상담 - Salesforce", FakeScan.soft := { r: 2, why: "", reservePressed: false }
+ProcessFirstChromeData()
+Check("  (대조) 통화중(r 2·dial 없음) -> '넘김 - 이미 통화중이라 고객정보 추출로' · 인입번호 길 (카드 번호 아님)", (Runs.Length ? Runs[1] : "") "|" CurrentPhoneNumber "|" LogHas("연락처 카드 '전화번호1' 번호로"), "넘김 - 이미 통화중이라 고객정보 추출로|01012345678|0")
+FakeTitle := "CSMS - 콜센터"   ; (이 절은 예전처럼 CSMS 제목)
 StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
 
 Out("6) CallWaitEsc (Q1 답 나)")
@@ -851,8 +860,39 @@ Check("고른 소리 이름 ([옵션] 통화끝소리 - Windows\Media에서 찾�
 Check("통화 끝 판정 (순수)", SoftEndAlarmDue("통화중", "후처리") "|" SoftEndAlarmDue("발신중", "후처리") "|" SoftEndAlarmDue("대기", "후처리") "|" SoftEndAlarmDue("", "후처리") "|" SoftEndAlarmDue("통화중", "대기"), "1|0|0|0|0")
 Reset([Info("01011112222", "가", "렌탈")])
 IsWaitingCall := true, IsMacroRunning := false, CallWaitSawWait := true, CallWaitAfterCnt := 0, CallDeferPending := false, PopupManager.Busy := false, PopupManager.IsOpen := false, SoftHwndRet := 7, InCallN := 0
+FakeTitle := "상담 - Salesforce", CallWaitDial := false
 SwTicks(["대기", "발신중"])
-Check("콜대기 중 '발신중' -> 통화로 보고 고객정보 기록 (사용자 '발신중 = 바로 통화로 봄' - 감시 끝·작업 1번)", IsWaitingCall "|" (Runs.Length + Stops.Length) "|" InCallN, "0|1|2")
+Check("콜대기 중 '발신중' -> 통화로 보고 기록 (사용자 '발신중 = 바로 통화로 봄' - 감시 끝·작업 1번) · 0.13.1 Shift+F1 길 (카드 번호 - 사용자 '연락처 카드 번호 (Shift+F1처럼)') · 로그"
+    , IsWaitingCall "|" (Runs.Length + Stops.Length) "|" InCallN "|" CurrentPhoneNumber "|" LogHas("F1   콜대기 중 발신중으로 잡힘 -> 연락처 카드 번호로 고객정보 추출") "|" LogHas("F1   Shift+F1 -> 연락처 카드 '전화번호1' 번호로 HUD·조회"), "0|1|2|01055556666|1|1")
+StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
+; 0.13.1 대조·미룸·CSMS 화면 (같은 고객에게 다시 건 경우 - 업무 PC 0.13.0 로그 16:01:20 꼴: 화면 인입번호 = 직전 고객 번호)
+CallSetup(busy := false) {
+    global
+    Reset([Info("01099990000", "가", "렌탈")])
+    LastRecordedPhone := "01099990000", FakeTitle := "상담 - Salesforce"
+    IsWaitingCall := true, IsMacroRunning := false, CallWaitSawWait := true, CallWaitAfterCnt := 0, CallDeferPending := false, CallDeferNoticed := false
+    PopupManager.Busy := busy, PopupManager.IsOpen := false, SoftHwndRet := 7, CallWaitDial := false, InCallN := 0
+}
+CallSetup()
+SwTicks(["통화중"])
+Check("  (대조) 통화중으로 잡힘 -> 지금 그대로 인바운드 자동 기록 (직전 고객 번호 -> 백그라운드 재확인) · 카드 길 아님"
+    , StaleRecheck.active "|" (Runs.Length ? Runs[Runs.Length] : "") "|" LogHas("발신중으로 잡힘") "|" LogHas("연락처 카드 '전화번호1' 번호로"), "1|넘김 - 백그라운드 재확인(화면이 아직 직전 고객 번호)|0|0")
+StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
+CallSetup(true)
+SwTicks(["발신중"])
+d7 := CallDeferPending "|" IsWaitingCall
+PopupManager.Busy := false
+SwTicks(["통화중"])
+Check("  미룸(열린 창) 중 발신중으로 잡힘 -> 창이 닫힌 뒤 '통화중'이 됐어도 카드 길로 기록 (미룸은 그대로) · 재확인 없음"
+    , d7 "|" CurrentPhoneNumber "|" StaleRecheck.active "|" IsWaitingCall, "1|1|01055556666|0|0")
+StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
+CallSetup()
+FakeTitle := "CSMS - 고객 통합 관리", FakeScan.csms := CsmsBox("계약자연락처", "01098765432"), InputVal := "01098765432"
+SwTicks(["발신중"])
+FakeScan.csms := 0
+Check("  발신중으로 잡힘 + CSMS 화면이 앞 -> Shift+F1처럼 화면의 CSMS 결과만 읽음 · 감시 끝 (다시 잡지 않음)"
+    , LogHas("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)") "|" IsWaitingCall "|" FakeScan.i, "1|0|0")
+CallWaitDial := false, CallDeferPending := false, PopupManager.Busy := false, FakeTitle := "CSMS - 콜센터"   ; (앞 절들의 제목으로 되돌림 - 뒤 시험이 CSMS 제목에서 시작)
 StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
 SwReset()
 SetTimer(WatchSoftphoneCall, 0)

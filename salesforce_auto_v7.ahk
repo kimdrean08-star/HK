@@ -152,10 +152,16 @@ OnError(HandleGlobalError)
 ;      그 아래 값 (FlowScan.CardParentOf·CardNameIn·ContactCardNamePick) / 못 읽으면 이름 빈칸 + 완료 안내 ⚠️ ' · 이름 못 읽음' / 인사말·탭에서는 더 읽지 않음
 ;    · F1 상담 화면 읽기 좁히기 (사용자 '좁혀 보기' - 업무 PC 0.12.0 오후 읽기 2.2~2.4초): ExtractCustomerInfo는 이름에 인입번호·ARS·고객명이 든 요소만,
 ;      ScanContactCardPhone은 '전화번호1'·'전화하려면 클릭'이 든 요소만 (이름 일부 일치를 못 쓰면 지금 조건)
+;  - 0.13.1 (사용자 2026-11-11 '발신중에 f1 눌렀을 때 진행이 안 됨' - 업무 PC 0.13.0 로그 16:01:19~16:01:24: F1이 업무예약·콜대기를 누른 뒤 감시가 '발신중'을 잡아
+;    인바운드 자동 기록 -> 같은 고객 재발신이라 직전 고객 번호로 보고 백그라운드 재확인, CSMS 조회 안 됨):
+;    · F1이 업무예약 체크 칸·콜대기 단추를 누르기 직전마다 상태 칸을 다시 읽어 '발신중'·'통화중'이면 누르지 않고 고객정보 읽기로 (FlowScan.SoftCallingNow)
+;    · F1 판정 로그 'F1   소프트폰 상태 '…' -> …' (판정에 쓴 상태 낱말 - 고정 낱말만)
+;    · 발신중이면 Shift+F1 길 (사용자 2026-11-11 발신중에 F1 = "연락처 카드 번호 (Shift+F1처럼)"): F1이 발신중으로 넘길 때와 콜대기 감시가 발신중으로 잡았을 때 모두
+;      지금 화면 연락처 카드 '전화번호1' 번호로 HUD·CSMS (ShiftF1Read - CallWaitDial) / 통화중은 지금 그대로 인입번호 길
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.13.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.13.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -3050,6 +3056,9 @@ global CallWaitEscTick      := 0
 global CallWaitSoftMissing  := false
 global CallWaitSawWait      := false
 global CallWaitAfterCnt     := 0
+; [콜대기 중 발신중으로 잡힌 통화] 0.13.1 (사용자 2026-11-11 발신중에 F1 = "연락처 카드 번호 (Shift+F1처럼)"): 이번 콜대기에서 통화를 잡은 틱의 상태 칸이 '발신중'이었는지
+;  - 참이면 기록할 때 인바운드 자동 기록(인입번호·직전 고객 확인·백그라운드 재확인) 대신 Shift+F1 길 (WatchSoftphoneCall) / 감시 시작·끝에서 거짓으로
+global CallWaitDial         := false
 ; [못 찾음 경고가 아직 떠 있는지] 2차 점검 R3·G2 (2026-10-24) - 소프트폰 창을 다시 찾았을 때 콜대기 안내로 되돌릴지 판단 (v6 LastTip 비교 대신)
 ;  - tick: 못 찾음 경고(4초 툴팁)를 띄운 시각 (0 = 되돌릴 기록 없음 - 감시 시작·끝·Esc 안내·되돌림 판단 뒤 비움) / run: 그때의 MacroStartTick (그 뒤 다른 작업이 시작됐는지 비교)
 ;  - seq: 경고를 띄운 직후의 TipSeq ([파트 0] Tip 순번 - 3차 점검 T1 - 그 뒤 다른 Tip이 떴는지 비교, 4초 시간 비교 대신)
@@ -6735,17 +6744,24 @@ class FlowScan {
         sc := UIAHelper.Scan(softHwnd, UIAHelper.CondNameNotEmpty(), "소프트폰")
         if !sc.ok {
             res.why := (sc.n == 0) ? "소프트폰에서 이름 있는 요소를 찾지 못함" : "소프트폰 화면을 읽지 못함"
+            Log("F1   소프트폰 상태 '못 읽음' -> 멈춤")   ; 0.13.1 판정 로그 (고정 낱말만)
             return this.Keep("SoftphoneReserveAndCallWait", res)
         }
-        chk := 0, btn := 0, txtFound := false
+        ; 0.13.1 (업무 PC 0.13.0 로그 2026-11-11 16:01:19 - 사용자 '발신중에 f1 눌렀을 때 진행이 안 됨'): 판정에 쓴 상태 칸 낱말을 로그 한 줄로 남김
+        ;  - 같은 읽기의 화면 안 글자 요소(50020) 가운데 다듬은 이름이 '대기'·'통화중'·'후처리'·'발신중'인 첫 것 / 없으면 '그 밖' (고정 낱말만 - 고객 정보 없음)
+        chk := 0, btn := 0, txtFound := false, seen := ""
         for el in sc {
             name := el.Name
+            if (seen == "" && StrLen(name) <= 10 && el.CT == 50020 && !el.Off && this.SoftCellWord(w := this.SoftCellTrim(name)))
+                seen := w
             if (InStr(name, "통화중") || InStr(name, "전화끊기")) {
                 res.r := 2                                       ; 통화중 -> 아무것도 누르지 않음 (c48 안전장치)
+                Log("F1   소프트폰 상태 '" ((seen != "") ? seen : "통화중") "' -> 업무예약·콜대기 안 누름 (고객정보 추출로)")
                 return this.Keep("SoftphoneReserveAndCallWait", res)
             }
             if (StrLen(name) <= 10 && el.CT == 50020 && this.SoftCellTrim(name) == "발신중" && !el.Off) {
                 res.r := 2, res.dial := true                     ; 0.13.0 발신중 -> 통화중처럼 아무것도 누르지 않고 고객정보 읽기로 (사용자 2026-11-11)
+                Log("F1   소프트폰 상태 '발신중' -> 업무예약·콜대기 안 누름 (고객정보 추출로)")
                 return this.Keep("SoftphoneReserveAndCallWait", res)
             }
             if InStr(name, "업무예약") {
@@ -6761,8 +6777,11 @@ class FlowScan {
             res.why := "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
             return this.Keep("SoftphoneReserveAndCallWait", res)
         }
+        Log("F1   소프트폰 상태 '" ((seen != "") ? seen : "그 밖") "' -> 업무예약·콜대기")   ; 0.13.1 판정 로그
         ; (1) 업무예약: 켜져 있으면 그대로 / 꺼져 있으면 1번 누르고 1.5초 안에 켜졌는지 확인 / 그 밖은 멈춤 (SoftReservePlan)
         plan := SoftReservePlan(chk ? true : false, txtFound, chk ? UIAHelper.GetToggleState(chk, true) : -1)
+        if (plan == "press" && this.SoftCallingNow(softHwnd, "업무예약", res))   ; 0.13.1: 누르기 직전 상태 칸 다시 - 발신중·통화중이면 누르지 않고 넘김
+            return this.Keep("SoftphoneReserveAndCallWait", res)
         if (plan == "press") {
             how := UIAHelper.ClickElement(chk, 0, 0)   ; (7.0.3 정리: 체크 칸·단추는 그 요소에 바로 누르는 종류라 점·이유 값을 쓰지 않음 - 영역 읽기 뺌)
             res.reservePressed := (how != "")
@@ -6779,11 +6798,26 @@ class FlowScan {
             return this.Keep("SoftphoneReserveAndCallWait", res)
         }
         ; (2) 콜대기 단추 (누른 뒤 대기 없음 - 이후는 0.5초 주기 감시뿐 - 0.12.0, 예전 0.2초)
+        if (btn && this.SoftCallingNow(softHwnd, "콜대기", res))   ; 0.13.1: 누르기 직전 상태 칸 다시 (업무예약을 눌렀으면 reservePressed는 그대로)
+            return this.Keep("SoftphoneReserveAndCallWait", res)
         if (btn) {
             res.r := (UIAHelper.ClickElement(btn, 0, 0) != "") ? 1 : -1
         } else
             res.r := -1
         return this.Keep("SoftphoneReserveAndCallWait", res)   ; chk·btn·sc는 함수가 끝나며 저절로 놓임
+    }
+    ; [누르기 직전 상태 칸 다시] 0.13.1 (업무 PC 0.13.0 로그 2026-11-11 16:01:19 - 사용자 '발신중에 f1 눌렀을 때 진행이 안 됨'):
+    ;  F1 읽기 때는 상태 칸이 아직 '발신중'이 아니었는데(전화걸기 직후 소프트폰·크롬 접근성이 늦게 바뀜 - 짐작) 업무예약·콜대기를 눌러 버림
+    ;  -> 업무예약 체크 칸·콜대기 단추를 누르기 직전마다 상태 칸을 한 번 더 읽음 (SoftStatusRead - 기억한 칸이면 이름 하나, 없으면 좁힌 찾기)
+    ;  - '발신중'·'통화중'이면 누르지 않고 r 2 (발신중이면 dial - 사용자 "발신 중이랑 통화 중일 때만 그 부분을 스킵하고 CSMS부터 확인") + 로그 한 줄 -> true
+    ;  - 못 읽음·그 밖의 낱말이면 false (지금처럼 누름)
+    static SoftCallingNow(softHwnd, what, res) {
+        cell := ""
+        if (this.SoftStatusRead(softHwnd, &cell) != 1 || !(cell == "발신중" || cell == "통화중"))
+            return false
+        res.r := 2, res.dial := (cell == "발신중")
+        Log("F1   소프트폰 상태가 " what " 누르기 직전 '" cell "' -> 누르지 않음 (고객정보 추출로" (res.reservePressed ? " - 업무예약은 누름)" : ")"))
+        return true
     }
 
     ; ARS 본인확인 안내 문구인지 ("ARS를 통해 이름 및 전화번호가 확인된 고객입니다.")
@@ -13526,7 +13560,7 @@ ProcessFirstChromeData() {
             return
         }
         ; [실행 결과] 2 = 이미 통화중 -> 고객정보 추출(따로 기록되는 'F1 고객정보 추출' 실행)로 넘김 / -1 = 콜대기 단추 실행 못 함은 감시는 시작하므로 '완료(…)'
-        runResult := (sr.r == 2) ? ((sr.HasOwnProp("dial") && sr.dial) ? "넘김 - 발신중이라 고객정보 추출로" : "넘김 - 이미 통화중이라 고객정보 추출로")   ; (0.13.0 발신중)
+        runResult := (sr.r == 2) ? ((sr.HasOwnProp("dial") && sr.dial) ? "넘김 - 발신중이라 연락처 카드 번호로 고객정보 추출" : "넘김 - 이미 통화중이라 고객정보 추출로")   ; (0.13.0 발신중)
                    : (sr.r == -1) ? "완료(콜대기 단추 실행 못 함)" : "완료"
     } finally {
         EndMacro(runResult)   ; 멈춤 도우미가 이미 끝냈으면 아무것도 안 함
@@ -13536,7 +13570,12 @@ ProcessFirstChromeData() {
     if (sr.r != 1)
         CallWaitBasePhone := ""
     if (sr.r == 2) {
-        ExtractCustomerInfo(false)
+        ; 0.13.1 (사용자 2026-11-11 발신중에 F1 = "연락처 카드 번호 (Shift+F1처럼)"): 발신중(dial)이면 Shift+F1과 같은 길 - 지금 화면 연락처 카드 '전화번호1' 번호로
+        ;  HUD·CSMS (CSMS 화면이 앞이면 화면 결과만 - ShiftF1Read 그대로) / 통화중이면 지금 그대로 인입번호 길
+        if (sr.HasOwnProp("dial") && sr.dial)
+            ShiftF1Read()
+        else
+            ExtractCustomerInfo(false)
         return
     }
     ; 통화 연결 UIA 감시 시작 (-1: 콜대기 단추를 실행하지 못했어도 감시는 함 - 이미 콜대기 중일 수 있음, 결정표에 없어 v6 그대로)
@@ -13712,24 +13751,24 @@ IsSoftphoneInCall(softHwnd, &status := "", &cell := "") {
 ; ==========================================================
 StartSoftphoneCallWatcher(notice := "") {
     global IsWaitingCall, CallDeferNoticed, CallDeferPending
-    global CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn
+    global CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, CallWaitDial
     IsWaitingCall := true
     CallDeferNoticed := false, CallDeferPending := false
     ; 이번 콜대기 시작 전에 누른 Esc가 두 번째 Esc로 세어지지 않도록 / 소프트폰 못 찾음 상태도 새로 시작 (개선사항 2-2)
     CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
     ; 소프트폰에서 직접 대기 취소 감지도 새로 시작 ('대기'를 이번 콜대기에서 다시 봐야 취소를 셈)
-    CallWaitSawWait := false, CallWaitAfterCnt := 0
+    CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitDial := false   ; (0.13.1 CallWaitDial)
     SetTimer(WatchSoftphoneCall, 500)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로"): 늘 0.5초 (c83 - 0.11.0까지 늘 0.2초 / 통화 연결을 알아채는 데 최대 0.3초 더 걸림) - 0.13.0: 늘 도는 타이머를 다시 맞춤 (콜대기 첫 틱이 0.5초 뒤)
     Tip((notice != "") ? notice : CallWaitTipText(), 0, "wait")   ; 0.6.0 T1: 콜대기 바탕 안내 (짧은 툴팁이 끝나면 되살아남)
 }
 
 StopSoftphoneCallWatcher() {
-    global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn
+    global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, CallWaitDial
     ; (0.13.0: 타이머는 끄지 않음 - 소프트폰 상태 감시는 HK가 켜진 동안 늘 돎, 콜대기 표시만 끔)
     IsWaitingCall := false
     ; 감시가 끝나면 Esc 1번 기억·소프트폰 못 찾음 상태·직접 대기 취소 감지도 비움 (다음 콜대기에 남지 않도록)
     CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
-    CallWaitSawWait := false, CallWaitAfterCnt := 0
+    CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitDial := false   ; (0.13.1 CallWaitDial)
     TipBg.wait := ""   ; 0.6.0 UI/UX T1: 콜대기 바탕 안내를 비움 (뒤 짧은 툴팁이 끝나도 되살리지 않음)
 }
 
@@ -13841,7 +13880,7 @@ IsEscDoublePress(prevTick, nowTick, windowMs := 500) {
 ;  - 콜대기 중: 창 찾기·못 찾음 경고·통화 연결 기록·미룸·대기 취소는 예전 그대로 (찾기도 틱마다)
 WatchSoftphoneCall() {
     global IsWaitingCall, IsMacroRunning, IsConfirming, CallDeferNoticed, CallDeferPending
-    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq, SoftEndAlarmOn, SoftLastCell, SoftphoneChromeHwnd
+    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq, SoftEndAlarmOn, SoftLastCell, SoftphoneChromeHwnd, CallWaitDial
     static findTick := 0, noRegLogged := false   ; noRegLogged: 3차 점검 R2 (아래 '등록돼 있지 않아' 줄 - 실행마다 한 번)
     ; 다른 자동화 진행 중이면 다음 주기에 재확인
     ;  - (0.6.0 사용자 선택 H1-3: F2 계약번호 확인창 동안 통화 연결을 따로 기억하던 타이머 ConfirmCallScanTick을 뺌 - F2가 끝난 뒤 아직 통화중이면 아래에서 기록,
@@ -13916,6 +13955,8 @@ WatchSoftphoneCall() {
     ;  -> 고객정보 추출(창 활성화·탭 이동·CSMS 입력 - 7.7.x까지는 메모장 기록도)과 그 작업이 겹쳐 클립보드·기록·입력 창이 꼬이던 문제 방지
     busy := (IsMacroRunning || IsConfirming || PopupManager.IsOpen || PopupManager.Busy)
     if (inCall == 1) {
+        if (cell == "발신중")   ; 0.13.1: 바깥으로 건 전화 (콜대기로 받은 전화가 아님) - 미뤘다가 기록할 때 '통화중'이 됐어도 이 콜대기에서는 그대로
+            CallWaitDial := true
         ; [기록을 미룸] c96 두기 - 감시를 계속하다가 위 상태가 끝나면 다음 주기에 바로 기록 / 이번 콜대기에서 화면 안내는 1회만 (매크로 진행 중에는 그 작업 안내를 가리지 않도록 로그만)
         if (busy) {
             if (!CallDeferPending)
@@ -13927,8 +13968,19 @@ WatchSoftphoneCall() {
             }
             return
         }
+        ; [발신중으로 잡힌 통화는 Shift+F1 길] 0.13.1 (사용자 2026-11-11 발신 방법 = "둘 다"(소프트폰에 번호를 넣어 걸 때도, 연락처 카드 번호를 눌러 걸 때도)
+        ;   · 발신중에 F1 = "연락처 카드 번호 (Shift+F1처럼)") - 업무 PC 0.13.0 로그 16:01:20: 감시가 '발신중'을 잡아 인바운드 자동 기록으로 가
+        ;   같은 고객 재발신이라 직전 고객 번호로 보고 백그라운드 재확인, CSMS 조회 안 됨
+        ;  - 이 콜대기에서 '발신중'으로 잡혔으면(CallWaitDial) 감시를 끝내고 ShiftF1Read (지금 화면 연락처 카드 '전화번호1' 번호로 HUD·CSMS - CSMS 화면이 앞이면 화면 결과만)
+        ;    / '통화중'으로 잡히면 지금 그대로 인바운드 자동 기록 / 미룸(CallDeferPending)은 그대로 - 기록할 때의 길만 가름
+        ;  - (화면이 아직 직전 고객이면 그 카드로 잡힘 - 사용자가 Shift+F1을 쓸 때와 같음: 그때는 화면을 바꾸고 Shift+F1을 다시 누름)
+        dial := CallWaitDial
         StopSoftphoneCallWatcher()
-        ExtractCustomerInfo(true, true)   ; 자동 감지: 화면이 직전 고객이면 백그라운드 재확인 허용
+        if (dial) {
+            Log("F1   콜대기 중 발신중으로 잡힘 -> 연락처 카드 번호로 고객정보 추출")
+            ShiftF1Read()
+        } else
+            ExtractCustomerInfo(true, true)   ; 자동 감지: 화면이 직전 고객이면 백그라운드 재확인 허용
         return
     }
     ; [미룬 통화가 그 사이 끝남] 0.6.0 사용자 선택 H1-3 (2026-11-07 '추천대로'): 예전(c86) 지금 화면 기준 1회 기록을 뺌 -> 기록 없이 콜대기 끝
