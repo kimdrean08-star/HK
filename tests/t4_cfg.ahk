@@ -409,12 +409,12 @@ Check("자동 등록(상담) -> 전역·상태 파일·로그 'REG  상담 창 �
 TipLines := [], IsMacroRunning := true
 WinAutoRegister(5151, "csms", 1)
 IsMacroRunning := false
-Check("  CSMS 자동 등록(작업 중) -> 저장·로그, 툴팁은 미뤄 모아 둠 (TipBg.autoNote - 점검 reg-1)", CsmsChromeHwnd "|" IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "?") "|" LogLines[LogLines.Length] "|" TipLines.Length "|" TipBg.autoNote, "5151|5151|REG  CSMS 창 자동 등록 (후보 1개)|0|CSMS 창")
-TipLines := [], TipBg.autoNote := "", IsConfirming := true
+Check("  CSMS 자동 등록(작업 중) -> 저장·로그만 (툴팁 없음 - 0.13.3 모아 두던 꼬리를 뺌)", CsmsChromeHwnd "|" IniRead(HudIniFile, "Session", "CsmsChromeHwnd", "?") "|" LogLines[LogLines.Length] "|" TipLines.Length, "5151|5151|REG  CSMS 창 자동 등록 (후보 1개)|0")
+TipLines := [], IsConfirming := true
 WinAutoRegister(5252, "main", 1)
 IsConfirming := false
-Check("  확인창·안내창 중(IsConfirming) 자동 등록 -> 툴팁 없이 모음 (재점검 docs-5)", TargetChromeHwnd "|" TipLines.Length "|" TipBg.autoNote, "5252|0|상담 창")
-TipLines := [], TipBg.autoNote := "", TargetChromeHwnd := 4242   ; (아래 '한 창은 한 역할' 시험을 위해 상담 4242로 되돌림)
+Check("  확인창·안내창 중(IsConfirming) 자동 등록 -> 툴팁 없음 (재점검 docs-5)", TargetChromeHwnd "|" TipLines.Length, "5252|0")
+TipLines := [], TargetChromeHwnd := 4242   ; (아래 '한 창은 한 역할' 시험을 위해 상담 4242로 되돌림)
 WinAutoRegister(6161, "soft", 1, true)
 Check("  소프트폰 자동 등록 quiet -> 툴팁 없음 / 로그 이름 '소프트폰 창'", SoftphoneChromeHwnd "|" IniRead(HudIniFile, "Session", "SoftphoneChromeHwnd", "?") "|" LogLines[LogLines.Length] "|" TipLines.Length, "6161|6161|REG  소프트폰 창 자동 등록 (후보 1개)|0")
 WinAutoRegister(4242, "csms", 1)

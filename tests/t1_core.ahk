@@ -16,7 +16,7 @@ KeyQueueOnEnd(name, result) {
 }
 global ScriptVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", WaitScale := 1.0, BgStopNote := ""
-global LogEnabled := true, LogDir := A_ScriptDir "\생성\logs_t1", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
+global LogEnabled := true, LogDir := A_ScriptDir "\생성\logs_t1", LastPasteTick := 0
 global Shown := [], MsgHook := 0, HookFile := "", LastBoxTitle := ""
 P(s) => FileAppend(s "`n", "*", "UTF-8")
 FakeToolTip(t := "", *) {
@@ -447,16 +447,15 @@ HandleGlobalError(Error("계속 가능 오류 (로그 닫기 시험)"), "Return"
 Check("7.4.0 전역 오류(계속 가능) 뒤 로그 파일 닫힘·실행 표시 유지", CanOpenReadShare() && IsMacroRunning == true)
 EndMacro("완료")
 
-; 18) 0.6.0 UI/UX T1 (사용자 선택 2026-11-07): 바탕 안내 - ms 0 안내(작업 진행·콜대기·재확인)를 기억 -> 짧은 툴팁이 끝나면(HideTip) 아직 맞는 것을 다시 (TipSeq 그대로)
+; 18) 0.6.0 UI/UX T1 (사용자 선택 2026-11-07): 바탕 안내 - ms 0 안내(작업 진행·콜대기·재확인)를 기억 -> 짧은 툴팁이 끝나면(HideTip) 아직 맞는 것을 다시
 global IsWaitingCall := false, StaleRecheck := { active: false }
 LastShown() => Shown.Length ? Shown[Shown.Length] : ""
 Shown := []
 IsWaitingCall := true
 Tip("📞 콜대기 안내", 0, "wait")
-seq0 := TipSeq
 Tip("✅ 짧은 안내", 3000)
 HideTip()   ; (타이머 대신 바로 - 시간이 끝난 것과 같음)
-Check("T1 짧은 툴팁 끝 -> 콜대기 안내 되살림 · TipSeq는 짧은 툴팁만큼만 (되살림은 안 셈 - 소프트폰 경고 되돌리기 판정)", LastShown() == "📞 콜대기 안내" && TipSeq == seq0 + 1 && TipBg.shown == "wait", LastShown() " / " TipSeq - seq0)
+Check("T1 짧은 툴팁 끝 -> 콜대기 안내 되살림", LastShown() == "📞 콜대기 안내" && TipBg.shown == "wait", LastShown())
 BeginMacro("F2 상담입력 2부")
 Tip("🚀 진행 안내", 0)
 Tip("ℹ️ 짧게", 1500)
@@ -509,77 +508,21 @@ IsWaitingCall := false, TipBg.wait := ""
 Tip("ℹ️ 짧게", 1000)
 HideTip()
 Check("T1 콜대기 끝(바탕 비움) -> 짧은 툴팁 끝에 아무것도 안 띄움", TipBg.shown == "" && LastShown() == "ℹ️ 짧게", LastShown())
-; 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중에 자동 등록한 창 알림(TipBg.autoNote - WinAutoRegister가 모음)은 다음 결과 안내('✅·⚠️·❌ [작업]') 첫 줄 끝에 한 번 (진행·ℹ️ 안내에는 안 붙음)
-TipBg.autoNote := "상담 창·CSMS 창"
-Tip("🚀 [F1] 읽는 중", 0)
-a1 := LastShown()
-Tip("ℹ️ 짧게", 1000)
-a2 := LastShown()
-Tip("⚠️ [F1] 멈춤: 이유`n할 일", 4000)
-a3 := LastShown()
-Tip("✅ [F1] 완료", 2000)
-a4 := LastShown()
-HideTip()
-got := a1 "#" a2 "#" a3 "#" a4 "#" TipBg.autoNote
-Check("0.9.0 자동 등록 알림: 진행·ℹ️ 안내에는 안 붙음 / 첫 결과 안내 첫 줄 끝에 ' · 상담 창·CSMS 창 자동 등록' 한 번 (둘째 줄 할 일은 그대로) / 다음 결과에는 없음"
-    , got == "🚀 [F1] 읽는 중#ℹ️ 짧게#⚠️ [F1] 멈춤: 이유 · 상담 창·CSMS 창 자동 등록`n할 일#✅ [F1] 완료#", got)
-; 0.9.0 재점검 code-1·code-2·docs-1·docs-5: 실제 Tip·StopMacro·EndMacro·AutoNoteTail·AutoNoteFlush 블록
-TipBg.autoNote := "소프트폰 창"
-Tip("⚠️ [변수] 값 없음", 2000, , false)
-a1 := LastShown() "|" TipBg.autoNote
-TipBg.autoNote := ""
-Check("재점검: 거절·경고 툴팁(mem 거짓)에는 꼬리 안 붙음·알림은 남음", a1 == "⚠️ [변수] 값 없음|소프트폰 창", a1)
-BeginMacro("F1 업무예약·콜대기")
-TipBg.autoNote := "소프트폰 창"   ; (작업 중 자동 등록 - WinAutoRegister가 모음)
-StopMacro("CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함", { box: true, boxTitle: "상담 창 등록 필요", todo: "쓸 상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1" })
-b1 := Shown[Shown.Length] "|" TipBg.autoNote "|" HudStat.last
-Tip("⚠️ [변수] 값 없음", 2000, , false)
-b2 := LastShown()
-HideTip()
-Check("재점검: 작업 중 알림 -> 안내창 멈춤 첫 줄 끝에 꼬리·마지막 결과에도·알림 비움 / 다음 거절 툴팁에는 꼬리 없음"
-    , b1 "#" b2 == "[F1] CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함 · 소프트폰 창 자동 등록`n쓸 상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1||⚠️ [F1] 멈춤 (로그 확인) · 소프트폰 창 자동 등록#⚠️ [변수] 값 없음", b1 " # " b2)
-BeginMacro("F1 고객정보 추출")
-TipBg.autoNote := "상담 창·CSMS 창"
-StopMacro("CSMS 조회 못 함 (시험)", { result: "완료(CSMS 조회 못 함)", tipWord: "CSMS 못 함" })
-c1 := LastShown() "|" TipBg.autoNote
-HideTip()
-Check("재점검: 완료 꼴 멈춤 툴팁 첫 줄에 꼬리 한 번", c1 == "⚠️ [F1] 완료 - CSMS 못 함 (로그 확인) · 상담 창·CSMS 창 자동 등록|", c1)
-; 결과 툴팁 없이 끝나는 작업(F1 업무예약·콜대기) -> EndMacro 0.3초 뒤 짧은 툴팁 한 번 -> 끝나면 콜대기 바탕 안내로
-IsWaitingCall := true
-BeginMacro("F1 업무예약·콜대기")
-TipBg.autoNote := "상담 창·소프트폰 창"
-EndMacro("완료")
-Tip("📞 콜대기 안내", 0, "wait")   ; (StartSoftphoneCallWatcher가 띄우는 바탕 안내)
-d0 := LastShown()
-Sleep(450)
-d1 := LastShown() "|" TipBg.autoNote
-HideTip()
-d2 := LastShown()
-Check("재점검: EndMacro 뒤 남은 알림 -> 0.3초 뒤 짧은 툴팁 '✅ 상담 창·소프트폰 창 자동 등록' 한 번·비움 -> 끝나면 콜대기 안내로 (꼬리 두 번 안 붙음)"
-    , d0 "#" d1 "#" d2 == "📞 콜대기 안내#✅ 상담 창·소프트폰 창 자동 등록|#📞 콜대기 안내", d0 " # " d1 " # " d2)
-TipBg.autoNote := "상담 창"
-IsMacroRunning := true
-AutoNoteFlush()
-e1 := TipBg.autoNote
-IsMacroRunning := false
-TipBg.autoNote := ""
-Check("재점검: 다음 작업이 이미 돌면 AutoNoteFlush는 띄우지 않고 남김 (그 작업 결과에 붙음)", e1 == "상담 창", e1)
 IsWaitingCall := false, TipBg.wait := ""
 
 ; 19) 0.6.0 상태 줄 (사용자 선택 2026-11-07 '툴팁 -> HUD 상태 줄'): HUD가 보이면 툴팁 대신 상태 줄 (그리기는 가짜 HudStatusDraw - tests\status_fake.ahk)
-;  - 짧은 안내가 끝나면 바탕 안내, 없으면 '마지막 결과 흐리게'(rest) / 진행 안내는 마지막 결과로 남기지 않음 / HUD가 숨으면 예전처럼 툴팁 / TipSeq는 Tip마다 그대로
+;  - 짧은 안내가 끝나면 바탕 안내, 없으면 '마지막 결과 흐리게'(rest) / 진행 안내는 마지막 결과로 남기지 않음 / HUD가 숨으면 예전처럼 툴팁
 global HudGui := { Hwnd: 1 }, HudHiddenByUser := false, StatusLog := []
 Shown := [], HudStat.last := "", HudStat.src := "", HudStat.text := ""
 IsWaitingCall := true
-seq1 := TipSeq
 Tip("📞 콜대기 안내", 0, "wait")
 s1 := HudStat.src ":" HudStat.text
 Tip("✅ [F2] 완료", 3000)
 s2 := HudStat.src ":" HudStat.text "|" HudStat.last
 HideTip()
-s3 := HudStat.src ":" HudStat.text "|" (TipSeq - seq1)
+s3 := HudStat.src ":" HudStat.text
 got := s1 " # " s2 " # " s3 " # " Shown.Length
-Check("상태 줄: 바탕 안내(bg)·짧은 안내(tip) -> 상태 줄 / 끝 -> 콜대기 안내로 / 결과는 마지막 결과로 기억 / TipSeq는 Tip만큼 / 툴팁 없음", got == "bg:📞 콜대기 안내 # tip:✅ [F2] 완료|✅ [F2] 완료 # bg:📞 콜대기 안내|2 # 0", got)
+Check("상태 줄: 바탕 안내(bg)·짧은 안내(tip) -> 상태 줄 / 끝 -> 콜대기 안내로 / 결과는 마지막 결과로 기억 / 툴팁 없음", got == "bg:📞 콜대기 안내 # tip:✅ [F2] 완료|✅ [F2] 완료 # bg:📞 콜대기 안내 # 0", got)
 IsWaitingCall := false, TipBg.wait := ""
 Tip("ℹ️ 짧게", 1000)
 HideTip()

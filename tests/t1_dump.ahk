@@ -12,7 +12,7 @@ class FlowScan {   ; ErrDecisionLines가 FlowScan.StopFacts를 바로 부름 -> 
 KeyQueueOnEnd(*) => 0   ; 7.7.0 선입력: EndMacro가 작업의 첫 끝에 부름 (선입력 시험은 t10_keyq)
 global ScriptVersion := "7.0.0", IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0
 global MacroStep := "", RunLog := [], RunLogDrop := 0, RunLogName := "", StopRecorded := false, StopRecordedFor := "", LastStopFile := "", BgStopNote := ""
-global LogEnabled := true, LogDir := A_ScriptDir "\생성\logs_t1d", LastPasteTick := 0, TipSeq := 0   ; (TipSeq: 라이브러리 Tip 순번 - 3차 점검 T1)
+global LogEnabled := true, LogDir := A_ScriptDir "\생성\logs_t1d", LastPasteTick := 0
 global LiveMs := 0, SlowFirstMs := 0, HookOnce := 0, LiveCalls := 0, FocusEl := 0, Tips := []
 global FakeCls := "slds-input", FakeRole := "textbox", SlowPid := 0     ; 8) 가짜 클래스 이름(30012)·ARIA 역할(30101) / 그 속성 읽기만 느리게
 global FakeScanRes := 0, FakeWin := 0   ; (2026-10-26) 종류 스캔 길 가짜 목록 / 가짜 창 위치·크기 (0 = 창 못 읽음)

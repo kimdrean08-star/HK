@@ -1480,12 +1480,12 @@ Ck("FS9 (대조) F2 하나 입력 확인 실패 -> 예전 이유·할 일 그대
 SetupCsms(MkPk([{ no: "25000001", prod: "공기청정기" }], "c1", "1"))
 ProcessStep3_Salesforce("multi")
 Ck("FS10 Shift+F2 D4(매핑 없는 제품군) -> 할 일 '… 넣은 뒤 Shift+F2 - …' + 작업 이름 '(Shift+F2)'", LastStop().reason == "제품매핑에 없는 제품군"
-    && LastStop().todo == "물결 [F9] 제품매핑에 넣고 저장 뒤 CSMS 화면에서 Shift+F2" && StrLen(LastStop().todo) <= 40   ; (0.2.1 점검 gap-3 / 0.6.0 UI/UX T9: Shift+F2로 바꾼 글도 40자 안 - 검증 의견)
+    && LastStop().todo == "물결 [F9] 제품매핑에 넣고 저장 뒤 Shift+F2" && StrLen(LastStop().todo) <= 40   ; (0.2.1 점검 gap-3 / 0.6.0 UI/UX T9: Shift+F2로 바꾼 글도 40자 안 - 검증 의견)
     && Begun.Length == 1 && Begun[1] == "F2 상담입력 1부 (Shift+F2)", LastStop().todo)
 SetupCsms(MkPk(Three, "c1", "3"))
 ActivateRet := false
 ProcessStep3_Salesforce("multi")
-Ck("FS11 Shift+F2 상담 창 활성화 실패 -> 할 일 'Alt+Q로 상담 창 등록 뒤 CSMS 화면에서 Shift+F2' (재점검 csmsfix-1)", LastStop().todo == "Alt+Q로 상담 창 등록 뒤 CSMS 화면에서 Shift+F2", LastStop().todo)
+Ck("FS11 Shift+F2 상담 창 활성화 실패 -> 할 일 'Alt+Q로 상담 창 등록 뒤 Shift+F2'", LastStop().todo == "Alt+Q로 상담 창 등록 뒤 Shift+F2", LastStop().todo)
 Setup1()
 ActivateRet := false
 ProcessStep3_Salesforce()
@@ -1531,8 +1531,8 @@ F2StopTodo(name, todo) {   ; 작업 이름 name으로 F2Stop -> 남은 할 일
     return LastStop().todo
 }
 Ck("FS12 F2Stop 바꿈: 1부(Shift+F2)만 · 'F2 다시'·'(F1~F4)' 섞임 · 이미 Shift+F2는 그대로 · 2부·F2는 안 바꿈"
-    , F2StopTodo("F2 상담입력 1부 (Shift+F2)", "추천 메뉴(F1~F4)로 추천 창 처리 뒤 F2 다시") == "추천 메뉴(F1~F4)로 추천 창 처리 뒤 CSMS 화면에서 Shift+F2 다시"
-    && F2StopTodo("F2 상담입력 1부 (Shift+F2)", "CSMS 계약 목록의 제품군 칸 확인 뒤 F2") == "CSMS 계약 목록의 제품군 칸 확인 뒤 Shift+F2"   ; ('CSMS'가 든 할 일은 겹치지 않게)
+    , F2StopTodo("F2 상담입력 1부 (Shift+F2)", "추천 메뉴(F1~F4)로 추천 창 처리 뒤 F2 다시") == "추천 메뉴(F1~F4)로 추천 창 처리 뒤 Shift+F2 다시"
+    && F2StopTodo("F2 상담입력 1부 (Shift+F2)", "CSMS 계약 목록의 제품군 칸 확인 뒤 F2") == "CSMS 계약 목록의 제품군 칸 확인 뒤 Shift+F2"
     && F2StopTodo("F2 상담입력 1부 (Shift+F2)", "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2") == "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2"
     && F2StopTodo("F2 상담입력 2부", "제품(소) 직접 선택 뒤 F2 다시") == "제품(소) 직접 선택 뒤 F2 다시"
     && F2StopTodo("F2 상담입력 1부", "잠시 뒤 F2 다시") == "잠시 뒤 F2 다시")

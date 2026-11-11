@@ -158,10 +158,18 @@ OnError(HandleGlobalError)
 ;    · F1 판정 로그 'F1   소프트폰 상태 '…' -> …' (판정에 쓴 상태 낱말 - 고정 낱말만)
 ;    · 발신중이면 Shift+F1 길 (사용자 2026-11-11 발신중에 F1 = "연락처 카드 번호 (Shift+F1처럼)"): F1이 발신중으로 넘길 때와 콜대기 감시가 발신중으로 잡았을 때 모두
 ;      지금 화면 연락처 카드 '전화번호1' 번호로 HUD·CSMS (ShiftF1Read - CallWaitDial) / 통화중은 지금 그대로 인입번호 길
+;  - 0.13.2 (사용자 2026-11-11 "Shift F1 했을 때 전화번호가 스크롤이 되어 있어서 위쪽에 가려져 있는 경우가 있거든" - 찾는 방법 '맨 위로 올린 뒤 읽기 (추천)' · 범위 'Shift+F1만 (추천)'):
+;    · Shift+F1 카드 번호를 못 찾았고 화면 밖 '전화번호1' 제목이 있으면 그 조상 스크롤 영역을 맨 위로 한 번 올린 뒤 다시 읽음 (FlowScan.ContactCardScrollTop - 클릭·키 없음)
+;    · 키를 눌러 시작한 길만 (Shift+F1·F1 발신중 넘김) / 콜대기 감시가 발신중으로 잡아 부른 길은 올리지 않음 (개발자 결정 - ShiftF1Read(true)) / F1 고객명은 그대로
+;  - 0.13.3 정리 판 (사용자 2026-11-11 "단순 오류라서 수정할 필요 없는데 오버엔지니어링 한 건 없어?" -> 'ㄱ 묶음 10개 모두 빼기 (추천)' - 새 기능 없음, 덜어 내기만):
+;    · 작업 중 창 자동 등록 알림 꼬리(TipBg.autoNote·AutoNoteTail·AutoNoteFlush) / 콜대기 소프트폰 경고 뒤 안내 되살리기(CallWaitSoftWarn·TipSeq)
+;    · F3 처리결과 [저장] 기다림 뒤 다시 판정 · F3 로딩 진단 로그(loadingInfo·[저장]·[취소] 개수 - 짝 거르기는 남김) / F2Stop Shift+F2 할 일 정규식 두 겹
+;    · F2 1부 커서 확인 실패 때 추천 창 다시 읽기 2곳 / Shift+F1 인입번호 늦게 보임 다시 읽기 / 재확인 끝 창 제목 CSMS 할 일(sfGone)
+;    · 선입력 표시 툴팁 길 자리 옮기기(KeyQTipNearTip·above) / CSMS 고객 줄 손으로 고른 뒤 비교 기다림(z50-r4 -> 이름·생년월일만 nameOnly)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.13.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.13.3"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -183,7 +191,6 @@ global StopRecordedFor     := ""   ;@실사용 빼기 - 그 기록을 한 작업
 global LastStopFile        := ""   ;@실사용 빼기 - 마지막으로 쓴 오류 파일 이름 (비상 중지 뒤 새로 시작한 툴팁·전역 오류 안내에 '(로그 확인)'을 붙일지 - 7.4.0부터 이름은 화면에 안 냄)
 ; F2 계약번호 확인창(MsgBox)·안내창 표시 중 플래그 (0.6.0: 설정 안내 확인창은 뺌) (매크로 실행 상태는 유지한 채 Esc만 확인창 취소로 통과 - CanStartMacro·전역 오류가 봄)
 global IsConfirming        := false
-global TipSeq              := 0                      ; Tip을 띄울 때마다 +1 (3차 점검 T1 2026-10-24 - 실행 파일 F1이 '내 안내 뒤 다른 안내가 떴는지' 비교용, v6 LastTip 비교 대신)
 ; (0.6.0 전반 점검 A7: 결정 읽기 훅 전역 StopFactsFn을 뺌 - [파트 0] ErrDecisionLines가 FlowScan.StopFacts를 바로 부름)
 
 ; ---------- [파일 인코딩 점검] c4 두기 - 이 파일은 UTF-8로 저장해야 함 ----------
@@ -2910,7 +2917,7 @@ UIAHelper.stateCacheOK := false
 ; [전역 변수 - 최상단 일괄 선언 (슈퍼글로벌)]
 ;  - 라이브러리 함수가 쓰는 전역(IsMacroRunning·MacroName·MacroStep·LastPasteTick·WaitScale·StepLogOn)과 초기값 자리만 구역에 있는 TargetChromeHwnd·SoftphoneChromeHwnd(0.9.0부터 구역은 쓰지 않음 - 창 찾기는 구역 밖 [창 자동 등록])는
 ;    라이브러리 구역 맨 위에서 초기값을 줌 -> 구역 밖에서 'global 이름 := 값'으로 다시 쓰지 않음 (함수 안 'global 이름'으로 값만 바꿈)
-;  - [파트 0]이 쓰는 전역(LogDir·LogEnabled·BgStopNote·IsConfirming·TipSeq 등 12개 - 0.6.0 A7에서 StopFactsFn을 뺌)은 맨 위 [화면 글·기록 전역] (7.5.0 - 라이브러리 구역 위)
+;  - [파트 0]이 쓰는 전역(LogDir·LogEnabled·BgStopNote·IsConfirming 등 11개 - 0.6.0 A7에서 StopFactsFn을, 0.13.3에서 TipSeq를 뺌)은 맨 위 [화면 글·기록 전역] (7.5.0 - 라이브러리 구역 위)
 ; ==========================================================
 
 ; 외부 데이터 파일 경로 (Rule 6: 데이터와 로직의 철저한 분리)
@@ -3059,10 +3066,6 @@ global CallWaitAfterCnt     := 0
 ; [콜대기 중 발신중으로 잡힌 통화] 0.13.1 (사용자 2026-11-11 발신중에 F1 = "연락처 카드 번호 (Shift+F1처럼)"): 이번 콜대기에서 통화를 잡은 틱의 상태 칸이 '발신중'이었는지
 ;  - 참이면 기록할 때 인바운드 자동 기록(인입번호·직전 고객 확인·백그라운드 재확인) 대신 Shift+F1 길 (WatchSoftphoneCall) / 감시 시작·끝에서 거짓으로
 global CallWaitDial         := false
-; [못 찾음 경고가 아직 떠 있는지] 2차 점검 R3·G2 (2026-10-24) - 소프트폰 창을 다시 찾았을 때 콜대기 안내로 되돌릴지 판단 (v6 LastTip 비교 대신)
-;  - tick: 못 찾음 경고(4초 툴팁)를 띄운 시각 (0 = 되돌릴 기록 없음 - 감시 시작·끝·Esc 안내·되돌림 판단 뒤 비움) / run: 그때의 MacroStartTick (그 뒤 다른 작업이 시작됐는지 비교)
-;  - seq: 경고를 띄운 직후의 TipSeq ([파트 0] Tip 순번 - 3차 점검 T1 - 그 뒤 다른 Tip이 떴는지 비교, 4초 시간 비교 대신)
-global CallWaitSoftWarn     := { tick: 0, run: 0, seq: 0 }
 ; [통화 끝 알림음] 0.13.0 (사용자 2026-11-11 "해당칸이 통화중에서 후처리로 변경되면 비프음 한번" · "자주 사용이 안 되는 알람음으로" -> 'Speech Off.wav'
 ;   · '알람 설정에 넣어줘' -> '켜기 + 소리 고르기 (추천)') - 소프트폰 상태 감시(WatchSoftphoneCall)가 콜대기와 상관없이 봄 (SoftEndAlarmStep)
 ;  - SoftEndAlarmOn: [옵션] 통화끝알림음 (기본 켜기) / SoftEndSound: [옵션] 통화끝소리 (Windows\Media의 파일 이름만 - 기본 'Speech Off.wav')
@@ -3361,10 +3364,8 @@ WinRoleName(role) => (role == "main") ? "상담 창" : (role == "csms") ? "CSMS 
 ;  - 언제: 상담·소프트폰 = 창이 필요할 때(GetTargetChromeHwnd·GetSoftphoneChromeHwnd)·시작(StartupWindowRegistration - 먼저 자동 시도)·창 등록 안내 중(RegGuideTick 틱마다)
 ;          CSMS = F1·Shift+F1 CSMS 조회 ③에서만 (CsmsGoTo - 켤 때·안내 중에는 하지 않음: 탭으로 쓰는 중 생긴 여분 CSMS 창을 잡지 않게)
 ;  - 알림: 늘 로그 'REG  상담 창 자동 등록 (후보 1개)' 꼴 (창 제목은 남기지 않음 - 고객 이름이 들 수 있음)
-;          + 작업·확인창 중이 아니고 quiet가 아니면 툴팁 '✅ 상담 창 자동 등록'
-;          + 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중·확인창 중·작업 시작 직전 진행 안내 중(TipBg.run)이면 툴팁을 바로 띄우지 않고 모아 두었다가(TipBg.autoNote)
-;            그 뒤 첫 결과 안내(완료·멈춤 - '✅·⚠️·❌ [작업] …') 첫 줄 끝에 ' · 상담 창 자동 등록' 꼴로 한 번 붙임 (Tip - 실사용판도 보임 / 결과 안내를 가리지 않게)
-;            (재점검 code-1·code-2: 결과로 기억하는 툴팁(mem 참)·StopMacro 안내창·새로고침 안내창 첫 줄에도 / 결과 안내 없이 끝난 작업은 EndMacro 0.3초 뒤 짧은 툴팁 - AutoNoteTail·AutoNoteFlush)
+;          + 작업·확인창 중·작업 시작 직전 진행 안내 중(TipBg.run)이 아니고 quiet가 아니면 툴팁 '✅ 상담 창 자동 등록' (작업 중이면 로그만 - 결과·진행 안내를 가리지 않게)
+;          (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 작업 중 알림을 모아 결과 안내 끝에 붙이던 꼬리(0.9.0 TipBg.autoNote·AutoNoteTail·AutoNoteFlush)를 뺌)
 ;  - 0.9.0 사용자 선택 (2026-11-10 'CSMS 창이 있으면 자동 안 함'): 상담 창은 등록 안 된 크롬 창 가운데 제목에 'CSMS'가 든 창이 있으면 자동 등록하지 않음
 ;    (WinRolePick - 까닭 'csms' / 소프트폰은 이 조건 없음) / 못 정한 까닭(없음·여럿·CSMS 화면인 창 있음)은 WinRoleWhy가 기억 -> 호출처 안내(WinRoleFail)·로그
 ;  - 상태 파일에 바로 저장 (SaveSessionState - Alt+Q 등록과 같음) / 설정 창이 열려 있으면 창 등록 탭 글도 바꿈 (SettingsRegShow)
@@ -3417,20 +3418,14 @@ WinRoleHwnd(role, quiet := false, &auto := false) {
 }
 
 ; [자동 등록] 역할 넣기 + 상태 저장 + 로그 한 줄 (+ 알림) - 위 [창 자동 등록] 설명 / n: 후보 수 (로그용 - 늘 1)
-;  - 알림: quiet면 없음 (부른 쪽이 모아 알림) / 작업 중·확인창 중·작업 시작 직전 진행 안내 중이면 모아 둠(TipBg.autoNote - 그 작업 결과 안내 끝에 붙음, 없으면 작업 끝 뒤 짧은 툴팁 - AutoNoteFlush) / 그 밖은 바로 툴팁
+;  - 알림: quiet면 없음 (부른 쪽이 모아 알림) / 작업 중·확인창 중·작업 시작 직전 진행 안내 중이면 로그만 / 그 밖은 바로 툴팁
 WinAutoRegister(hwnd, role, n, quiet := false) {
     global IsMacroRunning, IsConfirming
     WinRoleSet(hwnd, role)
     SaveSessionState()
     Log("REG  " WinRoleName(role) " 자동 등록 (후보 " n "개)")
-    if (!quiet) {
-        nm := WinRoleName(role)
-        if (IsMacroRunning || IsConfirming || TipBg.run != "") {   ; (0.9.0 점검 reg-1·csms-6·reg-5: 결과 안내·진행 안내를 가리지 않게 미룸)
-            if !InStr("·" TipBg.autoNote "·", "·" nm "·")
-                TipBg.autoNote .= ((TipBg.autoNote != "") ? "·" : "") nm
-        } else
-            Tip("✅ " nm " 자동 등록", 2000, , false)
-    }
+    if (!quiet && !(IsMacroRunning || IsConfirming || TipBg.run != ""))
+        Tip("✅ " WinRoleName(role) " 자동 등록", 2000, , false)
     SettingsRegShow()   ; (설정 창이 닫혀 있으면 아무것도 안 함)
 }
 
@@ -3972,34 +3967,25 @@ PopupFKey(k, checkUp := false, releaseUp := false, hk := "") {
 ;  - 0.6.0 UI/UX T1 (사용자 선택 2026-11-07 '바탕 안내 되살리기'): ms = 0으로 띄운 안내(작업 진행·콜대기·재확인)를 바탕 안내로 기억 (TipBg)
 ;    · 셋째 인자 bg: 바탕 종류 'run'(작업 진행 - 기본) / 'wait'(콜대기 안내 - 이름 'call'은 클래스의 Call 메서드와 겹쳐 실행 중 오류가 나서 'wait') / 'recheck'(직전 고객 재확인 안내) - 부르는 곳이 넘김
 ;      (작업 안에서 띄우는 재확인 안내·콜대기 중 F2 진행 안내처럼 IsMacroRunning만으로는 종류를 가를 수 없어서 - 검증 의견)
-;    · 짧은 툴팁(ms > 0)이 끝나면 HideTip이 바로 지우는 대신 바탕 안내가 아직 맞는지 보고 다시 띄움 (TipBgShow - TipSeq를 올리지 않음)
+;    · 짧은 툴팁(ms > 0)이 끝나면 HideTip이 바로 지우는 대신 바탕 안내가 아직 맞는지 보고 다시 띄움 (TipBgShow)
 ;    · 작업 밖에서 띄운 짧은 툴팁(작업 전 거절·작업 뒤 안내)은 작업 시작 전에 미리 띄운 진행 안내를 버림 (그 작업이 시작되지 않음)
 ;  - 툴팁 꼴 (0.6.0 UI/UX 사용자 2026-11-07 '모든 툴팁은 일관성 있고 간결하고 명료하게'): '기호 [작업] 핵심 한 마디 (할 일)' 한 줄
 ;    · 기호: ✅ 다 끝남 / ⚠️ 할 일 있음·멈춤·못 함·거절 / 🚀 작업 중 / 📞 콜대기·통화 / ❌ 취소·끝 / ℹ️ 알림 / 📋 복사함만
 ;    · 개수·열 이름·판정 이유 같은 내부 사정은 로그에만 / 직접 할 일이 남은 '완료'는 ⚠️
 ;  - 0.6.0 상태 줄 (사용자 선택 2026-11-07 '툴팁 -> HUD 상태 줄'): HUD가 보이면(HudStatusOn) 툴팁 대신 HUD 맨 아래 상태 줄에 씀 (남은 툴팁은 지움)
 ;    · ms가 있으면 그만큼 보인 뒤 HideTip이 바탕 안내(TipBg)로, 없으면 '마지막 결과 흐리게'로 (HudStatusRest) / HUD가 안 보이면(F8·F7·HUD 없음) 예전처럼 툴팁
-;    · 결과 글(✅·⚠️·❌ + ms > 0)은 HUD가 안 보여도 마지막 결과로 기억 (HudStatusRemember) / TipSeq는 예전처럼 Tip마다 +1 (콜대기 경고 되돌리기 판정 그대로)
+;    · 결과 글(✅·⚠️·❌ + ms > 0)은 HUD가 안 보여도 마지막 결과로 기억 (HudStatusRemember)
 ;    · 0.6.0 사용자 선택 (2026-11-07 상태 줄 점검 뒤 C7 '작업 결과만 남김'): 넷째 인자 mem 거짓 = 마지막 결과로 기억하지 않음
 ;      (거절·준비·등록 안내 - '⚠️ 다른 작업 중'·'⚠️ [변수] 값 없음'·시작 안내 등은 정한 시간만 보임 / 작업 결과(완료·멈춤·취소·콜대기 끝)만 기억)
-;  - 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중에 자동 등록한 창 알림(TipBg.autoNote)이 있으면 결과 안내(짧은 툴팁 + '✅·⚠️·❌ [작업]'으로 시작)
-;    첫 줄 끝에 ' · 상담 창 자동 등록' 꼴로 한 번 붙이고 비움 (완료·멈춤 안내를 가리지 않게 - 실사용판 멈춤 둘째 줄(할 일)은 그대로 둘째 줄 - AutoNoteTail)
-;    · 재점검 code-1·docs-1: 결과로 기억하는 툴팁(mem 참)에만 - 거절·경고(mem 거짓 - '⚠️ [변수] 값 없음'·콜대기 소프트폰 경고 등)에는 붙이지 않음
 ;  - 0.10.0 (단축키 표): 글 안 키 이름을 바뀐 키로 (KeyText - 머리 '[작업]'은 작업 이름이라 그대로 / 모두 기본값이면 글 그대로)
 ;    · keyed: 이미 바꿔 끼운 글 (멈춤 도우미 - 두 번 바꾸면 맞바꾼 키가 되돌아감, 점검 txt-1)
 ;    · 바탕 안내(ms 0)는 바꾸기 전 글을 기억하고 보일 때마다 바꿔 끼움 (TipBgShow - [저장]으로 키를 바꾸면 다음에 보일 때 새 키, 점검 txt-7)
 ;    · 재점검 rt-3: rawMsg = keyed 글의 바꾸기 전 글 (멈춤 도우미) - HUD 마지막 결과·짧은 안내 되살리기는 바꾸기 전 글을 기억하고 보일 때마다 지금 키로 (HudStatusRest·HudTipHide)
 Tip(msg, ms := 2000, bg := "", mem := true, keyed := false, rawMsg := "") {
-    global TipSeq, IsMacroRunning, MacroStartTick
+    global IsMacroRunning, MacroStartTick
     raw := (keyed && rawMsg != "") ? rawMsg : msg
-    if (ms > 0 && mem && TipBg.autoNote != "" && RegExMatch(raw, "^(✅|⚠️|❌) \[")) {
-        raw := AutoNoteTail(raw, &nt)
-        if (keyed)
-            msg := (p := InStr(msg, "`n")) ? SubStr(msg, 1, p - 1) nt SubStr(msg, p) : msg nt
-    }
     if (!keyed)
         msg := KeyText(raw, true)
-    TipSeq += 1   ; 툴팁 순번 (3차 점검 T1 - 모양·동작은 그대로, 순번만 셈)
     TipShowNow(msg, (ms > 0) ? "tip" : "bg")
     if (ms > 0) {
         if (mem)
@@ -4055,41 +4041,11 @@ class TipBg {
     static tipText := ""   ; 0.6.0 점검 A3: 지금 짧은 안내 글 (Tip(글, ms > 0))
     static tipRaw  := ""   ; 0.10.0 재점검 rt-3: 그 글의 바꾸기 전 글 (HudTipHide가 지금 키로 바꿔 끼움 / "" = tipText 그대로)
     static tipUntil := 0   ;  그 안내가 끝날 시각 (A_TickCount / 0 = 없음 - HideTip·TipHideNow·바탕 안내가 0으로)
-    static autoNote := ""  ; 0.9.0 점검 reg-1·csms-6·reg-5: 작업 중에 자동 등록한 창 이름 ('상담 창·CSMS 창' 꼴 - WinAutoRegister가 모음, 다음 결과 안내에 Tip이 붙이고 비움)
 }
 
-; [자동 등록 알림 꼬리] 0.9.0 재점검 code-1·docs-1 (공통 도우미 - Tip·StopMacro 안내창·새로고침 길·AutoNoteFlush)
-;  - 모아 둔 알림(TipBg.autoNote)이 있으면 msg 첫 줄 끝에 ' · 상담 창·CSMS 창 자동 등록' 꼴을 붙이고 알림을 비움 (없으면 msg 그대로)
-;  - &tail: 붙인 꼬리 (없으면 "") - StopMacro가 안내창 첫 줄에도 같은 꼬리를 붙임 / 둘째 줄(실사용판 할 일 40자)은 건드리지 않음
-AutoNoteTail(msg, &tail := "") {
-    tail := ""
-    if (TipBg.autoNote == "")
-        return msg
-    tail := " · " TipBg.autoNote " 자동 등록"
-    TipBg.autoNote := ""
-    p := InStr(msg, "`n")
-    return p ? SubStr(msg, 1, p - 1) tail SubStr(msg, p) : msg tail
-}
-
-; [남은 자동 등록 알림] 0.9.0 재점검 code-2·docs-1 - 작업이 결과 툴팁 없이 끝났을 때(F1 업무예약·콜대기 -> 콜대기 바탕 안내, F2 1부 -> 증상 팝업 등)
-;  EndMacro가 0.3초 뒤로 걸어 둠 -> 그사이 결과 안내가 알림을 가져가지 않았으면 짧은 툴팁 '✅ 상담 창 자동 등록' 꼴 2초 한 번 (끝나면 HideTip이 콜대기 등 바탕 안내로 되돌림)
-;  - 다음 작업이 이미 돌면 그 작업 결과 안내에 붙도록 둠 / 확인창·안내창이 떠 있으면 0.5초 뒤 다시 봄
-AutoNoteFlush() {
-    global IsMacroRunning, IsConfirming
-    if (TipBg.autoNote == "" || IsMacroRunning)
-        return
-    if (IsConfirming) {
-        SetTimer(AutoNoteFlush, -500)
-        return
-    }
-    note := TipBg.autoNote
-    TipBg.autoNote := ""
-    Tip("✅ " note " 자동 등록", 2000, , false)
-}
-
-; [맞는 바탕 안내 다시 띄우기] 작업 진행 > 재확인 > 콜대기 차례로 지금도 맞는 것 하나를 ToolTip으로 (Tip을 거치지 않아 TipSeq가 그대로 -> 콜대기 소프트폰 경고 되돌리기 판정과 부딪히지 않음)
+; [맞는 바탕 안내 다시 띄우기] 작업 진행 > 재확인 > 콜대기 차례로 지금도 맞는 것 하나를 ToolTip으로
 ;  - F8 일시정지 중이면 띄우지 않음 (F1 등 단축키가 꺼져 안내 글의 'F1: 기록'이 맞지 않음 - 다시 켜면 '다시 가동' 툴팁이 끝난 뒤 되살아남)
-;  - 콜대기 소프트폰 창 못 찾음 경고(4초)가 끝난 뒤에도 콜대기 안내가 되살아남 (감시는 계속 돎 - 창을 다시 찾으면 WatchSoftphoneCall이 한 번 더 띄움)
+;  - 콜대기 소프트폰 창 못 찾음 경고(4초)가 끝난 뒤에도 콜대기 안내가 되살아남 (감시는 계속 돎)
 ;  - 반환 true = 띄움 / 읽다 오류(시험처럼 전역이 없음)면 false
 TipBgShow() {
     global IsMacroRunning, IsWaitingCall, StaleRecheck, MacroStartTick
@@ -4103,7 +4059,7 @@ TipBgShow() {
     }
     if (k == "")
         return false
-    TipShowNow(KeyText(TipBg.%k%, true), "bg")   ; 0.6.0 상태 줄: HUD가 보이면 상태 줄 (TipSeq는 그대로) / 0.10.0 점검 txt-7: 지금 키 이름으로
+    TipShowNow(KeyText(TipBg.%k%, true), "bg")   ; 0.6.0 상태 줄: HUD가 보이면 상태 줄 / 0.10.0 점검 txt-7: 지금 키 이름으로
     TipBg.shown := k
     return true
 }
@@ -4252,8 +4208,6 @@ EndMacro(result := "") {
     MacroStep      := ""
     BgStopNote     := ""
     TipBgEndRun()   ; 0.6.0 UI/UX T1: 작업 진행 바탕 안내를 비움 (진행 안내가 그대로 보이면 콜대기·재확인 안내로)
-    if (TipBg.autoNote != "")   ; 0.9.0 재점검 code-2: 결과 안내가 아직 가져가지 않은 자동 등록 알림 -> 0.3초 뒤 남아 있으면 짧은 툴팁 (AutoNoteFlush)
-        SetTimer(AutoNoteFlush, -300)
     if (first) {   ; 7.7.0 선입력 (오류가 나면 남은 키를 버림 - 작업 끝 처리는 그대로)
         try KeyQueueOnEnd(name, result)
         catch Any as e
@@ -4652,7 +4606,6 @@ StopMacro(reason, opt := 0) {
     static busy := false, busyTick := -1
     Cut40(s) => (StrLen(s) > 40) ? SubStr(s, 1, 39) "…" : s   ; 로그 끄기 툴팁 줄 자르기 (7.4.0 점검)
     CutN(s, n) => (StrLen(s) > n) ? SubStr(s, 1, n - 1) "…" : s   ; (0.10.0 점검 txt-2 - 한도를 늘린 자르기)
-    Line1Add(s, tail) => (p := InStr(s, "`n")) ? SubStr(s, 1, p - 1) tail SubStr(s, p) : s tail   ; (재점검 rt-3: 바꾸기 전 글에도 자동 등록 꼬리 - AutoNoteTail과 같은 자리)
     if (!IsMacroRunning && OptGet(opt, "run", "") == "")
         return ""
     ; 0.10.0 (단축키 표 - 사용자 2026-11-10 '멈춤 할 일은 바뀐 키 이름으로'): 할 일·이미 끝난 일 글의 키 이름을 여기서 한 번만 바꿔 끼움 (KeyText - 모두 기본값이면 그대로)
@@ -4706,7 +4659,6 @@ StopMacro(reason, opt := 0) {
             ;  (안내창이 떠 있는 동안 Esc·F12도 비상 중지 - 기록은 StopRecorded라 다시 쓰지 않음)
             ;  7.4.0 점검 (사용자 2026-10-27): 둘째 줄 = 이미 끝난 일(예: F2 '[저장] 이미 누름 - 다시 저장하지 마세요'), 없으면 할 일(opt.todo)
             ;   / '확인 = 다시 시작'은 창 제목 끝에 (예: '작업 멈춤 - 확인 = 다시 시작') - 오류 파일 이름은 로그·오류 파일에
-            tipText := AutoNoteTail(tipText, &nt), boxLine .= nt, rawTip := Line1Add(rawTip, nt)   ; 0.9.0 재점검 code-1: 작업 중 자동 등록 알림을 안내창 첫 줄·마지막 결과에 (새로고침으로 사라지지 않게)
             HudStatusRemember(rawTip)   ; (0.6.0 점검 A1: 툴팁을 띄우지 않는 길 - 이번 멈춤을 마지막 결과로, 앞 작업 '✅ 완료'가 남지 않게)
             TipHideNow()   ; (0.6.0 상태 줄: 툴팁과 상태 줄의 진행 안내를 함께 지움 - 예전 ToolTip())
             LogRelease()   ;@실사용 빼기 - 7.4.0 (사용자 2026-10-27): 안내창이 떠 있는 동안 로그 파일을 메모장으로 열 수 있게 (실행 중 표시는 켠 채 - 다음 Log가 다시 엶)
@@ -4728,9 +4680,6 @@ StopMacro(reason, opt := 0) {
         }
         ; 0.6.0 점검 A1·C8: 이번 멈춤을 마지막 결과로 먼저 기억 (안내창 길은 Tip을 부르지 않음) + 작업 끝(EndMacro)이 진행 안내 자리에 옛 결과를 한 번 그리지 않게
         ;  (곧 이 멈춤 안내가 덮음 - 옛 결과가 2줄이면 HUD가 커졌다 줄며 화면 안으로 옮겨질 수 있었음)
-        ; 0.9.0 재점검 code-1·docs-1: 작업 중 자동 등록 알림을 이번 멈춤 안내에 붙이고 비움 (툴팁·안내창 첫 줄·마지막 결과 - EndMacro 앞이라 AutoNoteFlush가 따로 띄우지 않음)
-        ;  - 예: 13번 '상담 창 등록 필요' 안내창에 ' · 소프트폰 창 자동 등록' (소프트폰은 이미 등록됐음을 바로 알게)
-        tipText := AutoNoteTail(tipText, &nt), boxLine .= nt, rawTip := Line1Add(rawTip, nt)
         HudStatusRemember(rawTip)   ; (재점검 rt-3: 바꾸기 전 글)
         TipBg.shown := ""
         if (IsMacroRunning)
@@ -5305,7 +5254,6 @@ KeyQueueNext(&popId) {
 ;    · 옮기기는 SetWindowPos (KeyQTipMoveTo - WinMove의 창 대기 SetWinDelay 10ms를 타지 않게, 작업 스레드를 늦추지 않음)
 ;    · 자리 (KeyQTipPos - 순수 함수, t10): 커서에서 오른쪽 16·아래 20 (논리 px x 화면 배율 - 화살표·글자 커서를 가리지 않는 거리, 개발 결정)
 ;      / 커서가 있는 모니터 작업 영역(HudMonitorWorkArea)의 오른쪽을 넘으면 커서 왼쪽으로, 아래를 넘으면 커서 위로 접음 (6 떨어짐) + 그래도 넘으면 영역 안으로
-;      / 점검 qt-1: 상태 줄을 못 써 작업 안내가 마우스 옆 툴팁(커서 오른쪽 아래)으로 뜨는 길이면 커서 오른쪽 위에 둠 (KeyQTipNearTip - 겹쳐 가리지 않게)
 ;    · 마우스를 못 읽으면(보안 화면 등 GetCursorPos 실패) 마지막 자리 그대로 (한 번도 못 읽었으면 주 모니터 가운데)
 ;    · 표시는 늘 커서 끝점에서 떨어져 따라다녀 보통 누르는 자리에 오지 않음 - 마우스 통과는 표시가 늦게 따라올 때(작업이 바빠 타이머가 늦음)를 위한 것
 ;  - 클릭을 막지 않음: 마우스 통과(WS_EX_TRANSPARENT 0x20 + 반투명 창 WinSetTransparent - HUD 클릭 통과와 같은 방법) · 눌러도 활성 창이 되지 않음(WS_EX_NOACTIVATE) · 보일 때 NA
@@ -5456,30 +5404,22 @@ KeyQTipCursor() {
 }
 
 ; [지금 둘 자리] 마지막 커서 자리(없으면 주 모니터 가운데)·창 크기·그 모니터 작업 영역 -> KeyQTipPos (떨어짐은 화면 배율을 곱함)
-;  - 점검 qt-1: 작업 안내가 마우스 옆 툴팁으로 뜨는 길(KeyQTipNearTip)이면 커서 위로 (툴팁은 커서 오른쪽 아래에 뜸 - 겹쳐 가리지 않게)
+;  - (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 상태 줄 그리기 오류로 안내가 툴팁으로 뜰 때 커서 위로 옮기던 갈래(점검 qt-1 KeyQTipNearTip·above)를 뺌)
 KeyQTipAt() {
     mx := KeyQTip.mx, my := KeyQTip.my
     if (mx == "" || my == "")
         mx := A_ScreenWidth // 2, my := A_ScreenHeight // 2
     a := HudMonitorWorkArea(mx, my), s := A_ScreenDPI / 96
-    return KeyQTipPos(mx, my, KeyQTip.w, KeyQTip.h, a[1], a[2], a[3], a[4], Round(KeyQTip.dx * s), Round(KeyQTip.dy * s), Round(KeyQTip.back * s), KeyQTipNearTip())
+    return KeyQTipPos(mx, my, KeyQTip.w, KeyQTip.h, a[1], a[2], a[3], a[4], Round(KeyQTip.dx * s), Round(KeyQTip.dy * s), Round(KeyQTip.back * s))
 }
 
-; [툴팁 길인지] 점검 qt-1 (2026-11-10) - HUD 상태 줄을 쓸 수 없음(HudStatusOn 거짓)이면 Tip·HudTip 안내가 마우스 옆 Windows 툴팁(커서 오른쪽 아래)으로 뜸
-;  - 표시가 보이는 동안 이 길은 상태 줄 그리기 오류(HudStat.broken - 그 실행 동안)뿐 (F7·F8로 HUD가 숨으면 표시도 숨음 / HudGui는 시작 때 만듦) - 드문 길이라 자리만 바꿈
-;    (숨기지 않음: 선입력을 볼 곳이 없어지므로 - 점검 반박 의견)
-KeyQTipNearTip() => !HudStatusOn()
-
-; [표시 자리] 순수 함수 (t10) - 커서(mx, my)·창 바깥 크기(w, h)·모니터 작업 영역(l, t, r, b)·떨어짐(dx 오른쪽 · dy 아래 · back 접을 때)·above -> [x, y] (모두 실제 px)
+; [표시 자리] 순수 함수 (t10) - 커서(mx, my)·창 바깥 크기(w, h)·모니터 작업 영역(l, t, r, b)·떨어짐(dx 오른쪽 · dy 아래 · back 접을 때) -> [x, y] (모두 실제 px)
 ;  - 보통 커서 오른쪽 아래 (mx + dx, my + dy) / 오른쪽 끝 r을 넘으면 커서 왼쪽 (mx - back - w) / 아래 끝 b를 넘으면 커서 위 (my - back - h)
-;  - above 참(점검 qt-1 툴팁 길): 처음부터 커서 오른쪽 위 (my - back - h) - 위 끝 t를 넘으면 오른쪽 아래로 (툴팁과 겹쳐도 보이는 쪽)
 ;  - 접어도 영역 밖이면(창이 영역보다 큼·커서가 영역 밖) 영역 안으로 (영역보다 크면 왼쪽·위 끝을 맞춤 - HudGrowInside와 같은 규칙)
-KeyQTipPos(mx, my, w, h, l, t, r, b, dx, dy, back, above := false) {
-    x := mx + dx, y := above ? my - back - h : my + dy
+KeyQTipPos(mx, my, w, h, l, t, r, b, dx, dy, back) {
+    x := mx + dx, y := my + dy
     if (x + w > r)
         x := mx - back - w
-    if (above && y < t)
-        y := my + dy
     if (y + h > b)
         y := my - back - h
     return [Max(l, Min(x, r - w)), Max(t, Min(y, b - h))]
@@ -6442,11 +6382,10 @@ class FlowScan {
     ;  · ScanCsmsPhoneSearch: comboVal = 연락처 종류 콤보 값('계약자연락처'·'실사용자연락처' - 고정 낱말) / 전화번호 칸 값은 결과에 없음
     ;  · ScanInlineSubFields: subCombo의 값 = 구독여부 콤보 값('Y'·'--없음--') / 계약번호 칸 값은 결과에 없음
     ;  · ScanResultField    : rowValue·row·combo의 값 = 처리결과 목록 값(6371 규칙 - 로그에도 남김) / ambiguous = '줄 2개' 같은 코드 낱말
-    ;                         / loadingInfo = 로딩 후보 '가로x세로@x,y 클래스' (7.2.1 - 위치·CSS 클래스만, 고객 정보 없음 - 길어서 260자까지)
     ;  · 나머지 함수: 글자 값 없음 또는 허용 안 함 (ScanSendMessageTab 제목 칸 text = 발송 제목, ScanDrawerTreeColumn 행 이름 = 목록 항목 -> 적지 않음)
     ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr·custPhone·endDate(고객 이름·생년월일·주소·휴대폰번호 0.0.1·계약종료일 0.10.0)는 글자 수만 (절대 허용 목록에 넣지 않음)
     ;  · ScanCsmsContracts(0.2.0): hiCol = 하이라이트 칸의 열 ('계약번호'·'제품군'·'기타'·'' - 코드 고정 낱말) / hiText·hiColText(칸 글)는 글자 수만, cons(계약번호·제품군 목록)는 개수만
-    static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo", "loadingInfo"], "ScanCsmsContracts", ["hiCol"])
+    static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo"], "ScanCsmsContracts", ["hiCol"])
     ;  - extra (선택): 결과 객체 밖의 판정 값(숫자)을 함께 기억 - 예: { recModalSeen } (점검 D3 2026-10-26: F2 추천 창 가림 멈춤 RecModalBlocks는
     ;    결과가 아니라 이 클래스의 recModalSeen으로 판정 -> ScanInlineSubFields·ScanSearchToolDrawer·ScanF2Entry가 Keep 앞에서 정한 값을 같이 남김)
     ;@실사용 빼기 끝
@@ -6542,7 +6481,7 @@ class FlowScan {
                 if (v is Number)
                     parts.Push(key " " v)
                 else if (v is String)
-                    parts.Push(key " '" this.FactClip(v, (key = "loadingInfo") ? 260 : 20) "'")   ; loadingInfo는 후보 4개(하나 약 53자 + 구분)가 잘리지 않게 260자까지 (7.2.1 점검 R3)
+                    parts.Push(key " '" this.FactClip(v) "'")
                 else if (v is Array)
                     parts.Push(key " " v.Length "개")
                 else if v.HasOwnProp("_len")
@@ -6567,7 +6506,7 @@ class FlowScan {
         }
         return lines
     }
-    static FactClip(v, lim := 20) => (StrLen(v) > lim) ? SubStr(v, 1, lim) "…" : v
+    static FactClip(v) => (StrLen(v) > 20) ? SubStr(v, 1, 20) "…" : v
     static FactRect(key, v, wx, wy) {
         s := key " 있음(" (v.HasOwnProp("off") ? (v.off ? "화면 밖 " : "화면 안 ") : "") (v.x - wx) "," (v.y - wy) " " v.w "x" v.h
         for pr in [["enabled", "사용"], ["selected", "선택"], ["expanded", "펼침"], ["hasText", "글 있음"]] {
@@ -7007,24 +6946,34 @@ class FlowScan {
     ;  - 이 링크는 절대 누르거나 Invoke하지 않음 (누르면 전화가 걸림) - 이름에서 번호(숫자)만 읽음
     ;  - 칸 제목('전화번호1') = 텍스트 [50020] (업무 PC 실측 2026-11-06 15:36:40 - ContactCardPick 머리) / 찾기는 종류를 묶지 않고 이름으로 (링크·단추는 뺌)
     ;  - 반환 ContactCardPick 결과 + ok (읽기 실패면 why '화면 읽기 실패') / 결정 읽기에는 개수·이유만 (번호는 Keep에 넣지 않음)
+    ;  - [화면 밖 제목] 0.13.2 (사용자 2026-11-11 "Shift F1 했을 때 전화번호가 스크롤이 되어 있어서 위쪽에 가려져 있는 경우가 있거든" - 찾는 방법 '맨 위로 올린 뒤 읽기 (추천)')
+    ;    · 판정은 그대로 화면 안 요소만 / 화면 밖(Off)이면서 크기가 있는(w>0·h>0) '전화번호1' 제목(아래 루프와 같은 종류·이름 판정 - 링크 아님)은 따로 셈
+    ;    · 반환에 offN(그 제목 수)·offEls(그 제목 요소 모두 - 맨 위로 올릴 때 ContactCardScrollTop이 씀) / 결정 읽기에는 offN 개수만 (요소·번호는 넣지 않음)
+    ;    · 한도 없음 (제목 요소는 몇 개뿐 - 0.13.2 점검: 한도가 있으면 숨은 탭 카드가 앞에 여럿일 때 지금 탭 카드를 못 올림)
     static ScanContactCardPhone(hwnd) {
-        titles := [], links := []
+        titles := [], links := [], offEls := []
         ; 0.13.0 (사용자 2026-11-11 '좁혀 보기'): 그 종류 가운데 이름에 '전화번호1'·'전화하려면 클릭'이 든 요소만 (UIAHelper.CondNameHas AND 지금 종류 - 아래 루프의 종류·이름 판정은 그대로)
         ;  - 이름 일부 일치를 못 쓰면 지금 조건 (c33 예외) / 찬 화면 판정은 지금 조건으로 (점검 nr-1)
         full := UIAHelper.CondCT(50005, 50020, 50026, 50025)
         nc := UIAHelper.CondAnd(full, UIAHelper.CondNameHas("전화번호1", "전화하려면 클릭"))
         sc := UIAHelper.Scan(hwnd, nc ? nc : full, "연락처카드", "base", nc ? full : 0)
         if !sc.ok {
-            this.Keep("ScanContactCardPhone", { ok: false, why: "화면 읽기 실패", titleN: 0, linkN: 0, pairN: 0 })
-            return { ok: false, phone: "", why: "화면 읽기 실패", titleN: 0, linkN: 0, pairN: 0 }
+            this.Keep("ScanContactCardPhone", { ok: false, why: "화면 읽기 실패", titleN: 0, linkN: 0, pairN: 0, offN: 0 })
+            return { ok: false, phone: "", why: "화면 읽기 실패", titleN: 0, linkN: 0, pairN: 0, offN: 0, offEls: [] }
         }
         for el in sc {
             ct := el.CT, nm := Trim(el.Name)
             isLink := (ct == 50005 && InStr(nm, "전화하려면 클릭") == 1)
             if (!isLink && (ct == 50005 || nm != "전화번호1"))
                 continue
-            if (el.Off)
+            if (el.Off) {
+                if (!isLink) {                          ; 0.13.2: 화면 밖 '전화번호1' 제목 - 크기가 있으면 요소째 담음 (판정에는 넣지 않음)
+                    rc := el.Rect
+                    if (rc.w > 0 && rc.h > 0)
+                        offEls.Push(el)
+                }
                 continue
+            }
             rc := el.Rect
             if (rc.w <= 0 || rc.h <= 0)
                 continue
@@ -7037,9 +6986,22 @@ class FlowScan {
                 titles.Push(b)
         }
         r := ContactCardPick(titles, links)
-        r.ok := true
-        this.Keep("ScanContactCardPhone", { ok: true, found: (r.phone != ""), why: r.why, titleN: r.titleN, linkN: r.linkN, pairN: r.pairN })
+        r.ok := true, r.offN := offEls.Length, r.offEls := offEls
+        this.Keep("ScanContactCardPhone", { ok: true, found: (r.phone != ""), why: r.why, titleN: r.titleN, linkN: r.linkN, pairN: r.pairN, offN: r.offN })
         return r
+    }
+
+    ; [연락처 카드 맨 위로] 0.13.2 (사용자 2026-11-11 찾는 방법 '맨 위로 올린 뒤 읽기 (추천)' · 범위 'Shift+F1만 (추천)') - 고객정보 추출(Shift+F1 카드 모드)이 한 번만 부름
+    ;  - 읽는 곳: ScanContactCardPhone 결과(card)에 담긴 화면 밖 '전화번호1' 제목 요소 (모두)
+    ;  - 하는 일: 요소마다 그 조상 가운데 아래로 스크롤돼 있는 영역을 맨 위로 (UIAHelper.ScrollAncestorsTop - F2 연필 맨 위로와 같은 방식, 클릭·키 없음)
+    ;    · 여러 후보가 같은 영역을 쓰면 앞 후보에서 맨 위로 간 뒤라 보통 다시 요청하지 않음 (곧바로 0%로 안 읽히면 한 번 더 요청 - 같은 자리로 다시 올릴 뿐)
+    ;  - 반환: 맨 위로 요청한 영역 수 합 (0 = 올릴 영역 없음 - 이미 맨 위이거나 스크롤 칸 없음·담은 요소 없음)
+    static ContactCardScrollTop(card) {
+        n := 0
+        if (IsObject(card) && card.HasOwnProp("offEls"))
+            for el in card.offEls
+                n += UIAHelper.ScrollAncestorsTop(el)
+        return n
     }
     ; [CSMS '구독 청약 내역조회' 화면 읽기] 0.5.0 (사용자 2026-11-06 - CSMS 조회가 계약자·실사용자 모두 결과 없음일 때 추가 조회) - 한 번 읽음 (클릭·입력 없음)
     ;  - 0.7.0 (사용자 2026-11-09 '조회만 하고 뜨는지 안 뜨는지까지는 하지 마'): 결과(건수·결과 칸)는 읽지 않음 - 탭·칸·'조회' 단추만
@@ -7868,16 +7830,14 @@ class FlowScan {
     ;  - v7 (결정 c43 빼기 - design_uia 3.7): '줄은 화면 안인데 연필만 화면 밖이면 줄 안의 연필'을 받던 길을 뺌
     ;    -> 그때 연필 0 (F3는 #151 '나눠서'대로 '칸·연필 못 찾음(아직 아무것도 안 누름) = 경고만 하고 발송 계속')
     ;  - ok: 스캔 성공 여부 / 읽기만 함 (클릭·포커스·스크롤 없음)
-    ;  - [로딩 표시·[저장] 개수] 2026-10-26 (업무 PC 7.1.5 F3 멈춤 '편집 아래 [저장] 못 찾음' - 연필 뒤 콤보가 처음 보인 읽기에 [취소]·[저장]이 아직 안 그려졌음)
+    ;  - [로딩 표시] 2026-10-26 (업무 PC 7.1.5 F3 멈춤 '편집 아래 [저장] 못 찾음' - 연필 뒤 콤보가 처음 보인 읽기에 [취소]·[저장]이 아직 안 그려졌음)
     ;    · loading: 화면 안 로딩 표시 수 (IsLoadingEl - 같은 스캔에 종류 50017을 더해 받음, 추가 읽기 없음)
-    ;    · saveOn/saveOff/saveZero · cancelOn/cancelOff/cancelZero: [저장]·[취소] 단추를 화면 안(크기 있음)·화면 밖·크기 0으로 나눠 센 수
-    ;      (화면 밖·크기 0은 캐시 값만 - 실시간 읽기를 늘리지 않음 / 판정(pairs·save·cancel·save.enabled)은 지금처럼 화면 안·크기 있는 것만)
+    ;    · [저장]·[취소]는 화면 안·크기 있는 것만 짝 후보 (화면 밖·크기 0은 캐시 값으로 거름 - 실시간 읽기를 늘리지 않음)
     ;    · combo.enabled: 콤보 사용 가능 (로그용 - 판정에 쓰지 않음, 콤보 1개만 실시간)
-    ;    · loadingInfo: 로딩 후보마다 '가로x세로@x,y 클래스(앞 30자)'를 ' / '로 이은 글 (최대 4개 - 7.2.1 로그용, 판정에 쓰지 않음)
-    ;      (위치는 창 기준 / 클래스는 캐시 값만 - 실시간 읽기를 늘리지 않음, 못 읽으면 '-' / 다음에 로딩 판정을 정확히 하려고 남김 - 고객 정보 없음)
+    ;    (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 로그용 [저장]·[취소] 화면 안·밖·크기0 개수와 로딩 후보 정보 loadingInfo(7.2.1)를 뺌)
     static ScanResultField(hwnd, optName := "", wantExpand := false) {
         res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
-               , loading: 0, loadingInfo: "", saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }
+               , loading: 0 }
         sc := UIAHelper.Scan(hwnd, UIAHelper.CondCT(50007, 50000, 50003, 50032, 50017), "처리결과")
         if !sc.ok
             return this.Keep("ScanResultField", res)
@@ -7891,23 +7851,8 @@ class FlowScan {
                 continue
             }
             if (ct == 50017) {                                   ; 로딩 표시 후보 (role=status)
-                if this.IsLoadingEl(el) {
+                if this.IsLoadingEl(el)
                     res.loading++
-                    ;@실사용 빼기 시작 - 실사용판(2026-11-02): 로그용 후보 정보는 판정에 쓰지 않음 (창 위치·클래스 읽기도 빠짐 - loadingInfo는 "" 그대로)
-                    if (res.loading <= 4) {                      ; 로그용 후보 정보 (7.2.1 - 최대 4개)
-                        if (res.loading == 1) {                  ; 창 위치는 후보가 있을 때만 1번
-                            lwx := 0, lwy := 0                   ; (못 읽으면 0 - WinGetPos가 실패하면 출력 변수를 비우므로 따로 받아 넣음)
-                            try {
-                                WinGetPos(&lpx, &lpy, , , "ahk_id " hwnd)
-                                lwx := lpx, lwy := lpy
-                            }
-                        }
-                        lr := el.Rect
-                        res.loadingInfo .= ((res.loading > 1) ? " / " : "") lr.w "x" lr.h "@" (lr.x - lwx) "," (lr.y - lwy) " "
-                            . (UIAHelper.CachedProp(el, 30012, &lcls) ? UIAHelper.ClipText(lcls, 30) : "-")
-                    }
-                    ;@실사용 빼기 끝
-                }
                 continue
             }
             name := Trim(el.Name)
@@ -7931,19 +7876,14 @@ class FlowScan {
                     combos.Push(rc)
                 }
             } else if (ct == 50000 && (name == "저장" || name == "취소")) {
-                rc := el.Rect, isSave := (name == "저장")
-                if (rc.w <= 0 || rc.h <= 0)                     ; 크기 0 (캐시 값만 - 세기만)
-                    isSave ? res.saveZero++ : res.cancelZero++
-                else if (el.Off)                                ; 화면 밖 (세기만)
-                    isSave ? res.saveOff++ : res.cancelOff++
-                else if (isSave) {                              ; 화면 안 - 짝 판정 후보 (지금과 같음)
-                    res.saveOn++
+                rc := el.Rect
+                if (rc.w <= 0 || rc.h <= 0 || el.Off)          ; 크기 0·화면 밖은 짝 후보가 아님 (캐시 값만)
+                    continue
+                if (name == "저장") {                           ; 화면 안 - 짝 판정 후보
                     rc.enabled := el.Enabled                     ; 1 사용 가능 / 0 사용 불가 / -1 판정 불가
                     saves.Push(rc)
-                } else {
-                    res.cancelOn++
+                } else
                     cancels.Push(rc)
-                }
             }
         }
         for sv in saves
@@ -7977,7 +7917,7 @@ class FlowScan {
     ;    (크기 상한 80x60은 짐작 - 실측 29x17과 화면 밖 230x41 사이에서 고름 / 캐시 값만이라 실시간 읽기 없음)
     ;  - [7.2.1 업무 PC 사실] (7.2.0 오류 파일 2026-10-27 09:21 - 처리결과 편집 화면): 이 판정에 맞는 작은 빈 이름 50017이 로딩이 없어도 늘 2개 떠 있음
     ;    (50017 16개 중 화면 안 8개) -> '개수 > 0 = 로딩'은 틀림 / 개수의 절대값은 쓰지 않고, [저장] 누르기 직전 개수를 기준으로 '늘었다가 줄면' 저장 신호
-    ;    (F3SetResult 4) - 후보 정보는 res.loadingInfo로 로그에 남김 - 판정을 더 좁힐 자료)
+    ;    (F3SetResult 4))
     static IsLoadingEl(el) {
         if (el.CT != 50017 || Trim(el.Name) != "" || el.Off)
             return false
@@ -10713,7 +10653,7 @@ HudEdgeDone(pct0) {
 
 ; [HUD 툴팁] 0.1.0 점검 press-2 - HUD 칸 복사·설정 창 안내는 2번 툴팁 + 그 번호만 지우는 따로 숨김 타이머
 ;  - 1번 툴팁(Tip)을 쓰면 콜대기·재확인·작업 진행 안내(시간 0 = 계속 보임)가 지워져서 / 위치는 1번처럼 마우스 옆
-;  - 0.6.0 상태 줄 (사용자 선택 2026-11-07): HUD가 보이면 2번 툴팁 대신 상태 줄 (src "hud" - TipSeq를 올리지 않음) -> ms 뒤 바탕 안내 또는 '마지막 결과 흐리게'
+;  - 0.6.0 상태 줄 (사용자 선택 2026-11-07): HUD가 보이면 2번 툴팁 대신 상태 줄 (src "hud") -> ms 뒤 바탕 안내 또는 '마지막 결과 흐리게'
 ;    (그 사이 Tip이 상태 줄을 덮었으면 HudTipHide는 상태 줄을 건드리지 않음) / 설정 창 안의 안내는 설정 창 아래 안내 줄 (SettingsNote)
 HudTip(msg, ms := 1500) {
     if HudStatusOn() {
@@ -13589,8 +13529,10 @@ ProcessFirstChromeData() {
 ;  - 콜대기 감시 중(IsWaitingCall)이면 감시를 멈추고 바로 읽음 / 직전 고객 화면 재확인 중(StaleRecheck)이면 재확인을 멈추고 읽음
 ;  - 앞 상담의 '상담 결과 추천 창' 기다리기는 끔 (F1과 같음 - 새 고객 응대)
 ;  - 작업 중·확인창이면 부르지 않음 (ShiftFKeyDown이 버림 - 여기 CanStartMacro는 대비)
+;  - auto: 0.13.2 콜대기 감시가 저절로 부름 (발신중으로 잡힌 통화 - WatchSoftphoneCall) -> 화면 밖 '전화번호1'이어도 맨 위로 올리지 않음 (저절로 부른 길에는 새 자동 동작(스크롤)을 더하지 않음 - 창 앞으로·^1은 0.13.1 그대로)
+;          / 거짓(기본) = 키를 눌러 시작 (Shift+F1·F1 발신중 넘김) -> 맨 위로 올린 뒤 한 번 다시 읽어도 됨 (ExtractCustomerInfo cardScroll)
 ; ==========================================================
-ShiftF1Read() {
+ShiftF1Read(auto := false) {
     global IsWaitingCall, StaleRecheck
     if !CanStartMacro()
         return
@@ -13612,7 +13554,7 @@ ShiftF1Read() {
         how := "콜대기 감시 멈춤"
     }
     ; 0.2.0 점검 gap-2·key-4: 알림 줄은 작업 시작 뒤(이번 작업 로그·오류 파일에 남게) / 수동 멈춤 할 일은 'Shift+F1을 다시' (F1은 업무예약·콜대기를 누름)
-    ExtractCustomerInfo(false, false, 0, 0, "Shift+F1", "F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (" how ")")
+    ExtractCustomerInfo(false, false, 0, 0, "Shift+F1", "F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (" how ")", !auto)   ; (0.13.2: 감시가 부른 길이 아니면 맨 위로 올려도 됨)
 }
 
 ; ==========================================================
@@ -13751,11 +13693,11 @@ IsSoftphoneInCall(softHwnd, &status := "", &cell := "") {
 ; ==========================================================
 StartSoftphoneCallWatcher(notice := "") {
     global IsWaitingCall, CallDeferNoticed, CallDeferPending
-    global CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, CallWaitDial
+    global CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitDial
     IsWaitingCall := true
     CallDeferNoticed := false, CallDeferPending := false
     ; 이번 콜대기 시작 전에 누른 Esc가 두 번째 Esc로 세어지지 않도록 / 소프트폰 못 찾음 상태도 새로 시작 (개선사항 2-2)
-    CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
+    CallWaitEscTick := 0, CallWaitSoftMissing := false
     ; 소프트폰에서 직접 대기 취소 감지도 새로 시작 ('대기'를 이번 콜대기에서 다시 봐야 취소를 셈)
     CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitDial := false   ; (0.13.1 CallWaitDial)
     SetTimer(WatchSoftphoneCall, 500)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로"): 늘 0.5초 (c83 - 0.11.0까지 늘 0.2초 / 통화 연결을 알아채는 데 최대 0.3초 더 걸림) - 0.13.0: 늘 도는 타이머를 다시 맞춤 (콜대기 첫 틱이 0.5초 뒤)
@@ -13763,11 +13705,11 @@ StartSoftphoneCallWatcher(notice := "") {
 }
 
 StopSoftphoneCallWatcher() {
-    global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, CallWaitDial
+    global IsWaitingCall, CallWaitEscTick, CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitDial
     ; (0.13.0: 타이머는 끄지 않음 - 소프트폰 상태 감시는 HK가 켜진 동안 늘 돎, 콜대기 표시만 끔)
     IsWaitingCall := false
     ; 감시가 끝나면 Esc 1번 기억·소프트폰 못 찾음 상태·직접 대기 취소 감지도 비움 (다음 콜대기에 남지 않도록)
-    CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0
+    CallWaitEscTick := 0, CallWaitSoftMissing := false
     CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitDial := false   ; (0.13.1 CallWaitDial)
     TipBg.wait := ""   ; 0.6.0 UI/UX T1: 콜대기 바탕 안내를 비움 (뒤 짧은 툴팁이 끝나도 되살리지 않음)
 }
@@ -13829,7 +13771,7 @@ SoftEndPlay(name) {
     return "beep"
 }
 
-; [콜대기 안내 문구] 감시 시작·창 다시 찾음이 같은 문구를 쓰도록 한 곳에 둠 (v7 결정 c84·c93: 못 찾음 문구 갈래를 빼고 1~2줄로)
+; [콜대기 안내 문구] 감시 시작이 같은 문구를 쓰도록 한 곳에 둠 (v7 결정 c84·c93: 못 찾음 문구 갈래를 빼고 1~2줄로)
 ;  - 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄
 ;  - 7.4.0 점검 tips-4 (사용자 2026-10-27): missed = 콜대기 단추를 못 누름 - 같은 조작 안내를 붙인 경고 한 줄 (계속 떠 있는 툴팁이 F1·Esc 뜻을 늘 보여 주게)
 CallWaitTipText(missed := false) => (missed ? "⚠️ [F1] 콜대기 못 누름·감시 중" : "📞 [F1] 콜대기 중") " (F1: 기록 / Esc 두 번: 취소)"
@@ -13848,8 +13790,7 @@ CallWaitEscOnceText() => "ℹ️ [F1] 0.5초 안에 Esc 한 번 더 = 콜대기 
 ;      (창이 열린 채 통화가 이미 끝난 사이에 누른 Esc는 이 안내 '(창을 닫으면 기록)'가 잠깐 맞지 않음 - 창이 닫히면 바로 '콜대기 끝' 안내로 바뀜)
 ;  - now: 누른 시각(A_TickCount) - 시험에서 시각을 직접 넘길 수 있도록 인자로 받음
 CallWaitEsc(now) {
-    global CallWaitEscTick, CallDeferPending, CallWaitSoftWarn
-    CallWaitSoftWarn.tick := 0   ; 아래 안내가 못 찾음 경고를 덮음 -> 다시 찾아도 이 안내를 바꾸지 않음 (2차 점검 R3·G2)
+    global CallWaitEscTick, CallDeferPending
     if (CallDeferPending) {
         CallWaitEscTick := 0
         Tip("ℹ️ [F1] 미룬 통화 있음 - 취소 안 함 (창을 닫으면 기록)", 3000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27 - 이 함수의 툴팁 3개)
@@ -13880,7 +13821,7 @@ IsEscDoublePress(prevTick, nowTick, windowMs := 500) {
 ;  - 콜대기 중: 창 찾기·못 찾음 경고·통화 연결 기록·미룸·대기 취소는 예전 그대로 (찾기도 틱마다)
 WatchSoftphoneCall() {
     global IsWaitingCall, IsMacroRunning, IsConfirming, CallDeferNoticed, CallDeferPending
-    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, CallWaitSoftWarn, MacroStartTick, TipSeq, SoftEndAlarmOn, SoftLastCell, SoftphoneChromeHwnd, CallWaitDial
+    global CallWaitSoftMissing, CallWaitSawWait, CallWaitAfterCnt, SoftEndAlarmOn, SoftLastCell, SoftphoneChromeHwnd, CallWaitDial
     static findTick := 0, noRegLogged := false   ; noRegLogged: 3차 점검 R2 (아래 '등록돼 있지 않아' 줄 - 실행마다 한 번)
     ; 다른 자동화 진행 중이면 다음 주기에 재확인
     ;  - (0.6.0 사용자 선택 H1-3: F2 계약번호 확인창 동안 통화 연결을 따로 기억하던 타이머 ConfirmCallScanTick을 뺌 - F2가 끝난 뒤 아직 통화중이면 아래에서 기록,
@@ -13898,13 +13839,8 @@ WatchSoftphoneCall() {
         softHwnd := (SoftphoneChromeHwnd && WinExist("ahk_id " SoftphoneChromeHwnd)) ? SoftphoneChromeHwnd : 0   ; (콜대기 밖: 살아 있는 등록 창만 - 점검 S4)
     ; [소프트폰 창을 못 찾음] #84 단순안 (2026-10-23 결정) - 감시를 끝내지 않고 0.5초마다(0.12.0 - 예전 0.2초) 창만 다시 찾음 (창 찾기는 WinExist 수준이라 부담 적음)
     ;  - 경고는 처음 못 찾았을 때 1번, 4초 툴팁 (오래된 경고가 남지 않게 시간 제한) / 로그도 1번
-    ;  - 1초 주기 전환은 뺌 / [점검 M1 2026-10-24 메인 결정] 다시 찾으면 평소 콜대기 안내(CallWaitTipText)로 되돌림
-    ;    (4초 경고 뒤 '콜대기 중' 안내가 사라진 채 감시가 이어지면 콜대기가 꺼진 줄 알고 F1을 다시 누를 수 있음 - 콜대기 중임이 늘 보여야 함, 원자료 #84 검증 fix)
-    ;    [2차 점검 R3·G2 + 3차 점검 T1 2026-10-24] 되돌리기는 경고 뒤 다른 안내가 뜨지 않았을 때만 (v6 6712-6716 LastTip 비교와 같은 뜻):
-    ;     툴팁 순번이 경고 때와 같음(TipSeq - 경고가 그대로이거나 4초가 지나 사라짐) + 그 사이 다른 작업이 시작되지 않음(MacroStartTick 같음)
-    ;     + 기록을 미룬 통화(CallDeferPending)가 없음 -> 하나라도 아니면 되돌리지 않고 기록을 지움 (방금 끝난 작업의 멈춤 안내 등을 덮지 않음)
-    ;     + 확인창·안내창(IsConfirming)·선택 팝업(PopupManager.IsOpen) 중이면 기록을 두고 다음 틱(0.5초 - 0.12.0)에 다시 봄
-    ;     (2차 고침의 '경고 뒤 4초 안'은 4초 넘게 못 찾으면 안내가 다시 안 떠 M1이 되살아나 뺌 - T1)
+    ;  - 1초 주기 전환은 뺌 / 경고(4초)가 끝나면 콜대기 바탕 안내('콜대기 중')가 되살아남 (0.6.0 TipBg - HideTip)
+    ;    (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 다시 찾을 때 콜대기 안내를 따로 되살리던 판정(점검 M1·R3·G2·T1 - CallWaitSoftWarn·TipSeq)을 뺌 - 바탕 안내가 같은 일을 함)
     ;  - 못 찾는 동안은 스캔·클릭·자동 추출 없음 / Esc 두 번·F1은 IsWaitingCall이 켜져 있어 그대로 동작
     ;    (예전: 한 번만 못 찾아도 감시를 끝냄 -> 소프트폰 화면을 새로 고치거나 그 창에서 다른 탭을 보기만 해도 콜대기가 끝났음)
     if (!softHwnd) {
@@ -13921,23 +13857,12 @@ WatchSoftphoneCall() {
             Log("F1   소프트폰 창을 찾지 못함 -> 콜대기 감시는 계속")
             ; 0.9.0 점검 reg-6: 등록이 비었고 'Softphone' 창이 여럿이면(자동 등록 안 함) 그 할 일을 보임 (그대로면 감시가 통화 연결을 끝내 못 봄)
             Tip((WinRoleWhy("soft") == "multi") ? "⚠️ [F1] 소프트폰 창이 여럿 - 쓸 창에서 Alt+Q [F2] (감시는 계속)" : "⚠️ [F1] 소프트폰 창 없음 - 감시는 계속", 4000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
-            CallWaitSoftWarn.tick := A_TickCount, CallWaitSoftWarn.run := MacroStartTick, CallWaitSoftWarn.seq := TipSeq   ; 경고 순번 (Tip 뒤)
         }
         return
     }
     if (CallWaitSoftMissing) {
         CallWaitSoftMissing := false
         Log("F1   소프트폰 창을 다시 찾음 -> 콜대기 감시를 이어 감")
-    }
-    ; [M1 + R3·G2·T1] 경고 기록이 남아 있으면(창을 다시 찾은 뒤) 평소 콜대기 안내로 되돌릴지 봄 (위 주석)
-    ;  - 로그를 쓰는 사이 Esc 두 번·F1로 콜대기가 끝났으면 IsWaitingCall로 걸러짐
-    if (CallWaitSoftWarn.tick) {
-        if (!IsWaitingCall || CallWaitSoftWarn.seq != TipSeq || CallWaitSoftWarn.run != MacroStartTick || CallDeferPending)
-            CallWaitSoftWarn.tick := 0                  ; 다른 안내·다른 작업·미룬 통화 -> 되돌리지 않음
-        else if (!IsConfirming && !PopupManager.IsOpen) {
-            CallWaitSoftWarn.tick := 0
-            Tip(CallWaitTipText(), 0, "wait")
-        }                                               ; 확인창·팝업 중 -> 기록을 두고 다음 틱에 다시
     }
     ; 0.13.0: 콜대기 밖에서 상태 칸을 아직 못 찾았으면 찾기(화면 훑기)는 2초에 한 번 (위 머리)
     if (!IsWaitingCall && !FlowScan.SoftCellKnown(softHwnd)) {
@@ -13978,7 +13903,7 @@ WatchSoftphoneCall() {
         StopSoftphoneCallWatcher()
         if (dial) {
             Log("F1   콜대기 중 발신중으로 잡힘 -> 연락처 카드 번호로 고객정보 추출")
-            ShiftF1Read()
+            ShiftF1Read(true)   ; (0.13.2 개발자 결정: 저절로 부른 길 - 화면 밖 '전화번호1'이어도 화면을 맨 위로 올리지 않음)
         } else
             ExtractCustomerInfo(true, true)   ; 자동 감지: 화면이 직전 고객이면 백그라운드 재확인 허용
         return
@@ -14093,19 +14018,10 @@ StalePhoneRecheckTick() {
         StopStalePhoneRecheck()
         ; [멈춤 기록] 작업 없는 타이머 -> run 이름으로 기록 (EndMacro 없음)
         ;  (점검 뒤 공통 고침: StopRecord의 '두 번째 파일 안 씀'은 기록한 작업 이름이 같을 때만 -> 앞 작업의 기록 표시를 따로 비우지 않음)
-        ;  - 0.9.0 점검 gap-2 (사용자 결정 '세일즈포스 탭을 끌어낸 경우 안내'를 이 멈춤에도): 인입번호가 끝내 안 보였고 상담 창 제목에 아직 'CSMS'면
-        ;    (자동 감지 F1의 2차가 ^1을 보낸 뒤 - 등록된 상담 창에 CSMS만 남았을 수 있음) 할 일만 'Alt+Q로 … 다시 등록 뒤 F1' + 로그 한 줄 (동작은 그대로)
-        sfGone := false
-        if (rc.kind == "noPhone") {
-            t := ""
-            try t := WinGetTitle("ahk_id " rc.hwnd)
-            if (sfGone := InStr(t, "CSMS") ? true : false)
-                Log("F1   재확인 끝에도 상담 창 제목에 CSMS - 세일즈포스 탭이 이 창에 없을 수 있음 (할 일: Alt+Q로 다시 등록)")
-        }
         StopMacro((rc.kind == "noPhone") ? "재확인 " rc.sec "초 동안 인입번호가 보이지 않음" : "재확인 " rc.sec "초 동안 화면이 직전 고객 번호 그대로"
             , { run: "F1 직전 고객 화면 재확인", step: "직전 고객 화면 재확인", done: "고객정보를 HUD에 넣지 않았습니다"
               , els: { hwnd: rc.hwnd, cts: [50007, 50019] }   ; 7.4.0: 화면 안내는 툴팁 한 줄 '⚠️ [F1] 멈춤 (로그 확인)'
-              , todo: (rc.kind != "noPhone") ? "같은 고객 재인입이면 F1" : sfGone ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1" : "1번 탭 화면 확인 뒤 F1" })   ; 7.4.0 점검 wrap-1: 할 일은 로그 'TODO [F1] …'
+              , todo: (rc.kind != "noPhone") ? "같은 고객 재인입이면 F1" : "1번 탭 화면 확인 뒤 F1" })   ; (0.13.3: 창 제목 CSMS를 보고 할 일만 바꾸던 갈래(0.9.0 점검 gap-2)를 뺌)   ; 7.4.0 점검 wrap-1: 할 일은 로그 'TODO [F1] …'
         return
     }
     ; 스캔 도중 끼어든 Esc(취소)·F1(수동 기록)·다른 작업이 재확인을 끝냈거나 바꿨으면 이 주기는 그냥 끝냄
@@ -14214,7 +14130,9 @@ CsmsSetInfo(birth, name, kind, addr, phone, endDate) {
 ;  - keyName·startNote: 0.2.0 점검 key-4·gap-2 (Shift+F1 - ShiftF1Read가 넘김) - 수동 멈춤 할 일의 다시 누를 키 이름 ("F1" / "Shift+F1" - F1은 업무예약·콜대기를 누름)
 ;               / startNote: 작업 시작(BeginMacro) 바로 뒤에 남길 로그 한 줄 (이번 작업 로그·오류 파일에 들어가게)
 ;               (작업 이름·툴팁 머리 [F1]은 그대로 - 선입력 판정(KeyQueueOnEnd 'F1 ')·짧은 이름(MacroShortName)이 작업 이름을 봄)
-ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, keyName := "F1", startNote := "") {
+;  - cardScroll: 0.13.2 (Shift+F1 카드 모드만 - ShiftF1Read가 넘김) 참 = 화면 밖 '전화번호1'이면 화면을 맨 위로 올린 뒤 한 번 다시 읽어도 됨 (키를 눌러 시작한 길: Shift+F1·F1 발신중 넘김)
+;               / 거짓 = 올리지 않음 (콜대기 감시가 저절로 부른 길 - 아래 [화면 밖 '전화번호1'])
+ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, keyName := "F1", startNote := "", cardScroll := false) {
     global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
     global IsMacroRunning, BgStopNote, CsmsLookupOn
     global CurrentArsType, CurrentArsVerified   ; 7.6.0 HUD 새 값 (+ H7 본인확인) / (0.6.0 C3: CSMS 값·생년월일은 CsmsSetInfo가 넣어 이 함수의 global에서 뺌)
@@ -14339,22 +14257,41 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
                 return
         }
 
-        ; 0.5.0 점검 v50-k2: 카드는 받았는데 인입번호가 비었으면 덜 그려진 화면일 수 있어 짧게(0.4초 x 대기배율) 한 번 더 - 보이면 인입번호·ARS도 받음
-        if (cardMode && phoneNum != "" && inPhone == "") {
-            m := 0
-            if WaitUntil(() => ((m := FlowScan.ExtractCustomerInfo(targetHwnd, (custName == "") ? 1 : 0)).ok && m.phone != ""), WaitMs(400), 100, 2) {   ; (점검 F5: 이름을 이미 받았으면 읽지 않음)
-                inPhone := m.phone, arsType := m.ars, arsSeen := m.arsSeen, verified := m.verified, arsNameY := m.arsNameY
-                if (custName == "" && NameRead(m))
-                    TakeName(m)
-                Log("F1   Shift+F1 인입번호가 늦게 보임 -> 인입번호·ARS도 받음")
+        ; [화면 밖 '전화번호1' -> 맨 위로 올린 뒤 다시 읽기] 0.13.2 (사용자 2026-11-11 "Shift F1 했을 때 전화번호가 스크롤이 되어 있어서 위쪽에 가려져 있는 경우가 있거든.
+        ;   이럴 때 다른 거 할 때 보면 알아서 스크롤에 가려져 있어도 잘 찾던데 Shift F1은 그걸 못 찾고 있는 것 같아." - 찾는 방법 '맨 위로 올린 뒤 읽기 (추천)' · 범위 'Shift+F1만 (추천)')
+        ;  - 원인: 카드 번호 읽기(ScanContactCardPhone)가 화면 밖 요소를 빼서, 위로 스크롤돼 가려진 '전화번호1'을 못 찾음
+        ;  - 언제: 카드 모드에서 1차·2차 읽기로 번호를 못 찾았고, 마지막 카드 읽기에 화면 밖이면서 크기가 있는 '전화번호1' 제목이 하나 이상(offN)일 때만
+        ;  - 하는 일: 그 제목들의 조상 스크롤 영역을 맨 위로 (FlowScan.ContactCardScrollTop - 클릭·키 없음) -> 지금 규칙 그대로(화면 안 요소만) 다시 읽어 받음
+        ;    · 한 번의 Shift+F1에서 맨 위로는 이 한 번뿐 (다시 읽기 대기 안에서 되풀이하지 않음)
+        ;    · 다시 읽기 한도 0.8초 x 대기배율 (짐작 - 크롬이 스크롤 뒤 요소 위치·화면 밖 표시를 고칠 때까지 / 찾으면 바로 진행) / 그래도 못 찾으면 아래 지금 멈춤 (로그 꼬리에 개수)
+        ;  - 키를 눌러 시작한 길(cardScroll - Shift+F1·F1 발신중 넘김)만 / 콜대기 감시가 저절로 부른 길은 올리지 않고 로그 한 줄 (개발자 결정 - 저절로 부른 길에는 새 자동 동작(스크롤)을 더하지 않음 - 창 앞으로·^1은 0.13.1 그대로)
+        ;  - 로그에는 개수·ms만 (번호·이름 없음)
+        offN0 := 0, scrollN := 0   ; 맨 위로 올리기 전 화면 밖 '전화번호1' 제목 수 · 맨 위로 요청한 영역 수 (아래 못 찾음 로그 꼬리)
+        if (cardMode && phoneNum == "") {
+            if !IsObject(lastCard)                  ; (상담 화면 읽기가 끝내 실패해 카드를 읽지 않았으면 여기서 한 번 - 아래 못 찾음 멈춤도 이 결과를 씀)
+                lastCard := FlowScan.ScanContactCardPhone(targetHwnd)
+            offN0 := (lastCard.phone == "" && lastCard.HasOwnProp("offN")) ? lastCard.offN : 0
+            if (offN0 > 0 && !cardScroll) {
+                Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 콜대기 감시가 부른 길이라 맨 위로 올리지 않음")
+            } else if (offN0 > 0) {
+                scrollN := FlowScan.ContactCardScrollTop(lastCard)
+                if (scrollN > 0) {
+                    Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 화면 맨 위로 " scrollN "곳 -> 다시 읽음")
+                    t0 := A_TickCount
+                    if WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd, 1)), WaitMs(800), 100, 2)
+                        Log("F1   Shift+F1 맨 위로 올린 뒤 연락처 카드 번호 찾음 (" (A_TickCount - t0) "ms)")
+                    if (!IsMacroRunning)
+                        return
+                } else
+                    Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음) - 다시 읽지 않음")
             }
-            if (!IsMacroRunning)
-                return
         }
+
         if (phoneNum == "" && cardMode) {   ; 0.5.0 D: 카드 번호 못 찾음 -> 사용자 '멈추고 안내' (HUD·CSMS 조회 없이 - 인입번호 유무와 상관없이)
             card := IsObject(lastCard) ? lastCard : FlowScan.ScanContactCardPhone(targetHwnd)
             cWhy := (card.why != "") ? card.why : "상담 화면 읽기 실패"   ; 점검 v50-k2: 카드는 보이는데 상담 화면 읽기(ok)가 끝내 실패한 경우 (TakeInfo가 받지 않음)
-            Log("F1   Shift+F1 연락처 카드 번호 못 찾음 - " cWhy " (제목 " card.titleN "개 · 링크 " card.linkN "개 · 짝 " card.pairN "개)")
+            offTail := (offN0 > 0) ? " · 화면 밖 " offN0 "개 · 맨 위로 " (cardScroll ? scrollN "곳" : "안 함") : ""   ; 0.13.2: 맨 위로 올리기 전 화면 밖 제목 수·올린 곳 수
+            Log("F1   Shift+F1 연락처 카드 번호 못 찾음 - " cWhy " (제목 " card.titleN "개 · 링크 " card.linkN "개 · 짝 " card.pairN "개" offTail ")")
             StopMacro("연락처 카드 번호 못 찾음 (" cWhy ")", { step: "연락처 카드 번호 읽기", box: true, boxTitle: "알림"
                 , els: { hwnd: targetHwnd, cts: [50005], want: ["전화하려면 클릭"] }   ; (점검 v50-k3·d1: 제목 글자는 라벨 목록 밖이라 늘 '없음' - 링크 앞부분만, 번호는 길이만)
                 , todo: SfTabGone() ? "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 Shift+F1" : "세일즈포스 연락처 카드 확인 뒤 Shift+F1" })   ; (0.9.0 세일즈포스 탭 없음 안내 - 39자)
@@ -14592,7 +14529,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
 ;    ③ 안 생기면 따로 띄운 CSMS 창 후보(크롬, 제목에 'CSMS', 상담 창·소프트폰 창 아님 - ChromeRoleCands)를 먼저 셈
 ;       · [옵션] CSMS조회 끔이고 후보 0개 -> ^1 없이 상담 창(2번 탭)에 둔 채 '옮김'으로 돌려줌 (0.8.0 '2번 탭 이동까지만'과 같은 끝 - 점검 csms-5)
 ;       · 그 밖은 ^1로 상담 창 세일즈포스 탭을 되돌려 놓음 - 단 상담 창이 아직 앞일 때만 (대기 동안 사용자가 다른 창을 눌렀으면 보내지 않고 로그 - 점검 csms-3·docs-2)
-;       · 1개 -> CSMS 창으로 자동 등록(WinAutoRegister - 로그 'REG  CSMS 창 자동 등록 (후보 1개)', 작업 중이라 결과 안내 끝에 ' · CSMS 창 자동 등록') 뒤 그 창을 앞으로 -> 그 창에서 조회
+;       · 1개 -> CSMS 창으로 자동 등록(WinAutoRegister - 로그 'REG  CSMS 창 자동 등록 (후보 1개)') 뒤 그 창을 앞으로 -> 그 창에서 조회
 ;         (①에서 등록 창이 CSMS를 보여 주지 않았으면 이 창으로 바꿔 등록 - 결정 1 '살아 있는 등록은 안 바꿈'의 예외: 등록 창이 CSMS가 아닐 때만, 점검 reg-4)
 ;       · 여럿 -> 멈춤 (할 일: 'CSMS 창 Alt+Q [F3] 등록 → 세일즈포스에서 Shift+F1' - F1·Shift+F1 모두, 점검 csms-7·gap-1:
 ;         F1을 다시 누르면 통화가 끝났을 때 업무예약·콜대기를 누르고, CSMS 창이 앞인 채 Shift+F1은 화면 읽기로 감) / 0개 -> 멈춤
@@ -15029,8 +14966,8 @@ ContactCardNamePick(title, vals) {
 ;       · 점검 z50-f1·r2: CsmsWaitResult가 preHit(같은 번호 다시 조회 - 조회 전 화면이 이미 결과)로 받았으면 '조회' 뒤 1초 x 대기배율이 지난 다음의 두 읽기만 셈
 ;         (응답 전 옛 화면은 두 읽기가 늘 같아 응답으로 다시 그려지기 전에 누를 수 있음 - 응답은 사용자 말로 '보통 1초 안') / 한도도 그만큼 늘림
 ;       / 끝내 못 받으면 nameOnly + 로그
-;       / 그사이 쓸 줄이 이미 골라졌으면(pickNeed 거짓 - 사용자가 직접 고름 등): 점검 z50-r4 - CsmsWaitResult 마지막 읽기(w.sig - 위 줄이 골라진 화면)와 비교해 ⑤와 같이
-;         계약 목록·묶음이 바뀔 때까지 본 뒤 받음 (끝내 안 바뀌면 conOk·grpOk 거짓 - 호출부가 주소·휴대폰 빈 값)
+;       / 그사이 쓸 줄이 이미 골라졌으면(pickNeed 거짓 - 사용자가 직접 고름 등) nameOnly (안내 '아래 고객 주소·번호 못 읽음 - 직접 확인' - 다른 고객 값이 섞이지 않게)
+;         (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 계약 목록·묶음이 바뀔 때까지 비교해 받던 갈래(점검 z50-r4)를 뺌)
 ;    ② 앞 창이 상담 크롬 창이 아니면 누르지 않음 (점검 r50-g1, 사용자 '안 누르고 이름만 넣음' - SafeClick의 포커스 잃음 새로고침 멈춤으로 가지 않게) -> nameOnly
 ;    ③ 쓸 줄 이름 칸 SafeClick ④ 그 줄이 골라졌는지 (1.5초 x 대기배율)
 ;    ⑤ 계약 목록과 오른쪽 묶음이 모두 누르기 전과 달라질 때까지 (3초 x 대기배율 - 점검 r50-n4)
@@ -15042,11 +14979,11 @@ ContactCardNamePick(title, vals) {
 ;    ⑥ 새 화면 결과(이름·생년월일·주소·휴대폰 묶음)를 돌려줌
 ;  - nameOnly (사용자 '이름만 넣고 안내': 이름·생년월일만, 주소·휴대폰번호 빈 값 + 툴팁 '아래 고객 선택 못 함 - 직접 눌러 주세요'):
 ;    고르기 전 다시 읽기 실패·안정 안 됨 / 앞 창 다름 / 이름 칸 못 찾음 / 골라짐 확인 안 됨
-;  - 개발 결정: 골라진 뒤 새 화면이 '결과 있음'이 아니면 (번호가 맞는 칸·묶음이 없음) 주소·번호를 믿을 수 없어 nameOnly (툴팁 '아래 고객 주소·번호 못 읽음 - 직접 확인')
+;  - 개발 결정: 골라진 뒤 새 화면이 '결과 있음'이 아니면 (번호가 맞는 칸·묶음이 없음) 주소·번호를 믿을 수 없어 nameOnly · 다시 읽으니 쓸 줄이 이미 골라짐(손으로 고름 등)도 nameOnly - 0.13.3 (툴팁 '아래 고객 주소·번호 못 읽음 - 직접 확인' · 결과 글이 바뀌어 미리 누른 키는 취소)
 ;  - 짐작: 기본 동작 이름이 '두 번 클릭'이라 누른 뒤 다른 창·팝업이 뜨는지 모름 (크롬 기본 동작은 한 번 누름과 같다고 봄)
 ;    -> 누른 뒤 고객 목록('구독고객명' 머리글)이 연달아 3번(약 0.3초) 안 보이거나, 한도 끝 마지막 읽기에 안 보이거나 읽기 실패면(점검 r50-n5 - 창이 크롬을 가림) 멈춤 쪽
 ;       (err - 호출부 '완료(CSMS 결과 확인 못 함)' + 오류 파일)
-;  - w: CsmsWaitResult 결과 (preHit·t0·sig - 없으면 0) / 반환 { res: 새 결과(0 = 고를 일 없음·nameOnly), nameOnly, note(nameOnly 툴팁 꼬리), err, picked(눌러 고름), conOk, grpOk } / 로그는 고정 낱말·개수만
+;  - w: CsmsWaitResult 결과 (preHit·t0 - 없으면 0) / 반환 { res: 새 결과(0 = 고를 일 없음·nameOnly), nameOnly, note(nameOnly 툴팁 꼬리), err, picked(눌러 고름), conOk, grpOk } / 로그는 고정 낱말·개수만
 ; ==========================================================
 CsmsPickRow(targetHwnd, phoneNum, mode, w := 0) {
     global IsMacroRunning
@@ -15084,7 +15021,7 @@ CsmsPickRow(targetHwnd, phoneNum, mode, w := 0) {
         return NameOnly("고르기 전 다시 읽기 실패 (결과 있음 아님)")
     if (!stable)
         return NameOnly("고르기 전 화면이 그려지는 중 (두 번 읽기 다름)")
-    ; ⑤에서 쓰는 '계약 목록·묶음 바뀜' 기다림 (base: 비교할 앞 서명 - 누르기 전 sg0 / 손으로 고른 길은 w.sig) - conOk·grpOk·r2를 채움
+    ; ⑤에서 쓰는 '계약 목록·묶음 바뀜' 기다림 (base: 비교할 앞 서명 - 누르기 전 sg0) - conOk·grpOk·r2를 채움
     sg := 0, r2 := 0, noneSince := 0, conOk := false, grpOk := false, base := 0
     noneMs := WaitMs(1500)
     ConChanged() {
@@ -15106,22 +15043,8 @@ CsmsPickRow(targetHwnd, phoneNum, mode, w := 0) {
         grpOk := (SigPart(s2, "grp") != SigPart(base, "grp") || (phoneNum != "" && RegExReplace(r2.custPhone, "\D") == phoneNum))
         return (conOk && grpOk) ? 1 : 0
     }
-    if (!r0.pickNeed) {
-        ; 점검 z50-r4: 그사이 손으로 골라 쓸 줄이 이미 골라짐 -> 위 줄이 골라졌던 화면(w.sig)과 비교해 계약 목록·묶음이 바뀔 때까지 본 뒤 받음
-        wSig := (IsObject(w) && w.HasOwnProp("sig")) ? w.sig : 0
-        if IsObject(wSig) {
-            base := wSig
-            WaitUntil(ConChanged, WaitMs(3000), 100, 2)
-            if (!IsMacroRunning) {
-                out.err := "중지됨"
-                return out
-            }
-        }
-        useR2 := (IsObject(wSig) && IsObject(r2) && r2.ok && r2.found)
-        out.res := useR2 ? r2 : r0, out.conOk := useR2 && conOk, out.grpOk := useR2 && grpOk
-        Log("F1   CSMS 다시 읽으니 고를 일 없음 (생년월일 있는 줄이 골라짐) -> 계약 목록 " (out.conOk ? "바뀜" : "안 바뀜 -> 주소 빈 값") (out.grpOk ? "" : " · 오른쪽 묶음 안 바뀜 -> 휴대폰 빈 값"))
-        return out
-    }
+    if (!r0.pickNeed)   ; 그사이 쓸 줄이 이미 골라짐 (손으로 고름 등 - 위 머리 ①)
+        return NameOnly("다시 읽으니 쓸 줄이 이미 골라짐", "아래 고객 주소·번호 못 읽음 - 직접 확인")
     SetStep("CSMS 고객 줄 고르기")
     Log("F1   CSMS 고객 줄 " r0.custRowN "개 - 생년월일 있는 " r0.pickIdx "째 줄이 " (r0.pickFKnown ? "골라져 있지 않음" : "맨 위 줄이 아님 (골라진 줄 못 가림)") " -> 그 줄 이름 칸 누름")
     if !IsObject(cell)
@@ -15224,11 +15147,11 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
     ;  - 결과 있음: 결과가 그려진 뒤 다음 읽기까지 최대 0.5초 (예전 최대 0.15초 - 최대 0.35초 늦음) / 한도 5초 안 읽기 수 약 10번 (예전 약 30번)
     known := (IsObject(pre) && pre.ok && IsObject(preSig))
     wasNone := (!known || pre.none)
-    start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0, sig := 0
+    start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0
     preHit := (known && pre.found)
     custOk := false, conOk := false, noneSince := 0, byPre := false   ; byPre: 점검 z50-f1 - preHit로 받음 (호출부 CsmsPickRow가 고르기 전 더 기다림)
     Check() {
-        chkSig := 0                                      ; (안쪽 함수 지역 - 바깥 sig에 담음)
+        chkSig := 0
         last := FlowScan.ScanCsmsResult(targetHwnd, phone, mode, &chkSig)
         sig := chkSig
         if (!last.found) {
@@ -15261,7 +15184,7 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
         } else if (last.none && A_TickCount - start >= noneHold)
             st := "none"
     }
-    return { state: st, res: last, addrOk: (st == "found" && conOk), stale: stale, preHit: (st == "found" && byPre), t0: start, sig: sig }   ; preHit·t0·sig: 0.5.0 점검 z50-f1·r4 (CsmsPickRow - sig는 메모리만)
+    return { state: st, res: last, addrOk: (st == "found" && conOk), stale: stale, preHit: (st == "found" && byPre), t0: start }   ; preHit·t0: 0.5.0 점검 z50-f1 (CsmsPickRow)
 }
 
 ; ==========================================================
@@ -15522,12 +15445,8 @@ F2Stop(reason, todo := "", cts := 0, focus := false) {
     if (todo == "" && InStr(MacroName, "2부") && BgStopNote == "")
         todo := "증상 선택과 [저장]은 직접"
     if (todo != "" && InStr(MacroName, "(Shift+F2)"))
-        todo := RegExReplace(todo, "(?<![\w+])F2(?!\w)", RegExMatch(todo, "CSMS[^\r\n]*?(?<![\w+])F2(?!\w)") ? "Shift+F2" : "CSMS 화면에서 Shift+F2")   ; (이미 'Shift+F2'인 글은 그대로 - 앞 글자 '+')
-        ; 0.2.0 재점검 csmsfix-1: 1부 멈춤 대부분은 ^1 뒤(세일즈포스 탭이 앞)라 그대로 Shift+F2를 누르면 'CSMS 탭이 앞이 아님'으로 거절됨
-        ;  -> 'CSMS 화면에서 Shift+F2' (0.9.0 점검 docs-7: 따로 띄운 CSMS 창에도 - 예전 'CSMS 탭에서') (할 일에서 'CSMS'가 F2보다 앞에 있으면 - 'CSMS 계약 목록의 … 뒤 F2' - 붙이지 않음, 겹치지 않게)
-        ;  - 0.2.1 점검 gap-3: 'CSMS'가 F2 뒤에만 있으면(제품매핑 멈춤 '…넣은 뒤 F2 - 제품군은 CSMS 계약 목록에서 확인' - 키를 누를 곳이 아니라 확인할 곳) 붙임
-        ;    (메모장에서 설정을 고친 뒤 그대로 누르면 'CSMS 탭이 앞이 아님'으로 거절되던 것)
-        ;  - 한계: 실사용판(로그 없음) 멈춤 툴팁 둘째 줄은 할 일을 40자에서 자름 - 긴 할 일은 끝이 '…'로 잘릴 수 있음 (첫 줄 머리 '[Shift+F2]'로 키는 보임)
+        todo := RegExReplace(todo, "(?<![\w+])F2(?!\w)", "Shift+F2")   ; (이미 'Shift+F2'인 글은 그대로 - 앞 글자 '+')
+        ; (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 'CSMS 화면에서' 덧붙임과 CSMS 앞·뒤 조건(0.2.0 재점검 csmsfix-1·0.2.1 gap-3)을 뺌 - 키 이름만 바꿈)
     StopMacro(reason, { todo: todo, cleanup: F2StopCleanup, els: { hwnd: GetTargetChromeHwnd(), cts: (cts ? cts : 0), focus: focus } })
 }
 ; 멈출 때 F2 몫 정리: 이번 F2가 백업한 클립보드 되돌리기 + 1부 결과(증상 선택 대기) 비우기 (EndMacro 전에 - CLAUDE.md 순서)
@@ -16070,7 +15989,7 @@ ProcessStep3_Salesforce(mode := "") {
             ;  - 7.4.0 점검 fix-1 (2026-10-27): 할 일(TODO 로그·오류 파일)은 고정 문구만 - 제품군 원문은 선택한 표 칸·클립보드 글이라 고객 정보가 섞일 수 있음
             ;    (원문은 CSMS 계약 목록 제품군 칸에서 확인 - 0.2.0 말 고침 / 0.0.1 (사용자 2026-11-02)부터 HUD에 제품군이 안 보여 예전 할 일 끝 '제품군은 HUD에서 확인'을 바꿈)
             ;  - 0.6.0 UI/UX T9 (사용자 선택 2026-11-07): 할 일을 40자 안으로 (실사용판·로그 끄기 툴팁 둘째 줄이 40자에서 잘려 '[저장] 뒤 F2'가 안 보였음)
-            ;    · Shift+F2면 F2Stop이 'F2'를 'CSMS 화면에서 Shift+F2'로 바꿔 40자(0.9.0 - 예전 'CSMS 탭에서' 39자) (시험 t6) / 예전 끝 '제품군은 CSMS 계약 목록에서 확인'은 뺌 (제품군은 그 화면에 보임)
+            ;    · Shift+F2면 F2Stop이 'F2'를 'Shift+F2'로 바꿈 (시험 t6) / 예전 끝 '제품군은 CSMS 계약 목록에서 확인'은 뺌 (제품군은 그 화면에 보임)
             F2Stop("제품매핑에 없는 제품군", "물결 [F9] 제품매핑에 넣고 저장 뒤 F2")
             return
         }
@@ -16125,7 +16044,7 @@ ProcessStep3_Salesforce(mode := "") {
         uiaPencil := WaitUntil(PencilScan, WaitMs(3000), 100)   ; 렌더링이 끝나 단추가 보이는 즉시 진행 (평소엔 첫 스캔)
         if (!uiaPencil) {
             ; 0.9.0 점검 gap-2 (사용자 결정 '세일즈포스 탭을 끌어낸 경우 안내'를 F2에도): ^1 뒤에도 상담 창 제목에 'CSMS'면 할 일만 'Alt+Q로 … 다시 등록' (동작은 그대로 멈춤)
-            ;  - 키 이름은 넣지 않음 (Shift+F2면 F2Stop이 키 이름을 'CSMS 화면에서 Shift+F2'로 늘려 실사용판 둘째 줄 40자를 넘음)
+            ;  - 키 이름은 넣지 않음 (0.13.3 전에는 Shift+F2면 키 이름이 'CSMS 화면에서 Shift+F2'로 늘어 실사용판 둘째 줄 40자를 넘었음)
             pt := ""
             try pt := WinGetTitle("ahk_id " chromeHwnd)
             if InStr(pt, "CSMS") {
@@ -16294,16 +16213,11 @@ ProcessStep3_Salesforce(mode := "") {
                 return
             ; [D1] 커서가 '구독계약번호' 칸으로 확인될 때만 ^a + 계약번호 (결정 d1 - 예전: 포커스를 못 읽으면 그대로 입력)
             ;  - 기대값은 이름만 (v6가 이름만 보던 칸 - wantCt 0, design_review B4) / 최대 1초 x 대기배율
-            ;  - 멈출 때만 추천 창을 1회 확인: 클릭 사이에 추천 창이 떠 커서를 가져갔으면 그 원인으로 안내 (검토 지적 #12)
+            ;  - (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 멈출 때 추천 창을 한 번 더 읽어 그 원인으로 안내하던 갈래(검토 지적 #12)를 뺌 - 커서 확인 실패로 멈춤)
             fi := ""
             if ((fr := WaitFocus("구독계약번호", 0, &fi)) != 1) {
                 if (!IsMacroRunning)
                     return
-                if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {
-                    FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
-                    RecModalBlocks("계약번호 입력")
-                    return
-                }
                 F2Stop("계약번호 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")", "계약번호 넣기 전 멈춤 - 구독계약번호 칸이 보이게 한 뒤 F2", [50004], true)
                 return
             }
@@ -16418,14 +16332,9 @@ ProcessStep3_Salesforce(mode := "") {
         ;  - 다른 요소(0)·판정 불가(-1) 모두 키를 보내지 않고 기록하고 멈춤 (클릭이 유실돼 직전 칸에 커서가 남으면 그 칸을 지우던 위험 차단)
         ;  - 짐작 (design_f2 12장 R1·실측 M7): 업무 PC에서 클릭 뒤 포커스 이름이 정확히 'Search'(50004)인지 확인 전 -> 오류 파일에 커서 요소(focus)
         fi := ""
-        if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {
+        if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {   ; (0.13.3: 멈출 때 추천 창을 다시 읽던 갈래(검토 지적 #12)를 뺌)
             if (!IsMacroRunning)
                 return
-            if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1) {   ; 검토 지적 #12 - 클릭 사이에 추천 창이 떴으면 그 원인으로 안내
-                FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
-                RecModalBlocks("제품 검색")
-                return
-            }
             F2Stop("제품 Search 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")", "검색어 넣기 전 멈춤 - F2 다시", [50004], true)
             return
         }
@@ -17914,7 +17823,7 @@ F3SetResult(hwnd) {
     ;    ([저장] 기다림의 점검 F1과 같은 규칙 - 임시 콤보가 진짜 콤보로 바뀌는 순간일 수 있음)
     ;  - 한도를 넘김: 마지막 읽기가 준비됨이면 그 읽기로 판정 + 로그 한 줄 / 아직 사용 불가·목록 밖 값이면 그 값으로 판정하지 않고 막음 (점검 f3-1 -
     ;    [저장]은 되돌릴 수 없어 애매하면 누르지 않음: 누르기 전이면 경고만·발송 계속 / 연필을 눌렀으면 멈춤)
-    ;  - 연필을 눌렀든 처음부터 편집 모드였든 둘 다 / [저장] 기다림 뒤 다시 판정할 때(아래 3)도 한 번 더
+    ;  - 연필을 눌렀든 처음부터 편집 모드였든 둘 다
     ComboReady(x) => (x.ok && x.ambiguous == "" && x.combo && OptGet(x.combo, "enabled", -1) != 0 && F3ResultKnown(x.combo.value, target))
     WaitComboReady() {   ; 반환: "" = 판정해도 됨 (s = 준비된 읽기) / 객체 = 막힘 결과 (Block·F3RecStop - 호출부가 그대로 돌려줌)
         first := s, t0 := A_TickCount, readN := 0
@@ -17948,95 +17857,77 @@ F3SetResult(hwnd) {
             Log("F3   처리결과 콤보 준비 기다림 " ms "ms (읽기 " readN "번 / 처음 콤보 사용가능 " OptGet(first.combo, "enabled", "-") " / 값 " F3ValText(first.combo.value, target) ")")
         return ""
     }
-    startEdit := !pressed   ; 연필을 안 누름 = 처음부터 편집 모드 - 보기 값이 없어 진단 줄 '보기'는 준비된 콤보 값으로 (처음 읽기의 임시 값이 아니게)
-    picked := false   ; 7.4.1: 이번 F3가 콤보·항목을 눌렀는지 ([저장] 기다림 뒤 값이 바뀌었을 때 다시 판정할 수 있는지 - 아래 3)
-    judgeN := 0
-    Loop {
-        judgeN += 1
-        if IsObject(w := WaitComboReady())
-            return w
-        if (startEdit)   ; 점검 f3-4: 다시 판정할 때도 새로 판정한 값으로 (진단 줄·저장 확인 줄이 실제 바꾼 값을 남기게)
-            fromVal := s.combo.value
-        want := target
+    if IsObject(w := WaitComboReady())
+        return w
+    if (!pressed)   ; 연필을 안 누름 = 처음부터 편집 모드 - 보기 값이 없어 진단 줄 '보기'는 준비된 콤보 값으로 (처음 읽기의 임시 값이 아니게)
+        fromVal := s.combo.value
 
-        ; 2) 콤보 -> 목록 안 그 항목 -> 값 확인 (이미 그 항목이 골라져 있으면 [저장]만 - 사용자 선택 / 7.1.3: 그대로 두는 항목(F3ResultKept)도 그 값 그대로 [저장]만)
-        ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
-        ;  - [진단 줄] 2026-10-26 (업무 PC 7.1.5 멈춤 - 편집 칸이 처음 보인 읽기에 [저장] 짝이 없었음): 판정에 쓴 읽기의 보기 값·콤보 값·콤보 사용가능·짝·로딩
-        ;    (값은 처리결과 목록 값이라 남겨도 됨 - 위 6371 규칙, 20자에서 자름)
-        ;    (7.2.1: 로딩 개수 뒤 괄호에 후보 정보 loadingInfo - '가로x세로@창 기준 x,y 클래스' / 판정에는 쓰지 않음)
-        ;    (7.4.1: 판정에 쓴 읽기 = 위 콤보 준비 기다림의 준비된 읽기)
-        Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
-            . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0) ((OptGet(s, "loadingInfo", "") != "") ? " (" s.loadingInfo ")" : "")
-            . " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
-        if F3ResultKept(s.combo.value, target)
-            want := s.combo.value
-        else {
-            if !SafeClick(s.combo, 60)
-                return { act: "handled" }
-            pressed := true, picked := true
-            PickOpt() {   ; 반환: 고를 항목 / "REC" = 추천 창 / 0 = 아직 (중첩 함수가 바깥 s를 바꿈 - 못 받으면 s = 마지막 읽기)
-                s := FlowScan.ScanResultField(hwnd, target, true)
-                if (s.recModal)
-                    return "REC"
-                return (s.opt && s.combo && s.combo.expanded == 1) ? s.opt : 0
-            }
-            if !(opt := WaitUntil(PickOpt, WaitMs(3000), 50))   ; 못 받으면 항목이 여럿이었는지 구분 (4차 점검 지적)
-                return Block((s.optCount > 1) ? "'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)" : "'" target "' 항목 못 찾음 - 물결(~) 메뉴 [F9] 설정 창 동작 탭 'F3 처리결과' 이름 확인")   ; (0.6.0 점검 v60-a2: 예전 '[옵션] 처리결과')
-            if !IsObject(opt)
-                return F3RecStop("목록 연 뒤")
-            if !SafeClick(opt, 60)
-                return { act: "handled" }
-            if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)   ; 개발 PC 실측 0.26초
-                return Block("값이 안 바뀜")
-            ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
-        }
-
-        ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
-        ;  - [저장이 나타날 때까지] 2026-10-26 (사용자 결정 - 업무 PC 7.1.5: 연필 뒤 콤보가 처음 보인 읽기에서 바로 판정해 편집 아래 [취소]·[저장]이
-        ;    아직 안 그려진 채 '못 찾음'으로 멈춤 / 처음부터 편집 모드였던 F3는 같은 경주로 경고만 하고 저장 없이 발송으로 넘어감)
-        ;    -> 짝이 없거나 [저장] 사용 불가면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있으면 읽기를 늘리지 않음)
-        ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능)
-        ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
-        ;       (콤보가 한 번 안 잡히거나 둘로 잡힌 읽기로는 끝내지 않음 - 편집 폼을 그리는 사이 콤보가 다시 그려져도 3초를 다 봄
-        ;        / 끝까지 그대로면 아래 순서대로 '편집 칸이 닫힘'·'칸이 여럿'으로 막힘)
-        ;  - [7.2.1 로딩은 [저장] 앞 조건이 아님] (사용자 선택 2026-10-27 - 업무 PC 7.2.0: 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개를 로딩으로 보아
-        ;    3초 동안 '로딩 2'로 기다리다 '로딩이 끝나지 않음'으로 멈춤 - '기타_기타 선택한 뒤에 저장을 못 누름')
-        ;    -> 기다림 시작·끝 조건과 막기에서 로딩을 뺌 / 누르기 직전 읽기의 로딩 개수를 기준(loadBase)으로 기억 -> 아래 4) 저장 확인에 씀
-        if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0))) {
-            t0 := A_TickCount
-            WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
-                            || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0))), WaitMs(3000), 100)
-            waitedMs := A_TickCount - t0
-            Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading " / [저장] 화면 안 " s.saveOn "·밖 " s.saveOff "·크기0 " s.saveZero
-                . " / [취소] 화면 안 " s.cancelOn "·밖 " s.cancelOff "·크기0 " s.cancelZero)
-            if (!s.ok)
-                return Block("화면 읽기 실패")
+    ; 2) 콤보 -> 목록 안 그 항목 -> 값 확인 (이미 그 항목이 골라져 있으면 [저장]만 - 사용자 선택 / 7.1.3: 그대로 두는 항목(F3ResultKept)도 그 값 그대로 [저장]만)
+    ;    항목은 부모가 '처리결과' 목록이고 콤보가 펼쳐진 것만 (처음 열 때 약 0.3~0.6초 화면 밖으로 잡혀도 그 항목에 바로 누름 - 구독여부 6.2.0과 같은 방식)
+    ;  - [진단 줄] 2026-10-26 (업무 PC 7.1.5 멈춤 - 편집 칸이 처음 보인 읽기에 [저장] 짝이 없었음): 판정에 쓴 읽기의 보기 값·콤보 값·콤보 사용가능·짝·로딩
+    ;    (값은 처리결과 목록 값이라 남겨도 됨 - 위 6371 규칙, 20자에서 자름)
+    ;    (7.4.1: 판정에 쓴 읽기 = 위 콤보 준비 기다림의 준비된 읽기)
+    Log("F3   처리결과 편집 칸 - 보기 '" SubStr(fromVal, 1, 20) "' / 콤보 '" SubStr(s.combo.value, 1, 20) "' 사용가능 " OptGet(s.combo, "enabled", "-")
+        . " / 짝 " s.pairs " / 로딩 " OptGet(s, "loading", 0)
+        . " -> " (F3ResultKept(s.combo.value, target) ? "그대로 [저장]만" : "바꿈"))
+    if F3ResultKept(s.combo.value, target)
+        want := s.combo.value
+    else {
+        if !SafeClick(s.combo, 60)
+            return { act: "handled" }
+        pressed := true
+        PickOpt() {   ; 반환: 고를 항목 / "REC" = 추천 창 / 0 = 아직 (중첩 함수가 바깥 s를 바꿈 - 못 받으면 s = 마지막 읽기)
+            s := FlowScan.ScanResultField(hwnd, target, true)
             if (s.recModal)
-                return F3RecStop("저장 전")
-            if (s.ambiguous != "")
-                return Block("처리결과 칸이 여럿(" s.ambiguous ")")
-            if (!s.combo)
-                return Block("[저장]을 기다리는 사이 편집 칸이 닫힘")
-            if (s.combo.value != want) {
-                ; 7.4.1 (업무 PC 2026-10-27 14:41): 아직 콤보·항목을 누르지 않았으면(연필만 눌렀거나 아무것도 안 누름) 멈추지 않고 새 값으로 한 번만 다시 판정
-                ;  (바꿀 값이면 콤보 -> 항목 길, 그대로 두는 값이면 [저장]만) / 콤보·항목을 누른 뒤의 값 바뀜·두 번째 바뀜은 지금처럼 막힘
-                if (!picked && judgeN == 1) {
-                    Log("F3   처리결과 [저장] 기다림 뒤 값이 바뀜 (" F3ValText(want, target) " -> " F3ValText(s.combo.value, target) ") -> 콤보를 안 눌러 한 번 다시 판정")   ; (목록 밖 값은 글자 수만 - 점검 f3-3)
-                    continue
-                }
-                return Block("기다리는 사이 처리결과 값이 바뀜")
-            }
-        } else
-            waitedMs := -1
-        break
-    }   ; (7.4.1 다시 판정 Loop 끝)
+                return "REC"
+            return (s.opt && s.combo && s.combo.expanded == 1) ? s.opt : 0
+        }
+        if !(opt := WaitUntil(PickOpt, WaitMs(3000), 50))   ; 못 받으면 항목이 여럿이었는지 구분 (4차 점검 지적)
+            return Block((s.optCount > 1) ? "'" target "' 항목 " s.optCount "개(여럿 - 고르지 않음)" : "'" target "' 항목 못 찾음 - 물결(~) 메뉴 [F9] 설정 창 동작 탭 'F3 처리결과' 이름 확인")   ; (0.6.0 점검 v60-a2: 예전 '[옵션] 처리결과')
+        if !IsObject(opt)
+            return F3RecStop("목록 연 뒤")
+        if !SafeClick(opt, 60)
+            return { act: "handled" }
+        if !WaitUntil(() => (((s := FlowScan.ScanResultField(hwnd)).combo && s.combo.value == target) || s.recModal), WaitMs(1500), 50)   ; 개발 PC 실측 0.26초
+            return Block("값이 안 바뀜")
+        ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: 여기 있던 '값 확인 뒤' 추천 창 확인을 뺌 - 바로 아래 '저장 전' 확인이 같은 읽기(s)를 봄)
+    }
+
+    ; 3) [저장] 누르기 전 확인 (바로 앞 읽기 기준, #145): 추천 창 없음 / 화면 안 [취소]·[저장] 짝 정확히 1개 / [저장] 사용 가능(판정 불가는 그대로)
+    ;  - [저장이 나타날 때까지] 2026-10-26 (사용자 결정 - 업무 PC 7.1.5: 연필 뒤 콤보가 처음 보인 읽기에서 바로 판정해 편집 아래 [취소]·[저장]이
+    ;    아직 안 그려진 채 '못 찾음'으로 멈춤 / 처음부터 편집 모드였던 F3는 같은 경주로 경고만 하고 저장 없이 발송으로 넘어감)
+    ;    -> 짝이 없거나 [저장] 사용 불가면 최대 3초 x 대기배율 다시 읽음 (평소처럼 짝이 이미 있으면 읽기를 늘리지 않음)
+    ;    -> 기다린 뒤 추천 창·칸 여럿·편집 칸 닫힘·값 바뀜이면 누르지 않고 막힘 (누르는 조건은 넓히지 않음 - 짝 1개·사용 가능)
+    ;    -> 기다림이 끝나는 것은 '누를 수 있음(콤보 1개·짝 1개·사용 가능)'·추천 창·짝 2개 이상·시간 초과뿐 (점검 F1 2026-10-26)
+    ;       (콤보가 한 번 안 잡히거나 둘로 잡힌 읽기로는 끝내지 않음 - 편집 폼을 그리는 사이 콤보가 다시 그려져도 3초를 다 봄
+    ;        / 끝까지 그대로면 아래 순서대로 '편집 칸이 닫힘'·'칸이 여럿'으로 막힘)
+    ;  - [7.2.1 로딩은 [저장] 앞 조건이 아님] (사용자 선택 2026-10-27 - 업무 PC 7.2.0: 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개를 로딩으로 보아
+    ;    3초 동안 '로딩 2'로 기다리다 '로딩이 끝나지 않음'으로 멈춤 - '기타_기타 선택한 뒤에 저장을 못 누름')
+    ;    -> 기다림 시작·끝 조건과 막기에서 로딩을 뺌 / 누르기 직전 읽기의 로딩 개수를 기준(loadBase)으로 기억 -> 아래 4) 저장 확인에 씀
+    if (!s.recModal && (s.pairs == 0 || (s.pairs == 1 && s.save && s.save.enabled == 0))) {
+        t0 := A_TickCount
+        WaitUntil(() => ((s := FlowScan.ScanResultField(hwnd)).ok && (s.recModal || s.pairs > 1
+                        || (s.combo && s.ambiguous == "" && s.pairs == 1 && s.save && s.save.enabled != 0))), WaitMs(3000), 100)
+        waitedMs := A_TickCount - t0
+        Log("F3   처리결과 [저장] 기다림 " waitedMs "ms -> 짝 " s.pairs " / 로딩 " s.loading)
+        if (!s.ok)
+            return Block("화면 읽기 실패")
+        if (s.recModal)
+            return F3RecStop("저장 전")
+        if (s.ambiguous != "")
+            return Block("처리결과 칸이 여럿(" s.ambiguous ")")
+        if (!s.combo)
+            return Block("[저장]을 기다리는 사이 편집 칸이 닫힘")
+        if (s.combo.value != want)   ; (0.13.3: 콤보를 안 눌렀을 때 새 값으로 한 번 다시 판정하던 길(7.4.1)을 뺌 - 누르기 전이면 경고만·발송 계속, 연필을 눌렀으면 멈춤)
+            return Block("기다리는 사이 처리결과 값이 바뀜")
+    } else
+        waitedMs := -1
     if (s.recModal)
         return F3RecStop("저장 전")
     if (s.pairs != 1 || !s.save || s.save.enabled == 0)
         return Block((s.pairs == 0) ? "편집 아래 [저장] 못 찾음" ((waitedMs >= 0) ? " (" waitedMs " ms 기다림)" : "")
                    : (s.pairs > 1) ? "편집 아래 [취소]·[저장] 짝이 " s.pairs "개" : "[저장] 사용 불가")
     loadBase := OptGet(s, "loading", 0)   ; 7.2.1: 누르기 직전 로딩 개수 (늘 떠 있는 것 포함 - 업무 PC 편집 화면 2개)
-    baseInfo := OptGet(s, "loadingInfo", "")   ; 그 읽기의 후보 정보 (진단 줄과 다른 읽기일 수 있음 - 저장 확인 줄에 남김, 7.2.1 점검 F3)
     ; c156: [저장] 앞 메모는 남김 / F3 점검 common2 (2026-10-30): 누른 뒤 포커스를 잃어 멈춰도 같은 메모가 쓰이므로 '보내기'처럼 '눌렸는지 확인 뒤 안 됐으면 직접'
     BgStopNote := "처리결과는 '" want "'로 골라 두었습니다. [저장]이 눌렸는지(편집 칸이 닫혔는지) 화면을 확인한 뒤, 안 눌렸으면 직접 눌러 주세요"
     if !SafeClick(s.save, 60)
@@ -18054,9 +17945,9 @@ F3SetResult(hwnd) {
     ;    (예전에도 F3는 확인 안 됨(unconf)이어도 발송업무를 계속했음 - 달라지는 것은 끝 안내의 '확인 안 됨' 경고가 빠질 수 있다는 것)
     ;    / 저장 로딩과 같은 때에 늘 떠 있던 후보가 하나 사라지면 늘어난 것을 못 볼 수 있음 -> '보기 값'이 없으면 확인 안 됨(unconf)으로 남음
     ;  - 남은 위험 (7.2.1 점검 F1·F2 - 업무 PC 로그로 본 뒤 정함): 늘 떠 있는 후보가 깜빡이거나(2->3->2) 기준 읽기가 덜 그려진 순간이면(기준 1)
-    ;    저장 로딩 없이도 거짓 '로딩 끝'이 될 수 있음 -> 저장 확인 줄의 '기준 때'·'늘어난 때' 후보 정보(위치·크기·클래스)로 가려 봄
+    ;    저장 로딩 없이도 거짓 '로딩 끝'이 될 수 있음 (0.13.3: 가려 보려고 남기던 후보 정보 로그는 뺌)
     ;  - 한도 5초 -> 10초 (2026-10-26 - 로딩이 길 때 / 신호가 오면 바로 진행하므로 평소 시간은 같음)
-    sawLoading := false, how := "", growInfo := ""
+    sawLoading := false, how := ""
     SaveConfirmed() {
         s := FlowScan.ScanResultField(hwnd)
         if (!s.ok)
@@ -18066,8 +17957,6 @@ F3SetResult(hwnd) {
             return 1
         }
         if (s.loading > loadBase) {
-            if (!sawLoading)
-                growInfo := OptGet(s, "loadingInfo", "")   ; 늘어난 것을 처음 본 읽기의 후보 정보 (7.2.1 점검 F3·R4 - 저장 로딩이었는지 가림)
             sawLoading := true
             return 0
         }
@@ -18081,14 +17970,12 @@ F3SetResult(hwnd) {
         }
         return 0
     }
-    ; 저장 확인·확인 안 됨 줄 끝의 후보 정보 (고객 정보 없음 - 위치·크기·클래스 / 없으면 붙이지 않음)
-    InfoTail() => ((baseInfo != "") ? " / 기준 때 [" baseInfo "]" : "") ((growInfo != "") ? " / 늘어난 때 [" growInfo "]" : "")
     t0 := A_TickCount
     if WaitUntil(SaveConfirmed, WaitMs(10000), 100) {
-        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms / 로딩 기준 " loadBase InfoTail() ")")
+        Log("F3   처리결과 '" fromVal "' -> '" want "' 저장 확인 (" how " - " (A_TickCount - t0) "ms / 로딩 기준 " loadBase ")")
         return { act: "ok", warn: "" }
     }
-    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "늘어난 것 봤음" : "늘어난 것 못 봄") " / 로딩 기준 " loadBase InfoTail() ")")
+    Log("F3   처리결과 [저장] 누름 -> 저장 확인 안 됨 (다시 누르지 않음 - 로딩 " (sawLoading ? "늘어난 것 봤음" : "늘어난 것 못 봄") " / 로딩 기준 " loadBase ")")
     return { act: "unconf"
            , warn: "처리결과 [저장] 누름 - 다시 저장 말고 확인"   ; 끝 안내 덧붙임 (7.4.0 툴팁 간소화 / 0.6.0 UI/UX T2: 다시 누르지 말 것을 함께)
            , rec: { stage: "처리결과", why: "[저장] 누름 -> 저장 확인 안 됨", done: "[저장] 1번 누름(다시 누르지 않음)", hint: hint, facts: F3Facts(hwnd) } }

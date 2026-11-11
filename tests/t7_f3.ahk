@@ -81,7 +81,7 @@ Merge(base, p) {
     return base
 }
 RF(p := 0) => Merge({ ok: true, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
-    , loading: 0, loadingInfo: "", saveOn: 0, saveOff: 0, saveZero: 0, cancelOn: 0, cancelOff: 0, cancelZero: 0 }, p)   ; (2026-10-26: 로딩·[저장]·[취소] 개수 - ScanResultField)
+    , loading: 0 }, p)   ; (2026-10-26: 로딩 개수 - ScanResultField)
 SM(p := 0) => Merge({ titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0 }, p)   ; (7.0.3: 서랍 영역 drawerRc는 읽지 않음)
 TT(text) {
     x := E("title", 100, 500, 400, 30), x.text := text, x.hasText := (Trim(text) != ""), x.readOk := true
@@ -408,25 +408,14 @@ TestSetResult() {
     r := F3SetResult(1)
     Check("N1 보기 -> 그대로 값 + 짝 0 -> 짝 1 -> 저장 확인 = 'pencil,save'", r.act == "ok" && Joined(G.clicks) == "pencil,save" && HasLog("[저장] 기다림") && HasLog("저장 확인 (보기 값"))
     Check("N1b 진단 줄 (A4) - 보기·콤보·사용가능·짝·로딩·판단", HasLog("처리결과 편집 칸 - 보기 '응대중' / 콤보 '기타_부재' 사용가능 1 / 짝 0 / 로딩 0 -> 그대로 [저장]만"))
-    ; N2 (7.4.1 바뀜 - 업무 PC 2026-10-27 14:41) [저장] 기다리는 중 값이 바뀜 + 아직 콤보를 안 누름(연필만) -> 멈추지 않고 새 값으로 한 번 다시 판정
-    ;   '재통화' = 바꿀 값 -> 콤보 -> 항목 -> [저장]
-    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("재통화"), EdPair("재통화"), Pick(), ValOk(), Saved()]
+    ; N2 [저장] 기다리는 중 값이 바뀜 + 연필만 누름 -> 멈춤 (0.13.3 사용자 'ㄱ 묶음 10개 모두 빼기': 콤보를 안 눌렀을 때 한 번 다시 판정하던 7.4.1 길을 뺌)
+    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("재통화")]
     r := F3SetResult(1)
-    Check("N2 7.4.1 [저장] 기다림 뒤 값 바뀜(콤보 안 누름) = 다시 판정 -> 바꾸고 저장", r.act == "ok" && Joined(G.clicks) == "pencil,combo,opt,save"
-        && HasLog("처리결과 [저장] 기다림 뒤 값이 바뀜 ('기타_부재' -> '재통화') -> 콤보를 안 눌러 한 번 다시 판정") && HasLog("'응대중' -> '기타_기타' 저장 확인"))
-    ;   '완료' = 그대로 두는 값 -> [저장]만
-    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("완료"), EdPair("완료"), Saved("완료")]
-    r := F3SetResult(1)
-    Check("N2b 7.4.1 값 바뀜 -> 다시 판정: 그대로 두는 값이면 [저장]만", r.act == "ok" && Joined(G.clicks) == "pencil,save" && HasLog("-> '완료' 저장 확인"))
-    ;   다시 판정 뒤 또 바뀜 -> 멈춤 (한 번만)
-    ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("완료"), RF({ combo: C("완료"), pairs: 0 }), EdPair("수리접수")]
-    r := F3SetResult(1)
-    Check("N2c 7.4.1 다시 판정은 한 번만 (두 번째 값 바뀜 = 멈춤)", r.act == "stop" && InStr(r.why, "기다리는 사이 처리결과 값이 바뀜") && Joined(G.clicks) == "pencil")
-    ;   콤보·항목을 누른 뒤의 값 바뀜 = 지금처럼 멈춤
+    Check("N2 [저장] 기다림 뒤 값 바뀜(연필만 누름) = 멈춤", r.act == "stop" && InStr(r.why, "기다리는 사이 처리결과 값이 바뀜") && Joined(G.clicks) == "pencil")
+    ;   콤보·항목을 누른 뒤의 값 바뀜 = 멈춤
     ResetMock(), G.RQ := [View(), EditM(), EditM(), Pick(), RF({ combo: C("기타_기타"), pairs: 0 }), EdPair("재통화")]
     r := F3SetResult(1)
-    Check("N2d 7.4.1 콤보를 누른 뒤 [저장] 기다림 중 값 바뀜 = 멈춤 (다시 판정 안 함)", r.act == "stop" && InStr(r.why, "기다리는 사이 처리결과 값이 바뀜") && Joined(G.clicks) == "pencil,combo,opt"
-        && !HasLog("한 번 다시 판정"))
+    Check("N2d 콤보를 누른 뒤 [저장] 기다림 중 값 바뀜 = 멈춤", r.act == "stop" && InStr(r.why, "기다리는 사이 처리결과 값이 바뀜") && Joined(G.clicks) == "pencil,combo,opt")
     ; N3 기다리는 중 편집 칸이 닫힘 -> 멈춤
     ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdNoPair("기타_부재"), RF({ row: E("row"), rowValue: "응대중" })]
     r := F3SetResult(1)
@@ -492,13 +481,10 @@ TestSetResult() {
     ResetMock(), G.RQ := [View(), EdNoPair("기타_부재"), EdNoPair("기타_부재"), RF({ combo: C("기타_부재"), pairs: 2, save: Sv() })]
     r := F3SetResult(1)
     Check("F3c 기다림이 짝 2개로 끝남 = 바로 멈춤 (더 안 읽음)", r.act == "stop" && InStr(r.why, "짝이 2개") && Joined(G.clicks) == "pencil" && G.rCount == 4)
-    ; F3d (7.4.1 바뀜) 처음부터 편집(아무것도 안 누름) + [저장] 기다린 뒤 값 바뀜 = 한 번 다시 판정 / 다시 판정 뒤 또 바뀌면 경고로 계속(아무것도 안 누름)
-    ResetMock(), G.RQ := [EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("완료"), EdPair("완료"), Saved("완료")]
+    ; F3d 처음부터 편집(아무것도 안 누름) + [저장] 기다린 뒤 값 바뀜 = 경고로 계속 (0.13.3 다시 판정 뺌)
+    ResetMock(), G.RQ := [EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("완료")]
     r := F3SetResult(1)
-    Check("F3d 처음부터 편집 + 기다린 뒤 값 바뀜 = 다시 판정 -> 그대로 두는 값 [저장]만 (7.4.1)", r.act == "ok" && Joined(G.clicks) == "save" && HasLog("한 번 다시 판정") && HasLog("-> '완료' 저장 확인"))
-    ResetMock(), G.RQ := [EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("완료"), RF({ combo: C("완료"), pairs: 0 }), EdPair("재통화")]
-    r := F3SetResult(1)
-    Check("F3d2 처음부터 편집 + 두 번 바뀜 = 경고로 계속 (아무것도 안 누름)", r.act == "warn" && r.warn == "처리결과 못 바꿈" && HasLog("기다리는 사이 처리결과 값이 바뀜") && G.clicks.Length == 0)
+    Check("F3d 처음부터 편집 + 기다린 뒤 값 바뀜 = 경고로 계속 (아무것도 안 누름)", r.act == "warn" && r.warn == "처리결과 못 바꿈" && HasLog("기다리는 사이 처리결과 값이 바뀜") && G.clicks.Length == 0)
     ResetMock(), G.RQ := [EdNoPair("기타_부재"), EdNoPair("기타_부재"), RF({ row: E("row"), rowValue: "응대중" })]
     r := F3SetResult(1)
     Check("F3e 처음부터 편집 + 기다린 뒤 칸 닫힘 = 경고로 계속 (시간 초과 뒤)", r.act == "warn" && r.warn == "처리결과 못 바꿈" && HasLog("편집 칸이 닫힘") && G.clicks.Length == 0 && G.rCount >= 4)
@@ -513,19 +499,15 @@ TestSetResult() {
     r := F3SetResult(1)
     Check("F3h unconf 기록에 그 순간의 결정 읽기 줄 (facts)", r.act == "unconf" && IsObject(r.rec.facts) && r.rec.facts.lines[1] == "가짜 결정 줄 r" G.rCount " b0" && r.rec.facts.HasOwnProp("tick"))
     ; ===== 7.2.1 (업무 PC 7.2.0 오류 파일 2026-10-27 09:21 - 편집 화면에 늘 떠 있는 작은 빈 이름 50017 2개 = '로딩 2') =====
-    LI := "29x17@958,532 slds-spinner_container / 16x16@1180,240 slds-assistive-text"
-    L2(p) => RF(Merge({ loading: 2, loadingInfo: LI }, p))
+    L2(p) => RF(Merge({ loading: 2 }, p))
     ; W1 업무 PC 순서 재현: 콤보 '응대중'·짝 1·로딩 2 -> 기타_기타 고름 -> 값 확인 -> 기다리지 않고 [저장] -> 로딩 2 -> 3 -> 2 = 확인(로딩 끝)
-    ;  (점검 F3·R4: 저장 확인 줄 끝에 기준 읽기와 늘어난 것을 처음 본 읽기의 후보 정보)
-    GI := LI " / 29x17@958,532 forceInlineSpinner"
     ResetMock(), G.RQ := [L2({ combo: C("응대중"), pairs: 1, save: Sv() }), L2({ combo: C("응대중"), pairs: 1, save: Sv() }), L2({ combo: C("응대중", 1), opt: E("opt"), optCount: 1, pairs: 1, save: Sv() })
         , L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })
-        , L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3, loadingInfo: GI }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })]
+        , L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3 }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })]
     r := F3SetResult(1)
     Check("W1 업무 PC 순서: 로딩 2(늘 떠 있음) -> 기다리지 않고 [저장] -> 2→3→2 = 확인(로딩 끝)", r.act == "ok" && Joined(G.clicks) == "combo,opt,save" && !HasLog("[저장] 기다림")
         && HasLog("저장 확인 (로딩 끝"))
-    Check("W1c 저장 확인 줄 끝 = 로딩 기준 + 기준 때 [후보] + 늘어난 때 [후보] (점검 F3·R4)", HasLog("/ 로딩 기준 2 / 기준 때 [" LI "] / 늘어난 때 [" GI "])"))
-    Check("W1b 진단 줄 = 로딩 개수 + 후보 정보 (괄호)", HasLog("처리결과 편집 칸 - 보기 '응대중' / 콤보 '응대중' 사용가능 1 / 짝 1 / 로딩 2 (" LI ") -> 바꿈"))
+    Check("W1b 진단 줄 = 로딩 개수", HasLog("처리결과 편집 칸 - 보기 '응대중' / 콤보 '응대중' 사용가능 1 / 짝 1 / 로딩 2 -> 바꿈"))
     ; W2 로딩 2 그대로 + 보기 값 = 확인(보기 값)
     ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ row: E("row"), rowValue: "기타_기타" })]
     r := F3SetResult(1)
@@ -537,19 +519,19 @@ TestSetResult() {
     ; W3 로딩 2 그대로 + 편집 칸 남음 = 확인 안 됨 (10초 x 대기배율 - 다시 안 누름)
     ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })]
     r := F3SetResult(1)
-    Check("W3 로딩 2 그대로 + 편집 칸 남음 = unconf (다시 안 누름) + 기준 때 후보", r.act == "unconf" && Joined(G.clicks) == "save" && HasLog("로딩 늘어난 것 못 봄 / 로딩 기준 2 / 기준 때 [" LI "])"))
+    Check("W3 로딩 2 그대로 + 편집 칸 남음 = unconf (다시 안 누름)", r.act == "unconf" && Joined(G.clicks) == "save" && HasLog("로딩 늘어난 것 못 봄 / 로딩 기준 2)"))
     ; W4 로딩 0 기준 0 -> 1 -> 0 = 로딩 끝
     ResetMock(), G.RQ := [EdPair("기타_기타"), EdPair("기타_기타"), EdPair("기타_기타", 1), EdPair("기타_기타", 0)]
     r := F3SetResult(1)
-    Check("W4 로딩 0 기준 0→1→0 = 로딩 끝 (후보 정보 없으면 안 붙임)", r.act == "ok" && HasLog("저장 확인 (로딩 끝") && HasLog("로딩 기준 0)"))
+    Check("W4 로딩 0 기준 0→1→0 = 로딩 끝", r.act == "ok" && HasLog("저장 확인 (로딩 끝") && HasLog("로딩 기준 0)"))
     ; W5 로딩 2 기준에서 늘지 않고 줄기만 (2 -> 1) = 신호 아님 -> unconf
     ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 1 })]
     r := F3SetResult(1)
     Check("W5 기준보다 늘지 않고 줄기만 = 신호 아님 (unconf)", r.act == "unconf")
     ; W6 점검 R1: 늘어난 뒤 줄·콤보가 둘 다 안 읽힌 읽기(폼을 다시 그리는 중)는 '로딩 끝'으로 보지 않음
-    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3, loadingInfo: GI }), RF({ loading: 1 })]
+    ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3 }), RF({ loading: 1 })]
     r := F3SetResult(1)
-    Check("W6 늘어난 뒤 줄·콤보 없는 읽기만 = 로딩 끝 아님 (unconf + 늘어난 때 후보)", r.act == "unconf" && HasLog("로딩 늘어난 것 봤음 / 로딩 기준 2 / 기준 때 [" LI "] / 늘어난 때 [" GI "])"))
+    Check("W6 늘어난 뒤 줄·콤보 없는 읽기만 = 로딩 끝 아님 (unconf)", r.act == "unconf" && HasLog("로딩 늘어난 것 봤음 / 로딩 기준 2)"))
     ResetMock(), G.RQ := [L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv(), loading: 3 }), RF({ loading: 1 }), L2({ combo: C("기타_기타"), pairs: 1, save: Sv() })]
     r := F3SetResult(1)
     Check("W6b 줄·콤보 없는 읽기 뒤 콤보가 읽히면 = 로딩 끝", r.act == "ok" && HasLog("저장 확인 (로딩 끝"))
@@ -557,7 +539,7 @@ TestSetResult() {
     ResetMock(), G.RQ := [View(), RF({ combo: C("기타_부재"), pairs: 0, loading: 0 }), RF({ combo: C("기타_부재"), pairs: 0, loading: 0 }), L2({ combo: C("기타_부재"), pairs: 1, save: Sv() })]
     r := F3SetResult(1)
     Check("W7 기다림 길: 기준 = 기다림의 마지막 읽기 (로딩 기준 2 / 늘어난 것 못 봄)", r.act == "unconf" && Joined(G.clicks) == "pencil,save" && HasLog("[저장] 기다림")
-        && HasLog("로딩 늘어난 것 못 봄 / 로딩 기준 2 / 기준 때 [" LI "])"))
+        && HasLog("로딩 늘어난 것 못 봄 / 로딩 기준 2)"))
     ; N10 진단 줄 값 20자 자름
     ;  (7.4.1 점검 f3-3: 목록 밖 값은 준비되지 않아 막히므로 [옵션] 처리결과를 그 긴 이름으로 - [옵션] 값은 목록과 같게 봄)
     ResetMock(), F3ResultTarget := "가나다라마바사아자차카타파하가나다라마바사아자", G.RQ := [RF({ combo: C("가나다라마바사아자차카타파하가나다라마바사아자"), pairs: 1, save: Sv() }), RF({ combo: C("가나다라마바사아자차카타파하가나다라마바사아자"), pairs: 1, save: Sv() }), Saved("가나다라마바사아자차카타파하가나다라마바사아자")]
@@ -609,11 +591,6 @@ TestSetResult() {
         , Pick(), ValOk(), Saved()]
     r := F3SetResult(1)
     Check("K4d 기다리는 사이 읽기 실패 한 번 = 견디고 진행", r.act == "ok" && Joined(G.clicks) == "pencil,combo,opt,save", Joined(G.clicks) " / " r.act)
-    ; K5 (점검 f3-4) 처음부터 편집 모드 + [저장] 기다림 뒤 값 바뀜 -> 다시 판정: 진단 줄·저장 확인 줄의 바꾸기 전 값 = 새로 판정한 값
-    ResetMock(), G.RQ := [EdNoPair("기타_부재"), EdNoPair("기타_부재"), EdPair("응대중"), EdPair("응대중"), Pick(), ValOk(), Saved()]
-    r := F3SetResult(1)
-    Check("K5 처음부터 편집 + 다시 판정 = 저장 확인 줄 '응대중' -> '기타_기타' (첫 판정 값 아님)", r.act == "ok" && Joined(G.clicks) == "combo,opt,save" && HasLog("처리결과 '응대중' -> '기타_기타' 저장 확인")
-        && HasLog("처리결과 편집 칸 - 보기 '응대중' / 콤보 '응대중'") && !HasLog("처리결과 '기타_부재' -> '기타_기타'"), Joined(G.logs))
     WaitScale := 0.02
     ; K2 처음부터 준비된 콤보(편집 모드로 시작) = 읽기 1번만 늘어남 (기다림 로그 없음)
     ResetMock(), G.RQ := [ValOk(), ValOk(), Saved()]
@@ -653,7 +630,7 @@ TestSetResult() {
     ResetMock(), G.RQ := [RF({ combo: C0("C"), pairs: 0 }), RF({ combo: C("응대중"), ambiguous: "콤보 2개" })]
     r := F3SetResult(1)
     Check("K4f 처음부터 편집 + 끝까지 칸 여럿 = 경고로 계속 (아무것도 안 누름)", r.act == "warn" && HasLog("처리결과 칸이 여럿(콤보 2개)") && G.clicks.Length == 0)
-    ; S6 (점검 f3-5) [저장] 기다림이 시간 초과(짝 0)로 끝나며 값이 바뀜 -> 다시 판정 -> 바꾸고 [저장]
+    ; S6 (점검 f3-5) [저장] 기다림이 시간 초과(짝 0)로 끝나며 값이 바뀜 -> 멈춤 (연필만 누름 - 0.13.3 다시 판정 뺌)
     S6Scan() {
         global G
         last := G.clicks.Length ? G.clicks[G.clicks.Length] : ""
@@ -661,19 +638,14 @@ TestSetResult() {
             return View()
         if (last == "pencil")
             return HasLog("처리결과 편집 칸 - ") ? RF({ combo: C("재통화"), pairs: 0 }) : EdNoPair("기타_부재")
-        if (last == "combo")
-            return Pick()
-        if (last == "opt")
-            return ValOk()
         return Saved()
     }
     ResetMock(), G.RFn := S6Scan
     r := F3SetResult(1)
     nWait := 0
     for l in G.logs
-        nWait += RegExMatch(l, "처리결과 \[저장\] 기다림 \d+ms") ? 1 : 0   ; ('기다림 뒤 값이 바뀜' 줄은 세지 않음)
-    Check("S6 [저장] 기다림 시간 초과 + 값 바뀜 = 다시 판정 -> 바꾸고 [저장]", r.act == "ok" && Joined(G.clicks) == "pencil,combo,opt,save" && nWait == 1
-        && HasLog("처리결과 [저장] 기다림 뒤 값이 바뀜 ('기타_부재' -> '재통화') -> 콤보를 안 눌러 한 번 다시 판정"), Joined(G.clicks) " / 기다림 줄 " nWait)
+        nWait += RegExMatch(l, "처리결과 \[저장\] 기다림 \d+ms") ? 1 : 0
+    Check("S6 [저장] 기다림 시간 초과 + 값 바뀜 = 멈춤 ([저장] 안 누름)", r.act == "stop" && InStr(r.why, "기다리는 사이 처리결과 값이 바뀜") && Joined(G.clicks) == "pencil" && nWait == 1, Joined(G.clicks) " / 기다림 줄 " nWait)
 }
 
 TestFind() {

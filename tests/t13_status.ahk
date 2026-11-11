@@ -122,10 +122,7 @@ gx := Gui(), deadHwnd := gx.Hwnd
 gx.Destroy()
 Check("  점검 g-1: 높이를 못 잼 -> 표시 글자 12로 어림 22 / pt 없이(HUD 칸)는 HUD 글자 14로 25 (그대로)", HudTextH({ Hwnd: deadHwnd }, "-", 2000, KeyQTip.pt) "|" HudTextH({ Hwnd: deadHwnd }, "-", 2000), "22|25")
 qg.Destroy(), KeyQTip.gui := ""
-; 점검 qt-1: 상태 줄 그리기 오류(HudStat.broken)로 안내가 마우스 옆 툴팁으로 뜨는 길 -> 선입력 표시는 커서 위로 (KeyQTipNearTip = !HudStatusOn)
-n1 := KeyQTipNearTip() ? 1 : 0
 HudStat.broken := false
-Check("  점검 qt-1: 상태 줄 고장(툴팁 길) -> 커서 위로 / 상태 줄 정상 -> 보통 자리", n1 "|" (KeyQTipNearTip() ? 1 : 0), "1|0")
 HudGui.Destroy()
 Out((Fails == 0) ? "t13_status: 통과 " Passes " / 실패 0" : "t13_status: 통과 " Passes " / 실패 " Fails)
 ExitApp(Fails ? 1 : 0)

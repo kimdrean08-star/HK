@@ -10,7 +10,7 @@ $names = 'class:UiCol', 'class:HudStat', 'HudDims', 'HudTotalH', 'HudStatusH', '
          'HudSplitText', 'HudLayout', 'HudRows', 'HudEmptyGray', 'HudVal', 'HudAnyVal', 'HudPhone', 'HudCellsJoin', 'HudNamesDiffer', 'HudPhonesDiffer', 'HudPhoneShow', 'HudNamesSame', 'HudBirthView', 'HudRowUnits', 'HudFlow', 'HudCellRects', 'HudWrapLogText', 'HudTextW', 'HudTextH', 'OneLineText', 'HudSetClientSize', 'HudKeepOnScreen', 'HudPointOnScreen', 'HudMonitorArea', 'HudGrowInside'
 #  (0.11.0: HudRows가 선입력 줄을 그리지 않아 class:KeyQ·KeyQueueText를 뺌 - 선입력 표시 시험은 t10 23절·t4 F7 절)
 #  - 0.11.0 점검 hd-3: 선입력 표시 창 만들기·크기·옮기기를 숨은 창으로 실제로 (보이게 하는 KeyQTipDraw는 넣지 않음 - 시험 본문 8절)
-$names = @($names) + @('class:KeyQTip', 'KeyQTipMake', 'KeyQTipSize', 'KeyQTipMoveTo', 'KeyQTipNearTip')   # (점검 qt-1 툴팁 길 - 실제 HudStatusOn)
+$names = @($names) + @('class:KeyQTip', 'KeyQTipMake', 'KeyQTipSize', 'KeyQTipMoveTo')
 $names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (상태 줄 HudStatusRest가 KeyText를 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }

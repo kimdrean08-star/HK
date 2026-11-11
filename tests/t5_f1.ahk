@@ -23,7 +23,7 @@ global CsmsRet := "", CsmsNoteRet := "", CsmsCalls := 0, ReCalls := [], StepLog 
 global SoftHwndRet := 7, SoftResult := 0, WatcherNotice := "", InCallRet := 0, InCallStatus := "", FocusRet := false, FocusName := ""
 global TargetRet := 1, ActivateRet := true, WinExistRet := true
 global FocusCt := 50004, FocusVal := "", EchoText := false, CsmsClicks := [], ClickHook := 0   ; 7.0.3 연락처 종류 키보드 시험 (커서 종류·값 / 입력 글자를 커서 칸 값으로 / 누른 요소 / 누를 때 할 일)
-global CallWaitSoftWarn := { tick: 0, run: 0, seq: 0 }, MacroStartTick := 0, TipSeq := 0   ; (2차 점검 R3·G2·3차 T1 - 못 찾음 경고 뒤 다른 안내가 떴는지)
+global MacroStartTick := 0
 ; 7.3.0 F1 CSMS 기능 1·2 시험: 생년월일 변수 / CsmsSearchPhone out 흉내 / 입력칸 값 (7.8.0: 업무.txt 둘째 줄 넣기·메모장 본문·커서 흉내를 뺌)
 global CurrentBirthDate := "", CsmsOutRet := 0, NoteAtCsms := "", ActN := 0
 global InputVal := "", InputClearOnKind := false, BtnClicks := 0, LastPasteTick := 0
@@ -95,8 +95,7 @@ FakeWinGetTitle(win := "") {
 FakeWinGetMinMax(*) => 0
 global HudInPrev := false   ; 0.6.0 UI/UX H1 (ExtractCustomerInfo가 켜고 끔)
 Tip(msg, ms := 2000, bg := "", mem := true) {   ; (0.6.0 T1: 셋째 인자 바탕 종류 - bg로 남김)
-    global Tips, TipSeq
-    TipSeq += 1   ; 라이브러리 Tip처럼 순번 (3차 점검 T1)
+    global Tips
     Tips.Push({ msg: msg, ms: ms, bg: bg })
     if (ms == 0 && bg != "")   ; 실제 Tip처럼 바탕 안내 기억 (재확인 끝 StopStalePhoneRecheck가 비우는지 봄)
         TipBg.%bg% := msg
@@ -271,6 +270,8 @@ class FakeScan {
             return this.cardFn.Call(this.cardN)
         return IsObject(this.cardRet) ? this.cardRet : { ok: true, phone: "01055556666", why: "", titleN: 1, linkN: 2, pairN: 1 }
     }
+    static topN := 0, topRet := 1   ; 0.13.2 연락처 카드 맨 위로 흉내 (부른 수 · 돌려줄 '맨 위로 n곳' - 실제 ScrollAncestorsTop 걸러내기는 t3 CD6)
+    static ContactCardScrollTop(card) => (this.topN += 1, this.topRet)
     static subFn := 0, subN := 0   ; 0.5.0 청약 화면 읽기 흉내 (subFn(n) -> 읽기 결과) / 0.7.0: 결과(건수·서명)는 읽지 않음
     static ScanCsmsSubscribe(h) {
         this.subN++
@@ -312,7 +313,7 @@ Reset(seq, first := 0) {
     global
     FakeScan.seq := seq, FakeScan.i := 0, FakeScan.ticks := [], TitleReads := 0, TitleReadsAt2 := -1
     FakeTitleAfter2 := "CSMS - 고객 통합 관리", FakeTitleOf := Map(), CsmsChromeHwnd := 0, SoftphoneChromeHwnd := 0, FakeWins := [], ActHs := [], CsmsAlive := true, StubH := 0, FrontIsChrome := true, WinActiveRet := true   ; 0.9.0
-    ActFail := Map(), TipBg.autoNote := "", WinRoleWhy("main", ""), WinRoleWhy("soft", "")   ; 0.9.0 점검
+    ActFail := Map(), WinRoleWhy("main", ""), WinRoleWhy("soft", "")   ; 0.9.0 점검
     Sent := [], Tips := [], Logs := [], Stops := [], Runs := [], ReCalls := [], CsmsCalls := 0, StepLog := []
     CsmsRet := "", CsmsNoteRet := "", CsmsLookupOn := true, TargetRet := 1, ActivateRet := true
     CurrentPhoneNumber := "", LastRecordedPhone := "", CallWaitBasePhone := "", CurrentContractNo := "99999999", StopRecorded := false
@@ -602,67 +603,10 @@ Check("  감시는 계속", IsWaitingCall, 1)
 SoftHwndRet := 7, InCallRet := 0, InCallStatus := "대기"
 WatchSoftphoneCall()
 Check("다시 찾음 로그", InStr(Logs[Logs.Length], "다시 찾음") ? 1 : 0, 1)
-Check("  평소 콜대기 안내로 되돌림 (점검 M1)", Tips.Length == 2 && Tips[2].ms == 0 && Tips[2].msg == CallWaitTipText() ? 1 : 0, 1)
+Check("  다시 찾아도 툴팁 없음 (콜대기 안내는 경고가 끝나면 바탕 안내가 되살림 - 0.13.3 되살리기 판정을 뺌)", Tips.Length, 1)
 Check("  '대기' 봄", CallWaitSawWait, 1)
 WatchSoftphoneCall()
-Check("  찾은 상태가 이어지면 안내 다시 안 띄움", Tips.Length, 2)
-; [2차 점검 R3·G2] 되돌리기는 못 찾음 경고가 아직 떠 있을 때만 - 그 밖에는 지금 안내를 덮지 않음
-LostThenBack(setup, undo) {   ; 못 찾음(경고) -> setup -> 다시 찾음 -> undo / 반환: 다시 찾을 때 띄운 툴팁 수
-    global SoftHwndRet, Tips
-    SoftHwndRet := 0
-    WatchSoftphoneCall()
-    setup.Call()
-    n := Tips.Length
-    SoftHwndRet := 7
-    WatchSoftphoneCall()
-    undo.Call()
-    return Tips.Length - n
-}
-; (최상위 fat arrow 안의 대입은 그 arrow의 지역 변수 - ahk-dev 함정 -> global을 선언한 이름 있는 함수로)
-Nop() => 0
-NewTask() {
-    global MacroStartTick
-    MacroStartTick += 1   ; 다른 작업이 시작됨 (BeginMacro가 MacroStartTick을 바꿈)
-}
-OldWarn() {
-    global CallWaitSoftWarn
-    CallWaitSoftWarn.tick -= 5000
-}
-ConfOn() {
-    global IsConfirming
-    IsConfirming := true
-}
-ConfOff() {
-    global IsConfirming
-    IsConfirming := false
-}
-PopOn() => (PopupManager.IsOpen := true)
-PopOff() => (PopupManager.IsOpen := false)
-DeferOn() {
-    global CallDeferPending
-    CallDeferPending := true, PopupManager.Busy := true   ; (Busy: 열린 창이 있는 동안 - 0.6.0 H1-3 전에는 미룬 통화 1회 기록 갈래로 가지 않게)
-}
-DeferOff() {
-    global CallDeferPending
-    CallDeferPending := false, PopupManager.Busy := false
-}
-EscOnce() => CallWaitEsc(A_TickCount)
-EscClear() {
-    global CallWaitEscTick
-    CallWaitEscTick := 0
-}
-Check("  경고 중 다시 찾음 -> 되돌림 (기준)", LostThenBack(Nop, Nop), 1)
-Check("  그 사이 다른 작업이 시작됨 -> 안 덮음", LostThenBack(NewTask, Nop), 0)
-Check("  경고 4초가 지남(경고가 사라짐) -> 되돌림 (3차 점검 T1)", LostThenBack(OldWarn, Nop), 1)
-OtherTip() => Tip("⚠️ 다른 작업 안내", 3000)
-Check("  그 사이 다른 Tip이 뜸 -> 안 덮음 (T1)", LostThenBack(OtherTip, Nop), 0)
-Check("    다음 틱에도 안 덮음 (기록 지움)", (n := Tips.Length, WatchSoftphoneCall(), Tips.Length - n), 0)
-Check("  안내창(IsConfirming) -> 안 덮음", LostThenBack(ConfOn, ConfOff), 0)
-Check("    안내창이 닫힌 다음 틱에 되돌림 (기록을 둠)", (n := Tips.Length, WatchSoftphoneCall(), Tips.Length - n), 1)
-Check("  선택 팝업 열림 -> 안 덮음", LostThenBack(PopOn, PopOff), 0)
-Check("    팝업이 닫힌 다음 틱에 되돌림", (n := Tips.Length, WatchSoftphoneCall(), Tips.Length - n), 1)
-Check("  미룬 통화 있음 -> 안 덮음", LostThenBack(DeferOn, DeferOff), 0)
-Check("  그 사이 Esc 안내 -> 그 안내를 안 덮음", LostThenBack(EscOnce, EscClear), 0)
+Check("  찾은 상태가 이어지면 안내 다시 안 띄움", Tips.Length, 1)
 Check("  감시는 계속", IsWaitingCall, 1)
 InCallStatus := "후처리"
 WatchSoftphoneCall()
@@ -673,7 +617,7 @@ SetTimer(WatchSoftphoneCall, 0)
 ;  - 고친 부분 점검 A1·B1·C1: 열린 창이 닫혔고 통화중 아님(0)이면 '후처리'를 못 봐도('대기'를 못 본 콜대기·'대기'로 돌아감) 미룬 표시를 지우고 끝냄
 H13Ended(sawWait, status, inCall := 0) {   ; 미룬 통화 + 열린 창 없음에서 감시 1틱 -> '감시 중|미룬 표시|작업 수|새 로그 줄'
     global
-    IsWaitingCall := true, CallWaitSoftMissing := false, CallWaitSawWait := sawWait, CallWaitAfterCnt := 0, CallWaitSoftWarn.tick := 0
+    IsWaitingCall := true, CallWaitSoftMissing := false, CallWaitSawWait := sawWait, CallWaitAfterCnt := 0
     CallDeferPending := true, PopupManager.Busy := false, PopupManager.IsOpen := false, IsConfirming := false, Tips := [], Logs := [], Stops := [], Runs := []
     SoftHwndRet := 7, InCallRet := inCall, InCallStatus := status
     WatchSoftphoneCall()
@@ -780,7 +724,7 @@ SwReset() {
     global
     IsWaitingCall := false, IsMacroRunning := false, IsConfirming := false, SoftHwndRet := 7, SoftEndAlarmOn := true, SoftEndSound := "Speech Off.wav"
     SoftLastCell := "", Sounds := [], Logs := [], Tips := [], Runs := [], Stops := [], InCallN := 0, MediaHas := true, FakeScan.softKnown := true
-    CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0, CallDeferPending := false, PopupManager.Busy := false, PopupManager.IsOpen := false
+    CallWaitSoftMissing := false, CallDeferPending := false, PopupManager.Busy := false, PopupManager.IsOpen := false
     SoftphoneChromeHwnd := 7, WinExistRet := true   ; (점검 S4: 콜대기 밖 감시는 살아 있는 등록 창만 - SoftphoneChromeHwnd·WinExist)
 }
 LogN(s) {   ; 그 글이 든 로그 줄 수
@@ -822,7 +766,7 @@ SoftEndAlarmOn := true
 SwTicks(["후처리"])
 Check("[옵션] 통화끝알림음 끄기: 콜대기 밖에서는 읽지 않음·소리 없음·직전 값 비움 -> 다시 켜도 옛 '통화중'으로 울리지 않음", n2 "|" Sounds.Length, "1|0||0")
 SwReset()
-IsWaitingCall := true, CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitSoftMissing := false, CallWaitSoftWarn.tick := 0, CallDeferPending := false
+IsWaitingCall := true, CallWaitSawWait := false, CallWaitAfterCnt := 0, CallWaitSoftMissing := false, CallDeferPending := false
 SoftEndAlarmOn := false
 SwTicks(["대기", "후처리"])
 Check("알림 끔이어도 콜대기 중에는 지금처럼 읽음 (소리 없음 · '대기 -> 후처리' 1번은 콜대기 그대로)", InCallN "|" Sounds.Length "|" IsWaitingCall, "2|0|1")
@@ -1439,8 +1383,8 @@ ecBody := ""
 if RegExMatch(FileRead(A_ScriptDir "\생성\t5_blocks.ahk", "UTF-8"), "s)\nExtractCustomerInfo\(fast.*?\n\}", &mEc)
     ecBody := mEc[0]
 pB := InStr(ecBody, "BeginMacro(`"F1 고객정보 추출`")"), pN := InStr(ecBody, "Log(startNote)")
-srcSF := ""
-if RegExMatch(FileRead(A_ScriptDir "\생성\t5_blocks.ahk", "UTF-8"), "s)\nShiftF1Read\(\).*?\n\}", &mSf)
+srcSF := ""   ; (0.13.2: 머리가 ShiftF1Read(auto := false))
+if RegExMatch(FileRead(A_ScriptDir "\생성\t5_blocks.ahk", "UTF-8"), "s)\nShiftF1Read\((auto := false)?\).*?\n\}", &mSf)
     srcSF := mSf[0]
 Check("gap-2 알림 줄은 BeginMacro 뒤 (ExtractCustomerInfo startNote) / ShiftF1Read는 작업 전 로그 없이 넘김", ((pB && pN > pB) ? 1 : 0) "|" (InStr(srcSF, "Log(") ? 1 : 0) "|" (InStr(srcSF, "`"Shift+F1`", `"F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (`"") ? 1 : 0), "1|0|1")
 
@@ -1693,18 +1637,12 @@ Check("  한 제목에 같은 거리 링크 둘(번호 다름) -> 애매 / 같�
 FakeScan.cardRet := 0
 
 Out("18e) 0.5.0 점검 v50 보완 - k2·k4·g2·d3 (실제 ExtractCustomerInfo·ShiftF1CsmsRead·CsmsSearchPhone 블록)")
-; k2: 카드 길은 상담 화면 읽기가 성공(ok)했을 때만 받음 / 인입번호가 늦게 보이면 짧게 한 번 더
+; k2: 카드 길은 상담 화면 읽기가 성공(ok)했을 때만 받음 (0.13.3: 인입번호가 늦게 보이면 짧게 한 번 더 읽던 갈래는 뺌 - 그 시험도 뺌)
 Reset([{ ok: false, phone: "", name: "", nameSrc: "", ars: "", arsSeen: false, verified: false, arsNameY: false }])
 FakeTitle := "상담 - Salesforce", FakeScan.cardRet := 0, FakeScan.cardFn := 0, FakeScan.cardN := 0
 ShiftF1Read()
 Check("점검 v50-k2: 상담 화면 읽기 실패(ok 거짓)만 -> 카드로 받지 않음 -> 멈춤 이유 '상담 화면 읽기 실패' (HUD 그대로)"
     , (Stops.Length ? Stops[1].reason : "멈춤 없음") "|" CurrentPhoneNumber "|" CsmsCalls, "연락처 카드 번호 못 찾음 (상담 화면 읽기 실패)||0")
-Reset([Info("", "나"), Info("01011112222", "나", "렌탈", true)])
-FakeScan.cardN := 0
-ShiftF1Read()
-Check("점검 v50-k2: 카드는 받았는데 인입번호가 늦게 보임 -> 0.4초 x 대기배율 안에 한 번 더 읽어 인입번호·ARS도 받음 + 로그"
-    , (Runs.Length ? Runs[Runs.Length] : "") "|" CurrentPhoneNumber "|" LastRecordedPhone "|" CurrentArsType "|" (LogHas("F1   Shift+F1 인입번호가 늦게 보임 -> 인입번호·ARS도 받음") ? 1 : 0)
-    , "완료|01055556666|01011112222|렌탈|1")
 ; k4: 직전 고객 비교는 화면 인입번호 기준 (Shift+F1 뒤 CurrentPhoneNumber = 카드 번호는 보지 않음)
 LastRecordedPhone := "01011112222", CurrentPhoneNumber := "01055556666", CallWaitBasePhone := "01077770000"
 Check("점검 v50-k4: IsOldCustomerPhone - 기록 인입번호·콜대기 기준 번호만 (카드 번호 아님·빈 값 아님)", IsOldCustomerPhone("01011112222") IsOldCustomerPhone("01077770000") IsOldCustomerPhone("01055556666") IsOldCustomerPhone(""), "1100")
@@ -1783,12 +1721,7 @@ PickRes(picked) {
             return CsRes("fail")
         if (st == "noCell")
             r.DeleteProp("_cell")
-        already := ((st == "already" || st == "userPicked") && PickPreN >= 2)
-        if (st == "userPicked" && PickPreN >= 4) {   ; 점검 z50-r4: 손으로 고른 뒤 계약 목록·묶음이 늦게 바뀜 (두 번째 다시 읽기까지 옛 목록)
-            r.pickNeed := false, r.pickFocused := true, r.addr := "아래 고객 주소", r.custPhone := "010-9876-5432", r.endDate := "2029-09-30"   ; (재점검 ed-3: 아래 고객 계약종료일)
-            r._sig := { cust: "a", con: "25000002`n", conDrawn: true, conNone: false, grp: "휴대폰번호 010-9876-5432`n" }
-            return r
-        }
+        already := (st == "already" && PickPreN >= 2)
         gPh := (st == "grpSameDiff") ? "010-5555-6666" : "010-1111-2222"   ; (grpSameDiff: 두 고객 묶음 번호가 같고 조회 번호와 다름)
         r.pickNeed := !already, r.pickFocused := already, r.addr := "위 고객 주소", r.custPhone := gPh, r.endDate := "2027-01-01"   ; (재점검 ed-3: 위 고객 계약종료일 - 아래 고객과 다른 날짜)
         r._sig := { cust: (st == "unstable") ? "a" PickPreN : "a", con: (st == "preAddrNo") ? "25009999`n" : "25000001`n", conDrawn: true, conNone: false, grp: "휴대폰번호 " gPh "`n" }
@@ -1888,16 +1821,14 @@ Check("점검 r50-d5: 고를 줄 이름 칸 없음(_cell 없음) -> 누르지 �
 k := PickKindRun("unstable")
 Check("점검 r50-n6: 고르기 전 두 번 읽기가 다름(다시 그리는 중) -> 누르지 않고 이름·생년월일만 + 로그", k.clicks "|" k.out.addr "|" (LogHas("F1   CSMS 고르기 전 화면이 그려지는 중 (두 번 읽기 다름)") ? 1 : 0), "in btn||1")
 k := PickKindRun("already")
-Check("점검 r50-n1·z50-r4: 다시 읽으니 쓸 줄이 이미 골라짐 + 계약 목록이 위 줄 화면과 끝내 같음 -> 누르지 않고 주소 빈 값 (번호는 조회 번호라 그대로) + 로그", k.r "|" k.clicks "|" k.out.addr "|" k.out.phone "|" PickNote(k) "|" (LogHas("F1   CSMS 다시 읽으니 고를 일 없음 (생년월일 있는 줄이 골라짐) -> 계약 목록 안 바뀜 -> 주소 빈 값") ? 1 : 0), "|in btn||010-1111-2222||1")
-k := PickKindRun("userPicked")
-Check("점검 z50-r4: 손으로 고른 뒤 계약 목록·묶음이 늦게 바뀜 -> 바뀔 때까지 본 뒤 그 화면 값 (누르지 않음)", k.r "|" k.clicks "|" k.out.addr "|" k.out.phone "|" (LogHas("F1   CSMS 다시 읽으니 고를 일 없음 (생년월일 있는 줄이 골라짐) -> 계약 목록 바뀜") ? 1 : 0), "|in btn|아래 고객 주소|010-9876-5432|1")
+Check("점검 r50-n1: 다시 읽으니 쓸 줄이 이미 골라짐 -> 누르지 않고 이름·생년월일만 (주소·휴대폰 빈 값 - 0.13.3 z50-r4 비교 기다림 뺌) + 안내 + 로그", k.r "|" k.clicks "|" k.out.addr "|" k.out.phone "|" PickNote(k) "|" (LogHas("F1   CSMS 다시 읽으니 쓸 줄이 이미 골라짐 - 이름·생년월일만 (주소·휴대폰 빈 값)") ? 1 : 0), "|in btn|||아래 고객 주소·번호 못 읽음 - 직접 확인|1")
 k := PickKindRun("noneBoth")
 Check("점검 z50-f3·r1: 위·아래 고객 모두 계약 없음 -> '결과 없음' 1.5초 x 대기배율 그대로면 받음 (거짓 '주소 못 읽음' 없음 · 결과 줄 꼬리 없음)", k.r "|" k.out.addr "|" PickNote(k) "|" (LogHas("F1   CSMS 아래 고객 줄 고름 -> 계약 목록 바뀜") ? 1 : 0), "|||1")
 ; 재점검 ed-3: 계약종료일은 주소와 같은 화면·같은 때 빈 값 (위 고객 2027-01-01 · 아래 고객 2029-09-30 - 흉내 날짜를 다르게 둠)
 EdOf(state) => PickKindRun(state).out.endDate
-Check("재점검 ed-3: 계약종료일 - ok·userPicked·grpSameDiff = 아래 고객 날짜 / same·preAddrNo·already(계약 목록 그대로)·stuck·r0fail·noCell·unstable(이름만)·noneBoth(계약 없음) = 빈 값 (위 고객 날짜를 넣지 않음)"
-    , EdOf("ok") "|" EdOf("same") "|" EdOf("preAddrNo") "|" EdOf("already") "|" EdOf("stuck") "|" EdOf("r0fail") "|" EdOf("noCell") "|" EdOf("unstable") "|" EdOf("noneBoth") "|" EdOf("userPicked") "|" EdOf("grpSameDiff")
-    , "2029-09-30|||||||||2029-09-30|2029-09-30")
+Check("재점검 ed-3: 계약종료일 - ok·grpSameDiff = 아래 고객 날짜 / same·preAddrNo·already(계약 목록 그대로)·stuck·r0fail·noCell·unstable(이름만)·noneBoth(계약 없음) = 빈 값 (위 고객 날짜를 넣지 않음)"
+    , EdOf("ok") "|" EdOf("same") "|" EdOf("preAddrNo") "|" EdOf("already") "|" EdOf("stuck") "|" EdOf("r0fail") "|" EdOf("noCell") "|" EdOf("unstable") "|" EdOf("noneBoth") "|" EdOf("grpSameDiff")
+    , "2029-09-30|||||||||2029-09-30")
 global BtnTick := 0, RowTick := 0
 k := PickKindRun("preHit")
 Check("점검 z50-f1·r2: 같은 번호 다시 조회(preHit) -> '조회' 뒤 1초 x 대기배율 지난 다음 두 번 읽어 같을 때만 누름 + 로그", k.r "|" k.clicks "|" ((RowTick - BtnTick) >= WaitMs(1000) - 16 ? 1 : 0) "|" (LogHas("F1   CSMS 같은 번호 다시 조회 - 고르기 전 '조회' 뒤 " WaitMs(1000) "ms 기다린 뒤 두 번 읽음") ? 1 : 0) "|" k.out.addr
@@ -2039,7 +1970,7 @@ Reset([Info("01011112222", "가", "렌탈")])
 CsmsChromeHwnd := 5, FakeTitleOf := Map(5, "Gmail - Chrome"), FakeTitleAfter2 := "", FakeWins := [W5(5, "Gmail - Chrome"), W5(6, "CSMS - 새 창")]
 ExtractCustomerInfo(false)
 Check("  ① 등록 창에 CSMS 없음 + ② 아님 + ③ 따로 창 1개(6) -> 그 창으로 바꿔 등록·조회 (살아 있는 등록 안 바꿈의 예외) · 로그 '(등록 창을 바꿈)'"
-    , CsmsChromeHwnd "|" StubH "|" LogHas("F1   CSMS 위치: 따로 창 자동 등록 (등록 창을 바꿈)") "|" TipBg.autoNote, "6|6|1|CSMS 창")
+    , CsmsChromeHwnd "|" StubH "|" LogHas("F1   CSMS 위치: 따로 창 자동 등록 (등록 창을 바꿈)"), "6|6|1")
 ; 점검 docs-6: ② 상담 창을 앞으로 못 가져옴 -> ^2 안 보냄 / ③ 자동 등록한 창을 못 가져옴 -> 등록은 남고 멈춤
 Reset([Info("01011112222", "가", "렌탈")])
 ActFail := Map(1, 1)
@@ -2062,8 +1993,8 @@ Reset([Info("01011112222", "가", "렌탈")])
 FakeTitleAfter2 := ""
 FakeWins := [W5(1, "상담 - Salesforce"), W5(2, "LGE Softphone - Salesforce"), W5(5, "CSMS - 고객 통합 관리"), W5(8, "Gmail")]
 ExtractCustomerInfo(false)
-Check("③ 후보 1개 -> ^2·^1 -> CSMS 창 자동 등록(5)·그 창 앞으로·그 창 조회 · 결과 완료 · 작업 중이라 툴팁은 미뤄 모음 (TipBg.autoNote - 결과 안내 끝에 붙음, 점검 csms-6)"
-    , JoinArr(Sent) "|" CsmsChromeHwnd "|" JoinArr(ActHs) "|" StubH "|" (Runs.Length ? Runs[1] : "") "|" (InStr(JoinArr2(Tips), "자동 등록") ? 1 : 0) "|" TipBg.autoNote, "^2 ^1|5|1 5|5|완료|0|CSMS 창")
+Check("③ 후보 1개 -> ^2·^1 -> CSMS 창 자동 등록(5)·그 창 앞으로·그 창 조회 · 결과 완료 · 작업 중이라 툴팁 없음 (로그만 - 0.13.3)"
+    , JoinArr(Sent) "|" CsmsChromeHwnd "|" JoinArr(ActHs) "|" StubH "|" (Runs.Length ? Runs[1] : "") "|" (InStr(JoinArr2(Tips), "자동 등록") ? 1 : 0), "^2 ^1|5|1 5|5|완료|0")
 Reset([Info("01011112222", "가", "렌탈")])
 FakeTitleAfter2 := "", FakeWins := [W5(5, "CSMS - 고객")], WinActiveRet := 0   ; 대기 동안 사용자가 다른 창(엑셀 등)을 누름
 ExtractCustomerInfo(false)
@@ -2183,20 +2114,79 @@ Check("  콜대기 감시: 소프트폰 창이 여럿 -> 경고 '⚠️ [F1] 소
 SetTimer(WatchSoftphoneCall, 0)
 IsWaitingCall := false, CallWaitSoftMissing := false, SoftHwndRet := 7, TargetRet := 1
 WinRoleWhy("main", ""), WinRoleWhy("soft", "")
-; --- 점검 gap-2: 재확인 멈춤에도 '세일즈포스 탭 없음' 할 일 (^1 뒤에도 상담 창 제목에 CSMS) ---
+; --- 재확인 멈춤 할 일 (0.13.3: 창 제목 CSMS를 보고 할 일만 바꾸던 0.9.0 점검 gap-2 갈래를 뺌 - 제목과 상관없이 같은 할 일) ---
 Reset([Info()])
 FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""
 StaleRecheck := { active: true, hwnd: 1, startTick: A_TickCount - 31000, checks: 99, kind: "noPhone", sec: 10 }
 IsMacroRunning := false, IsConfirming := false, FakeIdle := 5000
 StalePhoneRecheckTick()
-Check("재확인 끝(인입번호 없음) + 상담 창 제목 CSMS -> 할 일 'Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1' · 로그 (동작은 그대로 멈춤)"
-    , (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") : "") "|" LogHas("F1   재확인 끝에도 상담 창 제목에 CSMS")
-    , "재확인 10초 동안 인입번호가 보이지 않음|Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1|1")
-Reset([Info()])
-FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
-StaleRecheck := { active: true, hwnd: 1, startTick: A_TickCount - 31000, checks: 99, kind: "noPhone", sec: 10 }
-StalePhoneRecheckTick()
-Check("  (대조) 제목 세일즈포스 -> 지금 할 일 '1번 탭 화면 확인 뒤 F1'", (Stops.Length ? OptGet(Stops[1].opt, "todo", "") : "") "|" LogHas("재확인 끝에도"), "1번 탭 화면 확인 뒤 F1|0")
+Check("재확인 끝(인입번호 없음) + 상담 창 제목 CSMS -> 할 일 '1번 탭 화면 확인 뒤 F1' (제목을 보지 않음)"
+    , (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") : "")
+    , "재확인 10초 동안 인입번호가 보이지 않음|1번 탭 화면 확인 뒤 F1")
 SetTimer(StalePhoneRecheckTick, 0)
+
+Out("18h) 0.13.2 Shift+F1 화면 밖 '전화번호1' -> 화면 맨 위로 올린 뒤 다시 읽기 (사용자 2026-11-11 '맨 위로 올린 뒤 읽기 (추천)' · 'Shift+F1만 (추천)' / 실제 ExtractCustomerInfo·ShiftF1Read 블록)")
+; 카드 읽기 흉내: 맨 위로(FakeScan.ContactCardScrollTop)를 부르기 전에는 '전화번호1'이 화면 밖(offN) -> 부른 뒤에는 hit이면 번호 찾음
+T132Card(off, hit := false) => hit ? { ok: true, phone: "01055556666", why: "", titleN: 1, linkN: 2, pairN: 1, offN: 0, offEls: [] }
+    : { ok: true, phone: "", why: "'전화번호1' 칸 제목 없음", titleN: 0, linkN: 1, pairN: 0, offN: off, offEls: [] }
+T132Set(off, afterHit, topRet := 1) {
+    FakeScan.cardRet := 0, FakeScan.cardN := 0, FakeScan.topN := 0, FakeScan.topRet := topRet
+    FakeScan.cardFn := (n) => T132Card(FakeScan.topN ? (afterHit ? 0 : off) : off, FakeScan.topN && afterHit)
+}
+FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := "", FrontIsChrome := true
+Reset([Info("01011112222", "가", "렌탈")])
+T132Set(1, true)
+ShiftF1Read()
+Check("화면 밖 '전화번호1' 1개 -> 맨 위로 1번 · 다시 읽어 카드 번호로 진행 · 로그 (개수·ms만 - 번호 없음) · 멈춤 없음"
+    , FakeScan.topN "|" CurrentPhoneNumber "|" (Runs.Length ? Runs[Runs.Length] : "") "|" Stops.Length
+    . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 화면 맨 위로 1곳 -> 다시 읽음") "|" LogN("F1   Shift+F1 맨 위로 올린 뒤 연락처 카드 번호 찾음 (")
+    . "|" ((LogHas("01055556666") || LogHas("5555")) ? 1 : 0)
+    , "1|01055556666|완료|0|1|1|0")
+Reset([Info("01011112222", "가", "렌탈")])
+T132Set(0, false)
+ShiftF1Read()
+Check("  화면 밖 제목 없음 -> 맨 위로 안 함 · 지금 멈춤·로그 그대로 (꼬리 없음)"
+    , FakeScan.topN "|" (Stops.Length ? Stops[1].reason : "멈춤 없음") "|" LogN("화면 밖") "|" LogN("맨 위로")
+    . "|" LogHas("F1   Shift+F1 연락처 카드 번호 못 찾음 - '전화번호1' 칸 제목 없음 (제목 0개 · 링크 1개 · 짝 0개)")
+    , "0|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)|0|0|1")
+Reset([Info("01011112222", "가", "렌탈")])
+T132Set(2, false)
+ShiftF1Read()
+Check("  맨 위로 올린 뒤에도 못 찾음 -> 맨 위로는 1번만 (다시 읽기에서 되풀이 안 함) · 지금 멈춤 + 꼬리 '화면 밖 2개 · 맨 위로 1곳' · 할 일 그대로"
+    , FakeScan.topN "|" (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") : "멈춤 없음") "|" CurrentPhoneNumber "|" CsmsCalls
+    . "|" LogN("-> 화면 맨 위로 1곳 -> 다시 읽음") "|" LogN("맨 위로 올린 뒤 연락처 카드 번호 찾음")
+    . "|" LogHas("F1   Shift+F1 연락처 카드 번호 못 찾음 - '전화번호1' 칸 제목 없음 (제목 0개 · 링크 1개 · 짝 0개 · 화면 밖 2개 · 맨 위로 1곳)")
+    , "1|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)|세일즈포스 연락처 카드 확인 뒤 Shift+F1||0|1|0|1")
+Reset([Info("01011112222", "가", "렌탈")])
+T132Set(1, true, 0)
+ShiftF1Read()
+Check("  올릴 스크롤 없음(이미 맨 위·스크롤 칸 없음 - 0곳) -> 다시 읽지 않음 · 로그 한 줄 · 지금 멈춤 + 꼬리 '맨 위로 0곳'"
+    , FakeScan.topN "|" (Stops.Length ? Stops[1].reason : "멈춤 없음")
+    . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음) - 다시 읽지 않음") "|" LogN("다시 읽음")
+    . "|" LogHas("(제목 0개 · 링크 1개 · 짝 0개 · 화면 밖 1개 · 맨 위로 0곳)")
+    , "1|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)|1|0|1")
+; F1 발신중 넘김 (0.13.1 - ProcessFirstChromeData -> ShiftF1Read) = 키를 눌러 시작한 길 -> 맨 위로 함
+Reset([Info("01012345678", "가")])
+FakeTitle := "상담 - Salesforce", FakeScan.soft := { r: 2, why: "", reservePressed: false, dial: true }
+T132Set(1, true)
+ProcessFirstChromeData()
+Check("  F1 발신중 넘김(Shift+F1 길) -> 맨 위로 1번 · 카드 번호로 진행 · 콜대기 안 검"
+    , FakeScan.topN "|" CurrentPhoneNumber "|" LogN("-> 화면 맨 위로 1곳 -> 다시 읽음") "|" IsWaitingCall "|" Stops.Length, "1|01055556666|1|0|0")
+FakeScan.soft := { r: 1, why: "", reservePressed: false }
+; 콜대기 감시가 발신중으로 잡아 부른 길 (WatchSoftphoneCall -> ShiftF1Read(true)) = 저절로 부른 길 -> 올리지 않음 (개발자 결정) · 지금처럼 멈춤
+SwReset()
+CallSetup()
+T132Set(1, true)
+SwTicks(["발신중"])
+Check("  콜대기 감시가 발신중으로 잡아 부른 길 -> 맨 위로 안 함 · 건너뜀 로그 한 줄 (개수만) · 지금 멈춤 + 꼬리 '맨 위로 안 함'"
+    , FakeScan.topN "|" IsWaitingCall "|" (Stops.Length ? Stops[1].reason : "멈춤 없음") "|" CurrentPhoneNumber
+    . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 콜대기 감시가 부른 길이라 맨 위로 올리지 않음") "|" LogN("다시 읽음")
+    . "|" LogHas("(제목 0개 · 링크 1개 · 짝 0개 · 화면 밖 1개 · 맨 위로 안 함)")
+    , "0|0|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)||1|0|1")
+StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
+SwReset()
+SetTimer(WatchSoftphoneCall, 0)
+SoftphoneChromeHwnd := 0, CallWaitDial := false
+FakeScan.cardFn := 0, FakeScan.cardRet := 0, FakeScan.cardN := 0, FakeScan.topN := 0, FakeScan.topRet := 1
 Out(fails ? "실패 " fails "건" : "모두 통과")
 ExitApp(fails ? 1 : 0)

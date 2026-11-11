@@ -7,7 +7,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | li
 ;  - 툴팁·안내창은 가짜가 받아 두기만 함 (출력은 통과·실패 줄만 - run_all '실패 줄' 셈에 걸리지 않게 받은 글은 실패 때만 보임)
 #Include %A_ScriptDir%\생성\t11_blocks.ahk
 KeysApply(bind) => KeysSet(bind)   ; 0.10.0 가짜 단축키 등록 (진짜는 Hotkey()로 등록 - 시험 중 키를 잡지 않게 / 표만 맞춤)
-global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0, MacroStep := "", BgStopNote := "", TipSeq := 0
+global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStartTick := 0, MacroStep := "", BgStopNote := ""
 global HudAlpha := 225, HudGui := "", RecommendWaitSec := 20, WaitScale := 1.0, StaleRecheckSec := 10
 global CsmsLookupOn := true, F3ResultTarget := "기타_기타", StepLogOn := true, HudFontSize := 14, HudAlphaUser := 0, HudFontUser := 0
 global Tips := [], Boxes := [], BoxTitles := [], KQEnds := [], Emerg := [], cleanN := 0, passN := 0, failN := 0

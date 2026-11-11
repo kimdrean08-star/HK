@@ -450,17 +450,16 @@ pen2 := FE("처리결과 편집", 50000, 480, 505, 16, 16, false)
 NextScan := FS([row, pen2])
 f := FlowScan.ScanResultField(1)
 Check("T4-10 처리결과 연필 화면 안 1개 -> 그것", f.pencil && f.pencil.ref == pen2)
-; 2026-10-26 (A1): 로딩 표시(50017)·[저장]·[취소]를 화면 안·밖·크기 0으로 셈 / 판정(짝)은 화면 안만 / 콤보 사용가능(로그용)
+; 2026-10-26 (A1): 로딩 표시(50017) 셈 / [저장]·[취소] 짝은 화면 안·크기 있는 것만 (화면 밖·크기 0 거름) / 콤보 사용가능(로그용)
 cbx := FE("처리결과", 50003, 100, 500, 300, 30), cbx.val := "기타_부재"
 svOn := FE("저장", 50000, 974, 960, 52, 32), cnOn := FE("취소", 50000, 912, 960, 52, 32)
-svOff := FE("저장", 50000, 974, 1900, 52, 32, true), cnOff := FE("취소", 50000, 912, 1900, 52, 32, true), svZero := FE("저장", 50000, 8, 8, 0, 0, true)
+svOff := FE("저장", 50000, 974, 1900, 52, 32, true), cnOff := FE("취소", 50000, 912, 1900, 52, 32, true), svZero := FE("저장", 50000, 1000, 976, 0, 0)
 ldOn := FE("", 50017, 958, 532, 29, 17), ldOff := FE("", 50017, 958, 532, 29, 17, true), ldZero := FE("", 50017, 8, 8, 0, 0, true)
 ldBig := FE("", 50017, 1103, 600, 230, 41), ldNamed := FE("알림", 50017, 958, 532, 29, 17)
 NextScan := FS([cbx, svOn, cnOn, svOff, cnOff, svZero, ldOn, ldOff, ldZero, ldBig, ldNamed])
 f := FlowScan.ScanResultField(1)
 Check("T4-10b 로딩 1 (화면 안·이름 없음·80x60 이하만)", f.loading == 1, f.loading)
-Check("T4-10c [저장] 안 1·밖 1·크기0 1 / [취소] 안 1·밖 1·크기0 0 / 짝 1 (화면 안만)", f.saveOn == 1 && f.saveOff == 1 && f.saveZero == 1 && f.cancelOn == 1 && f.cancelOff == 1 && f.cancelZero == 0
-    && f.pairs == 1 && f.save.ref == svOn && f.save.enabled == 1, f.saveOn f.saveOff f.saveZero f.cancelOn f.cancelOff f.cancelZero " 짝 " f.pairs)
+Check("T4-10c [저장]·[취소] 화면 밖·크기 0은 짝 후보가 아님 -> 짝 1 (화면 안 [저장]·[취소])", f.pairs == 1 && f.save.ref == svOn && f.cancel.ref == cnOn && f.save.enabled == 1, f.pairs)
 Check("T4-10d 콤보 사용가능(로그용)·값", f.combo && f.combo.enabled == 1 && f.combo.value == "기타_부재")
 np := FE("처리결과", 50003, 100, 500, 300, 30), np.noPat := true
 NextScan := FS([np])
@@ -471,31 +470,7 @@ Check("T4-10e 결정 읽기: 마지막 결과 기억 (Keep)", FlowScan.kept.name
 Check("T4-10e2 기억은 베낀 값만 (감싸개·스캔 목록을 쥐지 않음)", FlowScan.kept.res != f && !FlowScan.kept.res.combo.HasOwnProp("ref") && !FlowScan.kept.res.save.HasOwnProp("ref") && FlowScan.kept.res.save._rect && FlowScan.kept.res.save.enabled == 1)
 NextScan := FS([], -1)
 f2 := FlowScan.ScanResultField(1)
-Check("T4-10f 읽기 실패 길도 Keep (새 필드 기본 0)", !f2.ok && FlowScan.kept.res.ok == 0 && f2.loading == 0 && f2.saveOn == 0 && f2.loadingInfo == "")
-; 7.2.1 (2026-10-27): 로딩 후보 정보 loadingInfo = '가로x세로@창 기준 x,y 클래스(캐시 값만, 앞 30자 / 못 읽으면 -)' ' / '로 최대 4개 - 로그용
-Check("T4-10g loadingInfo 모양 (클래스 캐시 못 읽음 = '-')", f.loadingInfo == "29x17@958,532 -", f.loadingInfo)
-FakeCP(cls, el, pid, &v) {   ; 클래스(30012)만 캐시에 있는 것처럼 (FE.Cls)
-    v := (pid == 30012 && el.HasOwnProp("Cls")) ? el.Cls : ""
-    return (pid == 30012)
-}
-origCP := UIAHelper.GetOwnPropDesc("CachedProp")
-UIAHelper.DefineProp("CachedProp", { Call: FakeCP })
-lds := []
-Loop 5
-    lds.Push(FE("", 50017, 900 + A_Index, 500, 20, 20, false, (A_Index == 1) ? "slds-spinner_container slds-is-relative forceInlineSpinner" : "s" A_Index))
-NextScan := FS(lds)
-f := FlowScan.ScanResultField(1)
-UIAHelper.DefineProp("CachedProp", origCP)
-Check("T4-10h loadingInfo 최대 4개 · 클래스 30자에서 자름 · 개수는 5", f.loading == 5 && StrSplit(f.loadingInfo, " / ").Length == 4
-    && InStr(f.loadingInfo, "20x20@901,500 slds-spinner_container slds-is…(") && InStr(f.loadingInfo, "20x20@904,500 s4") && !InStr(f.loadingInfo, "905,500"), f.loadingInfo)
-s := KF("ScanResultField", { loading: 5, loadingInfo: f.loadingInfo })
-Check("T4-10i 해석 줄: loadingInfo는 허용 키 (20자에서 자르지 않음)", InStr(s, "loadingInfo '20x20@901,500 slds-spinner_container") && InStr(s, "20x20@904,500 s4'"), s)
-; 7.2.1 점검 R3: 후보 4개가 가장 길 때(하나 약 53자 + 구분 = 약 221자)도 잘리지 않음 (260자까지)
-li4 := ""
-Loop 4
-    li4 .= ((A_Index > 1) ? " / " : "") "80x60@1920,108" A_Index " slds-spinner_container slds-is…(57자)"
-s := KF("ScanResultField", { loadingInfo: li4 })
-Check("T4-10j 긴 후보 4개 (" StrLen(li4) "자)도 끝까지", StrLen(li4) > 200 && InStr(s, "loadingInfo '" li4 "'"), s)
+Check("T4-10f 읽기 실패 길도 Keep (새 필드 기본 0)", !f2.ok && FlowScan.kept.res.ok == 0 && f2.loading == 0)
 ; 7.2.1 점검 R2: 기억한 창이 없어져 창 위치를 못 읽어도 위치 객체 요약이 오류 없이 나옴 (창 기준 0으로)
 FlowScan.Keep("ScanResultField", { combo: { x: 10, y: 20, w: 300, h: 30, value: "기타_기타", off: false } }), FlowScan.kept.hwnd := 0x7FFFFFF0
 s := "오류"
@@ -918,6 +893,39 @@ Check("CD5-3 '전화번호1' 제목 없음(전화번호2만) -> 번호 빈 값 +
 NextScan := FS([], -1)
 cd := FlowScan.ScanContactCardPhone(1)
 Check("CD5-4 화면 읽기 실패 -> ok 거짓 · 이유 '화면 읽기 실패'", !cd.ok && cd.why == "화면 읽기 실패", cd.why)
+Check("CD6-0 0.13.2 읽기 실패 -> 화면 밖 0개 · 담은 요소 없음", cd.offN == 0 && cd.offEls.Length == 0, cd.offN)
+; 0.13.2 (사용자 2026-11-11 Shift+F1 '맨 위로 올린 뒤 읽기 (추천)'): 화면 밖(Off)이면서 크기가 있는 '전화번호1' 제목만 셈 (링크·크기 0·다른 이름·이름이 '전화번호1'인 링크는 아님) / 판정은 화면 안만
+offA := FE("전화번호1", 50020, 41, -300, 52, 17, true), offB := FE("전화번호1", 50020, 41, -200, 52, 17, true)
+offC := FE("전화번호1", 50020, 41, -100, 52, 17, true), offD := FE("전화번호1", 50020, 41, -50, 52, 17, true)
+NextScan := FS([offA, FE("전화번호1", 50020, 41, -400, 0, 0, true), FE("전화하려면 클릭 010-7777-6666", 50005, 41, -280, 110, 20, true)
+    , FE("전화번호1", 50005, 41, -260, 110, 20, true), FE("전화번호2", 50020, 308, -300, 52, 17, true), offB, offC, offD])
+cd := FlowScan.ScanContactCardPhone(1)
+Check("CD6-1 화면 밖 '전화번호1' 제목만 셈 (크기 0·링크·이름이 '전화번호1'인 링크·전화번호2는 뺌) -> offN 4 · 담은 요소도 4개 모두 (한도 없음) · 판정은 화면 안만(번호 없음)"
+    , cd.ok && cd.phone == "" && cd.offN == 4 && cd.offEls.Length == 4 && cd.offEls[1] == offA && cd.offEls[4] == offD && cd.titleN == 0 && cd.linkN == 0
+    , cd.offN " " cd.offEls.Length " " cd.titleN " " cd.linkN)
+Check("CD6-2 결정 읽기에는 offN 개수만 (요소·번호 없음)", FlowScan.kept.res.HasOwnProp("offN") && FlowScan.kept.res.offN == 4 && !FlowScan.kept.res.HasOwnProp("offEls") && !FlowScan.kept.res.HasOwnProp("phone"))
+NextScan := FS([FE("전화번호1", 50020, 41, 447, 52, 17), FE("전화하려면 클릭 010-1111-2222", 50005, 41, 463, 110, 20), offA])
+cd := FlowScan.ScanContactCardPhone(1)
+Check("CD6-3 화면 안 카드로 번호를 찾아도 화면 밖 제목은 셈 (호출부가 번호가 없을 때만 씀)", cd.phone == "01011112222" && cd.offN == 1, cd.phone " " cd.offN)
+; 맨 위로 (실제 ContactCardScrollTop + 가짜 ScrollAncestorsTop - 요소마다 '맨 위로 n곳'을 돌려줌)
+global AncSeq := [], AncGot := []
+FakeAncTop(cls, el) {
+    global AncSeq, AncGot
+    AncGot.Push(el)
+    return AncSeq.Length ? AncSeq.RemoveAt(1) : 0
+}
+origAnc2 := UIAHelper.GetOwnPropDesc("ScrollAncestorsTop")
+UIAHelper.DefineProp("ScrollAncestorsTop", { Call: FakeAncTop })
+AncSeq := [2, 0, 1], AncGot := []
+n6 := FlowScan.ContactCardScrollTop({ offEls: [offA, offB, offC] })
+Check("CD6-4 담은 요소마다 조상 맨 위로 (3개) -> 곳 수 합", n6 == 3 && AncGot.Length == 3 && AncGot[1] == offA && AncGot[3] == offC, n6 " " AncGot.Length)
+AncSeq := [], AncGot := []
+n6 := FlowScan.ContactCardScrollTop({ offEls: [] }), n7 := FlowScan.ContactCardScrollTop({ phone: "" }), n8 := FlowScan.ContactCardScrollTop(0)
+Check("CD6-5 담은 요소 없음·칸 없음·결과 아님 -> 0 (스크롤 요청 없음)", n6 == 0 && n7 == 0 && n8 == 0 && AncGot.Length == 0, n6 " " n7 " " n8)
+AncSeq := [0], AncGot := []
+n6 := FlowScan.ContactCardScrollTop({ offEls: [offA] })
+Check("CD6-6 이미 맨 위·스크롤 칸 없음(0곳) -> 0", n6 == 0 && AncGot.Length == 1, n6)
+UIAHelper.DefineProp("ScrollAncestorsTop", origAnc2)
 ; 0.5.0 '구독 청약 내역조회' 화면 읽기 (업무 PC 실측 2026-11-06 자리 그대로 - FlowScan.ScanCsmsSubscribe 머리)
 SubScreen(opt := 0) {   ; opt: { total: "3" / "" = 건수 글 없음, single: '총 N 건' 한 글, data: 결과 칸 수, noTab, focus } (0.7.0: 건수·결과 칸은 청약 읽기가 보지 않음 - F2 SB-4·흉내 화면용)
     O(k, d) => (IsObject(opt) && opt.HasOwnProp(k)) ? opt.%k% : d

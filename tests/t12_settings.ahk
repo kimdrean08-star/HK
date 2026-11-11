@@ -948,8 +948,8 @@ Tip(msg, ms := 2000, bg := "", mem := true) {
     global TipsT
     TipsT.Push(msg)
 }
-class TipBg {   ; (가짜: 작업 시작 직전 진행 안내·작업 중 자동 등록 알림 모음 - 실제는 [파트 0])
-    static run := "", autoNote := ""
+class TipBg {   ; (가짜: 작업 시작 직전 진행 안내 - 실제는 [파트 0])
+    static run := ""
 }
 LastLog() => LogLines.Length ? LogLines[LogLines.Length] : ""
 ; 1개 -> 자동 등록 + 저장 + 로그 + 툴팁 (살아 있는 등록 CSMS 창 13은 막지 않음)
@@ -989,14 +989,14 @@ Check("CSMS 화면인 창이 있음 -> 자동 안 함(여분 창 45를 잡지 �
 FakeWins := [W(41, "상담 - Salesforce")]   ; 세일즈포스 탭을 앞에 둠 (여분 창이 없을 때)
 Check("  탭 방식: 세일즈포스 탭을 앞에 두면 다음 호출에서 자동 등록", GetTargetChromeHwnd() "|" TargetChromeHwnd, "41|41")
 TargetChromeHwnd := 0
-FakeWins := [W(31, "Softphone - Salesforce")], LogLines := [], TipsT := [], IsMacroRunning := true, TipBg.autoNote := ""
+FakeWins := [W(31, "Softphone - Salesforce")], LogLines := [], TipsT := [], IsMacroRunning := true
 h := GetSoftphoneChromeHwnd()
 IsMacroRunning := false
-Check("  소프트폰 1개 (작업 중) -> 자동 등록·로그, 툴팁은 미룸 (TipBg.autoNote '소프트폰 창' - 점검 reg-1)", h "|" SoftphoneChromeHwnd "|" LastLog() "|" TipsT.Length "|" TipBg.autoNote, "31|31|REG  소프트폰 창 자동 등록 (후보 1개)|0|소프트폰 창")
-TipBg.autoNote := "", SoftphoneChromeHwnd := 0, TipBg.run := "🚀 [F2] 상담 입력 중...", TipsT := []
+Check("  소프트폰 1개 (작업 중) -> 자동 등록·로그만 (툴팁 없음 - 0.13.3 모아 두던 꼬리를 뺌)", h "|" SoftphoneChromeHwnd "|" LastLog() "|" TipsT.Length, "31|31|REG  소프트폰 창 자동 등록 (후보 1개)|0")
+SoftphoneChromeHwnd := 0, TipBg.run := "🚀 [F2] 상담 입력 중...", TipsT := []
 GetSoftphoneChromeHwnd()
-Check("  작업 시작 직전 진행 안내 중(TipBg.run) -> 툴팁 미룸 (진행 안내를 지우지 않게 - 점검 reg-5)", TipsT.Length "|" TipBg.autoNote, "0|소프트폰 창")
-TipBg.run := "", TipBg.autoNote := ""
+Check("  작업 시작 직전 진행 안내 중(TipBg.run) -> 툴팁 없음 (진행 안내를 지우지 않게 - 점검 reg-5)", TipsT.Length, "0")
+TipBg.run := ""
 SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 31, FakeWins := [W(31, "Softphone - Salesforce")]
 Check("  CSMS 창으로 등록된 창은 소프트폰 후보가 아님 -> 0", GetSoftphoneChromeHwnd() "|" SoftphoneChromeHwnd, "0|0")
 FakeWins := [W(31, "Softphone - Salesforce"), W(32, "Softphone 2 - Salesforce")], CsmsChromeHwnd := 0

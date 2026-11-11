@@ -63,8 +63,6 @@ KeyQTipMoveTo(p) {    ; 옮기기 가짜: 자리만 적음
     QTipMoves.Push(p[1] "," p[2])
 }
 HudMonitorWorkArea(x, y) => [0, 0, 1920, 1040]   ; 작업 영역 가짜 (1920x1080 - 작업 표시줄 40)
-global QTipNear := false
-KeyQTipNearTip() => QTipNear   ; 점검 qt-1 '툴팁 길인지' 가짜 (실제는 !HudStatusOn() - 참이면 커서 위로)
 QTipNow() => (KeyQTip.shown != "") ? KeyQTip.shown : "-"   ; 지금 보이는 선입력 표시 글 (숨음 '-')
 TimerLast(name) {     ; 그 함수의 마지막 타이머 기록 ('KeyQTipFollow:50' 꼴 - 다른 타이머가 뒤에 와도)
     global Timers
@@ -155,7 +153,7 @@ Reset() {
     LogLines := [], TipLines := [], HudN := 0, Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
     LogHook := 0, GlobalHooks := Map()
     KeyQTip.shown := "", KeyQTip.broken := false, KeyQTip.mx := "", KeyQTip.my := "", HudPaused := false, HudOff := false   ; 0.11.0 선입력 표시
-    QTipDraws := [], QTipMoves := [], QTipFail := false, QTipCur := { ok: true, x: 500, y: 400 }, QTipNear := false
+    QTipDraws := [], QTipMoves := [], QTipFail := false, QTipCur := { ok: true, x: 500, y: 400 }
     KeysSet(KeysDefaultBind())   ; 0.10.0 단축키 표를 기본값으로 (20절이 바꿈)
 }
 LastLog() => LogLines.Length ? LogLines[LogLines.Length] : ""
@@ -1447,8 +1445,6 @@ Check("KeyQTipPos (영역 0,0~1920,1040 · 창 200x30 · 떨어짐 16·20·접�
     , QP(500, 400) " " QP(1800, 400) " " QP(500, 1030) " " QP(1900, 1035) " " QP(1704, 990), "516,420 1594,420 516,994 1694,999 1720,1010")
 Check("  왼쪽 모니터(음수 자리 -1920~0) 오른쪽 끝 -> 그 모니터 안 커서 왼쪽 / 창이 영역보다 넓음 -> 왼쪽 끝 맞춤 / 영역 위·왼쪽 밖 커서 -> 영역 안으로"
     , QP(-100, 400, , , -1920, 0, 0, 1040) " " QP(500, 400, 3000) " " QP(-50, -40), "-306,420 0,420 0,0")
-QA(mx, my) => (p := KeyQTipPos(mx, my, 200, 30, 0, 0, 1920, 1040, 16, 20, 6, true), p[1] "," p[2])
-Check("점검 qt-1 툴팁 길(above): 커서 오른쪽 위 (툴팁은 오른쪽 아래) / 위 끝 넘음 -> 오른쪽 아래 / 오른쪽 끝 -> 커서 왼쪽 위", QA(500, 400) " " QA(500, 20) " " QA(1800, 400), "516,364 516,40 1594,364")
 ; 보임·숨김·다시 그림
 Reset(), BeginTask("F2 상담입력 1부")
 Press("F2")
@@ -1478,13 +1474,9 @@ Check("  커서 움직임 -> 커서 오른쪽 아래로 (떨어짐 16·20 x 화�
 QTipCur.ok := false, QTipCur.x := 900
 KeyQTipFollow()
 Check("  마우스를 못 읽음(보안 화면 등) -> 마지막 자리 그대로 (안 옮김)", QTipMoves.Length "|" KeyQTip.mx, "1|600")
-QTipCur.ok := true, QTipCur.x := 700, QTipNear := true
-KeyQTipFollow()
-Check("  점검 qt-1: 작업 안내가 마우스 옆 툴팁으로 뜨는 길(상태 줄 못 씀) -> 커서 위로 옮김 (창 높이 0 - 가짜 그리기)", QTipMoves.Length "|" QTipMoves[QTipMoves.Length], "2|" (700 + Round(16 * sc)) "," (400 - Round(6 * sc)))
-QTipNear := false
 KeyQueueCancel("시험", false)
 KeyQTipFollow()
-Check("  줄 빔 -> 숨김 · 타이머 끔 · 그 뒤 틱은 안 옮김", QTipNow() "|" TimerLast("KeyQTipFollow") "|" QTipMoves.Length, "-|KeyQTipFollow:0|2")
+Check("  줄 빔 -> 숨김 · 타이머 끔 · 그 뒤 틱은 안 옮김", QTipNow() "|" TimerLast("KeyQTipFollow") "|" QTipMoves.Length, "-|KeyQTipFollow:0|1")
 ; 그리기 오류 -> 이 실행 동안 표시 안 함 + 로그 한 줄 (선입력 담기는 그대로)
 Reset(), BeginTask("F2 상담입력 1부"), QTipFail := true
 Press("F2")
