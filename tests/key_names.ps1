@@ -4,4 +4,4 @@
 @('class:KeyTbl', 'KeyActs', 'KeyAct', 'KeyIds', 'KeysDefaultBind', 'KeysSet', 'KeyBase', 'KeyHasMod', 'KeySpecParse', 'KeyLabel', 'KeyBaseLabel',
   'KeyModList', 'KeyChoices', 'KeySpecOk', 'KeyBlockedWhy', 'KeyShortName', 'KeyBindCheck', 'KeysFromOpt', 'KeyPopSlot', 'KeyPopPhys', 'KeyPopLab',
   'KeyJobOf', 'KeyQueueRole', 'KeysPlan', 'KeyTbl_SlotIn', 'KeysPlanSig', 'KeysChangedText', 'KeyText', 'KeyTextOne',
-  'KeyBlockedList', 'KeyBlockedText', 'KeysIsDefault', 'KeysNoteTake', 'KeyTextRange', 'KeyRunNext', 'KeyJosa')   # (0.10.0 점검 고침)
+  'KeyBlockedList', 'KeyBlockedText', 'KeysIsDefault', 'KeysNoteTake', 'KeyTextRange', 'KeyRunNext', 'KeyJosa', 'JobKeyLabel')   # (0.10.0 점검 고침 / 0.13.5 JobKeyLabel - KeyText 머리 '[작업]')

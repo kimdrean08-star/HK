@@ -146,6 +146,16 @@ for pair in [["F1 업무예약·콜대기", "F1"], ["F1 고객정보 추출", "F
 }
 P("   짧은 이름: " shortGot)
 Check("7.4.0 작업 짧은 이름 표", shortOk)
+; 0.13.5 (사용자 2026-11-12 "지금 단축키를 변경을 해도 그 작업 표시줄에는 기존 단축키로 뜨고 있고"): 작업 키 이름은 보일 때 바꾼 키로 (MacroShortName은 기본 키 글자 그대로 - 한 글에 한 번만)
+kb := KeysDefaultBind(), kb["J1"] := "^F1", kb["J2"] := "!F2", kb["SF2"] := "^+F2", kb["SF1"] := "+F9"
+KeysSet(kb)
+JL(n) => JobKeyLabel(MacroShortName(n))   ; (보일 때의 작업 키 이름 - 툴팁은 KeyText 머리, 안내창·TODO 줄은 JobKeyLabel)
+g135raw := MacroShortName("F1 고객정보 추출") "|" MacroShortName("F2 상담입력 1부 (Shift+F2)")
+g135 := JL("F1 고객정보 추출") "|" JL("F1 직전 고객 화면 재확인") "|" JL("F2 상담입력 1부") "|" JL("F2 상담입력 2부") "|" JL("F2 상담입력 1부 (Shift+F2)")
+    . "|" JL("F1 CSMS 결과 읽기 (Shift+F1)") "|" JL("F3 발송업무") "|" JL("상담결과 추천 선택") "|" JL("이력셋 붙여넣기") "|" JL("")
+KeysSet(KeysDefaultBind())
+Check("0.13.5 작업 짧은 이름: 바꾼 키 이름 (F1->Ctrl+F1·F2->Alt+F2(1부·2부)·Shift+F2->Ctrl+Shift+F2·Shift+F1->Shift+F9 / 안 바꾼 F3·키 아닌 추천·이력셋·HK는 그대로)"
+    , g135 == "Ctrl+F1|Ctrl+F1|Alt+F2|Alt+F2|Ctrl+Shift+F2|Shift+F9|F3|추천|이력셋|HK" && g135raw == "F1|Shift+F2", g135 " / " g135raw)
 ; 7.4.0 점검 (사용자 2026-10-27): 할 일(opt.todo)은 STOP 줄 바로 뒤 'TODO [짧은 이름] 할 일' + 오류 파일 머리 '할 일:' / 툴팁은 그대로 한 줄
 BeginMacro("F2 상담입력 2부")
 SetStep("증상 검색")
@@ -588,28 +598,31 @@ Check("C7: 실행 파일의 거절·준비(시작 '준비'·창 등록) 안내�
     . "|" (InStr(srcC7, "Tip(`"⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1`", 3000)") && !InStr(srcC7, "고객 통합 관리 탭에서 Shift+F1`", 3000, , false)") ? 1 : 0) "|" (InStr(srcC7, "if (stopLine != `"`")") && InStr(srcC7, "    HudStatusRemember(stopLine)") ? 1 : 0) == "8|1|1|1|1", c7n)
 HudGui := "", StatusLog := []
 
-; 0.10.0 단축키 표 (사용자 2026-11-10): 툴팁·멈춤 할 일의 키 이름을 바뀐 키로 (KeyText - 툴팁 머리 [작업]은 작업 이름이라 그대로)
+; 0.10.0 단축키 표 (사용자 2026-11-10): 툴팁·멈춤 할 일의 키 이름을 바뀐 키로 (KeyText) / 0.13.5 (사용자 선택 2026-11-12 '진행 안내 머리 [F1]도 모두 바꾼 키로'): 머리 [작업]도 작업 이름이면 바뀐 키
 kb := KeysDefaultBind(), kb["REG"] := "^F9", kb["J2"] := "^F2"
 KeysSet(kb)
 Shown := []
 Tip("⚠️ [F2] 다른 작업 중 - 끝난 뒤 F2 다시 (Alt+Q)", 1000, , false)
-Check("0.10.0 Tip: 바뀐 키 이름 (머리 [F2]는 그대로)", Shown.Length && Shown[Shown.Length] == "⚠️ [F2] 다른 작업 중 - 끝난 뒤 Ctrl+F2 다시 (Ctrl+F9)", Shown.Length ? Shown[Shown.Length] : "")
+Check("0.10.0 Tip: 바뀐 키 이름 (0.13.5: 머리 [F2]도 바뀐 키)", Shown.Length && Shown[Shown.Length] == "⚠️ [Ctrl+F2] 다른 작업 중 - 끝난 뒤 Ctrl+F2 다시 (Ctrl+F9)", Shown.Length ? Shown[Shown.Length] : "")
+kh1 := KeyText("📞 [F2] 콜대기 중", true), kh3 := KeyText("✅ [추천] 끝 - F2", true), kh4 := KeyText("ℹ️ [Ctrl+F2] 그대로", true)
+Check("0.13.5 KeyText 머리: 작업 이름 [F2] -> [Ctrl+F2] / [추천] 머리 그대로(뒤 F2만) / 보조키가 붙은 [Ctrl+F2]는 작업 이름이 아니라 그대로"   ; (점검: 한 글은 한 번만 바꿈 - 맞바꾼 키에서 두 번 지나면 되돌아감)
+    , (khG := kh1 "|" kh3 "|" kh4) == "📞 [Ctrl+F2] 콜대기 중|✅ [추천] 끝 - Ctrl+F2|ℹ️ [Ctrl+F2] 그대로", khG)
 Shown := []
 StopMacro("단축키 시험 멈춤", { run: "F2 상담입력 1부", box: true, todo: "Alt+Q로 상담 창 등록 뒤 F2" })
 boxT := ""
 for x in Shown
     boxT .= x " # "
-Check("0.10.0 멈춤 할 일: 바뀐 키 이름 (안내창 둘째 줄)", InStr(boxT, "Ctrl+F9로 상담 창 등록 뒤 Ctrl+F2") > 0, boxT)
+Check("0.10.0 멈춤 할 일: 바뀐 키 이름 (안내창 둘째 줄) / 0.13.5 안내창 첫 줄 [작업]도 바뀐 키", InStr(boxT, "Ctrl+F9로 상담 창 등록 뒤 Ctrl+F2") > 0 && InStr(boxT, "[Ctrl+F2] 단축키 시험 멈춤") > 0, boxT)
 KeysSet(KeysDefaultBind())
 Shown := []
 Tip("⚠️ [F2] 끝난 뒤 F2 다시 (Alt+Q)", 1000, , false)
-Check("0.10.0 기본값이면 툴팁 글 그대로", Shown.Length && Shown[Shown.Length] == "⚠️ [F2] 끝난 뒤 F2 다시 (Alt+Q)", Shown.Length ? Shown[Shown.Length] : "")
+Check("0.10.0 기본값이면 툴팁 글 그대로 (머리 [F2]도)", Shown.Length && Shown[Shown.Length] == "⚠️ [F2] 끝난 뒤 F2 다시 (Alt+Q)" && KeyText("📞 [F1] 콜대기 중", true) == "📞 [F1] 콜대기 중", Shown.Length ? Shown[Shown.Length] : "")
 ; 0.10.0 점검 txt-1·txt-2·txt-6: 멈춤 툴팁은 한 번만 바꿔 끼움 · 길어진 키 이름을 자르지 않음 · STOP 줄의 이미 끝난 일도 같은 키
 kb := KeysDefaultBind(), kb["J1"] := "F2", kb["J2"] := "F1"
 KeysSet(kb), LogEnabled := false, Shown := []
 StopMacro("단축키 시험 2", { run: "F1 업무예약·콜대기", todo: "소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1" })
 lastT := Shown.Length ? Shown[Shown.Length] : ""
-Check("txt-1 멈춤 툴팁(로그 끔): 맞바꾼 F1->F2가 한 번만 (두 번 바꿔 F1로 되돌아가지 않음)", InStr(lastT, "확인한 뒤 F2") > 0, lastT)
+Check("txt-1 멈춤 툴팁(로그 끔): 맞바꾼 F1->F2가 한 번만 (두 번 바꿔 F1로 되돌아가지 않음 - 0.13.5 머리 [F1 작업]도 한 번만 -> [F2])", InStr(lastT, "확인한 뒤 F2") > 0 && InStr(lastT, "⚠️ [F2] 멈춤") == 1, lastT)
 kb := KeysDefaultBind(), kb["REG"] := "^+F11", kb["J1"] := "^+F1"
 KeysSet(kb), Shown := []
 StopMacro("단축키 시험 3", { run: "F1 직전 고객 화면 재확인", todo: "Alt+Q로 세일즈포스 창을 상담 창으로 다시 등록 뒤 F1" })
@@ -620,7 +633,7 @@ kb := KeysDefaultBind(), kb["J3"] := "^F3"
 KeysSet(kb), Shown := []
 StopMacro("단축키 시험 4", { run: "F3 발송업무", done: "F3를 다시 눌러 주세요", todo: "발송 내역 확인 뒤 F3" })
 al := AutoLog()
-Check("txt-6 로그 STOP 줄의 이미 끝난 일·TODO 줄이 같은 키 (조사도 - Ctrl+F3을)", InStr(al, "Ctrl+F3을 다시 눌러 주세요") && InStr(al, "TODO [F3] 발송 내역 확인 뒤 Ctrl+F3"), "")
+Check("txt-6 로그 STOP 줄의 이미 끝난 일·TODO 줄이 같은 키 (조사도 - Ctrl+F3을 / 0.13.5 TODO 머리 작업 이름도 바꾼 키)", InStr(al, "Ctrl+F3을 다시 눌러 주세요") && InStr(al, "TODO [Ctrl+F3] 발송 내역 확인 뒤 Ctrl+F3"), "")
 KeysSet(KeysDefaultBind())
 ; 재점검 rt-3: HUD 마지막 결과·짧은 안내 되살리기는 바꾸기 전 글을 기억 -> [저장]으로 키를 바꾼 뒤 보일 때 새 키
 kb := KeysDefaultBind(), kb["J2"] := "^F2"
@@ -629,7 +642,7 @@ Tip("✅ [F2] 끝 - 다음은 F2", 1000)
 lastRaw := HudStat.last
 kb := KeysDefaultBind(), kb["J2"] := "!F2"
 KeysSet(kb)
-Check("rt-3 마지막 결과는 바꾸기 전 글로 기억 -> 키를 바꾼 뒤 보일 때 새 키 (Alt+F2)", lastRaw "|" KeyText(HudStat.last, true), "✅ [F2] 끝 - 다음은 F2|✅ [F2] 끝 - 다음은 Alt+F2")
+Check("rt-3 마지막 결과는 바꾸기 전 글로 기억 -> 키를 바꾼 뒤 보일 때 새 키 (Alt+F2)", (rtG := lastRaw "|" KeyText(HudStat.last, true)) == "✅ [F2] 끝 - 다음은 F2|✅ [Alt+F2] 끝 - 다음은 Alt+F2", rtG)   ; (0.13.5: 머리도 지금 키)
 KeysSet(KeysDefaultBind())
 P("---- 오류 파일 목록 ----")
 for x in ErrFiles()

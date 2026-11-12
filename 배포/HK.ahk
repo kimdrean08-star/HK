@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.13.4"
+global ScriptVersion        := "0.13.5"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -2628,6 +2628,13 @@ if (SubStr(name, 1, StrLen(pair[1])) = pair[1])
 return pair[2]
 return (Trim(name) != "") ? StrSplit(Trim(name), " ")[1] : "HK"
 }
+JobKeyLabel(job) {
+static ids := Map("F1", "J1", "F2", "J2", "F3", "J3", "F4", "J4", "Shift+F1", "SF1", "Shift+F2", "SF2")
+if !ids.Has(job)
+return job
+try return (KeyTbl.bind[ids[job]] == KeyAct(ids[job]).def) ? job : KeyLabel(KeyTbl.bind[ids[job]])
+return job
+}
 BeginMacro(name, keepRunLog := false) {
 global IsMacroRunning, MacroName, MacroStartTick, MacroStep, BgStopNote, StopRecorded, StopRecordedFor, RunLog, RunLogDrop, RunLogName, LastStopFile
 global ClickRefocusN
@@ -2911,7 +2918,7 @@ file := (LogEnabled && !again) ? ErrorFileName() : ""
 Log(Format("{:-4} ", kind) "[" ((runName != "") ? runName : "작업 없음") "] | " ((step != "") ? step : "-") " | " reason " | " ((done != "") ? done : "-")
 , (file != "") ? " | 기록 " file : again ? " | (기록은 앞 오류 파일)" : "")
 if ((todo := OptGet(opt, "todo", "")) != "")
-Log("TODO [" MacroShortName(runName) "] " todo)
+Log("TODO [" JobKeyLabel(MacroShortName(runName)) "] " todo)
 if (kind != "WARN")
 StopRecorded := true, StopRecordedFor := runName
 if (file != "") {
@@ -2963,7 +2970,7 @@ tipLine2 := done, raw2 := rawDone
 if (tipLine2 != "")
 tipText .= "`n" CutN(tipLine2, 40 + Max(0, StrLen(tipLine2) - StrLen(raw2))), rawTip .= "`n" Cut40(raw2)
 }
-boxLine := "[" who "] " reason
+boxLine := "[" JobKeyLabel(who) "] " reason
 if OptGet(opt, "reload", false) {
 HudStatusRemember(rawTip)
 TipHideNow()
@@ -3903,9 +3910,9 @@ KeyText(s, skipHead := false) {
 if (KeyTbl.def || s == "")
 return s
 pos := 1
-if (skipHead && RegExMatch(s, "^\S{1,3} \[[^\]\r\n]*\]", &h))
-pos := h.Len + 1
-out := SubStr(s, 1, pos - 1)
+out := ""
+if (skipHead && RegExMatch(s, "^(\S{1,3} \[)([^\]\r\n]*)(\])", &h))
+pos := h.Len + 1, out := h[1] JobKeyLabel(h[2]) h[3]
 pat := "(?<![A-Za-z0-9+])F(1[0-2]|[1-9])(\s*)~\s*F(1[0-2]|[1-9])(?![A-Za-z0-9])"
 . "|(?<![A-Za-z0-9+])(Shift\+F(?:1[0-2]|[1-9])|Alt\+Q|Esc|F(?:1[0-2]|[1-9]))(?![A-Za-z0-9])|물결\(~\) 메뉴|물결 키 메뉴|물결 메뉴|물결\(~\)|물결"
 while (p := RegExMatch(s, pat, &m, pos)) {
@@ -7392,6 +7399,8 @@ rows := []
 namesSame := HudNamesSame(CurrentCustomerName, CurrentCsmsName), namesDiffer := HudNamesDiffer(CurrentCustomerName, CurrentCsmsName)
 inColor := CurrentArsVerified ? red : namesSame ? green : ""
 csmsColor := namesDiffer ? yellow : namesSame ? (CurrentArsVerified ? red : green) : ""
+if (name == "" && OneLineText(CurrentCsmsName) != "")
+csmsColor := yellow
 if (OneLineText(CurrentCsmsName) != "" && (bv := HudBirthView(CurrentBirthDate)) && bv.name == "사업자번호")
 csmsColor := UiCol.HudNameBiz
 r := { label: "인입", filled: HudAnyVal(CurrentCustomerName, CurrentPhoneNumber, CurrentArsType) }

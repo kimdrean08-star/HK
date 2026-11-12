@@ -748,7 +748,7 @@ fb := HudFlow(HudRowUnits(HudRows()[2]), 300, FakeW10)
 Check("  좁은 칸(300)에서 계약종료일 칸이 다음 줄 맨 앞으로 (칸 단위 줄바꿈 - 0.3.0)", fb.lines "|" fb.segs[fb.segs.Length].line ":" fb.segs[fb.segs.Length].x "[" fb.segs[fb.segs.Length].t "]", "2|2:0[2027-03-31]")
 SetAllHud()
 ; 색 글자 조각 - 0.2.2 표 (사용자 2026-11-06 'CSMS 이름이 인입 이름과 같고 인입이 빨간색인 경우 CSMS도 빨간색으로' + '주황은 시인성 좋게' + '확인 안 됨 + 같음을 둘 다 초록으로')
-;  확인+같음 빨강/빨강 · 확인+다름 빨강/노랑 FFD740 · 미확인+같음 초록 69F0AE/초록 · 미확인+다름 기본/노랑 · 한쪽 빔 인입(확인 빨강·아니면 기본)/CSMS 기본
+;  확인+같음 빨강/빨강 · 확인+다름 빨강/노랑 FFD740 · 미확인+같음 초록 69F0AE/초록 · 미확인+다름 기본/노랑 · CSMS 이름 빔 인입(확인 빨강·아니면 기본)/CSMS 기본 · 인입 이름 빔 CSMS 노랑(0.13.5)
 ;  / 전화번호는 같으면 색 없음 (같아도 칠하지 않음) / 0.10.0 (사용자 2026-11-10 '다르면 노랑'): CSMS 번호가 인입번호와 다르면 번호 노랑 FFD740 (아래 SetAllHud는 두 번호가 다름)
 SetAllHud()
 r := HudRows()
@@ -771,9 +771,12 @@ Check("  확인 안 됨 + 빈칸·줄바꿈만 다름 -> 같은 이름 -> 둘 �
 CurrentCsmsName := ""
 Check("  확인 안 됨 + CSMS 이름 빈 값 -> 이름 색 없음 (한쪽 이름 빔 - CSMS 조회 전 / 빈 값 '-'는 회색)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]) "|" HudRows()[2].text, "(없음)|[-]{7A8089}[ | ][010-9876-5432]{FFD740}[ | 실사용자]|- | 010-9876-5432 | 실사용자")
 CurrentCsmsName := "김철수", CurrentCustomerName := ""
-Check("  인입 이름 빈 값 -> 이름 색 없음 (한쪽 이름 빔 - 빈 값 '-'는 회색)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[-]{7A8089}[ | 010-1234-5678 | 렌탈해지]|[김철수 | ][010-9876-5432]{FFD740}[ | 실사용자]")
+Check("  0.13.5 인입 이름 빈 값 + CSMS 이름 있음 -> CSMS 이름 노랑 (사용자 2026-11-12 '셀포스의 이름이 입력이 되지 않았을 때도 CSMS 이름은 노란색') · 인입 '-' 회색", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[-]{7A8089}[ | 010-1234-5678 | 렌탈해지]|[김철수]{FFD740}[ | ][010-9876-5432]{FFD740}[ | 실사용자]")
 CurrentArsVerified := true
-Check("  인입 이름 빈 값 + 확인 -> '(확인)'만 빨강 / CSMS 이름 색 없음", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[(확인)]{FF6B6B}[ | 010-1234-5678 | 렌탈해지]|[김철수 | ][010-9876-5432]{FFD740}[ | 실사용자]")
+Check("  인입 이름 빈 값 + 확인 -> '(확인)'만 빨강 / CSMS 이름 노랑 (0.13.5)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[(확인)]{FF6B6B}[ | 010-1234-5678 | 렌탈해지]|[김철수]{FFD740}[ | ][010-9876-5432]{FFD740}[ | 실사용자]")
+CurrentArsVerified := false, CurrentBirthDate := "1234567890"
+Check("  0.13.5 인입 이름 빈 값 + 사업자 계약 -> CSMS 이름 하늘색 (노랑보다 먼저 - 메인 결정 사업자 표시 유지)", PartsText(HudRows()[2]), "[김철수]{81D4FA}[ | ][010-9876-5432]{FFD740}[ | 실사용자]")
+CurrentBirthDate := ""
 SetAllHud()
 CurrentCsmsPhone := "01012345678"
 Check("번호 위아래가 같아도 번호는 칠하지 않음 (이름만 초록)", PartsText(HudRows()[1]) "|" PartsText(HudRows()[2]), "[홍길동]{69F0AE}[ | 010-1234-5678 | 렌탈해지]|[홍길동]{69F0AE}[ | 010-1234-5678 | 실사용자]")
