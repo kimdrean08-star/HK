@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.13.5"
+global ScriptVersion        := "0.14.0"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -4393,7 +4393,7 @@ res := { ok: false, found: false, none: false, contractReady: false, groupHit: f
 , multiNoPick: false
 , pickNeed: false, pickIdx: 0, pickFocused: false, pickFKnown: false
 , endCellN: 0, endHdrN: 0
-, name: "", birth: "", addr: "", custPhone: "", endDate: "" }
+, name: "", birth: "", addr: "", custPhone: "", endDate: "", contractNo: "" }
 sc := UIAHelper.Scan(chromeHwnd, this.CondCsmsResult(&fc), "CSMS결과", "noOff", fc)
 if (sc.n < 0)
 return this.Keep("ScanCsmsResult", res)
@@ -4637,6 +4637,8 @@ pickE := (useHit && useCell) ? TopIn(endCells, useCell) : 0
 if (!pickE && blk)
 pickE := TopIn(endCells, blk)
 res.endDate := (pickE && res.endHdrN == 1) ? pickE.t : ""
+noC := blk ? ConOf(blk) : 0
+res.contractNo := (noC && IsValidContractNo(noC.t)) ? noC.t : ""
 return this.Keep("ScanCsmsResult", res)
 }
 static CsmsBirth(v) {
@@ -9030,6 +9032,7 @@ StartSoftphoneCallWatcher(sr.r == -1 ? CallWaitTipText(true) : "")
 }
 ShiftF1Read(auto := false) {
 global IsWaitingCall, StaleRecheck
+global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, CurrentArsVerified
 if !CanStartMacro()
 return
 if (csmsH := F2CsmsFrontHwnd()) {
@@ -9046,6 +9049,9 @@ if (IsWaitingCall) {
 StopSoftphoneCallWatcher()
 how := "콜대기 감시 멈춤"
 }
+ForgetPrevContract()
+CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := false
+how .= " · 이전 내역 지움"
 ExtractCustomerInfo(false, false, 0, 0, "Shift+F1", "F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (" how ")", !auto)
 }
 ShiftF1CsmsRead(h) {
@@ -9054,6 +9060,8 @@ BeginMacro("F1 CSMS 결과 읽기 (Shift+F1)")
 runResult := ""
 try {
 Log("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)")
+ForgetPrevContract(), ForgetCsmsInfo()
+Log("F1   Shift+F1 CSMS -> 인입만 남기고 지우고 진행")
 SetStep("CSMS 결과 읽기")
 tr := CsmsMainTabReady(h, "F1   Shift+F1 CSMS")
 s := tr.s, tabbed := tr.tabbed
@@ -9062,7 +9070,7 @@ return
 if (tr.stage == "settle") {
 if (!IsMacroRunning)
 return
-Log("F1   Shift+F1 CSMS 하단 탭 상태를 못 가림 (탭 찾음 " (s.tab ? 1 : 0) " · 선택 " s.tabSel " · 번호 칸 " (s.input ? 1 : 0) ") - 값 그대로")
+Log("F1   Shift+F1 CSMS 하단 탭 상태를 못 가림 (탭 찾음 " (s.tab ? 1 : 0) " · 선택 " s.tabSel " · 번호 칸 " (s.input ? 1 : 0) ") - CSMS 값 지운 채")
 Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)
 runResult := "완료(CSMS 하단 탭 못 가림)"
 return
@@ -9070,7 +9078,7 @@ return
 if (tr.stage == "switch") {
 if (!IsMacroRunning)
 return
-Log("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - 값 그대로")
+Log("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - CSMS 값 지운 채")
 Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)
 runResult := "완료(고객 통합 관리 탭 못 돌아감)"
 return
@@ -9084,19 +9092,20 @@ if (!IsMacroRunning)
 return
 res := w.res
 if (!IsObject(res) || !res.ok || !res.found) {
-Log("F1   Shift+F1 CSMS 결과 없음 - 값 그대로 (" CsmsResultCounts(res) ")")
+Log("F1   Shift+F1 CSMS 결과 없음 - CSMS 값 지운 채 (" CsmsResultCounts(res) ")")
 Tip("⚠️ [Shift+F1] CSMS 결과 없음 - 조회 뒤 다시", 3000)
 runResult := "완료(CSMS 결과 없음)"
 return
 }
 kind := ShiftF1CsmsKind(mode, res)
-CsmsSetInfo(res.birth, res.name, kind, res.addr, res.custPhone, res.endDate)
+CsmsSetInfo(res.birth, res.name, kind, res.addr, res.custPhone, res.endDate, res.contractNo)
 Log("F1   Shift+F1 CSMS 결과 읽음 (" kind (res.rowOnly ? " - 번호로 못 가려 계약자로 봄" : " 조회") " · 연락처 종류 " ((mode != "") ? mode : "모름") " · 번호 칸 " StrLen(phone) "자리"
 . " · 고객 줄 " res.custRowN "개 · 이름 " StrLen(CurrentCsmsName) "자 · 생년월일 " StrLen(res.birth) "자 · 주소 " StrLen(CurrentCsmsAddr) "자 · 휴대폰 " StrLen(CurrentCsmsPhone) "자"
 . " · 종료일 " StrLen(CurrentContractEnd) "자"
 . ((res.endHdrN >= 2) ? " · 종료일 머리글 " res.endHdrN "개 - 빈 값" : "")
 . (res.addrDelSkip ? " · 주소 해지·만기 " res.addrDelSkip "줄 건너뜀" : "") (w.stable ? "" : " · 안정 확인 못 함 - 마지막 읽기")
-. (res.multiNoPick ? " · 고객 여러 명 - 고른 줄 못 가림 (이름·생년월일 빈 값)" : "") ")")
+. (res.multiNoPick ? " · 고객 여러 명 - 고른 줄 못 가림 (이름·생년월일 빈 값)" : "")
+. ((res.contractNo == "") ? " · 계약번호 못 읽음" : " · 계약번호 기억 (주소 계약)") ")")
 Tip((res.multiNoPick ? "⚠️" : "✅") " [Shift+F1] CSMS " kind " 읽음" (res.multiNoPick ? " · 고객 여러 명 - 이름 확인" : ""), res.multiNoPick ? 4000 : 2500)
 runResult := "완료"
 } finally {
@@ -9372,12 +9381,14 @@ CurrentBirthDate := ""
 SaveSessionState()
 UpdateHud()
 }
-CsmsSetInfo(birth, name, kind, addr, phone, endDate) {
+CsmsSetInfo(birth, name, kind, addr, phone, endDate, conNo) {
 global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, CurrentContractEnd
+global CurrentContractNo
 CurrentBirthDate := birth
 CurrentCsmsName := OneLineText(name), CurrentCsmsKind := kind, CurrentCsmsAddr := OneLineText(addr)
 CurrentCsmsPhone := RegExReplace(phone, "\D")
 CurrentContractEnd := OneLineText(endDate)
+CurrentContractNo := conNo
 UpdateHud()
 SaveSessionState()
 }
@@ -9412,6 +9423,7 @@ SetStep(cardMode ? "연락처 카드 번호 읽기" : "인입번호 읽기")
 phoneNum := "", custName := "", nameSrc := "", arsType := ""
 nameWhy := "", nameTN := 0, nameVN := 0
 inPhone := "", lastCard := 0
+topDone := false, offN0 := 0, scrollN := 0
 arsSeen := false
 verified := false, arsNameY := false
 TakeName(x) {
@@ -9420,13 +9432,26 @@ nameWhy := x.HasOwnProp("nameWhy") ? x.nameWhy : "", nameTN := x.HasOwnProp("tit
 }
 NameRead(x) => x.HasOwnProp("nameWhy") ? (x.nameWhy != "'고객명' 읽지 않음") : (x.name != "")
 NameWait() => (custName == "" && (nameWhy == "" || nameWhy == "'고객명' 칸 제목 없음" || nameWhy == "'고객명' 짝 값 없음" || nameWhy == "'고객명' 읽지 않음"))
+CardTop(card) {
+if (topDone || card.titleN > 0 || !card.HasOwnProp("offN") || card.offN <= 0)
+return
+topDone := true, offN0 := card.offN
+if (!cardScroll) {
+Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 콜대기 감시가 부른 길이라 맨 위로 올리지 않음")
+return
+}
+scrollN := FlowScan.ContactCardScrollTop(card)
+Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> " ((scrollN > 0) ? "화면 맨 위로 " scrollN "곳 -> 다시 읽음" : "올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음)"))
+}
 TakeInfo(info) {
 if (cardMode) {
 if !(info.HasOwnProp("ok") && info.ok)
 return false
 lastCard := FlowScan.ScanContactCardPhone(targetHwnd)
-if (lastCard.phone == "")
+if (lastCard.phone == "") {
+CardTop(lastCard)
 return false
+}
 phoneNum := lastCard.phone, inPhone := info.phone, TakeName(info)
 if (inPhone == "")
 arsType := "", arsSeen := true, verified := false, arsNameY := false
@@ -9476,26 +9501,6 @@ WaitUntil(() => WinTitleChanged(targetHwnd, csmsTitle), 60, 10, 1)
 WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd, cardMode ? 1 : 2)), WaitMs(fast ? 4000 : 1600), 200, fast ? 10 : 4)
 if (!IsMacroRunning)
 return
-}
-offN0 := 0, scrollN := 0
-if (cardMode && phoneNum == "") {
-if !IsObject(lastCard)
-lastCard := FlowScan.ScanContactCardPhone(targetHwnd)
-offN0 := (lastCard.phone == "" && lastCard.HasOwnProp("offN")) ? lastCard.offN : 0
-if (offN0 > 0 && !cardScroll) {
-Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 콜대기 감시가 부른 길이라 맨 위로 올리지 않음")
-} else if (offN0 > 0) {
-scrollN := FlowScan.ContactCardScrollTop(lastCard)
-if (scrollN > 0) {
-Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 화면 맨 위로 " scrollN "곳 -> 다시 읽음")
-t0 := A_TickCount
-if WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd, 1)), WaitMs(800), 100, 2)
-Log("F1   Shift+F1 맨 위로 올린 뒤 연락처 카드 번호 찾음 (" (A_TickCount - t0) "ms)")
-if (!IsMacroRunning)
-return
-} else
-Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음) - 다시 읽지 않음")
-}
 }
 if (phoneNum == "" && cardMode) {
 card := IsObject(lastCard) ? lastCard : FlowScan.ScanContactCardPhone(targetHwnd)
@@ -9608,7 +9613,7 @@ return
 }
 cState := IsObject(csms) ? csms.state : ""
 if (CsmsLookupOn && cState == "found") {
-CsmsSetInfo(csms.birth, csms.name, csms.kind, csms.addr, csms.phone, csms.endDate)
+CsmsSetInfo(csms.birth, csms.name, csms.kind, csms.addr, csms.phone, csms.endDate, csms.contractNo)
 }
 cTail := (cState == "found") ? "CSMS " csms.kind : (cState == "none") ? "CSMS 결과 없음" : "CSMS 조회"
 DoneTip(msg, ms) {
@@ -9707,7 +9712,7 @@ return Fail("2번 탭이 CSMS가 아니고 따로 띄운 CSMS 창도 없음")
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
 global IsMacroRunning, BgStopNote
 note := ""
-out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "", phone: "", endDate: "", sub: 0 }
+out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "", phone: "", endDate: "", contractNo: "", sub: 0 }
 IsCsmsTab() {
 t := ""
 try t := WinGetTitle("ahk_id " targetHwnd)
@@ -9783,10 +9788,11 @@ pickPhoneOk := sel.grpOk
 out.kind := (mode != "") ? mode : (w.res.groupHit ? "계약자" : "실사용자")
 out.name := w.res.name, out.birth := w.res.birth, out.addr := w.addrOk ? w.res.addr : ""
 out.endDate := w.addrOk ? w.res.endDate : ""
+out.contractNo := w.addrOk ? w.res.contractNo : ""
 phoneSure := (w.res.groupHit || out.again)
 out.phone := (phoneSure && pickPhoneOk) ? w.res.custPhone : ""
 if (sel.nameOnly)
-out.addr := "", out.phone := "", out.endDate := "", out.pickNote := sel.note
+out.addr := "", out.phone := "", out.endDate := "", out.contractNo := "", out.pickNote := sel.note
 else if (sel.picked && !w.addrOk)
 out.pickNote := "아래 고객 주소 못 읽음 - 직접 확인"
 if (!preAddrOk)
@@ -9797,7 +9803,8 @@ Log("F1   CSMS 결과 있음 (" out.kind " 조회 · 고객 줄 " w.res.custRowN
 . " · 종료일 " StrLen(out.endDate) "자"
 . ((w.res.endHdrN >= 2) ? " · 종료일 머리글 " w.res.endHdrN "개 - 빈 값" : "")
 . ((w.addrOk && w.res.addrDelSkip) ? " · 주소 해지·만기 " w.res.addrDelSkip "줄 건너뜀" : "")
-. (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "") ")")
+. (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "")
+. ((out.contractNo != "") ? " · 계약번호 기억 (주소 계약)" : " · 계약번호 못 읽음") ")")
 if (w.addrOk && w.res.addrAllDel)
 Log("F1   CSMS 주소 고를 계약이 모두 해지·만기 -> 맨 위 계약 주소 (그대로)")
 } else

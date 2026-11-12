@@ -183,6 +183,8 @@ CsmsSearchPhoneStub(h, p, &note := "", &out := 0) {   ; 7.3.0: out (CsmsOutRet -
     out := CsmsOutRet
     if (IsObject(out) && !out.HasOwnProp("endDate"))   ; 0.10.0: 실제 out에는 늘 endDate(계약종료일)가 있음 - 그 칸을 적지 않은 옛 시험 값은 빈 값으로
         out.endDate := ""
+    if (IsObject(out) && !out.HasOwnProp("contractNo"))   ; 0.14.0: 실제 out에는 늘 contractNo(주소 계약의 계약번호)가 있음 - 옛 시험 값은 빈 값으로
+        out.contractNo := ""
     if (IsObject(CsmsOutRet) && CsmsOutRet.HasOwnProp("stage"))   ; 점검 f1note-4 흉내: 실제 CsmsSearchPhone처럼 '조회' 뒤 이미 끝난 일을 바꿈
         BgStopNote := CsmsOutRet.stage
     return CsmsRet
@@ -225,7 +227,8 @@ CsRes(kind, ready := true, con := "", cust := "") {
         , name: (kind == "found") ? "홍길동" : "", birth: (kind == "found") ? "19900101" : "", addr: (kind == "found" && con != "none") ? "서울 A동" : ""
         , custPhone: (kind == "found") ? "010-9876-5432" : "", custPhoneGrpN: (kind == "found") ? 1 : 0, custPhoneNumN: (kind == "found") ? 1 : 0   ; 0.0.1 '휴대폰번호' 묶음
         , addrDelSkip: 0, addrAllDel: false, rowOnly: false, multiNoPick: false   ; 0.2.0 주소 고를 때 건너뛴 해지·만기 계약 수 · 모두 해지·만기 / 0.4.0 고객 줄로만 결과 있음
-        , endDate: (kind == "found" && con != "none") ? "2027-03-31" : "", endCellN: (kind == "found" && con != "none") ? 1 : 0, endHdrN: 1 }   ; 0.10.0 계약종료일 (주소와 같은 계약 - 주소가 있을 때만) · 재점검 ed-1 머리글 수
+        , endDate: (kind == "found" && con != "none") ? "2027-03-31" : "", endCellN: (kind == "found" && con != "none") ? 1 : 0, endHdrN: 1
+        , contractNo: (kind == "found" && con != "none") ? "25000001" : "" }   ; 0.10.0 계약종료일 (주소와 같은 계약 - 주소가 있을 때만) · 재점검 ed-1 머리글 수 / 0.14.0 주소 계약의 계약번호
     if (kind == "fail") {
         r._sig := 0
         return r
@@ -271,8 +274,8 @@ class FakeScan {
             return this.cardFn.Call(this.cardN)
         return IsObject(this.cardRet) ? this.cardRet : { ok: true, phone: "01055556666", why: "", titleN: 1, linkN: 2, pairN: 1 }
     }
-    static topN := 0, topRet := 1   ; 0.13.2 연락처 카드 맨 위로 흉내 (부른 수 · 돌려줄 '맨 위로 n곳' - 실제 ScrollAncestorsTop 걸러내기는 t3 CD6)
-    static ContactCardScrollTop(card) => (this.topN += 1, this.topRet)
+    static topN := 0, topRet := 1, topAt := 0   ; 0.13.2 연락처 카드 맨 위로 흉내 (부른 수 · 돌려줄 '맨 위로 n곳' - 실제 ScrollAncestorsTop 걸러내기는 t3 CD6 / topAt: 0.14.0 부른 때의 카드 읽기 차례)
+    static ContactCardScrollTop(card) => (this.topN += 1, this.topAt := this.cardN, this.topRet)
     static subFn := 0, subN := 0   ; 0.5.0 청약 화면 읽기 흉내 (subFn(n) -> 읽기 결과) / 0.7.0: 결과(건수·서명)는 읽지 않음
     static ScanCsmsSubscribe(h) {
         this.subN++
@@ -1102,7 +1105,7 @@ Check("  결과 읽기 길: 계약자(조회 전·기다림) -> 실사용자(조
 Check("  값 담음 (이름·생년월일·주소 / 0.10.0 계약종료일)", k.out.name "|" k.out.birth "|" k.out.addr "|" k.out.endDate, "홍길동|19900101|서울 A동|2027-03-31")
 Check("  로그: 다시 조회 / 번호 그대로 / 결과 있음(글자 수만)", LogHas("F1   CSMS '계약자연락처' 조회 결과 없음 -> '실사용자연락처'로 다시 조회")
     + LogHas("F1   CSMS 입력칸 번호가 인입번호와 같음 -> 다시 입력하지 않고 '조회'")
-    + LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자)"), 3)
+    + LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 계약번호 기억 (주소 계약))"), 3)
 Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101") + LogHas("서울"), 0)
 Check("  0.0.1 out.phone = '휴대폰번호' 묶음 번호 (보이는 그대로) / 로그에 번호 없음 (글자 수만)", k.out.phone "|" (LogHas("9876") + LogHas("010-")), "010-9876-5432|0")
 ; 0.0.1: 서로 다른 번호 묶음 2개 (애매) -> 빈 값 + 로그에 묶음·번호 가짓수
@@ -1113,7 +1116,7 @@ AmbigFound(n) {
     return r
 }
 k := KindRun("계약자연락처", 0, false, true, AmbigFound)
-Check("0.0.1 휴대폰번호 애매 -> out.phone 빈 값 + 로그 '휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값)'", k.out.phone "|" LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값) · 종료일 10자)"), "|1")
+Check("0.0.1 휴대폰번호 애매 -> out.phone 빈 값 + 로그 '휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값)'", k.out.phone "|" LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 2개 · 번호 2가지 - 빈 값) · 종료일 10자 · 계약번호 기억 (주소 계약))"), "|1")
 ; 점검 gap-1 (개발 결정): 연락처 종류를 못 바꿔 처음부터 실사용자로 조회 -> 계약 목록 번호로 결과 (groupHit 아님·다시 조회 아님) -> 묶음이 앞 고객 것일 수 있어 번호를 넣지 않음
 UserFoundByContract(n) {
     r := CsRes((BtnClicks >= 1) ? "found" : "other")
@@ -1123,7 +1126,7 @@ UserFoundByContract(n) {
 }
 k := KindRun("실사용자연락처", 1, true, true, UserFoundByContract)
 Check("점검 gap-1: 처음부터 실사용자 조회(종류 못 바꿈)로 결과 -> out.phone 빈 값 + 로그 꼬리 '앞 고객 것일 수 있어 안 넣음'", k.r "|" k.out.state "|" k.out.kind "|" k.out.again "|" k.out.phone "|"
-    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 1개 · 번호 1가지 - 앞 고객 것일 수 있어 안 넣음) · 종료일 10자)"), "|found|실사용자|0||1")
+    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 0자(묶음 1개 · 번호 1가지 - 앞 고객 것일 수 있어 안 넣음) · 종료일 10자 · 계약번호 기억 (주소 계약))"), "|found|실사용자|0||1")
 k := KindRun("계약자연락처", 0)
 Check("  계약자 조회 groupHit 결과 -> 번호 넣음 (묶음 번호 = 조회 번호)", k.out.kind "|" k.out.phone, "계약자|010-9876-5432")
 ; (다시 점검 key-3: 실사용자 모드 결과는 실제처럼 groupHit 거짓·contractHit 참 - '|| out.again' 길만으로 넣는지 따로 봄)
@@ -1135,7 +1138,7 @@ NoneThenUserFound(n) {
 }
 k := KindRun("계약자연락처", 0, false, true, NoneThenUserFound)
 Check("  계약자 결과 없음 뒤 실사용자 다시 조회 결과(groupHit 거짓) -> 번호 넣음 (again 길)", k.out.again "|" k.out.kind "|" k.out.phone "|"
-    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자)"), "1|실사용자|010-9876-5432|1")
+    . LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 계약번호 기억 (주소 계약))"), "1|실사용자|010-9876-5432|1")
 ; 0.2.0 (사용자 2026-11-04): 주소 고를 때 해지·만기 계약을 건너뜀 -> 로그 꼬리 개수만 / 모두 해지·만기면 로그 한 줄 (주소 고르기 자체는 t3 CD-1~8)
 DelSkipFound(n) {
     r := CsRes((BtnClicks >= 1) ? "found" : "other")
@@ -1144,7 +1147,7 @@ DelSkipFound(n) {
     return r
 }
 k := KindRun("계약자연락처", 0, false, true, DelSkipFound)
-Check("0.2.0 주소 해지·만기 2줄 건너뜀 -> 결과 있음 줄 꼬리 (개수만·주소 원문 없음)", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 주소 해지·만기 2줄 건너뜀)")
+Check("0.2.0 주소 해지·만기 2줄 건너뜀 -> 결과 있음 줄 꼬리 (개수만·주소 원문 없음)", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 주소 해지·만기 2줄 건너뜀 · 계약번호 기억 (주소 계약))")
     "|" LogHas("서울") "|" LogHas("모두 해지·만기"), "1|0|0")
 AllDelFound(n) {
     r := CsRes((BtnClicks >= 1) ? "found" : "other")
@@ -1164,7 +1167,7 @@ EndAmbigFound(n) {
     return r
 }
 k := KindRun("계약자연락처", 0, false, true, EndAmbigFound)
-Check("재점검 ed-1: '계약종료일' 머리글 2개 -> 빈 값 + 결과 줄 꼬리 ' · 종료일 머리글 2개 - 빈 값' / (대조) 1개면 꼬리 없음", k.out.endDate "|" (LogHas(" · 종료일 0자 · 종료일 머리글 2개 - 빈 값)") ? 1 : 0)
+Check("재점검 ed-1: '계약종료일' 머리글 2개 -> 빈 값 + 결과 줄 꼬리 ' · 종료일 머리글 2개 - 빈 값' / (대조) 1개면 꼬리 없음", k.out.endDate "|" (LogHas(" · 종료일 0자 · 종료일 머리글 2개 - 빈 값 · 계약번호 기억 (주소 계약))") ? 1 : 0)
     . "|" (KindRun("계약자연락처", 0).out.endDate) "|" (LogHas("종료일 머리글") ? 1 : 0), "|1|2027-03-31|0")
 InputClearOnKind := true
 k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
@@ -1199,12 +1202,12 @@ FakeScan.csmsFn := 0, FakeScan.listFn := 0
 OldConThenFound(n) => (BtnClicks >= 1) ? CsRes("found", true, "old") : CsRes("other")
 k := KindRun("계약자연락처", 0, false, true, OldConThenFound)
 Check("계약 목록이 조회 뒤 안 바뀜 -> found·주소 빈 값 (0.10.0: 같은 계약의 계약종료일도 빈 값)", k.r "|" k.out.state "|" k.out.name "|" k.out.addr "|" k.out.endDate, "|found|홍길동||")
-Check("  로그 '주소 빈 값' + 결과 줄 주소 0자", LogHas("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (한도 500ms)") + LogHas("주소 0자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 0자)"), 2)
+Check("  로그 '주소 빈 값' + 결과 줄 주소 0자", LogHas("F1   CSMS 계약 목록이 조회 뒤 바뀌지 않음 -> 주소 빈 값 (한도 500ms)") + LogHas("주소 0자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 0자 · 계약번호 못 읽음)"), 2)
 ; 점검 fix-5: 고객 목록 글자가 조회 전과 같은 다른 기록 -> 한도 뒤 받음 + 로그 꼬리
 SameCustThenFound(n) => (BtnClicks >= 1) ? CsRes("found", true, "", "old") : CsRes("other")
 k := KindRun("계약자연락처", 0, false, true, SameCustThenFound)
 Check("고객 목록 글자가 조회 전과 같음 -> 멈추지 않고 받음 (주소는 계약 규칙대로)", k.r "|" k.out.state "|" k.out.addr, "|found|서울 A동")
-Check("  로그 꼬리 '고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음'", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음)"), 1)
+Check("  로그 꼬리 '고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음'", LogHas("F1   CSMS 결과 있음 (계약자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음 · 계약번호 기억 (주소 계약))"), 1)
 ; 점검 fix-3: 조회 전 읽기가 끝내 실패 -> 로그 한 줄 뒤 비교 없이 받음
 PreFailThenFound(n) => (BtnClicks >= 1) ? CsRes("found") : CsRes("fail")
 k := KindRun("계약자연락처", 0, false, true, PreFailThenFound)
@@ -1229,8 +1232,9 @@ FakeScan.csmsFn := 0, FakeScan.listFn := 0, ClickHook := 0, EchoText := false, F
 
 Out("16) ExtractCustomerInfo CSMS 결과 -> HUD·생년월일 (7.3.0 / 7.8.0: 업무.txt 둘째·셋째 줄 없음)")
 FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := ""
-FoundOut(kind := "계약자") => { pressed: true, again: (kind == "실사용자"), state: "found", kind: kind, name: "홍길동", birth: "19900101", addr: "서울 A동", phone: "010-9876-5432", endDate: "2027-03-31" }
+FoundOut(kind := "계약자") => { pressed: true, again: (kind == "실사용자"), state: "found", kind: kind, name: "홍길동", birth: "19900101", addr: "서울 A동", phone: "010-9876-5432", endDate: "2027-03-31", contractNo: "25000001" }
 Reset([Info("01011112222", "가", "렌탈")])
+CurrentProductGroup := "정수기"   ; (0.14.0 계약번호·제품군 짝: 기록 때 ForgetPrevContract로 비운 뒤 번호만 들어옴 - 아래 기대 제품군 빈 값)
 CsmsOutRet := FoundOut()
 ExtractCustomerInfo(false)
 Check("결과 있음 -> 7.8.0 업무.txt 둘째·셋째 줄 없음 (^v·Ctrl+Home 없음 / 업무.txt 단계 없음 / 키는 ^2뿐)", JoinArr(Sent) "|" (StepHas("업무.txt") ? 1 : 0), "^2|0")
@@ -1244,6 +1248,7 @@ Check("  CSMS를 부를 때 이미 끝난 일은 'HUD에 넣음 + CSMS 조회만
 Check("  HUD CSMS 값 (이름·종류·주소)", CurrentCsmsName "|" CurrentCsmsKind "|" CurrentCsmsAddr, "홍길동|계약자|서울 A동")
 Check("  0.0.1 계약자 결과여도 계약자 전화번호 넣음 (숫자만 - HUD 줄에는 실사용자일 때만 보임) / 로그에 번호 없음", CurrentCsmsPhone "|" LogHas("9876"), "01098765432|0")
 Check("  0.10.0 계약종료일 넣음 (CsmsSetInfo - HUD CSMS 줄 맨 끝) / 로그에 날짜 없음", CurrentContractEnd "|" LogHas("2027"), "2027-03-31|0")
+Check("  0.14.0 계약번호 기억 (주소 계약 - 사용자 2026-11-12 '그 계약 번호를 그 변수에 등록') · 제품군 빈 값 · 로그에 번호 없음", CurrentContractNo "|" CurrentProductGroup "|" LogHas("25000001"), "25000001||0")
 Reset([Info("01011112222", "가", "렌탈")])
 CsmsOutRet := { pressed: true, again: true, state: "none", kind: "", name: "", birth: "", addr: "" }
 ExtractCustomerInfo(false)
@@ -1349,17 +1354,17 @@ Out("18) 0.2.0 Shift+F1 - 업무예약·콜대기 없이 고객정보 읽기·CS
 Reset([Info("01011112222", "가", "렌탈")])
 IsWaitingCall := false, StaleRecheck.active := false, WatcherNotice := ""
 ShiftF1Read()
-Check("평소: 고객정보 추출 1번 (작업 이름·결과) + 로그 '업무예약·콜대기 안 건드림'", (Runs.Length ? Runs[Runs.Length] : "") "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (업무예약·콜대기 안 건드림)"), "완료|01055556666|1")   ; (0.5.0 D: Shift+F1 메인 길은 연락처 카드 번호 - 흉내 기본 01055556666)
+Check("평소: 고객정보 추출 1번 (작업 이름·결과) + 로그 '업무예약·콜대기 안 건드림'", (Runs.Length ? Runs[Runs.Length] : "") "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (업무예약·콜대기 안 건드림 · 이전 내역 지움)"), "완료|01055556666|1")   ; (0.5.0 D: Shift+F1 메인 길은 연락처 카드 번호 - 흉내 기본 01055556666)
 Check("  소프트폰(업무예약·콜대기)은 건드리지 않음 - 콜대기 감시를 켜지 않음·CSMS 조회는 함", (IsWaitingCall ? 1 : 0) "|" WatcherNotice "|" CsmsCalls, "0||1")
 Reset([Info("01099990000", "옛", "x")])
 LastRecordedPhone := "01099990000"
 IsWaitingCall := true
 ShiftF1Read()
-Check("콜대기 감시 중: 감시를 멈추고 바로 읽음 (수동 모드 - 직전 번호도 기록) + 로그", (IsWaitingCall ? 1 : 0) "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (콜대기 감시 멈춤)"), "0|01055556666|1")   ; (0.5.0 D: 카드 번호)
+Check("콜대기 감시 중: 감시를 멈추고 바로 읽음 (수동 모드 - 직전 번호도 기록) + 로그", (IsWaitingCall ? 1 : 0) "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (콜대기 감시 멈춤 · 이전 내역 지움)"), "0|01055556666|1")   ; (0.5.0 D: 카드 번호)
 Reset([Info("01011112222", "가", "렌탈")])
 StaleRecheck.active := true
 ShiftF1Read()
-Check("직전 고객 재확인 중: 재확인을 멈추고 읽음 + 로그", (StaleRecheck.active ? 1 : 0) "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (직전 고객 재확인 멈춤)"), "0|01055556666|1")   ; (0.5.0 D: 카드 번호)
+Check("직전 고객 재확인 중: 재확인을 멈추고 읽음 + 로그", (StaleRecheck.active ? 1 : 0) "|" CurrentPhoneNumber "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (직전 고객 재확인 멈춤 · 이전 내역 지움)"), "0|01055556666|1")   ; (0.5.0 D: 카드 번호)
 Reset([Info("01011112222", "가", "렌탈")])
 IsMacroRunning := true
 ShiftF1Read()
@@ -1408,6 +1413,14 @@ Check("  HUD CSMS·주소·휴대폰·생년월일 바뀜 / 인입 줄(이름·�
 Check("  로그: 갈래 한 줄 + 결과 줄(글자 수·개수만 - 이름·번호·주소 글자 없음) · 툴팁", (LogHas("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)") ? 1 : 0) "|" (LogHas("F1   Shift+F1 CSMS 결과 읽음 (계약자 조회 · 연락처 종류 계약자 · 번호 칸 11자리 · 고객 줄 1개 · 이름 3자") ? 1 : 0)
     . "|" (LogHas("홍길동") || LogHas("서울") || LogHas("9876") ? 1 : 0) "|" (Tips.Length ? Tips[Tips.Length].msg : ""), "1|1|0|✅ [Shift+F1] CSMS 계약자 읽음")
 Check("  0.10.0 계약종료일도 바뀜 (CsmsSetInfo) · 로그 꼬리 '휴대폰 n자 · 종료일 n자' (날짜 글자 없음)", CurrentContractEnd "|" (LogHas(" · 주소 5자 · 휴대폰 11자 · 종료일 10자") ? 1 : 0) "|" (LogHas("2027") ? 1 : 0), "2027-03-31|1|0")
+; 0.14.0 계약번호 (Reset이 앞 번호 99999999를 둠 - 앞 F2 번호 흉내 / 제품군은 Reset이 건드리지 않음)
+CurrentProductGroup := "정수기"
+SF1Csms(fr)
+Check("  0.14.0 Shift+F1 CSMS 읽기 -> 앞 계약번호·제품군은 시작 때 지우고 주소 계약 번호 기억 · 로그 꼬리 (번호 없음)", CurrentContractNo "|" CurrentProductGroup "|" LogHas(" · 계약번호 기억 (주소 계약))") "|" LogHas("25000001"), "25000001||1|0")
+frE := CsRes("found"), frE.contractNo := "", CurrentProductGroup := "정수기"
+SF1Csms(frE)
+Check("  계약번호 못 읽음(칸 없음·형식 아님 - 빈 값) -> 지운 채 (앞 번호 99999999·제품군 남지 않음) · 꼬리 '계약번호 못 읽음'", CurrentContractNo "|" CurrentProductGroup "|" LogHas(" · 계약번호 못 읽음)"), "||1")
+CurrentProductGroup := ""
 ru := CsRes("found"), ru.groupHit := false, ru.contractHit := true
 SF1Csms(ru, "실사용자연락처")
 Check("연락처 종류 '실사용자연락처' -> 실사용자 (mode 넘김)", CurrentCsmsKind "|" FakeScan.resModes[1], "실사용자|실사용자")
@@ -1415,11 +1428,11 @@ ro := CsRes("found"), ro.groupHit := false, ro.rowOnly := true
 SF1Csms(ro, "", "")
 Check("번호로 못 가림(이름으로 직접 검색 - 번호 칸 빔·종류 모름) -> 계약자로 봄 + 로그 꼬리", CurrentCsmsKind "|" FakeScan.resPhones[1] "|" (LogHas("계약자 - 번호로 못 가려 계약자로 봄") ? 1 : 0), "계약자||1")
 SF1Csms(CsRes("none"))
-Check("  결과 없음 -> 계약종료일도 그대로 (0.10.0)", CurrentContractEnd, "옛종료")
-Check("결과 없음 -> 값 그대로 · 툴팁 · 로그 · 결과 '완료(CSMS 결과 없음)' (오류 파일 없음)", CurrentCsmsName "|" CurrentCsmsAddr "|" CurrentCsmsPhone "|" CurrentBirthDate "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (LogHas("F1   Shift+F1 CSMS 결과 없음 - 값 그대로 (") ? 1 : 0) "|" Runs[Runs.Length] "|" Stops.Length
-    , "옛이름|옛주소|01000001111|옛생일|⚠️ [Shift+F1] CSMS 결과 없음 - 조회 뒤 다시|1|완료(CSMS 결과 없음)|0")
+Check("  결과 없음 -> 계약종료일·계약번호도 지운 채 (0.14.0 - 예전 0.10.0은 그대로) · 인입 줄 그대로", CurrentContractEnd "|" CurrentContractNo "|" CurrentCustomerName "|" CurrentPhoneNumber "|" CurrentArsType, "||인입이름|01011112222|렌탈")
+Check("결과 없음 -> 0.14.0 CSMS 값 지운 채 (사용자 '인입내용은 남겨두고 초기화' - 0.5.0 A1 '값 그대로'를 바꿈) · 툴팁 · 로그 · 결과 '완료(CSMS 결과 없음)' (오류 파일 없음)", CurrentCsmsName "|" CurrentCsmsAddr "|" CurrentCsmsPhone "|" CurrentBirthDate "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (LogHas("F1   Shift+F1 CSMS 결과 없음 - CSMS 값 지운 채 (") ? 1 : 0) "|" Runs[Runs.Length] "|" Stops.Length
+    , "||||⚠️ [Shift+F1] CSMS 결과 없음 - 조회 뒤 다시|1|완료(CSMS 결과 없음)|0")
 SF1Csms(CsRes("fail"))
-Check("  읽기 실패 -> 결과 없음과 같음", CurrentCsmsName "|" Runs[Runs.Length], "옛이름|완료(CSMS 결과 없음)")
+Check("  읽기 실패 -> 결과 없음과 같음 (지운 채 · 로그 '인입만 남기고 지우고 진행')", CurrentCsmsName "|" Runs[Runs.Length] "|" LogHas("F1   Shift+F1 CSMS -> 인입만 남기고 지우고 진행"), "|완료(CSMS 결과 없음)|1")
 ; 기다림: 두 번 읽어 같을 때까지 (그려지는 중 - 첫 읽기 앞 고객 -> 둘째부터 새 고객)
 Reset([Info()])
 FakeTitle := "CSMS - 고객 통합 관리", FakeScan.csms := CsmsBox("계약자연락처", "01098765432"), InputVal := "01098765432"
@@ -1678,8 +1691,8 @@ Check("점검 v50-g2: 하단 탭이 '고객 통합 관리'가 아님 -> 그 탭 
     , "mainTab|홍길동|완료|1|2")
 Check("  점검 r50-n7·d2: 돌아간 뒤 번호 칸까지 기다려 읽음 -> 번호·연락처 종류(실사용자)가 빈 값이 아님", FakeScan.resPhones[1] "|" FakeScan.resModes[1] "|" CurrentCsmsKind "|" (TabBackN >= 2 ? 1 : 0), "01098765432|실사용자|실사용자|1")
 TabBackRun(false)
-Check("  못 돌아감 -> 값 그대로 · 툴팁 '고객 통합 관리 탭에서 Shift+F1' · 결과 줄 · 로그 (결과 표는 읽지 않음)", CurrentCsmsName "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (Runs.Length ? Runs[Runs.Length] : "") "|" (LogHas("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - 값 그대로") ? 1 : 0) "|" FakeScan.resN
-    , "옛이름|⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1|완료(고객 통합 관리 탭 못 돌아감)|1|0")
+Check("  못 돌아감 -> CSMS 값 지운 채 (0.14.0) · 툴팁 '고객 통합 관리 탭에서 Shift+F1' · 결과 줄 · 로그 (결과 표는 읽지 않음)", CurrentCsmsName "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (Runs.Length ? Runs[Runs.Length] : "") "|" (LogHas("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - CSMS 값 지운 채") ? 1 : 0) "|" FakeScan.resN
+    , "|⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1|완료(고객 통합 관리 탭 못 돌아감)|1|0")
 LateRes(n) => (n <= 3) ? CsRes("other") : (ru3 := CsRes("found"), ru3.groupHit := false, ru3.contractHit := true, ru3)   ; 돌아간 뒤 표가 늦게 그려짐 (짐작 화면 - 3번째 읽기까지 결과 줄 없음)
 WaitScale := 1.0   ; 0.12.0: 확인 간격 0.5초 - 한도 3초(x 1.0) 안에 읽기 5번까지 (x0.1이면 0.3초 한도라 읽기 2번에서 끝남)
 TabBackRun(true, LateRes)
@@ -1690,8 +1703,8 @@ Check("  z50-f4: 탭을 돌린 뒤 '결과 없음'이 두 번 연달아 보이�
 TabBackSel := -1
 TabBackRun(true)
 TabBackSel := 0
-Check("점검 r50-g3: 하단 탭 선택 상태를 끝내 못 읽음(-1) -> 누르지 않고 결과도 읽지 않음 · 툴팁 · 로그(탭 찾음·선택·번호 칸 숫자) · 값 그대로", JoinArr(CsmsClicks) "|" FakeScan.resN "|" CurrentCsmsName "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (Runs.Length ? Runs[Runs.Length] : "")
-    . "|" (LogHas("F1   Shift+F1 CSMS 하단 탭 상태를 못 가림 (탭 찾음 1 · 선택 -1 · 번호 칸 0) - 값 그대로") ? 1 : 0), "|0|옛이름|⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1|완료(CSMS 하단 탭 못 가림)|1")
+Check("점검 r50-g3: 하단 탭 선택 상태를 끝내 못 읽음(-1) -> 누르지 않고 결과도 읽지 않음 · 툴팁 · 로그(탭 찾음·선택·번호 칸 숫자) · CSMS 값 지운 채 (0.14.0)", JoinArr(CsmsClicks) "|" FakeScan.resN "|" CurrentCsmsName "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" (Runs.Length ? Runs[Runs.Length] : "")
+    . "|" (LogHas("F1   Shift+F1 CSMS 하단 탭 상태를 못 가림 (탭 찾음 1 · 선택 -1 · 번호 칸 0) - CSMS 값 지운 채") ? 1 : 0), "|0||⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1|완료(CSMS 하단 탭 못 가림)|1")
 FakeTitle := "상담 - Salesforce"
 ; d3: 청약 내역조회를 부르는 조건 - 실제 CsmsSearchPhone 길 (계약자·실사용자 모두 결과 없음일 때만)
 k := KindRun("계약자연락처", 0, false, true, Always("none"))
@@ -1727,7 +1740,7 @@ PickRes(picked) {
         r.pickNeed := !already, r.pickFocused := already, r.addr := "위 고객 주소", r.custPhone := gPh, r.endDate := "2027-01-01"   ; (재점검 ed-3: 위 고객 계약종료일 - 아래 고객과 다른 날짜)
         r._sig := { cust: (st == "unstable") ? "a" PickPreN : "a", con: (st == "preAddrNo") ? "25009999`n" : "25000001`n", conDrawn: true, conNone: false, grp: "휴대폰번호 " gPh "`n" }
         if (st == "noneBoth")   ; 점검 z50-f3: 위 고객도 계약 없음 ('조회결과가 없습니다'뿐)
-            r.addr := "", r.endDate := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
+            r.addr := "", r.endDate := "", r.contractNo := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
         return r
     }
     PickPostN++
@@ -1744,13 +1757,14 @@ PickRes(picked) {
     gPh := (st == "grpSame" || st == "stuck") ? "010-1111-2222" : (st == "grpSameDiff") ? "010-5555-6666" : "010-9876-5432"
     r.addr := conSame ? "위 고객 주소" : "아래 고객 주소", r.custPhone := gPh
     r.endDate := conSame ? "2027-01-01" : "2029-09-30"   ; 재점검 ed-3: 계약 목록이 바뀌면 아래 고객 계약종료일 (위 고객과 다른 날짜)
+    r.contractNo := conSame ? "25000001" : "25000002"   ; 0.14.0: 계약 목록이 바뀌면 아래 고객 계약번호 (고르기 전 = CsRes의 25000001 - 위 고객)
     r._sig := { cust: "a", con: conSame ? "25000001`n" : "25000002`n", conDrawn: true, conNone: false, grp: "휴대폰번호 " gPh "`n" }
     if (st == "noneBlip" && PickPostN == 2) {   ; 새 계약 목록을 불러오는 동안 잠깐 '결과 없음' (짐작 화면)
-        r.addr := "", r.endDate := "", r.contractCellN := 0
+        r.addr := "", r.endDate := "", r.contractNo := "", r.contractCellN := 0
         r._sig := { cust: "a", con: "", conDrawn: false, conNone: true, grp: "휴대폰번호 010-9876-5432`n" }
     }
     if (st == "noneBoth")   ; 아래 고객도 계약 없음
-        r.addr := "", r.endDate := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
+        r.addr := "", r.endDate := "", r.contractNo := "", r.contractCellN := 0, r._sig.con := "", r._sig.conDrawn := false, r._sig.conNone := true
     if (st == "lost")
         r.found := false
     return r
@@ -1830,6 +1844,10 @@ EdOf(state) => PickKindRun(state).out.endDate
 Check("재점검 ed-3: 계약종료일 - ok·grpSameDiff = 아래 고객 날짜 / same·preAddrNo·already(계약 목록 그대로)·stuck·r0fail·noCell·unstable(이름만)·noneBoth(계약 없음) = 빈 값 (위 고객 날짜를 넣지 않음)"
     , EdOf("ok") "|" EdOf("same") "|" EdOf("preAddrNo") "|" EdOf("already") "|" EdOf("stuck") "|" EdOf("r0fail") "|" EdOf("noCell") "|" EdOf("unstable") "|" EdOf("noneBoth") "|" EdOf("grpSameDiff")
     , "2029-09-30|||||||||2029-09-30")
+CnOf(state) => PickKindRun(state).out.contractNo
+Check("0.14.0 계약번호 - 계약종료일과 같은 자리 (ok·grpSameDiff = 아래 고객 번호 / same·preAddrNo·already·stuck·r0fail·noCell·unstable(이름만)·noneBoth = 빈 값 - 위 고객 번호를 넣지 않음)"
+    , CnOf("ok") "|" CnOf("same") "|" CnOf("preAddrNo") "|" CnOf("already") "|" CnOf("stuck") "|" CnOf("r0fail") "|" CnOf("noCell") "|" CnOf("unstable") "|" CnOf("noneBoth") "|" CnOf("grpSameDiff")
+    , "25000002|||||||||25000002")
 global BtnTick := 0, RowTick := 0
 k := PickKindRun("preHit")
 Check("점검 z50-f1·r2: 같은 번호 다시 조회(preHit) -> '조회' 뒤 1초 x 대기배율 지난 다음 두 번 읽어 같을 때만 누름 + 로그", k.r "|" k.clicks "|" ((RowTick - BtnTick) >= WaitMs(1000) - 16 ? 1 : 0) "|" (LogHas("F1   CSMS 같은 번호 다시 조회 - 고르기 전 '조회' 뒤 " WaitMs(1000) "ms 기다린 뒤 두 번 읽음") ? 1 : 0) "|" k.out.addr
@@ -2126,44 +2144,53 @@ Check("재확인 끝(인입번호 없음) + 상담 창 제목 CSMS -> 할 일 '1
     , "재확인 10초 동안 인입번호가 보이지 않음|1번 탭 화면 확인 뒤 F1")
 SetTimer(StalePhoneRecheckTick, 0)
 
-Out("18h) 0.13.2 Shift+F1 화면 밖 '전화번호1' -> 화면 맨 위로 올린 뒤 다시 읽기 (사용자 2026-11-11 '맨 위로 올린 뒤 읽기 (추천)' · 'Shift+F1만 (추천)' / 실제 ExtractCustomerInfo·ShiftF1Read 블록)")
+Out("18h) 0.13.2 Shift+F1 화면 밖 '전화번호1' -> 화면 맨 위로 올린 뒤 다시 읽기 (사용자 2026-11-11 '맨 위로 올린 뒤 읽기 (추천)' · 'Shift+F1만 (추천)' / 0.14.0 '처음 읽을 때 바로 (추천)' · 이전 내역 지움 / 실제 ExtractCustomerInfo·ShiftF1Read 블록)")
 ; 카드 읽기 흉내: 맨 위로(FakeScan.ContactCardScrollTop)를 부르기 전에는 '전화번호1'이 화면 밖(offN) -> 부른 뒤에는 hit이면 번호 찾음
 T132Card(off, hit := false) => hit ? { ok: true, phone: "01055556666", why: "", titleN: 1, linkN: 2, pairN: 1, offN: 0, offEls: [] }
     : { ok: true, phone: "", why: "'전화번호1' 칸 제목 없음", titleN: 0, linkN: 1, pairN: 0, offN: off, offEls: [] }
 T132Set(off, afterHit, topRet := 1) {
-    FakeScan.cardRet := 0, FakeScan.cardN := 0, FakeScan.topN := 0, FakeScan.topRet := topRet
+    FakeScan.cardRet := 0, FakeScan.cardN := 0, FakeScan.topN := 0, FakeScan.topRet := topRet, FakeScan.topAt := 0
     FakeScan.cardFn := (n) => T132Card(FakeScan.topN ? (afterHit ? 0 : off) : off, FakeScan.topN && afterHit)
 }
 FakeTitle := "상담 - Salesforce", FakeTitleAfter1 := "", FrontIsChrome := true
 Reset([Info("01011112222", "가", "렌탈")])
 T132Set(1, true)
 ShiftF1Read()
-Check("화면 밖 '전화번호1' 1개 -> 맨 위로 1번 · 다시 읽어 카드 번호로 진행 · 로그 (개수·ms만 - 번호 없음) · 멈춤 없음"
-    , FakeScan.topN "|" CurrentPhoneNumber "|" (Runs.Length ? Runs[Runs.Length] : "") "|" Stops.Length
-    . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 화면 맨 위로 1곳 -> 다시 읽음") "|" LogN("F1   Shift+F1 맨 위로 올린 뒤 연락처 카드 번호 찾음 (")
-    . "|" ((LogHas("01055556666") || LogHas("5555")) ? 1 : 0)
-    , "1|01055556666|완료|0|1|1|0")
+Check("화면 밖 '전화번호1' 1개 -> 처음 카드 읽기에서 바로 맨 위로 1번 (0.14.0) · 다음 읽기가 카드 번호로 진행 · 로그 (개수만 - 번호 없음) · 멈춤 없음"
+    , FakeScan.topN "|" FakeScan.topAt "|" CurrentPhoneNumber "|" (Runs.Length ? Runs[Runs.Length] : "") "|" Stops.Length
+    . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 화면 맨 위로 1곳 -> 다시 읽음") "|" ((LogHas("01055556666") || LogHas("5555")) ? 1 : 0)
+    , "1|1|01055556666|완료|0|1|0")
 Reset([Info("01011112222", "가", "렌탈")])
 T132Set(0, false)
+CurrentCustomerName := "앞고객", CurrentPhoneNumber := "01000000000", CurrentArsVerified := true, LastRecordedPhone := "01077770000", CurrentProductGroup := "정수기"   ; (Reset이 앞 계약번호·인입유형·CSMS 값도 둠)
 ShiftF1Read()
 Check("  화면 밖 제목 없음 -> 맨 위로 안 함 · 지금 멈춤·로그 그대로 (꼬리 없음)"
     , FakeScan.topN "|" (Stops.Length ? Stops[1].reason : "멈춤 없음") "|" LogN("화면 밖") "|" LogN("맨 위로")
     . "|" LogHas("F1   Shift+F1 연락처 카드 번호 못 찾음 - '전화번호1' 칸 제목 없음 (제목 0개 · 링크 1개 · 짝 0개)")
     , "0|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)|0|0|1")
+Check("  0.14.0 Shift+F1(상담 탭) -> 시작 때 이전 내역 지움 (인입·CSMS·계약번호·제품군 - 사용자 '이전내역 초기화하고 진행') · 직전 고객 비교 기준은 그대로 · 알림 줄 꼬리"
+    , CurrentCustomerName "|" CurrentPhoneNumber "|" CurrentArsType "|" CurrentArsVerified "|" CurrentCsmsName "|" CurrentBirthDate "|" CurrentContractNo "|" CurrentProductGroup "|" LastRecordedPhone
+    . "|" LogHas("F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (업무예약·콜대기 안 건드림 · 이전 내역 지움)")
+    , "|||0|||||01077770000|1")
+Reset([Info("01011112222", "가", "렌탈")])
+FakeScan.cardRet := 0, FakeScan.cardN := 0, FakeScan.topN := 0, FakeScan.topAt := 0
+FakeScan.cardFn := (n) => { ok: true, phone: "", why: "'전화번호1' 짝 없음", titleN: 1, linkN: 0, pairN: 0, offN: 1, offEls: [] }
+ShiftF1Read()
+Check("  0.14.0 화면 안 '전화번호1' 제목이 있으면(titleN 1) 화면 밖 제목이 있어도 맨 위로 안 함 · 꼬리 없음", FakeScan.topN "|" LogN("화면 밖"), "0|0")
 Reset([Info("01011112222", "가", "렌탈")])
 T132Set(2, false)
 ShiftF1Read()
-Check("  맨 위로 올린 뒤에도 못 찾음 -> 맨 위로는 1번만 (다시 읽기에서 되풀이 안 함) · 지금 멈춤 + 꼬리 '화면 밖 2개 · 맨 위로 1곳' · 할 일 그대로"
+Check("  맨 위로 올린 뒤에도 못 찾음 -> 맨 위로는 1번만 (이어지는 읽기에서 되풀이 안 함) · 지금 멈춤 + 꼬리 '화면 밖 2개 · 맨 위로 1곳' · 할 일 그대로"
     , FakeScan.topN "|" (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "todo", "") : "멈춤 없음") "|" CurrentPhoneNumber "|" CsmsCalls
-    . "|" LogN("-> 화면 맨 위로 1곳 -> 다시 읽음") "|" LogN("맨 위로 올린 뒤 연락처 카드 번호 찾음")
+    . "|" LogN("-> 화면 맨 위로 1곳 -> 다시 읽음") "|" (FakeScan.cardN >= 2 ? 0 : 1)
     . "|" LogHas("F1   Shift+F1 연락처 카드 번호 못 찾음 - '전화번호1' 칸 제목 없음 (제목 0개 · 링크 1개 · 짝 0개 · 화면 밖 2개 · 맨 위로 1곳)")
     , "1|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)|세일즈포스 연락처 카드 확인 뒤 Shift+F1||0|1|0|1")
 Reset([Info("01011112222", "가", "렌탈")])
-T132Set(1, true, 0)
+T132Set(1, false, 0)
 ShiftF1Read()
-Check("  올릴 스크롤 없음(이미 맨 위·스크롤 칸 없음 - 0곳) -> 다시 읽지 않음 · 로그 한 줄 · 지금 멈춤 + 꼬리 '맨 위로 0곳'"
+Check("  올릴 스크롤 없음(이미 맨 위·스크롤 칸 없음 - 0곳) -> 로그 한 줄 · 지금 멈춤 + 꼬리 '맨 위로 0곳'"
     , FakeScan.topN "|" (Stops.Length ? Stops[1].reason : "멈춤 없음")
-    . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음) - 다시 읽지 않음") "|" LogN("다시 읽음")
+    . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음)") "|" LogN("다시 읽음")
     . "|" LogHas("(제목 0개 · 링크 1개 · 짝 0개 · 화면 밖 1개 · 맨 위로 0곳)")
     , "1|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)|1|0|1")
 ; F1 발신중 넘김 (0.13.1 - ProcessFirstChromeData -> ShiftF1Read) = 키를 눌러 시작한 길 -> 맨 위로 함
@@ -2171,8 +2198,8 @@ Reset([Info("01012345678", "가")])
 FakeTitle := "상담 - Salesforce", FakeScan.soft := { r: 2, why: "", reservePressed: false, dial: true }
 T132Set(1, true)
 ProcessFirstChromeData()
-Check("  F1 발신중 넘김(Shift+F1 길) -> 맨 위로 1번 · 카드 번호로 진행 · 콜대기 안 검"
-    , FakeScan.topN "|" CurrentPhoneNumber "|" LogN("-> 화면 맨 위로 1곳 -> 다시 읽음") "|" IsWaitingCall "|" Stops.Length, "1|01055556666|1|0|0")
+Check("  F1 발신중 넘김(Shift+F1 길) -> 맨 위로 1번 · 카드 번호로 진행 · 콜대기 안 검 · 0.14.0 이전 내역 지움 (같은 길)"
+    , FakeScan.topN "|" CurrentPhoneNumber "|" LogN("-> 화면 맨 위로 1곳 -> 다시 읽음") "|" IsWaitingCall "|" Stops.Length "|" LogN("· 이전 내역 지움)"), "1|01055556666|1|0|0|1")
 FakeScan.soft := { r: 1, why: "", reservePressed: false }
 ; 콜대기 감시가 발신중으로 잡아 부른 길 (WatchSoftphoneCall -> ShiftF1Read(true)) = 저절로 부른 길 -> 올리지 않음 (개발자 결정) · 지금처럼 멈춤
 SwReset()
@@ -2184,6 +2211,7 @@ Check("  콜대기 감시가 발신중으로 잡아 부른 길 -> 맨 위로 안
     . "|" LogN("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (1개) -> 콜대기 감시가 부른 길이라 맨 위로 올리지 않음") "|" LogN("다시 읽음")
     . "|" LogHas("(제목 0개 · 링크 1개 · 짝 0개 · 화면 밖 1개 · 맨 위로 안 함)")
     , "0|0|연락처 카드 번호 못 찾음 ('전화번호1' 칸 제목 없음)||1|0|1")
+Check("  0.14.0 콜대기 감시 길도 이전 내역 지움 (같은 길 모두) · 직전 고객 비교 기준 그대로", CurrentContractNo "|" CurrentArsType "|" CurrentCsmsName "|" LastRecordedPhone "|" LogN("· 이전 내역 지움)"), "|||01099990000|1")
 StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
 SwReset()
 SetTimer(WatchSoftphoneCall, 0)

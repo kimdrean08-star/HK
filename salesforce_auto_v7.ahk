@@ -171,10 +171,13 @@ OnError(HandleGlobalError)
 ;  - 0.13.5 (사용자 2026-11-12 "지금 단축키를 변경을 해도 그 작업 표시줄에는 기존 단축키로 뜨고 있고, 그리고 계약자가 그 셀포스에 이름이 빈칸일 때 CSMS의 이름이 하얀색으로 뜨거든?"):
 ;    · 툴팁·HUD 상태 줄·바탕 안내 머리 '[작업]'과 안내창 첫 줄·TODO 줄의 작업 키를 설정 창에서 바꾼 키 이름으로 (KeyText 머리·JobKeyLabel - 기본 키면 그대로)
 ;    · HUD CSMS 이름: 인입(세일즈포스) 이름이 비고 CSMS 이름이 있으면 노랑 (HudRows - 사업자 하늘색이 먼저)
+;  - 0.14.0 (사용자 2026-11-12 "F1에서 CSMS 조회했을 때 계약권이 나오면 그 계약 번호를 그 메모리, 그 변수에 등록을 해줘" - '주소와 같은 계약 하나 (추천)'·'기존 변수 그대로 (추천)'):
+;    · F1·Shift+F1 CSMS 결과의 주소 계약(해지·만기 아닌 맨 위) 계약번호를 CurrentContractNo에 (ScanCsmsResult contractNo -> CsmsSetInfo) / 못 읽으면 넣지 않음
+;    · Shift+F1 시작 때 이전 내역 지움 (사용자 "이전내역 초기화하고 진행" - 상담 탭 길: 모든 값 / CSMS 화면 길: 인입만 남김) · 가려진 '전화번호1' 맨 위로는 처음 읽을 때 바로
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.13.5"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.14.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -6406,7 +6409,7 @@ class FlowScan {
     ;  · ScanInlineSubFields: subCombo의 값 = 구독여부 콤보 값('Y'·'--없음--') / 계약번호 칸 값은 결과에 없음
     ;  · ScanResultField    : rowValue·row·combo의 값 = 처리결과 목록 값(6371 규칙 - 로그에도 남김) / ambiguous = '줄 2개' 같은 코드 낱말
     ;  · 나머지 함수: 글자 값 없음 또는 허용 안 함 (ScanSendMessageTab 제목 칸 text = 발송 제목, ScanDrawerTreeColumn 행 이름 = 목록 항목 -> 적지 않음)
-    ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr·custPhone·endDate(고객 이름·생년월일·주소·휴대폰번호 0.0.1·계약종료일 0.10.0)는 글자 수만 (절대 허용 목록에 넣지 않음)
+    ;  · ScanCsmsResult(7.3.0): 허용 키 없음 - 판정은 개수·참거짓뿐 / name·birth·addr·custPhone·endDate·contractNo(고객 이름·생년월일·주소·휴대폰번호 0.0.1·계약종료일 0.10.0·계약번호 0.14.0)는 글자 수만 (절대 허용 목록에 넣지 않음)
     ;  · ScanCsmsContracts(0.2.0): hiCol = 하이라이트 칸의 열 ('계약번호'·'제품군'·'기타'·'' - 코드 고정 낱말) / hiText·hiColText(칸 글)는 글자 수만, cons(계약번호·제품군 목록)는 개수만
     static FactsAllow := Map("SoftphoneReserveAndCallWait", ["why"], "ScanCsmsPhoneSearch", ["comboVal"], "ScanInlineSubFields", ["subCombo"], "ScanResultField", ["rowValue", "ambiguous", "row", "combo"], "ScanCsmsContracts", ["hiCol"])
     ;  - extra (선택): 결과 객체 밖의 판정 값(숫자)을 함께 기억 - 예: { recModalSeen } (점검 D3 2026-10-26: F2 추천 창 가림 멈춤 RecModalBlocks는
@@ -7281,7 +7284,7 @@ class FlowScan {
     ;  - 반환 { ok(읽기 성공), found, none, contractReady, groupHit, contractHit, 개수들(hdrN·custHdr·userGrp·nameCellN·custRowN·contractCellN·addrCellN·noResN·noResCust
     ;          ·custPhoneGrpN('휴대폰번호' 묶음 수)·custPhoneNumN(그 묶음의 서로 다른 번호 수 - 0.0.1)
     ;          ·addrDelSkip(주소 고를 때 건너뛴 해지·만기 계약번호 칸(줄) 수)·addrAllDel(고를 계약이 모두 해지·만기 - 맨 위 계약 주소 - 0.2.0)
-    ;          ·endCellN('계약종료일' 열 칸 수 - 0.10.0)·endHdrN(계약 목록 머리글 줄의 '계약종료일' 머리글 수 - 재점검 ed-1)), name, birth, addr, custPhone, endDate }
+    ;          ·endCellN('계약종료일' 열 칸 수 - 0.10.0)·endHdrN(계약 목록 머리글 줄의 '계약종료일' 머리글 수 - 재점검 ed-1)), name, birth, addr, custPhone, endDate, contractNo(주소 계약의 계약번호 - 0.14.0) }
     ;  - 칸이 수백 개라 감싸개(ref)는 쥐지 않고 위치·글자만 베낌
     static ScanCsmsResult(chromeHwnd, phone, mode := "", &sig := 0, anyRow := false, &pickCell := 0) {   ; pickCell: 0.5.0 C - 쓸 줄 이름 칸 (누를 요소 - 결과·Keep에 넣지 않음)
         pickCell := 0   ; anyRow: 0.4.0 Shift+F1 CSMS 탭 읽기 - 번호가 안 맞아도 고객 줄이 있으면 결과 있음 (rowOnly)
@@ -7294,7 +7297,7 @@ class FlowScan {
                , multiNoPick: false                                      ; 0.5.0 anyRow: 고객 줄 2개 이상인데 고른 줄을 못 가림 (이름·생년월일 빈 값)
                , pickNeed: false, pickIdx: 0, pickFocused: false, pickFKnown: false   ; 0.5.0 C (F1 길): 쓸 줄(생년월일 있는 첫 줄)을 골라야 하는지·몇째 줄·골라져 있는지·골라진 줄을 가렸는지
                , endCellN: 0, endHdrN: 0                                 ; 0.10.0 '계약종료일' 열 칸 수 · 계약 목록 머리글 줄의 그 머리글 수 (재점검 ed-1 - 2개 이상이면 빈 값 / 숫자만)
-               , name: "", birth: "", addr: "", custPhone: "", endDate: "" }   ; endDate: 0.10.0 계약종료일 (고객 정보 - Keep은 글자 수만)
+               , name: "", birth: "", addr: "", custPhone: "", endDate: "", contractNo: "" }   ; endDate: 0.10.0 계약종료일 / contractNo: 0.14.0 주소 계약의 계약번호 (고객 정보 - Keep은 글자 수만)
         sc := UIAHelper.Scan(chromeHwnd, this.CondCsmsResult(&fc), "CSMS결과", "noOff", fc)   ; 0.12.0 (메인 조사 c-1-1·c-1-2): 묶음은 휴대폰번호·전화번호·주소가 든 것만 + 캐시에서 화면밖 뺌 (아래 CondCsmsResult 머리)
         if (sc.n < 0)                                        ; 읽기 실패 (0 = 정상 읽기인데 표 칸·묶음이 없음 -> 아래에서 있음·없음 모두 거짓)
             return this.Keep("ScanCsmsResult", res)
@@ -7571,6 +7574,11 @@ class FlowScan {
         if (!pickE && blk)
             pickE := TopIn(endCells, blk)
         res.endDate := (pickE && res.endHdrN == 1) ? pickE.t : ""
+        ; [계약번호] 0.14.0 (사용자 2026-11-12 "F1에서 CSMS 조회했을 때 계약권이 나오면 그 계약 번호를 그 메모리, 그 변수에 등록을 해줘" - '주소와 같은 계약 하나 (추천)'):
+        ;  위 주소를 고른 계약(blk - 해지·만기 아닌 맨 위, 모두 해지·만기면 맨 위 / 실사용자 조회는 번호가 맞은 계약)의 '계약번호' 칸 글
+        ;  - 그 칸은 위에서 이미 모은 noCells (새 읽기 없음) / 8자리 꼴(IsValidContractNo)만 - 아니면·계약번호 칸이 없으면 빈 값 / 로그·결정 읽기에는 글자 수만 (Keep)
+        noC := blk ? ConOf(blk) : 0
+        res.contractNo := (noC && IsValidContractNo(noC.t)) ? noC.t : ""
         return this.Keep("ScanCsmsResult", res)
     }
     ; 생년월일 모양 (ScanCsmsResult): '숫자8-숫자1'이면 앞 8자리만 / 그 밖(사업자번호 등)은 그대로 (앞뒤 빈칸만 뺌) - 7.3.0 (사용자 2026-10-26)
@@ -13573,10 +13581,11 @@ ProcessFirstChromeData() {
 ;  - 앞 상담의 '상담 결과 추천 창' 기다리기는 끔 (F1과 같음 - 새 고객 응대)
 ;  - 작업 중·확인창이면 부르지 않음 (ShiftFKeyDown이 버림 - 여기 CanStartMacro는 대비)
 ;  - auto: 0.13.2 콜대기 감시가 저절로 부름 (발신중으로 잡힌 통화 - WatchSoftphoneCall) -> 화면 밖 '전화번호1'이어도 맨 위로 올리지 않음 (저절로 부른 길에는 새 자동 동작(스크롤)을 더하지 않음 - 창 앞으로·^1은 0.13.1 그대로)
-;          / 거짓(기본) = 키를 눌러 시작 (Shift+F1·F1 발신중 넘김) -> 맨 위로 올린 뒤 한 번 다시 읽어도 됨 (ExtractCustomerInfo cardScroll)
+;          / 거짓(기본) = 키를 눌러 시작 (Shift+F1·F1 발신중 넘김) -> 처음 카드 읽기에서 한 번 맨 위로 (ExtractCustomerInfo cardScroll·CardTop - 이어지는 대기의 다음 읽기가 받음)
 ; ==========================================================
 ShiftF1Read(auto := false) {
     global IsWaitingCall, StaleRecheck
+    global CurrentCustomerName, CurrentPhoneNumber, CurrentArsType, CurrentArsVerified   ; (0.14.0 이전 내역 지우기)
     if !CanStartMacro()
         return
     ; 0.4.0 (사용자 2026-11-06): 상담 크롬 창(TargetChromeHwnd)이 앞이고 제목에 'CSMS'(CSMS 탭 - F2CsmsFrontHwnd와 같은 판정)면 CSMS 화면만 읽음
@@ -13596,6 +13605,15 @@ ShiftF1Read(auto := false) {
         StopSoftphoneCallWatcher()
         how := "콜대기 감시 멈춤"
     }
+    ; [이전 내역 지우기] 0.14.0 (사용자 2026-11-12 "메인 셀포스에서 쉬프트 f1 했을 때는 이전내역 초기화하고 진행해주고" - 범위 '같은 길 모두 (추천)':
+    ;   Shift+F1 키 · F1 발신중 넘김 · 콜대기 중 발신중 - 셋 다 이 함수)
+    ;  - HUD·물결 메뉴 값을 지운 뒤 읽음: 인입 이름·번호·인입유형·본인확인 + 계약번호·제품군·AI 추천 기억(ForgetPrevContract)
+    ;    (CSMS 값·저장·HUD는 ExtractCustomerInfo 시작(BeginMacro 뒤 ForgetCsmsInfo)이 함)
+    ;  - 통화 추적 상태(직전 고객 비교 기준 LastRecordedPhone·콜대기 감시·재확인)는 위에서 하던 만큼만 / 변수삭제(ResetSessionVariables)는 F2 1부 결과·붙여넣을 창까지 지워 쓰지 않음
+    ;  - 로그는 아래 알림 줄 꼬리 ' · 이전 내역 지움' (작업 시작 뒤에 남게 - gap-2)
+    ForgetPrevContract()
+    CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := false
+    how .= " · 이전 내역 지움"
     ; 0.2.0 점검 gap-2·key-4: 알림 줄은 작업 시작 뒤(이번 작업 로그·오류 파일에 남게) / 수동 멈춤 할 일은 'Shift+F1을 다시' (F1은 업무예약·콜대기를 누름)
     ExtractCustomerInfo(false, false, 0, 0, "Shift+F1", "F1   Shift+F1 -> 고객정보 읽기·CSMS 조회만 (" how ")", !auto)   ; (0.13.2: 감시가 부른 길이 아니면 맨 위로 올려도 됨)
 }
@@ -13605,7 +13623,7 @@ ShiftF1Read(auto := false) {
 ;  - 읽는 곳: 지금 CSMS 화면 (탭 옮기기·번호 입력·'조회' 누르기 없음) - 연락처 종류 칸 값·번호 칸 값(ScanCsmsPhoneSearch) + 결과 표·고객 정보 묶음(ScanCsmsResult anyRow)
 ;    · 계약자/실사용자: 연락처 종류 칸 '계약자연락처'->계약자, '실사용자연락처'->실사용자 (번호 칸 숫자로 결과를 가림 - F1과 같은 규칙)
 ;      / 번호로 가리지 못하면(이름으로 직접 검색 등) 계약자로 보고 맨 위(해지·만기 아닌) 계약 주소 (0.2.0 규칙 - ShiftF1CsmsKind)
-;  - 넣는 곳: HUD CSMS·주소 줄 (CurrentCsmsName·Kind·Addr·Phone·0.10.0 계약종료일 CurrentContractEnd)·생년월일(CurrentBirthDate) -> UpdateHud·상태 파일 (F1 CSMS 결과와 같은 규칙)
+;  - 넣는 곳: HUD CSMS·주소 줄 (CurrentCsmsName·Kind·Addr·Phone·0.10.0 계약종료일 CurrentContractEnd)·생년월일(CurrentBirthDate)·0.14.0 계약번호(CurrentContractNo) -> UpdateHud·상태 파일 (F1 CSMS 결과와 같은 규칙)
 ;    · HUD 인입 줄(이름·번호·인입유형·본인확인)은 그대로 (사용자 선택 '그대로 둠') - 이름 색 비교(0.2.2)는 그대로 돎
 ;    · 0.5.0 점검 v50-g2 (사용자 2026-11-06 '돌아가서 읽기'): 하단 '고객 통합 관리' 탭이 골라져 있지 않으면(청약 화면 등) 눌러 돌아간 뒤 읽음 (아래)
 ;    · 휴대폰번호 묶음(계약자 전화번호)은 서로 다른 번호가 하나일 때 그대로 (화면에 보이는 고객 것)
@@ -13617,7 +13635,7 @@ ShiftF1Read(auto := false) {
 ;    · 콜대기 감시·직전 고객 재확인은 건드리지 않음 (개발 결정 - 인입 줄을 바꾸지 않으므로)
 ;  - 기다림 (개발 결정): 조회 직후 눌러 결과가 그려지는 중일 수 있어, 결과 줄이 보이고 두 번 읽은 고객·계약 목록 글자가 같을 때까지 최대 1초 x 대기배율 (WaitMs)
 ;    / 한도까지 같지 않아도 마지막 읽기에 결과가 있으면 받음 (로그 꼬리 '안정 확인 못 함')
-;  - 결과 없음(조회 전·'조회결과가 없습니다'·고객 줄 0)·읽기 실패: 값을 하나도 바꾸지 않고 툴팁 '⚠️ [Shift+F1] CSMS 결과 없음 - 조회 뒤 다시' + 로그 한 줄
+;  - 결과 없음(조회 전·'조회결과가 없습니다'·고객 줄 0)·읽기 실패: 툴팁 '⚠️ [Shift+F1] CSMS 결과 없음 - 조회 뒤 다시' + 로그 한 줄 (0.14.0: CSMS 값은 시작 때 지운 채 - 인입 줄은 그대로)
 ;    (개발 결정: 시작 전 거절과 같은 급 - 오류 파일 없음 / 작업 결과 '완료(CSMS 결과 없음)' - 미리 누른 키는 취소 (KeyQueueExpect 경고 붙은 완료))
 ;  - 작업 이름 'F1 CSMS 결과 읽기 (Shift+F1)' (MacroShortName 'Shift+F1') / 로그는 고정 낱말·글자 수·개수만 (이름·번호·주소 글자 없음)
 ; ==========================================================
@@ -13627,11 +13645,16 @@ ShiftF1CsmsRead(h) {
     runResult := ""
     try {
         Log("F1   Shift+F1 -> CSMS 화면이 앞 - 화면의 CSMS 결과만 읽음 (조회 안 함 · 인입 줄 그대로)")   ; (0.9.0 점검 docs-7: 따로 띄운 CSMS 창에도 - 예전 'CSMS 탭이 앞')
+        ; [인입만 남기고 지우기] 0.14.0 (사용자 2026-11-12 "csms에서 쉬프트 f1 했을 때는 인입내용은 남겨두고 초기화하고 진행해줘")
+        ;  - CSMS 값(이름·구분·주소·휴대폰·생년월일·계약종료일)·계약번호·제품군·AI 추천 기억을 지움 (ForgetPrevContract·ForgetCsmsInfo - 저장·HUD) / 인입 줄 값은 그대로
+        ;  - 0.5.0 점검 A1 '결과 없음·읽기 실패면 값을 바꾸지 않음'을 바꿈: 결과가 없거나 못 읽어도 지운 채 (계약번호는 결과에서 다시 채움 - 0.14.0 CsmsSetInfo)
+        ForgetPrevContract(), ForgetCsmsInfo()
+        Log("F1   Shift+F1 CSMS -> 인입만 남기고 지우고 진행")
         SetStep("CSMS 결과 읽기")
         ; 0.5.0 점검 r50-g3: 처음 읽기도 CsmsSearchPhone처럼(0.6.0 C3부터 같은 도우미 CsmsMainTabReady) - 하단 '고객 통합 관리' 탭이 보이고 선택 상태가 0(다른 탭) 또는 1(+ 번호 칸)일 때까지 (3초 x 대기배율)
-        ;  / 끝내 못 가리면 결과를 읽지 않고 툴팁 '고객 통합 관리 탭에서 Shift+F1' + 로그(탭 찾음·선택·번호 칸 숫자) - 값은 바꾸지 않음 (예전: 한 번 읽어 바로 판정 -> 청약 화면을 읽어 '결과 없음')
+        ;  / 끝내 못 가리면 결과를 읽지 않고 툴팁 '고객 통합 관리 탭에서 Shift+F1' + 로그(탭 찾음·선택·번호 칸 숫자) - CSMS 값은 시작 때 지운 채 (0.14.0 - 인입 줄은 그대로) (예전: 한 번 읽어 바로 판정 -> 청약 화면을 읽어 '결과 없음')
         ; 0.5.0 점검 v50-g2 (사용자 결정 2026-11-06 '돌아가서 읽기' - 0.5.0 B2의 '탭을 바꾸지 않음'을 바꿈): 하단 '고객 통합 관리' 탭이 있는데 골라져 있지 않으면
-        ;  (구독 청약 내역조회 화면 등) 그 탭을 눌러 돌아가 골라짐을 확인한 뒤 지금처럼 읽음 / 못 돌아가면 툴팁 '고객 통합 관리 탭에서 Shift+F1' - 값은 바꾸지 않음
+        ;  (구독 청약 내역조회 화면 등) 그 탭을 눌러 돌아가 골라짐을 확인한 뒤 지금처럼 읽음 / 못 돌아가면 툴팁 '고객 통합 관리 탭에서 Shift+F1' - CSMS 값은 시작 때 지운 채 (0.14.0 - 인입 줄은 그대로)
         ;  - 점검 r50-n7·d2: 돌아간 뒤 기다림은 CsmsSearchPhone처럼 번호 칸('입력하세요.')까지 (탭 선택이 먼저 바뀌고 칸이 늦게 보이면 번호·종류를 빈 값으로 읽지 않게)
         ;  - 0.6.0 전반 점검 C3: 기다림·누르기·다시 기다림은 CsmsSearchPhone과 같은 도우미 CsmsMainTabReady (창 제목 확인 없이 - 동작 같음)
         ;  - tabbed: 점검 z50-f4 (탭을 돌렸으면 결과 기다림 한도 3초 x 대기배율)
@@ -13642,7 +13665,7 @@ ShiftF1CsmsRead(h) {
         if (tr.stage == "settle") {
             if (!IsMacroRunning)
                 return
-            Log("F1   Shift+F1 CSMS 하단 탭 상태를 못 가림 (탭 찾음 " (s.tab ? 1 : 0) " · 선택 " s.tabSel " · 번호 칸 " (s.input ? 1 : 0) ") - 값 그대로")
+            Log("F1   Shift+F1 CSMS 하단 탭 상태를 못 가림 (탭 찾음 " (s.tab ? 1 : 0) " · 선택 " s.tabSel " · 번호 칸 " (s.input ? 1 : 0) ") - CSMS 값 지운 채")
             Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)   ; (점검 F1: 작업 결과 - '완료(…)'로 끝남, 마지막 결과로 기억)
             runResult := "완료(CSMS 하단 탭 못 가림)"
             return
@@ -13650,7 +13673,7 @@ ShiftF1CsmsRead(h) {
         if (tr.stage == "switch") {
             if (!IsMacroRunning)
                 return
-            Log("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - 값 그대로")
+            Log("F1   Shift+F1 '고객 통합 관리' 탭으로 바뀐 것을 확인하지 못함 - CSMS 값 지운 채")
             Tip("⚠️ [Shift+F1] 고객 통합 관리 탭에서 Shift+F1", 3000)   ; (점검 F1: 작업 결과 - '완료(…)'로 끝남, 마지막 결과로 기억)
             runResult := "완료(고객 통합 관리 탭 못 돌아감)"
             return
@@ -13664,19 +13687,20 @@ ShiftF1CsmsRead(h) {
             return
         res := w.res
         if (!IsObject(res) || !res.ok || !res.found) {
-            Log("F1   Shift+F1 CSMS 결과 없음 - 값 그대로 (" CsmsResultCounts(res) ")")
+            Log("F1   Shift+F1 CSMS 결과 없음 - CSMS 값 지운 채 (" CsmsResultCounts(res) ")")
             Tip("⚠️ [Shift+F1] CSMS 결과 없음 - 조회 뒤 다시", 3000)
             runResult := "완료(CSMS 결과 없음)"
             return
         }
         kind := ShiftF1CsmsKind(mode, res)
-        CsmsSetInfo(res.birth, res.name, kind, res.addr, res.custPhone, res.endDate)   ; 0.6.0 전반 점검 C3: F1 CSMS 결과와 같은 도우미 (HUD·상태 파일까지 / 0.10.0: + 계약종료일)
+        CsmsSetInfo(res.birth, res.name, kind, res.addr, res.custPhone, res.endDate, res.contractNo)   ; 0.6.0 전반 점검 C3: F1 CSMS 결과와 같은 도우미 (HUD·상태 파일까지 / 0.10.0: + 계약종료일 / 0.14.0: + 계약번호)
         Log("F1   Shift+F1 CSMS 결과 읽음 (" kind (res.rowOnly ? " - 번호로 못 가려 계약자로 봄" : " 조회") " · 연락처 종류 " ((mode != "") ? mode : "모름") " · 번호 칸 " StrLen(phone) "자리"
             . " · 고객 줄 " res.custRowN "개 · 이름 " StrLen(CurrentCsmsName) "자 · 생년월일 " StrLen(res.birth) "자 · 주소 " StrLen(CurrentCsmsAddr) "자 · 휴대폰 " StrLen(CurrentCsmsPhone) "자"
             . " · 종료일 " StrLen(CurrentContractEnd) "자"   ; 0.10.0 계약종료일 (글자 수만 - 날짜는 남기지 않음)
             . ((res.endHdrN >= 2) ? " · 종료일 머리글 " res.endHdrN "개 - 빈 값" : "")   ; 재점검 ed-1 (애매 - 개수만)
             . (res.addrDelSkip ? " · 주소 해지·만기 " res.addrDelSkip "줄 건너뜀" : "") (w.stable ? "" : " · 안정 확인 못 함 - 마지막 읽기")
-            . (res.multiNoPick ? " · 고객 여러 명 - 고른 줄 못 가림 (이름·생년월일 빈 값)" : "") ")")   ; 0.5.0 점검 A1
+            . (res.multiNoPick ? " · 고객 여러 명 - 고른 줄 못 가림 (이름·생년월일 빈 값)" : "")   ; 0.5.0 점검 A1
+            . ((res.contractNo == "") ? " · 계약번호 못 읽음" : " · 계약번호 기억 (주소 계약)") ")")   ; 0.14.0 (고정 낱말만)
         Tip((res.multiNoPick ? "⚠️" : "✅") " [Shift+F1] CSMS " kind " 읽음" (res.multiNoPick ? " · 고객 여러 명 - 이름 확인" : ""), res.multiNoPick ? 4000 : 2500)
         runResult := "완료"
     } finally {
@@ -14106,6 +14130,7 @@ StalePhoneRecheckTick() {
 }
 
 ; [새 통화 = 직전 고객의 계약번호·제품군·AI 추천 기억 지우기] c97 두기 - v6 세 곳(직전 고객 화면·번호 못 찾음·기록 성공)을 하나로
+;  - 지금 부르는 곳: F1 빠른 모드 번호 못 찾음 · 기록 성공 (ExtractCustomerInfo) / 0.14.0 Shift+F1 시작 (ShiftF1Read 상담 탭 길·ShiftF1CsmsRead)
 ;  (F2가 직전 고객 계약번호를 확인 없이 넣지 않도록 / 인입번호는 다음 비교 기준으로 남김 - 호출부가 저장·HUD)
 ;  - 7.3.0 (사용자 2026-10-27): 직전 고객 생년월일(CurrentBirthDate)도 지움 (새 통화 - F1이 CSMS에서 다시 읽음)
 ForgetPrevContract() {
@@ -14115,7 +14140,7 @@ ForgetPrevContract() {
 
 ; [앞 고객 CSMS 값 지우기] 7.6.0 (사용자 2026-10-27) - F1 고객정보 추출을 시작할 때 HUD 'CSMS' 줄의 이름·종류(0.0.1: + 계약자 전화번호)와 '주소' 줄을 바로 '-'로
 ;  (앞 고객의 CSMS 값이 새 인입 줄과 함께 보이지 않게 - CSMS 결과가 나오면 ExtractCustomerInfo가 다시 넣음)
-;  - 계약번호·제품군은 여기서 지우지 않음 (지금처럼 새 통화·기록 성공 때 ForgetPrevContract - F2·이력셋 제목이 쓰는 값이라 지우는 때를 바꾸지 않음)
+;  - 계약번호·제품군은 여기서 지우지 않음 (지금처럼 새 통화·기록 성공 때 ForgetPrevContract - F2·이력셋 제목이 쓰는 값이라 지우는 때를 바꾸지 않음) (0.14.0: Shift+F1 시작 때도 - ShiftF1Read·ShiftF1CsmsRead)
 ;  - 7.8.0 점검 f11: 이 값도 상태 파일에 저장하므로 지운 뒤 저장 (지운 직후 새로고침해도 앞 고객 CSMS 값이 되살아나지 않게)
 ForgetCsmsInfo() {
     global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, CurrentContractEnd
@@ -14130,12 +14155,17 @@ ForgetCsmsInfo() {
 ;  - 이름·주소·계약종료일은 한 줄로 고른 값(OneLineText) / 전화번호는 숫자만 / 종류는 받은 그대로 ('계약자'·'실사용자')
 ;  - 0.6.0 전반 점검 C3 (사용자 2026-11-07 '추천대로'): 두 흐름에 같은 5줄이 따로 있던 것을 하나로 (값이 늘면 이 함수와 ForgetCsmsInfo만 고침 / 넣는 순서·저장 그대로)
 ;  - 0.10.0 (사용자 2026-11-10): endDate = 계약종료일 (ScanCsmsResult endDate - 주소와 같은 계약) -> CurrentContractEnd (HUD CSMS 줄 맨 끝)
-CsmsSetInfo(birth, name, kind, addr, phone, endDate) {
+;  - 0.14.0 (사용자 2026-11-12 - 쓰는 곳 '기존 변수 그대로 (추천)'): conNo = 주소와 같은 계약의 계약번호 (ScanCsmsResult contractNo - 8자리 꼴만) -> CurrentContractNo
+;    (물결 메뉴 계약번호·이력셋 {계약번호}·상태 파일 / F2는 지금처럼 하이라이트 계약으로 덮어씀)
+;    · 다른 칸처럼 받은 값 그대로 (못 읽음이면 빈 값) - 두 호출부(F1 기록 뒤·Shift+F1 CSMS 읽기)가 앞에서 계약번호·제품군을 비움 (ForgetPrevContract - 계약번호·제품군은 짝)
+CsmsSetInfo(birth, name, kind, addr, phone, endDate, conNo) {
     global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, CurrentContractEnd
+    global CurrentContractNo
     CurrentBirthDate := birth
     CurrentCsmsName := OneLineText(name), CurrentCsmsKind := kind, CurrentCsmsAddr := OneLineText(addr)
     CurrentCsmsPhone := RegExReplace(phone, "\D")
     CurrentContractEnd := OneLineText(endDate)
+    CurrentContractNo := conNo
     UpdateHud()
     SaveSessionState()
 }
@@ -14173,8 +14203,9 @@ CsmsSetInfo(birth, name, kind, addr, phone, endDate) {
 ;  - keyName·startNote: 0.2.0 점검 key-4·gap-2 (Shift+F1 - ShiftF1Read가 넘김) - 수동 멈춤 할 일의 다시 누를 키 이름 ("F1" / "Shift+F1" - F1은 업무예약·콜대기를 누름)
 ;               / startNote: 작업 시작(BeginMacro) 바로 뒤에 남길 로그 한 줄 (이번 작업 로그·오류 파일에 들어가게)
 ;               (작업 이름·툴팁 머리 [F1]은 그대로 - 선입력 판정(KeyQueueOnEnd 'F1 ')·짧은 이름(MacroShortName)이 작업 이름을 봄)
-;  - cardScroll: 0.13.2 (Shift+F1 카드 모드만 - ShiftF1Read가 넘김) 참 = 화면 밖 '전화번호1'이면 화면을 맨 위로 올린 뒤 한 번 다시 읽어도 됨 (키를 눌러 시작한 길: Shift+F1·F1 발신중 넘김)
-;               / 거짓 = 올리지 않음 (콜대기 감시가 저절로 부른 길 - 아래 [화면 밖 '전화번호1'])
+;  - cardScroll: 0.13.2 (Shift+F1 카드 모드만 - ShiftF1Read가 넘김) 참 = 가려진 '전화번호1'이면 처음 카드 읽기에서 한 번 맨 위로 (CardTop - 키를 눌러 시작한 길: Shift+F1·F1 발신중 넘김)
+;               - 이어지는 1차·2차 대기에 다음 읽기가 있으면 받음 / 2차 마지막 읽기에서 올렸으면 다시 읽지 않고 지금처럼 멈춤 (Shift+F1 다시)
+;               / 거짓 = 올리지 않음 (콜대기 감시가 저절로 부른 길 - 아래 [가려진 '전화번호1' -> 맨 위로])
 ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd := 0, keyName := "F1", startNote := "", cardScroll := false) {
     global CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CallWaitBasePhone
     global IsMacroRunning, BgStopNote, CsmsLookupOn
@@ -14192,10 +14223,10 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         Log(startNote)
     runResult := ""   ; 완료·넘김 결과 (멈춤은 StopMacro가 '중단 - 이유'로 먼저 끝냄 - 이유에 고객 정보(번호·이름)를 넣지 않음)
     try {
-        ; 0.6.0 UI/UX H1 (사용자 선택 2026-11-07): 인입 줄은 기록 성공 때 바뀌므로 그때까지 '이전'(회색)으로 - 그 전에 멈추거나 재확인으로 넘기면 계속 '이전'
+        ; 0.6.0 UI/UX H1 (사용자 선택 2026-11-07): 인입 줄은 기록 성공 때 바뀌므로 그때까지 '이전'(회색)으로 - 그 전에 멈추거나 재확인으로 넘기면 계속 '이전' (Shift+F1 상담 탭 길은 0.14.0부터 시작 때 지워 빈 칸)
         ;  (앞 고객 이름·번호를 새 고객 것으로 보고 붙이지 않게 / 끄는 곳: 아래 기록 성공 · 변수삭제(ResetSessionVariables) / 저장하지 않아 F12·다시 켜면 꺼짐)
         HudInPrev := true
-        ForgetCsmsInfo()   ; 7.6.0: 앞 고객 CSMS 이름·종류·주소를 HUD에서 바로 '-'로 (인입 줄은 기록 성공 때 바뀜 - 그 전에 멈추면 앞 고객 인입 줄 그대로)
+        ForgetCsmsInfo()   ; 7.6.0: 앞 고객 CSMS 이름·종류·주소를 HUD에서 바로 '-'로 (인입 줄은 기록 성공 때 바뀜 - 그 전에 멈추면 앞 고객 인입 줄 그대로 (Shift+F1 상담 탭 길은 0.14.0부터 시작 때 지워 빈 칸))
         ReleaseModifiers(fast ? 10 : 30)   ; 물리적 보조키 간섭 해제 대기
         Tip("🚀 [F1] 고객정보 읽는 중...", 0)   ; 7.1.3 툴팁 간소화: 완료 안내까지 이 툴팁 하나 ('CSMS 전화번호 조회 중' 툴팁은 뺌)
 
@@ -14219,6 +14250,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         phoneNum := "", custName := "", nameSrc := "", arsType := ""
         nameWhy := "", nameTN := 0, nameVN := 0   ; 0.13.0 (3차 점검 F2·F3): 고객명을 못 읽은 까닭(고정 낱말)·화면 안 '고객명' 제목 수·칸 안 글자 수 - 보완 대기·로그용
         inPhone := "", lastCard := 0          ; inPhone: 화면 인입번호 (F1은 phoneNum과 같음) / lastCard: 마지막 연락처 카드 읽기 (Shift+F1 - 못 찾은 이유·개수)
+        topDone := false, offN0 := 0, scrollN := 0   ; 0.13.2·0.14.0 맨 위로 (아래 CardTop): 이번 실행에 했는지 · 그때 화면 밖 '전화번호1' 제목 수 · 맨 위로 요청한 영역 수 (못 찾음 로그 꼬리)
         arsSeen := false                       ; 'ARS 구분' 항목은 있는데 값이 원래 비어 있음 (아래 보완 대기에서 기다리지 않음)
         verified := false, arsNameY := false   ; ARS 본인확인 안내 문구 표시 여부 / ARS 이름 일치여부 Y
         ; 화면에서 읽은 정보를 받을지 판정 후 받음 (1차·2차 공통) - 빠른 모드: 이전 고객 번호는 자동 기록 안 함
@@ -14232,13 +14264,32 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         NameRead(x) => x.HasOwnProp("nameWhy") ? (x.nameWhy != "'고객명' 읽지 않음") : (x.name != "")
         ; [이름을 기다릴지] 3차 점검 F2: 이름이 비었고 까닭이 '아직 안 그려짐'(제목 없음·짝 값 없음 - 까닭 모름 포함)일 때만 / '여럿'·'카드 아님'·'칸 못 읽음'이면 기다리지 않음
         NameWait() => (custName == "" && (nameWhy == "" || nameWhy == "'고객명' 칸 제목 없음" || nameWhy == "'고객명' 짝 값 없음" || nameWhy == "'고객명' 읽지 않음"))
+        ; [가려진 '전화번호1' -> 맨 위로] 0.13.2 (사용자 2026-11-11 "Shift F1 했을 때 전화번호가 스크롤이 되어 있어서 위쪽에 가려져 있는 경우가 있거든" - '맨 위로 올린 뒤 읽기 (추천)')
+        ;  - 0.14.0 시점 (사용자 2026-11-12 '처음 읽을 때 바로 (추천)' - 업무 PC 0.13.5 18:03:10: titleN 0 · offN 1인데 맨 위로가 2차 대기(1.6초 x 대기배율) 뒤라 그 전에 Esc):
+        ;    카드 읽기에서 화면 안 '전화번호1' 제목이 없고(titleN 0) 화면 밖 제목이 있으면(offN > 0) 그 자리에서 한 번 맨 위로 (FlowScan.ContactCardScrollTop - 클릭·키 없음)
+        ;    -> 이어지는 1차·2차 대기에 다음 읽기가 있으면 받음 / 2차 마지막 읽기에서 올렸으면 다시 읽지 않고 지금처럼 멈춤 (Shift+F1 다시 - 드묾)
+        ;  - 한 실행에 한 번 (topDone) / 키를 눌러 시작한 길(cardScroll - Shift+F1·F1 발신중 넘김)만 - 콜대기 감시가 저절로 부른 길은 올리지 않고 로그 한 줄
+        ;    (개발자 결정 - 저절로 부른 길에는 새 자동 동작(스크롤)을 더하지 않음) / 로그에는 개수만 (번호·이름 없음)
+        CardTop(card) {
+            if (topDone || card.titleN > 0 || !card.HasOwnProp("offN") || card.offN <= 0)
+                return
+            topDone := true, offN0 := card.offN
+            if (!cardScroll) {
+                Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 콜대기 감시가 부른 길이라 맨 위로 올리지 않음")
+                return
+            }
+            scrollN := FlowScan.ContactCardScrollTop(card)
+            Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> " ((scrollN > 0) ? "화면 맨 위로 " scrollN "곳 -> 다시 읽음" : "올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음)"))
+        }
         TakeInfo(info) {
             if (cardMode) {                      ; 0.5.0 D: 카드 '전화번호1'을 찾으면 받음 (CSMS 탭이 앞이라 읽지 않은 1차 { phone: "" }는 건너뜀)
                 if !(info.HasOwnProp("ok") && info.ok)   ; 점검 v50-k2: 상담 화면 읽기가 성공했을 때만 (실패를 '인입번호 없음'으로 보지 않게)
                     return false
                 lastCard := FlowScan.ScanContactCardPhone(targetHwnd)
-                if (lastCard.phone == "")
+                if (lastCard.phone == "") {
+                    CardTop(lastCard)                 ; 0.14.0: 가려진 '전화번호1'이면 이 읽기에서 바로 맨 위로 (한 번만 - 위 CardTop)
                     return false
+                }
                 phoneNum := lastCard.phone, inPhone := info.phone, TakeName(info)
                 if (inPhone == "")                 ; D 보완: 인입번호 없음 -> 인입 유형·(확인) 빈 값 (보완 대기도 건너뜀 - 아래 NeedMore)
                     arsType := "", arsSeen := true, verified := false, arsNameY := false
@@ -14298,36 +14349,6 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd, cardMode ? 1 : 2)), WaitMs(fast ? 4000 : 1600), 200, fast ? 10 : 4)
             if (!IsMacroRunning)
                 return
-        }
-
-        ; [화면 밖 '전화번호1' -> 맨 위로 올린 뒤 다시 읽기] 0.13.2 (사용자 2026-11-11 "Shift F1 했을 때 전화번호가 스크롤이 되어 있어서 위쪽에 가려져 있는 경우가 있거든.
-        ;   이럴 때 다른 거 할 때 보면 알아서 스크롤에 가려져 있어도 잘 찾던데 Shift F1은 그걸 못 찾고 있는 것 같아." - 찾는 방법 '맨 위로 올린 뒤 읽기 (추천)' · 범위 'Shift+F1만 (추천)')
-        ;  - 원인: 카드 번호 읽기(ScanContactCardPhone)가 화면 밖 요소를 빼서, 위로 스크롤돼 가려진 '전화번호1'을 못 찾음
-        ;  - 언제: 카드 모드에서 1차·2차 읽기로 번호를 못 찾았고, 마지막 카드 읽기에 화면 밖이면서 크기가 있는 '전화번호1' 제목이 하나 이상(offN)일 때만
-        ;  - 하는 일: 그 제목들의 조상 스크롤 영역을 맨 위로 (FlowScan.ContactCardScrollTop - 클릭·키 없음) -> 지금 규칙 그대로(화면 안 요소만) 다시 읽어 받음
-        ;    · 한 번의 Shift+F1에서 맨 위로는 이 한 번뿐 (다시 읽기 대기 안에서 되풀이하지 않음)
-        ;    · 다시 읽기 한도 0.8초 x 대기배율 (짐작 - 크롬이 스크롤 뒤 요소 위치·화면 밖 표시를 고칠 때까지 / 찾으면 바로 진행) / 그래도 못 찾으면 아래 지금 멈춤 (로그 꼬리에 개수)
-        ;  - 키를 눌러 시작한 길(cardScroll - Shift+F1·F1 발신중 넘김)만 / 콜대기 감시가 저절로 부른 길은 올리지 않고 로그 한 줄 (개발자 결정 - 저절로 부른 길에는 새 자동 동작(스크롤)을 더하지 않음 - 창 앞으로·^1은 0.13.1 그대로)
-        ;  - 로그에는 개수·ms만 (번호·이름 없음)
-        offN0 := 0, scrollN := 0   ; 맨 위로 올리기 전 화면 밖 '전화번호1' 제목 수 · 맨 위로 요청한 영역 수 (아래 못 찾음 로그 꼬리)
-        if (cardMode && phoneNum == "") {
-            if !IsObject(lastCard)                  ; (상담 화면 읽기가 끝내 실패해 카드를 읽지 않았으면 여기서 한 번 - 아래 못 찾음 멈춤도 이 결과를 씀)
-                lastCard := FlowScan.ScanContactCardPhone(targetHwnd)
-            offN0 := (lastCard.phone == "" && lastCard.HasOwnProp("offN")) ? lastCard.offN : 0
-            if (offN0 > 0 && !cardScroll) {
-                Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 콜대기 감시가 부른 길이라 맨 위로 올리지 않음")
-            } else if (offN0 > 0) {
-                scrollN := FlowScan.ContactCardScrollTop(lastCard)
-                if (scrollN > 0) {
-                    Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 화면 맨 위로 " scrollN "곳 -> 다시 읽음")
-                    t0 := A_TickCount
-                    if WaitUntil(() => TakeInfo(uiaInfo := FlowScan.ExtractCustomerInfo(targetHwnd, 1)), WaitMs(800), 100, 2)
-                        Log("F1   Shift+F1 맨 위로 올린 뒤 연락처 카드 번호 찾음 (" (A_TickCount - t0) "ms)")
-                    if (!IsMacroRunning)
-                        return
-                } else
-                    Log("F1   Shift+F1 연락처 카드 '전화번호1'이 화면 밖 (" offN0 "개) -> 올릴 스크롤 없음 (이미 맨 위·스크롤 칸 없음) - 다시 읽지 않음")
-            }
         }
 
         if (phoneNum == "" && cardMode) {   ; 0.5.0 D: 카드 번호 못 찾음 -> 사용자 '멈추고 안내' (HUD·CSMS 조회 없이 - 인입번호 유무와 상관없이)
@@ -14506,7 +14527,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
             ; 7.6.0 (사용자 2026-10-27): HUD 'CSMS'·'주소' 줄과 물결 메뉴 [F3]·[F7] 값 (이름·주소는 한 줄로 고른 값 - OneLineText / 7.8.0부터 상태 파일에 저장)
             ; 0.0.1 (사용자 2026-11-02): 계약자 전화번호 = CSMS 오른쪽 '휴대폰번호' 묶음 번호, 숫자만 (계약자·실사용자 모두 - HUD 줄에는 실사용자이거나 인입번호와 다르거나 인입번호가 비었을 때 보임, 0.10.0 HudRows)
             ;  (넣을지는 CsmsSearchPhone이 정함 - 묶음이 이 고객 것이 확실하지 않은 길은 csms.phone이 빈 값, 점검 gap-1)
-            CsmsSetInfo(csms.birth, csms.name, csms.kind, csms.addr, csms.phone, csms.endDate)   ; 0.6.0 전반 점검 C3: Shift+F1 CSMS 읽기와 같은 도우미 (0.10.0: + 계약종료일)
+            CsmsSetInfo(csms.birth, csms.name, csms.kind, csms.addr, csms.phone, csms.endDate, csms.contractNo)   ; 0.6.0 전반 점검 C3: Shift+F1 CSMS 읽기와 같은 도우미 (0.10.0: + 계약종료일 / 0.14.0: + 계약번호)
         }
         ; [완료 안내] 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '✅ [F1] 완료 - CSMS 계약자' 꼴 - 고객 정보(이름·번호·주소)는 보이지 않음
         ;  (결과 있음 = 결과가 나온 연락처 종류 / 결과 없음 = 'CSMS 결과 없음' / 연락처 종류를 못 바꿈 = 뒤에 ' · 종류 못 바꿈')
@@ -14678,7 +14699,7 @@ CsmsGoTo(targetHwnd) {
 CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
     global IsMacroRunning, BgStopNote
     note := ""
-    out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "", phone: "", endDate: "", sub: 0 }   ; sub: 0.5.0 청약 내역조회 결과 (CsmsSubscribeLookup) / endDate: 0.10.0 계약종료일
+    out := { pressed: false, again: false, state: "", kind: "", name: "", birth: "", addr: "", phone: "", endDate: "", contractNo: "", sub: 0 }   ; sub: 0.5.0 청약 내역조회 결과 (CsmsSubscribeLookup) / endDate: 0.10.0 계약종료일
     IsCsmsTab() {
         t := ""
         try t := WinGetTitle("ahk_id " targetHwnd)
@@ -14770,6 +14791,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         out.kind := (mode != "") ? mode : (w.res.groupHit ? "계약자" : "실사용자")
         out.name := w.res.name, out.birth := w.res.birth, out.addr := w.addrOk ? w.res.addr : ""
         out.endDate := w.addrOk ? w.res.endDate : ""   ; 0.10.0 계약종료일 - 주소와 같은 계약이라 주소를 믿을 수 없으면(앞 고객 계약 목록일 수 있음) 함께 빈 값
+        out.contractNo := w.addrOk ? w.res.contractNo : ""   ; 0.14.0 계약번호 - 주소와 같은 계약 (같은 까닭으로 함께 빈 값)
         ; 0.0.1: 오른쪽 '휴대폰번호' 묶음 번호 (보이는 그대로 - 호출부가 숫자만 CurrentCsmsPhone에)
         ;  - 점검 gap-1 (2026-11-02 개발 결정): 그 묶음이 이 고객 것이 확실한 길에서만 넣음 - 그 밖은 빈 값
         ;    · 묶음 번호가 조회한 번호와 같아 결과가 남 (groupHit - 계약자 조회, 연락처 종류를 몰라도 번호가 같으면 이 고객)
@@ -14778,7 +14800,7 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
         phoneSure := (w.res.groupHit || out.again)
         out.phone := (phoneSure && pickPhoneOk) ? w.res.custPhone : ""
         if (sel.nameOnly)   ; 0.5.0 C: 아래 줄을 못 고름 (사용자 '이름만 넣고 안내') - 이름·생년월일만, 주소·휴대폰번호는 빈 값 (위 고객 것을 넣지 않음)
-            out.addr := "", out.phone := "", out.endDate := "", out.pickNote := sel.note   ; (0.10.0: 계약종료일도 주소처럼 빈 값)
+            out.addr := "", out.phone := "", out.endDate := "", out.contractNo := "", out.pickNote := sel.note   ; (0.10.0: 계약종료일도 주소처럼 빈 값 / 0.14.0 계약번호도)
         else if (sel.picked && !w.addrOk)   ; 점검 r50-n2·d1: 골랐는데 주소를 믿을 수 없음 (같은 꼴 안내)
             out.pickNote := "아래 고객 주소 못 읽음 - 직접 확인"
         if (!preAddrOk)   ; 점검 csms-1: 한도 안에 계약 목록이 조회 전과 달라지지 않음 -> 앞 고객 주소를 넣지 않게 빈 값 (고른 뒤 안 바뀜은 CsmsPickRow 로그)
@@ -14791,7 +14813,8 @@ CsmsSearchPhone(targetHwnd, phoneNum, &note := "", &out := 0) {
             . " · 종료일 " StrLen(out.endDate) "자"   ; 0.10.0 계약종료일 (글자 수만 - 날짜는 남기지 않음)
             . ((w.res.endHdrN >= 2) ? " · 종료일 머리글 " w.res.endHdrN "개 - 빈 값" : "")   ; 재점검 ed-1 (애매 - 개수만)
             . ((w.addrOk && w.res.addrDelSkip) ? " · 주소 해지·만기 " w.res.addrDelSkip "줄 건너뜀" : "")   ; 0.2.0 (사용자 2026-11-04) - 개수만
-            . (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "") ")")   ; 점검 fix-5 꼬리 (고정 낱말)
+            . (w.stale ? " · 고객 목록 글자가 조회 전과 같음 - 한도 뒤 받음" : "")   ; 점검 fix-5 꼬리 (고정 낱말)
+            . ((out.contractNo != "") ? " · 계약번호 기억 (주소 계약)" : " · 계약번호 못 읽음") ")")   ; 0.14.0 (번호는 남기지 않음 - 고정 낱말)
         if (w.addrOk && w.res.addrAllDel)   ; 0.2.0 개발 결정: 고를 계약이 모두 해지·만기 -> 지금처럼 맨 위 계약 주소 (HUD 표시용이라 멈추지 않음)
             Log("F1   CSMS 주소 고를 계약이 모두 해지·만기 -> 맨 위 계약 주소 (그대로)")
     } else

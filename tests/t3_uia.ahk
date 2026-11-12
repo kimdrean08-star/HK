@@ -6,7 +6,7 @@ OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*",
 ;  T2 소프트폰 B9 / T3 Scan 가지 7개 / T4 c43 고르기 / 기타 (SoftReservePlan, TreeFromArray, WaitDrawerTreeItem 인정 시점)
 #Include 생성\t3_blocks.ahk
 
-global IsMacroRunning := true, WaitScale := 1.0, LogLines := [], MacroName := "", MacroStartTick := 0   ; MacroName·MacroStartTick: 결정 읽기 해석 머리 (점검 D1)
+global IsMacroRunning := true, WaitScale := 1.0, LogLines := [], MacroName := "", MacroStartTick := 0, CurrentPhoneNumber := ""   ; MacroName·MacroStartTick: 결정 읽기 해석 머리 (점검 D1)
 Log(msg, rawTail := "") {
     global LogLines
     LogLines.Push(msg rawTail)
@@ -1114,6 +1114,7 @@ FlowScan.kept := 0
 
 ; ==========================================================
 ; 0.2.0 (사용자 2026-11-04) F1 CSMS 주소: 해지·만기(취소선 - 계약번호 칸 클래스 'deleted-row') 계약은 건너뜀
+; 0.14.0 (사용자 2026-11-12 '주소와 같은 계약 하나 (추천)'): 계약번호(contractNo) = 주소를 고른 그 계약의 계약번호 칸 (8자리 꼴만) - 아래 CD-1~7에 함께 봄
 ;  가짜 화면: CsmsScreen 계약 목록 머리글 그대로 / 계약번호 칸 한 줄(20px - 해지·만기)·두 줄(40px) 섞음, 주소 칸은 칸 세로 가운데로 계약에 짝
 ; ==========================================================
 DelNo(no, y, h := 20) => FE(no, 50029, 50, y, 150, h, false, "rg-data-cell deleted-row-transparent rg-data-readonly-cell")
@@ -1132,31 +1133,34 @@ DelScreen(cons, grp := "휴대폰번호 010-1111-2222") {   ; cons: [{ no, del, 
 NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["010-9999-0000", "서울 X동"]] }
     , { no: "25000002", del: false, rows: [["010-8888-0000", "부산 B동"], ["", "부산 B동"]] }]))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
-Check("CD-1 계약자: 맨 위 계약이 해지·만기(한 줄 20px) -> 다음 계약(두 줄 40px) 주소 + 건너뜀 1", c.found && c.groupHit && c.addr == "부산 B동" && c.addrDelSkip == 1 && !c.addrAllDel, c.addr " / " c.addrDelSkip)
+Check("CD-1 계약자: 맨 위 계약이 해지·만기(한 줄 20px) -> 다음 계약(두 줄 40px) 주소 + 건너뜀 1", c.found && c.groupHit && c.addr == "부산 B동" && c.addrDelSkip == 1 && !c.addrAllDel && c.contractNo == "25000002", c.addr " / " c.addrDelSkip " / " c.contractNo)
 NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["", "서울 X동"]] }, { no: "25000002", del: true, rows: [["", "부산 B동"], ["", ""]] }]))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
-Check("CD-2 계약자: 보이는 계약이 모두 해지·만기 -> 지금처럼 맨 위 계약 주소 + addrAllDel (건너뜀 0)", c.found && c.addr == "서울 X동" && c.addrAllDel && c.addrDelSkip == 0, c.addr " / " c.addrAllDel)
+Check("CD-2 계약자: 보이는 계약이 모두 해지·만기 -> 지금처럼 맨 위 계약 주소 + addrAllDel (건너뜀 0)", c.found && c.addr == "서울 X동" && c.addrAllDel && c.addrDelSkip == 0 && c.contractNo == "25000001", c.addr " / " c.addrAllDel " / " c.contractNo)
 NextScan := FS(DelScreen([{ no: "25000001", del: false, rows: [["", "서울 A동"], ["", ""]] }, { no: "25000002", del: true, rows: [["", "부산 B동"]] }]))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
-Check("CD-3 계약자: 맨 위가 해지·만기 아님 -> 지금과 같음 (건너뜀 0)", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel, c.addr)
+Check("CD-3 계약자: 맨 위가 해지·만기 아님 -> 지금과 같음 (건너뜀 0)", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel && c.contractNo == "25000001", c.addr " / " c.contractNo)
 grpU := "휴대폰번호 010-5555-6666"
 NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["010-1111-2222", "서울 X동"]] }
     , { no: "25000002", del: false, rows: [["010-7777-0000", "부산 B동"], ["", "부산 B동"]] }
     , { no: "25000003", del: false, rows: [["010-1111-2222", "대구 C동"], ["", "대구 C동"]] }], grpU))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
-Check("CD-4 실사용자: 번호가 맞는 맨 위 계약이 해지·만기 -> 번호가 맞는 다음 계약 주소 + 건너뜀 1", c.found && c.contractHit && c.addr == "대구 C동" && c.addrDelSkip == 1 && !c.addrAllDel, c.addr " / " c.addrDelSkip)
+Check("CD-4 실사용자: 번호가 맞는 맨 위 계약이 해지·만기 -> 번호가 맞는 다음 계약 주소 + 건너뜀 1", c.found && c.contractHit && c.addr == "대구 C동" && c.addrDelSkip == 1 && !c.addrAllDel && c.contractNo == "25000003", c.addr " / " c.addrDelSkip " / " c.contractNo)
 NextScan := FS(DelScreen([{ no: "25000001", del: true, rows: [["010-1111-2222", "서울 X동"]] }
     , { no: "25000002", del: false, rows: [["010-7777-0000", "부산 B동"], ["", "부산 B동"]] }], grpU))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
-Check("CD-5 실사용자: 번호가 맞는 계약이 모두 해지·만기 -> 지금처럼 맨 위 맞는 계약 주소 + addrAllDel (다른 계약 주소 아님)", c.found && c.addr == "서울 X동" && c.addrAllDel && c.addrDelSkip == 0, c.addr)
+Check("CD-5 실사용자: 번호가 맞는 계약이 모두 해지·만기 -> 지금처럼 맨 위 맞는 계약 주소 + addrAllDel (다른 계약 주소 아님) · 계약번호도 그 계약", c.found && c.addr == "서울 X동" && c.addrAllDel && c.addrDelSkip == 0 && c.contractNo == "25000001", c.addr " / " c.contractNo)
 NextScan := FS(DelScreen([{ no: "25000001", del: false, rows: [["010-1111-2222", "서울 A동"], ["", ""]] }
     , { no: "25000002", del: true, rows: [["010-1111-2222", "부산 X동"]] }], grpU))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "실사용자")
-Check("CD-6 실사용자: 맨 위 맞는 계약이 해지·만기 아님 -> 지금과 같음", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel, c.addr)
+Check("CD-6 실사용자: 맨 위 맞는 계약이 해지·만기 아님 -> 지금과 같음", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel && c.contractNo == "25000001", c.addr " / " c.contractNo)
 NextScan := FS(CsmsScreen())
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자", &sg)
-Check("CD-7 해지·만기 없는 화면 -> 두 값 0 + 서명은 그대로 (계약번호 칸 글)", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel && sg.con == "25000001`n25000002`n", c.addrDelSkip)
-Check("CD-8 결정 읽기에 두 값은 숫자로", FlowScan.kept.res.addrDelSkip == 0 && FlowScan.kept.res.addrAllDel == 0)
+Check("CD-7 해지·만기 없는 화면 -> 두 값 0 + 서명은 그대로 (계약번호 칸 글) · 계약번호 = 맨 위 계약", c.addr == "서울 A동" && c.addrDelSkip == 0 && !c.addrAllDel && sg.con == "25000001`n25000002`n" && c.contractNo == "25000001", c.addrDelSkip " / " c.contractNo)
+Check("CD-8 결정 읽기에 두 값은 숫자로 · 0.14.0 계약번호는 해석 줄에 글자 수만 (번호 없음)", FlowScan.kept.res.addrDelSkip == 0 && FlowScan.kept.res.addrAllDel == 0 && !InStr(KF("ScanCsmsResult", { contractNo: "25000001" }), "25000001"))
+NextScan := FS(DelScreen([{ no: "2500001", del: false, rows: [["", "서울 A동"], ["", ""]] }, { no: "25000002", del: false, rows: [["", "부산 B동"]] }]))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CD-9 0.14.0 주소 계약의 계약번호가 8자리 꼴이 아님(7자리) -> 계약번호 빈 값 (다음 계약 번호를 대신 넣지 않음 · 주소는 그대로)", c.found && c.addr == "서울 A동" && c.contractNo == "", c.addr " / " c.contractNo)
 
 ; ==========================================================
 ; 0.10.0 (사용자 2026-11-10 '생년월일·사업자번호 자리에 계약종료일' · '주소와 같은 계약'): ScanCsmsResult endDate = '계약종료일' 열 칸 (주소를 고른 계약과 같은 규칙)
