@@ -1,4 +1,5 @@
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 OnError(ErrOut)
 ErrOut(e, mode) {

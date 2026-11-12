@@ -22,6 +22,7 @@ $ks = [regex]::Match($srcText, '(?ms)^KStr\(hex\) \{.*?^\}').Value
 if ($ks -eq '') { "KStr 없음"; exit 1 }
 $head = @'
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line "`n", "*", "UTF-8"), ExitApp(1)))
 FakeMsg(text, title := "", opt := "") => FileAppend("MSG[" title "] " StrReplace(text, "`n", " / ") "`n", "*", "UTF-8")

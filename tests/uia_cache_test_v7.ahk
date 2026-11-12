@@ -1,7 +1,7 @@
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*", "UTF-8"), ExitApp(2)))
-#SingleInstance Off
 ; ==========================================================
 ; [10단계 크롬 비교 시험 - 읽기만] 설계 때 시험 v7_work\uia_cache_test.ahk를 v7 라이브러리 이름으로 맞춘 것 (2026-10-24, 엔진)
 ;  - 라이브러리를 그대로 불러와 실제 v7 코드로 읽음: UIAHelper.Scan(…, "state")·CacheReq·UIAEl·stateCacheOK

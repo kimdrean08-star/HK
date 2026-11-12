@@ -25,6 +25,7 @@ $body = @('; ---- make_uia_cache.ps1 이 salesforce_auto_v7.ahk [라이브러리
 # 구역 스텁 검사
 $stub = @'
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 #Warn VarUnset, StdOut          ; 구역 밖 이름(아래 4개 말고)을 쓰면 '값이 없는 변수' 경고가 출력됨
 OnError((e, m) => (FileAppend("ERR " e.Message "`n", "*", "UTF-8"), ExitApp(1)))

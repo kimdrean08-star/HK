@@ -1,4 +1,5 @@
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*", "UTF-8"), ExitApp(1)))
 ; [3단계 실제 UIA 시험 - 읽기만] 바탕화면 루트와 그 바로 아래 최상위 창 요소만 읽음 (크롬 화면 안을 훑지 않음 / 창·키·클릭·포커스·스크롤 없음)

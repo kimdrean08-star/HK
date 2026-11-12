@@ -1,4 +1,5 @@
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 OnError((e, m) => (FileAppend("ERR " e.Message " | " e.What " | " e.Extra " | line " e.Line "`n" e.Stack "`n", "*", "UTF-8"), ExitApp(2), 1))
 #Requires AutoHotkey v2.0

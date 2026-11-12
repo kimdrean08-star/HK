@@ -27,7 +27,7 @@ description: HK 코드 점검 워크플로 - 바뀐 코드·문서를 여러 에
   - 본 스크립트·배포본·uia_test는 실행하지 않습니다(`/validate`만).
 - AutoHotkey64.exe는 `/ErrorStdOut=UTF-8 /validate 경로` 또는 스크래치의 시험 스크립트로만 실행합니다.
   - `--version` 같은 인자를 쓰거나 스크립트 없이 실행하면 사용자 화면에 오류 창이 뜹니다. 실제로 뜬 적이 있습니다.
-- 시험 스크립트 규칙(`.claude/rules/ahk-dev.md`): 맨 앞 `#NoTrayIcon`·`#Warn All, Off`·`OnError`, 창·키·클릭 금지, 시간 제한, Git Bash로 AutoHotkey 실행 금지.
+- 시험 스크립트 규칙(`.claude/rules/ahk-dev.md`): 맨 앞 `#NoTrayIcon`·`#SingleInstance Off`·`#Warn All, Off`·`OnError`, 같은 시험 파일을 동시에 두 번 돌리지 않음(2026-11-12 바꿀까요? 창이 뜸), 창·키·클릭 금지, 시간 제한, Git Bash로 AutoHotkey 실행 금지.
 - 크롬·세일즈포스·다른 창을 건드리지 않습니다.
 - 설명은 한국어로, 어떤 입력·화면 상태에서 무엇이 어떻게 잘못되는지 구체적으로 씁니다.
 

@@ -1,4 +1,5 @@
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 OnError((e, m) => (FileAppend("ERR " e.Message " @" e.Line " " e.What "`n", "*", "UTF-8"), ExitApp(1)))
 ; [3단계 흉내 실행] 실제 블록(t3_blocks.ahk - make_t3.ps1로 뗌) + 가짜 스캔·가짜 누르기 (화면·창·키·클릭 없음)
@@ -698,6 +699,27 @@ NextScan := FS(mk(2))
 LogLines := []
 it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 600, FlowScan.TreeSignature(mk(2)), "", "", 1)
 Check("T5-9 선택 풀림 신호 (selBefore) - 가짜 선택 1이라 인정 안 됨 -> 0", !it)
+; 0.13.4 (사용자 2026-11-12 '0.5초 더 지켜본 뒤 인정 (추천)'): 목록 그대로 + 선택 0 -> 바로 인정하지 않고 0.5초 x 대기배율 더 봄 (가짜 선택 = 요소의 sel 칸, 없으면 1)
+;  - 업무 PC 2026-11-12 09:44:40 꼴: 선택이 먼저 풀리고 약 0.1초 뒤 새 목록 -> 새 목록을 받음 / 끝까지 그대로면 0.5초 뒤 인정
+UIAHelper.DefineProp("GetSelectedState", { Call: (cls, el) => el.HasOwnProp("sel") ? el.sel : 1 })
+SelOld := mk(2), SelOld[1].sel := 0, SelOld[2].sel := 0
+SelNew := mk(2), SelNew[1].Name := "새항목1", SelNew[2].Name := "새항목2", SelNew[1].sel := 0, SelNew[2].sel := 0
+global SelT0 := 0, SelSwitch := 100   ; SelSwitch: 시작부터 이 ms가 지나면 새 목록 (-1 = 늘 옛 목록)
+SelScan(cls, hwnd, cond, tag := "", kind := "base", fill := 0) => FS((SelSwitch >= 0 && A_TickCount - SelT0 >= SelSwitch) ? SelNew : SelOld)
+UIAHelper.DefineProp("Scan", { Call: SelScan })
+LogLines := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 2000, FlowScan.TreeSignature(mk(2)), "", "", 1)
+el := A_TickCount - SelT0
+Check("T5-9b 0.13.4 선택 풀림 뒤 0.1초에 목록 바뀜 -> 새 목록 받음 (옛 목록 인정 안 함) + 로그 '선택 풀림 뒤 목록 바뀜'"
+    , it && it.name == "새항목1" && NrLog("UIA  2열 선택 풀림 뒤 목록 바뀜 -> 새 목록 (풀림 ") == 1 && NrLog("새 목록으로 인정") == 0 && el >= 90 && el < 500, el "ms / " (it ? it.name : "0"))
+SelSwitch := -1
+LogLines := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 2000, FlowScan.TreeSignature(mk(2)), "", "", 1)
+el := A_TickCount - SelT0
+Check("T5-9c 0.13.4 목록 그대로 + 선택 0이 0.5초 x 대기배율 그대로 -> 그때 인정 + 로그 (풀림·인정 ms)"
+    , it && it.name == "항목1" && NrLog("UIA  2열 목록 그대로 + 선택 풀림 -> 500ms 그대로 -> 새 목록으로 인정 (풀림 ") == 1 && NrLog("목록 바뀜") == 0 && el >= 480 && el < 1500, el "ms")
+UIAHelper.DefineProp("Scan", { Call: FakeScan })
+UIAHelper.DefineProp("GetSelectedState", { Call: (cls, el) => 1 })
 ; 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): sameOk = 누르기 전 그 행 요소가 사라졌는지 보는 함수 (점검 f2flow-2)
 ;  -> 사라졌으면(다시 그려짐) 그 뒤 읽은 목록으로 바로 / 아니면 '곱하기 전 한도의 절반'이 지난 뒤 - 로그에 근거
 NextScan := FS(mk(2, 600))

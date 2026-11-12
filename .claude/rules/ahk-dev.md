@@ -43,7 +43,9 @@ if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force; 'TIMEOUT' }
   - 클릭·포커스·스크롤은 하지 않습니다.
   - 창을 앞으로 가져와야 하면 미리 말합니다.
 - 시험 파일은 스크래치 폴더에 둡니다.
-  - 맨 앞에 `#NoTrayIcon`, `#Warn All, Off`, 오류를 출력하고 끝내는 `OnError`를 넣습니다.
+  - 맨 앞에 `#NoTrayIcon`, `#SingleInstance Off`, `#Warn All, Off`, 오류를 출력하고 끝내는 `OnError`를 넣습니다.
+    - `#SingleInstance Off`(2026-11-12): 없으면 같은 시험 파일이 두 번 돌 때 'An older instance of this script is already running' 창이 사용자 화면에 뜹니다(점검 에이전트가 스크래치 `t4v_base.ahk`를 겹쳐 돌려 실제로 뜸). `tools\run_test.ps1`이 이 머리도 검사합니다.
+    - 같은 시험 파일을 동시에 두 번 돌리지 않습니다(`tests\생성\` 결과 파일도 겹침).
   - 실행 전 `/validate`, 실행 때 시간 제한.
   - 창(GUI)을 띄우지 않습니다. uia_test.ahk를 그대로 실행하면 창이 뜹니다.
   - AutoHotkey64.exe를 스크립트 경로 없이(판 확인용 포함) 부르지 않습니다. 2026-11-10 점검 에이전트가 Git Bash에서 `"/c/Program Files/AutoHotkey/v2/AutoHotkey64.exe"`만 불러 사용자 화면에 'Script file not found' 창이 떴습니다. 판은 `(Get-Item …\AutoHotkey64.exe).VersionInfo`로 읽습니다.

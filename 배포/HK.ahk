@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.13.3"
+global ScriptVersion        := "0.13.4"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -5488,6 +5488,8 @@ unchangedMs := (WaitScale > 0) ? Round(timeoutMs / WaitScale) // 2 : timeoutMs /
 sameMs := timeoutMs // 2
 candSig := ""
 tries := 0
+clearSince := -1
+clearMs := WaitMs(500)
 startTick := A_TickCount
 Check() {
 tries += 1
@@ -5498,6 +5500,8 @@ items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore
 sig := this.TreeSignature(items)
 if (this.lastScanOk && items.Length >= targetIdx && (prevSig == "" || sig != prevSig) && (staleSig == "" || sig != staleSig)) {
 if (prevSig == "" || keyword == "" || this.KeywordHit(items, keyword) || sig == candSig) {
+if (clearSince >= 0)
+Log("UIA  " col "열 선택 풀림 뒤 목록 바뀜 -> 새 목록 (풀림 " clearSince "ms · 바뀜 " (A_TickCount - startTick) "ms)")
 items[targetIdx].listSig := sig
 return items[targetIdx]
 }
@@ -5510,10 +5514,15 @@ candSig := ""
 elapsed := A_TickCount - startTick
 if (selBefore && this.lastScanOk && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
 && this.SelectedCount(items) == 0) {
-Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> 새 목록으로 인정 (" elapsed "ms)")
+if (clearSince < 0)
+clearSince := elapsed
+if (elapsed - clearSince >= clearMs) {
+Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> " clearMs "ms 그대로 -> 새 목록으로 인정 (풀림 " clearSince "ms · 인정 " elapsed "ms)")
 items[targetIdx].listSig := sig
 return items[targetIdx]
 }
+} else if (candSig == "")
+clearSince := -1
 if (IsObject(sameOk) && (goneNow || elapsed >= sameMs) && this.lastScanOk && !this.treeMixed && !this.treeScrolled
 && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)) {
 Log("UIA  제품(중)이 검색 전과 같은 행 -> 제품(소) 목록 그대로 인정 (" (goneNow ? "다시 그려짐" : sameMs "ms 그대로") " · " elapsed "ms)")

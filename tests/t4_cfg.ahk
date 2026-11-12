@@ -1,4 +1,5 @@
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 #Requires AutoHotkey v2.0
 OnError(ErrOut)
@@ -1598,8 +1599,10 @@ Check("F8 일시정지 숨김(자리 저장) / F7로 끈 채 F8 다시 켜기 ->
 try FileDelete(HudIniFile)
 KeyQ.held := Map(), HudOff := false, HudPaused := false, HudHiddenByUser := false, TipLines := [], LogLines := [], HideN := 0, ShowN := 0
 KeyQ.dupMs := 0   ; (아래 두 번 부르기가 '같은 키 짧게 두 번'에 걸리지 않게 - 그 시험은 뒤에 따로)
+Thread("NoTimers")   ; (2026-11-12 가끔 실패: 진짜 30ms 타이머 KeyQueueHeldTick이 ft1을 읽기 전에 누른 채 'q'를 지우는 경주 - 재현함)
 HudUserToggle()
-ft1 := HudOff "|" IniRead(HudIniFile, "HUD", "Off", "없음") "|" HudHiddenByUser "|" HideN "|" (KeyQ.held.Has("F7") ? KeyQ.held["F7"] : "") "|" TipLines[TipLines.Length] "|" LogLines[LogLines.Length]
+ft1 :=HudOff "|" IniRead(HudIniFile, "HUD", "Off", "없음") "|" HudHiddenByUser "|" HideN "|" (KeyQ.held.Has("F7") ? KeyQ.held["F7"] : "") "|" TipLines[TipLines.Length] "|" LogLines[LogLines.Length]
+Thread("NoTimers", false)
 HudUserToggle()
 ft2 := HudOff "|" IniRead(HudIniFile, "HUD", "Off", "없음") "|" HudHiddenByUser "|" ShowN "|" TipLines[TipLines.Length] "|" LogLines[LogLines.Length]
 Check("F7 HudUserToggle: 끔 -> [HUD] Off=1·숨김·누른 채 'q'·안내·로그 / 켬 -> Off 지움·보임"

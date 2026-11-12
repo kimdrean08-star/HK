@@ -1,4 +1,5 @@
 #NoTrayIcon
+#SingleInstance Off
 #Warn All, Off
 #Requires AutoHotkey v2.0
 OnError(ErrOut)
