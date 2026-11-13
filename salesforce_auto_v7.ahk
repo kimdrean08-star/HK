@@ -183,10 +183,14 @@ OnError(HandleGlobalError)
 ;    목록이 다시 그려진 것(지켜보던 행 요소가 사라짐)을 보면 바로 인정 - 못 보면 지금 규칙 그대로 (WaitDrawerTreeItem redrawFn)
 ;  - 0.17.1 (0.16.0·0.17.0 점검 반영 - 개발 결정): 제품(소) '다시 그려짐' 바로 인정은 검색 전 선택된 제품(중)을 그대로 다시 누른 때만 (F2MidReclick)
 ;    / [적용] 뒤 바꾼 것 없이 [취소]해도 묻던 것 고침 (연 때 = 칸 글 기준) / [적용] 공유 깃발 SetWin.keep을 SettingsSave 인자로
+;  - 0.18.0 (사용자 2026-11-13 '같은 제품만 0.2초' · "'Y' 선택 구간도 같이 처리해줘" · "f1에서 csms 검색 대기도 줄여줘"):
+;    · F2 제품(중)·(소) 선택 풀림 인정 0.5초 -> 같은 제품을 다시 할 때만 0.2초 x 대기배율 (WaitDrawerTreeItem quick) - 0.17.0 '다시 그려짐 보기'(redrawFn)는 맞은 적이 없어 뺌
+;    · F2 'Y' 구간: 편집칸 읽기를 이름('구독'·'Y'·'상담 결과 추천')으로 좁힘 (ScanInlineSubFields) · 'Y' 위치 안정 확인이 앞에서 찾은 위치를 이어받음 (WaitStableRect first)
+;    · F1 CSMS 결과 기다림 확인 간격 0.5초 -> 0.15초 (0.12.0 전과 같게 - CsmsWaitResult)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.17.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.18.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -343,9 +347,15 @@ StepWaitLog(res) {
 ;  - 대상이 사라졌다 다시 보이면 처음부터 다시 비교 / 시간 초과·매크로 중지 시 0 (호출부에서 안내 후 중단)
 ;  - seen: 대상을 한 번이라도 찾았는지 ('못 찾음'과 '위치가 계속 바뀜' 안내 구분용)
 ; ==========================================================
-WaitStableRect(scanFn, timeoutMs, &seen := false, tolPx := 2) {
+;  - first: 0.18.0 (F2 'Y' - 사용자 2026-11-13 "'Y' 선택 구간도 같이 처리해줘") 바로 앞에서 이미 찾은 대상 rect - 넘기면 그것을 첫 비교 대상으로 삼아 스캔 1번을 줄임
+;    (그 뒤 첫 스캔이 2px 안이면 통과 - '연속 두 번 같은 위치' 뜻은 같음 / 0이면 예전처럼 스캔 2번부터)
+;    · 0.18.0 점검: 두 확인 사이 최소 60ms를 지키려고 첫 스캔 전에 60ms 쉼 (앞 스캔 직후 바로 읽으면 펼침 중 작은 움직임을 '멈춤'으로 볼 수 있음)
+;      / seen은 이 함수 안의 스캔으로만 정함 (앞에서 본 'Y'가 그 뒤 안 보이면 예전처럼 '못 찾음' - '위치가 멈추지 않음'으로 바뀌지 않게)
+WaitStableRect(scanFn, timeoutMs, &seen := false, tolPx := 2, first := 0) {
     global IsMacroRunning, StepLogOn
-    prev := 0, found := false, start := A_TickCount
+    prev := IsObject(first) ? first : 0, found := false, start := A_TickCount
+    if IsObject(first)
+        Sleep(60)
     IsStable() {
         rc := scanFn()
         if !IsObject(rc) {
@@ -1992,6 +2002,7 @@ class UIAHelper {
     ;    - sc: 호출부가 방금 받은 스캔 결과 (0 = 기본, cond로 새로 스캔)
     ;      최적화 ENG-5 (2026-10-24): 그 스캔 조건이 cond를 모두 포함하고 스캔 뒤 클릭·스크롤이 없을 때만 넘김 -> 같은 화면을 다시 스캔하지 않음
     ;      (matchFn이 종류를 보므로 더 넓은 조건의 결과를 열거해도 고르는 요소는 같음 / 같은 sc를 두 번 열거해도 됨 - UIAScan)
+    ;      · 0.18.0: 이름으로 좁힌 스캔(F2 편집칸 ScanInlineSubFields)도 넘김 - cond를 모두 포함하지는 않지만 matchFn이 고르는 이름('구독여부'·'구독계약번호')이 좁힌 조건에 다 들어 고르는 요소는 같음
     ;    - 반환: "맨 위로 n곳" / "" (대상 없음·이미 맨 위·스크롤 못 함)
     ;    - v7 (결정 c10): 스캔 종류 태그 매개변수를 뺌 (집계가 없어짐 - design_split 7-5)
     ; ----------------------------------------------------------
@@ -7807,12 +7818,18 @@ class FlowScan {
     ;                       (목록 안 'Y'를 하나 찾으면 그만) + 목록 안 'Y'를 찾았으면 콤보 펼침 읽기 1번 (왕복 약 3회)
     ;      subCombo.value: 구독여부 콤보의 지금 값 (예: "Y" / "--없음--" - 콤보 1개만 실시간)
     ;      - v7 (결정 c35·#112·#104 - design_f2 9장): 콤보 펼침 상태(wantExpand·expP·expA)·계약번호 칸 값(wantValue) 읽기를 뺌 -> 매개변수 listY 하나
-    ;      sc: 이 스캔 결과 (못 읽었으면 0) - 최적화 ENG-5 (2026-10-24): 맨 위로 스크롤 때 넘김 (이 조건이 편집칸 스크롤 조건 50000·50003·50004를 포함)
+    ;      sc: 이 스캔 결과 (못 읽었으면 0) - 최적화 ENG-5 (2026-10-24): 맨 위로 스크롤 때 넘김 (이 조건이 편집칸 스크롤 조건 50000·50003·50004를 포함 / 0.18.0 이름으로 좁힌 뒤에도 InlineMatch가 고르는 '구독여부'·'구독계약번호'는 '구독'이 들어 그대로 남음)
     ;      (7.0.3 정리: 읽는 곳이 없던 isReady 칸을 뺌 - 호출부는 subCombo·contractEdit·yOption을 바로 봄)
     static ScanInlineSubFields(chromeHwnd, minY, maxY, listY := false) {
         res := { subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
         ; 50032: 같은 스캔에서 '상담 결과 추천' 창이 떠 있는지도 확인 (recModalSeen - 1부 콤보·Y·계약번호 클릭 전 가림 확인용, 추가 스캔 없음)
-        sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
+        ; [이름으로 좁힘] 0.18.0 (사용자 2026-11-13 "'Y' 선택 구간도 같이 처리해줘"): 이름에 '구독'·'Y'·'상담 결과 추천'이 든 요소만 받음 (UIAHelper.CondNameHas - 0.12.0·0.13.0 F1과 같은 방식)
+        ;  - 아래 판정이 보는 이름(구독여부·구독계약번호·Y·'상담 결과 추천…')의 상위 집합 -> 판정 결과는 같고, 크롬이 넘겨주는 단추·편집칸 수만 줆 (훑는 범위는 같음)
+        ;  - 업무 PC 2026-11-13 PERF '편집칸 6번 940ms'(한 번 약 0.16초 - 같은 줄의 서랍 '목록'은 약 0.08초) -> 'Y' 구간 읽기 약 6번 (줄어드는 폭은 짐작 - WAIT 줄 ms로 확인)
+        ;  - 이름 일부 일치 조건을 못 쓰는 PC면 지금 조건 그대로 (CondNameHas 0)
+        ctc := UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032)
+        nc := UIAHelper.CondAnd(ctc, UIAHelper.CondNameHas("구독", "Y", "상담 결과 추천"))
+        sc := UIAHelper.Scan(chromeHwnd, nc ? nc : ctc, "편집칸", "base", nc ? ctc : 0)   ; (좁혔으면 빈 화면 판정은 지금 조건으로 - Scan fillCond, 연락처 카드와 같음)
         if !sc.ok
             return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })   ; 스캔 실패·요소 없음: recModalSeen은 그대로 둠 (v6와 같음)
         res.sc := sc
@@ -8254,13 +8271,12 @@ class FlowScan {
     ;                   (키워드 길의 unchangedMs(B6 - 곱하기 전 한도의 절반)는 '그대로면 빨리 인정'하려는 것이라 목적이 반대 - 그 길은 그대로)
     ;                 · 0.2.1 점검 drawer-1: 부르는 쪽이 제품(중)을 다시 골랐거나 다시 눌렀으면 '사라짐'을 믿지 않는 함수(늘 거짓)를 넘김 -> sameMs 뒤에만 인정
     ;               · 열 섞임·스크롤·행 모자람이면 인정 안 함 / 로그에 근거 ('다시 그려짐' / 'n ms 그대로')
-    ;      redrawFn : 0.17.0 (사용자 선택 2026-11-13 '검색 대기 줄이기') - 행 요소가 사라졌는지 보는 함수(TreeElGone)를 넘기면 '목록 그대로'일 때
-    ;                 정해 둔 시간 대신 '다시 그려짐'(지켜보던 행 요소가 사라짐 = 새 결과가 그려진 근거)을 보면 그 뒤 읽은 목록으로 바로 인정 (F2 제품(중)·(소)만 - 증상은 넘기지 않음)
-    ;               · 선택 풀림 길(selBefore): 선택이 풀린 채 처음 읽은 대상 행을 지켜봄 -> 사라지면 바로 (안 사라지면 지금처럼 0.5초 x 대기배율)
-    ;                 (업무 PC 세 번 모두 선택이 풀리고 0.09~0.11초 뒤 새 결과가 다시 그려짐 - 2026-11-02 15:15·11-11 17:16·11-12 09:44 / 검색어가 있으면 검색어가 든 행 절반 이상일 때만)
-    ;               · 검색어 길(selBefore 아님): 목록 그대로 + 검색어를 처음 본 확인에서 읽은 대상 행을 지켜봄 -> 사라지면 바로 (안 사라지면 지금처럼 곱하기 전 한도의 절반 - 11-11 17:17 2.56초)
-    ;               · 다시 그려짐을 못 보면(첫 확인 전에 이미 그려짐 등) 지금 규칙 그대로 - 빨라지기만 하고 늦어지지 않음
-    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0, sameOk := 0, redrawFn := 0) {
+    ;      quick : 0.18.0 (사용자 선택 2026-11-13 '같은 제품만 0.2초') - 참이면 [선택이 풀리면 새 목록]의 지켜보는 시간을 0.5초 대신 0.2초 x 대기배율
+    ;              · 부르는 쪽이 '같은 제품을 다시 하는 때'로 확인했을 때만 (F2 제품(중): 바로 앞에 같은 검색어로 고른 목록이 그대로 / 제품(소): 검색 전 선택된 제품(중)을 그대로 다시 누름)
+    ;                -> 옛 목록과 새 결과의 내용이 같아 0.5초(다른 제품의 진짜 결과가 늦게 오는 틈 - 실측 0.09~0.11초)를 다 기다릴 까닭이 없음 / 0.2초는 실측의 약 두 배
+    ;              · 0.17.0 redrawFn('다시 그려짐'을 보면 바로)은 뺌: 업무 PC 2026-11-13 15:56·15:57 같은 제품 F2 두 번 모두 제품(중)·(소)가 선택만 풀리고
+    ;                행 요소는 그대로라 한 번도 맞지 않음 ('… 500ms 그대로 -> 새 목록으로 인정' 네 줄 - 풀림 188~391ms)
+    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0, sameOk := 0, quick := false) {
         global WaitScale
         targetIdx := Max(1, targetIdx)
         ; '변경 없음' 인정 시점 = 대기배율을 곱하기 전 한도의 절반 (지금 동작 그대로 - 제품(중)·증상 2.5초, design_review B6)
@@ -8269,18 +8285,14 @@ class FlowScan {
         candSig := ""                   ; 검색어와 맞지 않는 새 목록 서명 (다음 스캔에서 같으면 채택)
         tries := 0                      ; 확인 횟수 (WaitUntil 회차와 같음)
         clearSince := -1                ; 0.13.4: 목록 그대로 + 선택 0을 처음 본 때 (시작부터 ms / -1 = 아직 못 봄 - 아래 [선택이 풀리면 새 목록])
-        clearMs := WaitMs(500)          ;  그 상태를 더 지켜볼 시간 (짐작 - 업무 PC 두 번 모두 0.11초 안에 새 목록)
-        watchRow := 0                   ; 0.17.0 redrawFn: 지켜보는 대상 행 ('목록 그대로'를 처음 본 확인에서 읽은 행 / 0 = 아직 없음)
-        watchGone := false              ;  그 행 요소가 사라졌는지 (다시 그려짐 - 확인마다 읽기 전에 봄)
+        clearMs := WaitMs(quick ? 200 : 500)   ;  그 상태를 더 지켜볼 시간 (짐작 - 업무 PC 두 번 모두 0.11초 안에 새 목록 / 0.18.0 같은 제품이면 0.2초 - 위 quick)
         startTick := A_TickCount
         Check() {
             tries += 1
             goneNow := false            ; 0.2.1 sameOk: 읽기 전에 '누르기 전 행 요소가 사라짐'을 봄 (사라졌으면 이번 읽기는 다시 그려진 뒤 목록)
             if IsObject(sameOk)
                 try goneNow := sameOk.Call() ? true : false
-            if (IsObject(watchRow) && !watchGone)   ; 0.17.0: 같은 방식 - 사라졌으면 이번 읽기는 다시 그려진 뒤 목록
-                try watchGone := redrawFn.Call(watchRow) ? true : false
-            items :=this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)   ; 반환할 대상 행만 선택 상태 계산 (selBefore면 모든 행)
+            items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)   ; 반환할 대상 행만 선택 상태 계산 (selBefore면 모든 행)
             sig := this.TreeSignature(items)
             if (this.lastScanOk && items.Length >= targetIdx && (prevSig == "" || sig != prevSig) && (staleSig == "" || sig != staleSig)) {
                 if (prevSig == "" || keyword == "" || this.KeywordHit(items, keyword) || sig == candSig) {
@@ -8309,29 +8321,18 @@ class FlowScan {
             ;    · 0.5초는 짐작 (두 번 모두 0.11초 안 - 넉넉히) / 조건이 깨지면(선택이 다시 생김·읽기 실패 등) 처음부터 - 목록이 바뀌어 한 번 더 확인 중(candSig)이면 둠
             ;  - 제품(중)·제품(소) 같은 규칙 (selBefore를 넘기는 곳 - 증상은 넘기지 않음)
             ;  - v7 (결정 c35): 로그의 '선택 판정 불가 행 수'를 뺌
-            ;  - 0.17.0 (redrawFn): 0.5초를 다 기다리지 않고, 선택이 풀린 채 읽은 대상 행이 사라지면(다시 그려짐) 그 뒤 읽은 목록으로 바로 인정
-            ;    (선택이 풀린 뒤의 행을 지켜봄 - 선택을 풀 때의 다시 그리기는 세지 않음 / 검색어가 있으면 그 목록이 검색어 결과일 때만 - 다른 제품의 옛 목록을 빨리 받지 않게)
+            ;  - 0.18.0 (quick): 같은 제품을 다시 하는 때는 0.5초 대신 0.2초 x 대기배율 (로그의 'n ms 그대로'가 200)
             if (selBefore && this.lastScanOk && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
                 && this.SelectedCount(items) == 0) {
-                if (clearSince < 0) {
+                if (clearSince < 0)
                     clearSince := elapsed
-                    if IsObject(redrawFn)
-                        watchRow := items[targetIdx], watchGone := false
-                } else if (watchGone && (keyword == "" || this.KeywordHit(items, keyword))) {
-                    Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> 다시 그려짐 -> 새 목록으로 인정 (풀림 " clearSince "ms · 인정 " elapsed "ms)")
-                    items[targetIdx].listSig := sig
-                    return items[targetIdx]
-                }
                 if (elapsed - clearSince >= clearMs) {
                     Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> " clearMs "ms 그대로 -> 새 목록으로 인정 (풀림 " clearSince "ms · 인정 " elapsed "ms)")
                     items[targetIdx].listSig := sig
                     return items[targetIdx]
                 }
-            } else if (candSig == "") {
+            } else if (candSig == "")
                 clearSince := -1
-                if (selBefore)                ; 0.17.0: 조건이 깨지면 지켜보던 행도 처음부터
-                    watchRow := 0, watchGone := false
-            }
             ; [0.2.1 같은 제품(중)을 다시 누름 - 제품(소) 목록 그대로 인정] sameOk 설명 (업무 PC 2026-11-06 09:50:10 - F2SubSameOk 머리 주석)
             if (IsObject(sameOk) && (goneNow || elapsed >= sameMs) && this.lastScanOk && !this.treeMixed && !this.treeScrolled
                 && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)) {
@@ -8343,18 +8344,6 @@ class FlowScan {
             ;  - 직전 다른 검색어의 목록(staleSig)이 그대로 남은 경우는 인정하지 않음
             ;  - 인정 시점: 인정 시점(unchangedMs)이 지났을 때, 또는 한도와 3회를 다 채운 마지막 회차
             ;    (예전 '반복을 끝낸 뒤 한 번 더 판정'과 같음 - 대기배율 0.5 미만이면 한도가 인정 시점보다 짧아 이 회차에서 인정, 3회 전에는 끝내지 않음)
-            ;  - 0.17.0 (redrawFn): 이 꼴을 처음 본 확인에서 읽은 대상 행이 사라지면(다시 그려짐) 그 뒤 읽은 같은 목록으로 바로 인정
-            ;    (업무 PC 2026-11-11 17:17: 같은 검색어 다시 검색 - 이 규칙으로 2.56초 기다림 / 사라짐을 못 보면 아래 시점 그대로)
-            if (!selBefore && IsObject(redrawFn) && prevSig != "" && this.lastScanOk && items.Length >= targetIdx && sig == prevSig
-                && (staleSig == "" || sig != staleSig) && this.KeywordHit(items, keyword)) {
-                if !IsObject(watchRow)
-                    watchRow := items[targetIdx], watchGone := false
-                else if (watchGone) {
-                    Log("UIA  " col "열 목록 그대로 (검색어 든 행 절반 이상) -> 다시 그려짐 -> 새 목록으로 인정 (" elapsed "ms)")
-                    items[targetIdx].listSig := sig
-                    return items[targetIdx]
-                }
-            }
             if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
                 && (elapsed >= unchangedMs || (elapsed >= timeoutMs && tries >= 3)) && this.KeywordHit(items, keyword)) {
                 items[targetIdx].listSig := sig
@@ -15405,7 +15394,7 @@ CsmsResultCounts(r) {
 
 ; ==========================================================
 ; [F1 CSMS 결과 기다림] 7.3.0 (사용자 2026-10-27 / 점검 csms-1 고침)
-;  - 읽는 곳: CSMS 결과 표·고객 정보 묶음 (FlowScan.ScanCsmsResult를 0.5초마다 - 0.12.0 사용자 "csms도", 0.11.0까지 0.15초) / 한도 5초 x 대기배율
+;  - 읽는 곳: CSMS 결과 표·고객 정보 묶음 (FlowScan.ScanCsmsResult를 0.15초마다 - 0.18.0 사용자 "csms 검색 대기도 줄여줘", 0.12.0~0.17.1은 0.5초) / 한도 5초 x 대기배율
 ;  - pre·preSig: '조회'를 누르기 바로 전에 읽은 결과와 서명 (CsmsKindAndSearch - 서명은 메모리만, 로그·Keep에 넣지 않음)
 ;  - 결과 없음: 조회 뒤 0.5초 x 대기배율 동안은 받지 않음 (7.8.0 - 조회 전 화면이 앞 고객 결과였어도 늘 / 조회 전이 이미 '결과 없음'이면 1초 - 예전: 그때만 1.5초, 평소 0초)
 ;    (그 사이 새 결과가 보이면 결과 있음 - 결과가 그려지기 전의 '결과 없음' 화면을 잘못 보지 않게)
@@ -15428,11 +15417,11 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
     ;    (새 결과가 그려질 때까지 옛 '조회결과가 없습니다'가 그대로 보여 0.5초면 그 뒤에 그려지는 결과를 놓침 - 예전 1.5초)
     ;  - 업무 PC 로그 2026-11-10 (v0.9.0): 실사용자 다시 조회 결과 있음 156·937·1203ms · 계약자 결과 있음 156~1609ms(12번) -> 실사용자 1초를 0.5초로 줄이지 않음 (사용자 물음 "0.5초로 줄여도 될까?"에 답)
     ;  - hold(1.5초)는 계약 목록 '계약 없음' 확인에만 그대로 씀 (주소)
-    ; [간격 0.5초] 0.12.0 (사용자 2026-11-10 '모니터링하는 건 전부 0.5로 늘리자 csms도' - 고른 범위 '결과 기다림만'): 확인 간격 0.15초 -> 0.5초 (아래 WaitUntil)
-    ;  - 읽기는 0초·약 0.5초·약 1초·… (읽기가 오래 걸리면 그만큼 뒤) - 시간 판정(noneHold·hold)은 고치지 않아도 같은 뜻으로 맞음
-    ;  - noneHold 0.5초: 첫 읽기(0초)는 안 받고 둘째 읽기(약 0.5초 + 읽기 시간)에 받음 / 1초(조회 전이 '결과 없음'): 셋째 읽기 - 읽기가 길면 0.11.0보다 약 0.7초까지 늦음 (점검 iv-4)
-    ;  - hold 1.5초('계약 없음'): 고객 목록이 바뀐 읽기부터 1.5초가 찬 읽기 (주기 = 0.5초 + 읽기 시간이라 0.11.0(0.15초 + 읽기 시간)보다 약 1초까지 늦을 수 있음 - 점검 iv-4)
-    ;  - 결과 있음: 결과가 그려진 뒤 다음 읽기까지 최대 0.5초 (예전 최대 0.15초 - 최대 0.35초 늦음) / 한도 5초 안 읽기 수 약 10번 (예전 약 30번)
+    ; [간격] 0.12.0 (사용자 2026-11-10 '모니터링하는 건 전부 0.5로 늘리자 csms도' - 고른 범위 '결과 기다림만'): 확인 간격 0.15초 -> 0.5초
+    ;  -> 0.18.0 (사용자 2026-11-13 "f1에서 csms 검색 대기도 줄여줘"): 0.15초로 되돌림 (아래 WaitUntil - 결과가 그려진 뒤 알아채기까지 최대 0.5초 -> 0.15초 + 읽기 시간)
+    ;     · 이 기다림은 F1이 '조회'를 누른 뒤 결과가 보일 때까지만 도는 것 (켜 두는 감시가 아님 - Shift+F1 기다림도 0.12.0 점검 D-3에서 0.15초로 되돌림)
+    ;     · 읽기 사이 쉼은 WaitUntil 규칙대로 0.15초 이상, 읽기가 길면 그 1/3(최대 0.2초) - 크롬을 쉬지 않고 읽지 않음 / 한도 5초 안 읽기 수 약 10번 -> 약 15~25번 (짐작)
+    ;  - 시간 판정(noneHold 0.5초·1초, hold 1.5초)은 그대로 - 간격과 상관없이 '조회 뒤 몇 초'로 셈 (0.12.0 때 늦어지던 만큼 다시 당겨짐)
     known := (IsObject(pre) && pre.ok && IsObject(preSig))
     wasNone := (!known || pre.none)
     start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0
@@ -15463,7 +15452,7 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
         }
         return (custOk && conOk)
     }
-    WaitUntil(Check, WaitMs(5000), 500, 2)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로 늘리자 csms도" - 결과 기다림만): 0.5초마다 (0.11.0까지 0.15초 - 결과를 받는 때가 최대 0.35초 늦음 / noneHold·hold 판정은 아래 [간격 0.5초] 주석)
+    WaitUntil(Check, WaitMs(5000), 150, 2)   ; 0.18.0 (사용자 2026-11-13 "f1에서 csms 검색 대기도 줄여줘"): 0.15초마다로 되돌림 (0.12.0~0.17.1 0.5초 - 위 [간격] 주석)
     st := "", stale := false
     if IsObject(last) {
         if (last.found) {
@@ -15942,7 +15931,7 @@ F2SubSameOk(midBefore, midName, midIdx, keyword, midSt, subSelCnt, subLen, subId
 
 ; [검색 전 선택된 제품(중)을 그대로 다시 누름] 0.17.0 점검 (실제 영향 1) - 화면 없이 시험 (t6)
 ;  - 검색 전 제품(중) 목록(midBefore - 모든 행 선택 상태)에서 선택된 행이 정확히 1개이고, 그 번호 == 이번에 누른 번호(midIdx)·이름 == 이번에 누른 행 이름(midName)
-;  - 참일 때만 제품(소) 대기에 '다시 그려짐 바로 인정'(WaitDrawerTreeItem redrawFn)을 켬 (제품(소) 목록 내용이 앞과 같아야 하는 때)
+;  - 참일 때만 제품(소) 대기의 선택 풀림 인정을 0.2초로 (WaitDrawerTreeItem quick - 0.18.0 / 0.17.1은 '다시 그려짐 바로 인정' redrawFn) (제품(소) 목록 내용이 앞과 같아야 하는 때)
 ;  - F2SubSameOk의 제품(중) 조건과 같은 꼴 (그쪽은 검색어 결과·제품(소) 조건까지 봄 - 선택 0인 제품(소)만)
 F2MidReclick(midBefore, midName, midIdx) {
     selN := 0, selName := "", selIdx := 0
@@ -16477,7 +16466,7 @@ ProcessStep3_Salesforce(mode := "") {
                 ;  - 다시 눌렀으면 그때부터 'Y' 3초 / 아니면 남은 대기 2.7초 (처음 누른 뒤 약 3초 - 지금 한도와 같음)
                 ComboExp() => inline.subCombo ? UIAHelper.GetExpandState(inline.subCombo.ref) : -1   ; 콤보 1개 실시간 읽기 (1 펼침 / 0 접힘 / -1 판정 불가)
                 reClicked := false
-                if !WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false) {
+                if !(yFirst := WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false)) {   ; (0.18.0: 찾은 'Y' 위치를 아래 위치 안정 확인의 첫 비교 대상으로 - 스캔 1번 줄임)
                     expLast := -1, expN := 0   ; 마지막 읽은 펼침 상태 / 읽은 수 (RETRY 줄)
                     ExpNotFolded() => (expN++, (expLast := ComboExp()) != 0)   ; 접힘(0)이 아니면 참 -> 대기 끝
                     WaitUntil(ExpNotFolded, WaitMs(150), 50, 1, false)
@@ -16491,7 +16480,7 @@ ProcessStep3_Salesforce(mode := "") {
                     }
                 }
                 if (IsMacroRunning)
-                    yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen)
+                    yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen, 2, reClicked ? 0 : yFirst)   ; (다시 눌렀으면 처음부터 - 그 전 위치는 닫힌 목록)
             }
             if RecModalBlocks("구독여부 'Y' 선택")   ; 'Y' 옵션 대기 스캔에서 추천 창이 보임 ('Y'를 못 찾은 경우도 추천 창 안내 우선)
                 return
@@ -16682,13 +16671,15 @@ ProcessStep3_Salesforce(mode := "") {
         ; [7단계] 2번 영역 '제품명(중)' 콘솔 트리(50024) - 새 목록 확인 뒤 고름
         ;  - 서버 검색 결과 대기는 최대 5초 x 대기배율 (갱신되는 즉시 진행 / 목록이 그대로면: 검색 전 선택이 있었으면 선택이 풀린 채 0.5초 x 대기배율 그대로면 인정 (0.13.4),
         ;    없었으면 검색어가 든 행이 절반 이상일 때 2.5초에 인정 - w139 두기, WaitDrawerTreeItem)
-        ;    · 0.17.0 (사용자 선택 2026-11-13 '검색 대기 줄이기'): 두 경우 모두 그 사이 목록이 다시 그려진 것(행 요소 사라짐)을 보면 바로 인정 (WaitDrawerTreeItem redrawFn)
+        ;    · 0.18.0 (사용자 선택 2026-11-13 '같은 제품만 0.2초'): 바로 앞 F2가 같은 검색어로 고른 목록이 그대로 있으면(midQuick) 선택 풀림 뒤 0.5초 대신 0.2초 x 대기배율
+        ;      (같은 검색어 = 새 결과도 같은 내용 / 재시작 뒤 첫 F2는 기억이 비어 0.5초 - LastProdSearch는 메모리만) - 0.17.0 '다시 그려짐 보기'는 맞은 적이 없어 뺌
         ;  - 직전 F2가 '다른 검색어'였으면 그때의 결과 목록은 이번 결과로 채택하지 않음 (midStale - 메모리만, 결정 c61)
         ;  - v7 결정 c113: 갱신이 안 보이면 검색 1회 다시 하던 길을 뺌 -> 바로 멈춤 / c116: 못 고른 이유 진단 로그 뺌 (그 순간 목록은 오류 파일에)
         ; ---------------------------------------------------------
         F2Step("제품(중) 선택")
         midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
-        midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, TreeElGone)
+        midQuick := (LastProdSearch.term == prodInfo.mid && LastProdSearch.sig != "" && LastProdSearch.sig == midSigBefore)   ; 0.18.0: 같은 검색어로 고른 바로 그 목록이 그대로
+        midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, midQuick)
         if RecModalBlocks("제품(중) 선택")   ; 목록 대기 스캔에서 추천 창이 보임 (목록을 못 찾은 경우도 추천 창 안내 우선)
             return
         if (!midItem) {
@@ -16772,9 +16763,9 @@ ProcessStep3_Salesforce(mode := "") {
         ; ---------------------------------------------------------
         ; [7단계] 3번 영역 '제품명(소)' - 제품(중)을 누른 뒤 목록이 바뀌거나, 그대로여도 선택이 모두 풀리면(새로 그려짐) 그 목록에서 고름
         ;  - 둘 다 아니면 4초(x 대기배율) 뒤 멈춤 (이전 제품의 목록일 수 있어 고르지 않음)
-        ;  - 0.17.0: 선택이 풀린 뒤 0.5초를 다 기다리지 않고 다시 그려진 것을 보면 바로 (제품(중)과 같음 - WaitDrawerTreeItem redrawFn)
-        ;    · 0.17.0 점검(실제 영향 1): 검색 전 선택돼 있던 제품(중)을 그대로 다시 누른 때만 (F2MidReclick - 같은 제품(중)이면 제품(소) 목록 내용도 같음)
-        ;      다른 제품(중)을 누르면 제품(소) 목록이 바뀌어야 해 빨라질 것이 없고, 제품(소)는 검색어 확인이 없어 옛 목록을 일찍 받을 틈만 생김 -> 지금처럼 0.5초
+        ;  - 0.18.0 (사용자 선택 '같은 제품만 0.2초'): 검색 전 선택돼 있던 제품(중)을 그대로 다시 누른 때만(F2MidReclick - 같은 제품(중)이면 제품(소) 목록 내용도 같음)
+        ;    선택 풀림 뒤 0.5초 대신 0.2초 x 대기배율 (WaitDrawerTreeItem quick)
+        ;    · 0.17.1 점검(실제 영향 1)에서 정한 조건 그대로: 다른 제품(중)을 누르면 제품(소) 목록이 바뀌어야 해 빨라질 것이 없고, 제품(소)는 검색어 확인이 없어 옛 목록을 일찍 받을 틈만 생김 -> 0.5초
         ; ---------------------------------------------------------
         F2Step("제품(소) 선택")
         ;  - 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): 제품(중)이 검색 전에 이미 같은 행으로 선택돼 있었으면(F2SubSameOk) 제품(소) 목록이 그대로여도 인정
@@ -16789,7 +16780,7 @@ ProcessStep3_Salesforce(mode := "") {
             Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
         } else if (subSameOk)
             subGone := () => TreeElGone(subRowBefore)
-        subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex) ? TreeElGone : 0)
+        subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex))
         if RecModalBlocks("제품(소) 선택")
             return
         if (!subItem) {

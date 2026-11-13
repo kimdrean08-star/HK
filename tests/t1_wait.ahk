@@ -92,6 +92,22 @@ Never() {
     return { x: mv, y: 1, w: 10, h: 10, cx: mv + 5, cy: 6 }
 }
 WaitStableRect(Never, 300, &seen2)
+SetStep("위치 이어받기")   ; 0.18.0 F2 'Y': 앞에서 찾은 위치(first)를 첫 비교 대상으로 - 스캔 1번 줄임
+global fixN := 0
+Fixed() {
+    global fixN
+    fixN += 1
+    return { x: 5, y: 1, w: 10, h: 10, cx: 10, cy: 6 }
+}
+tF := A_TickCount
+rsF := WaitStableRect(Fixed, 300, &seenF, 2, { x: 6, y: 1, w: 10, h: 10 })
+msF := A_TickCount - tF
+fixN1 := fixN, fixN := 0
+rsN := WaitStableRect(() => 0, 300, &seenN, 2, { x: 6, y: 1, w: 10, h: 10 })
+rsG := WaitStableRect(Fixed, 300, &seenG)
+fixN2 := fixN, fixN := 0
+rsH := WaitStableRect(Fixed, 300, &seenH, 2, { x: 50, y: 1, w: 10, h: 10 })
+fixN3 := fixN
 SetStep("보완")
 WaitUntil(() => false, 300, 20, 2, "보완")
 SetStep("기록 끔")
@@ -100,6 +116,10 @@ EndMacro("완료")
 lg := AutoLog()
 Check("11 WaitStableRect 통과 = '통과' 한 줄, 시간 초과 줄 없음 (T4)", IsObject(rs) && RegExMatch(lg, "m)WAIT \[F3 발송업무\] 위치 안정 @" ln3 " \| 통과 \d+ms / 한도 300ms") && CountIn(lg, "위치 안정 @") == 1 && !InStr(lg, "위치 안정 @" ln3 " | 시간 초과"))
 Check("12 WaitStableRect 실패 = '시간 초과' 한 줄", CountIn(lg, "위치 안 멈춤 @") == 1 && InStr(lg, "위치 안 멈춤 @") && RegExMatch(lg, "위치 안 멈춤 @\d+ \| 시간 초과 300ms"))
+Check("12b 0.18.0 WaitStableRect first: 2px 안이면 첫 스캔에서 통과(스캔 1번) / 안 넘기면 2번 / 멀면 2번(처음부터 비교)"
+    , IsObject(rsF) && fixN1 == 1 && seenF && IsObject(rsG) && fixN2 == 2 && IsObject(rsH) && fixN3 == 2, fixN1 " / " fixN2 " / " fixN3)
+Check("12c 0.18.0 점검: first를 넘겨도 그 뒤 한 번도 못 찾으면 seen 거짓 ('못 찾음' 이유 그대로) / 첫 스캔 전 60ms 쉼"
+    , !IsObject(rsN) && !seenN && msF >= 55, (seenN ? "seen 참" : "seen 거짓") " / " msF "ms")
 Check("13 '보완' 대기 = 보완 대기 끝 (시간 초과 아님)", RegExMatch(lg, "보완 @\d+ \| 보완 대기 끝 300ms") && !RegExMatch(lg, "] 보완 @\d+ \| 시간 초과"))
 Check("14 기록 끔(false) = 안 적음", !InStr(lg, "기록 끔"))
 ; T7: 보관일이 지난 점검 파일도 정리 (오류·실행 로그와 같은 보관일)

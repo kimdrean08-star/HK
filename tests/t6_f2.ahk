@@ -295,8 +295,8 @@ class FakeScan {
         this.recModalSeen := false
         return r
     }
-    static WaitDrawerTreeItem(h, col, idx, x, y, ms, prevSig := "", kw := "", stale := "", selBefore := 0, sameOk := false, redrawFn := 0) {   ; (0.2.1 sameOk / 0.17.0 redrawFn)
-        this.waitArgs.Push({ col: col, idx: idx, ms: ms, prevSig: prevSig, kw: kw, stale: stale, selBefore: selBefore, sameOk: sameOk, redrawFn: redrawFn })
+    static WaitDrawerTreeItem(h, col, idx, x, y, ms, prevSig := "", kw := "", stale := "", selBefore := 0, sameOk := false, quick := false) {   ; (0.2.1 sameOk / 0.18.0 quick)
+        this.waitArgs.Push({ col: col, idx: idx, ms: ms, prevSig: prevSig, kw: kw, stale: stale, selBefore: selBefore, sameOk: sameOk, quick: quick })
         it := this.waitItemQ.Length ? this.waitItemQ.RemoveAt(1) : 0
         if IsObject(it)
             it.listSig := "1:|" it.name   ; 실제 함수처럼 그 시점 목록 서명을 붙임
@@ -595,7 +595,7 @@ Ck("D5-1b 순서: AI 추천 -> 서랍 -> 탭 -> Search -> 행 -> 저장", CountT
 Ck("F2-1 2부 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 4번)", FakeScan.tabClickScans.Has("symp") && FakeScan.tabClickScans["symp"] == 4
     , FakeScan.tabClickScans.Has("symp") ? FakeScan.tabClickScans["symp"] : "탭 안 누름")
 Ck("D5-1c 증상 직전 목록 거부 없음 (staleSig 빈 값)·대기 한도 x 대기배율", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].stale == "" && FakeScan.waitArgs[1].ms == WaitMs(5000) && FakeScan.waitArgs[1].prevSig == "1:|old")
-Ck("D5-1d 0.17.0 증상 대기에는 redrawFn을 넘기지 않음 (제품만 - 지금 규칙 그대로)", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].redrawFn == 0)
+Ck("D5-1d 0.18.0 증상 대기에는 quick을 넘기지 않음 (제품만 - 지금 규칙 그대로)", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].quick == false)
 ; 0.15.0 [저장] 구간 끔 -> 증상까지 고르고 [저장]·저장 확인·서랍 접기 없이 완료 (AI 추천은 누름 · 추천 감시 켬 · 같은 계약 AI 기억은 남김 - 저장 확인 전)
 Setup2([[Row("S", 1)], [], [], []])
 OptCurrent := Map("구간_F2_저장", false)
@@ -905,9 +905,10 @@ Ck("(d2) 누른 순서 pencil·combo·Y·contract·util·prod·search·mid·sub"
 Ck("F2-1 1부 서랍 연 뒤 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 2번)", FakeScan.tabClickScans.Has("prod") && FakeScan.tabClickScans["prod"] == 2
     , FakeScan.tabClickScans.Has("prod") ? FakeScan.tabClickScans["prod"] : "탭 안 누름")
 Ck("(d3) 대기 인자: 제품(중) staleSig·선택 수 / 제품(소) 4초", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].selBefore == 1 && FakeScan.waitArgs[1].kw == "정수기" && FakeScan.waitArgs[2].ms == WaitMs(4000) && LastProdSearch.term == "정수기")
-; 0.17.0 (사용자 선택 2026-11-13 '검색 대기 줄이기'): 제품(중)·(소) 대기에 '다시 그려짐'을 보는 함수(TreeElGone - 시험에서는 이 파일의 가짜)를 넘김 / 증상은 넘기지 않음 (D5-1d)
-Ck("(d3b) 0.17.0 제품(중)·(소) 대기에 redrawFn = TreeElGone", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].redrawFn == TreeElGone && FakeScan.waitArgs[2].redrawFn == TreeElGone
-    , (FakeScan.waitArgs.Length == 2) ? Type(FakeScan.waitArgs[1].redrawFn) " / " Type(FakeScan.waitArgs[2].redrawFn) : "대기 " FakeScan.waitArgs.Length)
+; 0.18.0 (사용자 선택 2026-11-13 '같은 제품만 0.2초'): 제품(중)은 바로 앞에 같은 검색어로 고른 목록이 그대로일 때만 quick (여기는 앞 검색 기억 없음 -> 거짓)
+;  / 제품(소)는 검색 전 선택된 제품(중)(M)을 그대로 다시 누름 -> 참 / 증상은 넘기지 않음 (D5-1d)
+Ck("(d3b) 0.18.0 quick: 제품(중) 거짓(앞 검색 기억 없음) · 제품(소) 참(같은 제품(중) 다시 누름)", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].quick == false && FakeScan.waitArgs[2].quick == true
+    , (FakeScan.waitArgs.Length == 2) ? FakeScan.waitArgs[1].quick " / " FakeScan.waitArgs[2].quick : "대기 " FakeScan.waitArgs.Length)
 Ck("(d4) 클립보드 백업은 팝업 대기 중 남김 (복원 0번)", Restores == 0)
 Ck("(d5) 0.0.2 f-1: 제품(중) 행이 그대로면 제품(소) 기준을 다시 읽지 않음 (다시 그려짐 로그 없음)", !HasLog("제품(소) 기준 목록 다시 읽음") && !HasLog("다시 그려짐"))
 PopupManager.Close()
@@ -1657,9 +1658,23 @@ FakeScan.treeFn := SS9Tree
 FakeScan.waitItemQ := [Row("정수기", 1, "mid"), Row("S", 0, "sub")]
 ProcessStep3_Salesforce()
 Ck("SS9 검색 전 선택 행 이름이 누른 행과 다름 -> sameOk 거짓", FakeScan.waitArgs.Length == 2 && !IsObject(FakeScan.waitArgs[2].sameOk))
-Ck("SS9b 0.17.0 점검: 다른 제품(중)을 누름 -> 제품(소) 대기에 redrawFn 없음 (지금처럼 0.5초) / 제품(중) 대기는 그대로 TreeElGone"
-    , FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[2].redrawFn == 0 && FakeScan.waitArgs[1].redrawFn == TreeElGone)
+Ck("SS9b 0.17.1 점검·0.18.0: 다른 제품(중)을 누름 -> 제품(소) 대기 quick 거짓 (지금처럼 0.5초)"
+    , FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[2].quick == false)
 PopupManager.Close()
+; 0.18.0 (사용자 선택 '같은 제품만 0.2초'): 제품(중) quick = 바로 앞 F2가 같은 검색어로 고른 그 목록(서명)이 검색 전에 그대로 있을 때만
+;  (Setup1의 2열 목록 [M 선택] 서명 '1:|M' / 검색어 '정수기')
+qRun(term, sig) {
+    global LastProdSearch
+    Setup1()
+    LastProdSearch := { term: term, sig: sig }
+    ProcessStep3_Salesforce()
+    q := (FakeScan.waitArgs.Length >= 1) ? FakeScan.waitArgs[1].quick : "대기 없음"
+    PopupManager.Close()
+    return q
+}
+qSame := qRun("정수기", "1:|M"), qTerm := qRun("냉장고", "1:|M"), qSig := qRun("정수기", "1:|X"), qNone := qRun("", "")
+Ck("SS9c 0.18.0 제품(중) quick: 같은 검색어 + 같은 목록이면 참 / 검색어가 다름·목록이 다름·기억 없음(재시작 뒤)이면 거짓"
+    , qSame == true && qTerm == false && qSig == false && qNone == false, qSame " / " qTerm " / " qSig " / " qNone)
 ; 0.2.1 점검 drawer-1: 제품(중) 누르기 직전에 제품(소) 그 행 요소가 이미 사라졌으면 제품(소) 기준을 다시 읽음 -> '사라짐' 신호는 다시 읽은 행으로
 global Col3N := 0
 SS10Tree(c) {   ; 첫 제품(소) 기준 읽기만 사라진 행 (누르기 전 다시 그리기) / 그 뒤는 새 행

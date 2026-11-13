@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.17.1"
+global ScriptVersion        := "0.18.0"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -74,9 +74,11 @@ break
 }
 try Log("WAIT [" MacroName "] " ((MacroStep != "") ? MacroStep : "-"), at " | " res)
 }
-WaitStableRect(scanFn, timeoutMs, &seen := false, tolPx := 2) {
+WaitStableRect(scanFn, timeoutMs, &seen := false, tolPx := 2, first := 0) {
 global IsMacroRunning, StepLogOn
-prev := 0, found := false, start := A_TickCount
+prev := IsObject(first) ? first : 0, found := false, start := A_TickCount
+if IsObject(first)
+Sleep(60)
 IsStable() {
 rc := scanFn()
 if !IsObject(rc) {
@@ -4783,7 +4785,9 @@ return editingPt
 }
 static ScanInlineSubFields(chromeHwnd, minY, maxY, listY := false) {
 res := { subCombo: 0, yOption: 0, yListOpt: 0, contractEdit: 0, hidden: false, sc: 0 }
-sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032), "편집칸")
+ctc := UIAHelper.CondCT(50007, 50004, 50000, 50003, 50032)
+nc := UIAHelper.CondAnd(ctc, UIAHelper.CondNameHas("구독", "Y", "상담 결과 추천"))
+sc := UIAHelper.Scan(chromeHwnd, nc ? nc : ctc, "편집칸", "base", nc ? ctc : 0)
 if !sc.ok
 return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })
 res.sc := sc
@@ -5093,7 +5097,7 @@ for it in items
 sig .= "|" it.name
 return sig
 }
-static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0, sameOk := 0, redrawFn := 0) {
+static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0, sameOk := 0, quick := false) {
 global WaitScale
 targetIdx := Max(1, targetIdx)
 unchangedMs := (WaitScale > 0) ? Round(timeoutMs / WaitScale) // 2 : timeoutMs // 2
@@ -5101,18 +5105,14 @@ sameMs := timeoutMs // 2
 candSig := ""
 tries := 0
 clearSince := -1
-clearMs := WaitMs(500)
-watchRow := 0
-watchGone := false
+clearMs := WaitMs(quick ? 200 : 500)
 startTick := A_TickCount
 Check() {
 tries += 1
 goneNow := false
 if IsObject(sameOk)
 try goneNow := sameOk.Call() ? true : false
-if (IsObject(watchRow) && !watchGone)
-try watchGone := redrawFn.Call(watchRow) ? true : false
-items :=this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)
+items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)
 sig := this.TreeSignature(items)
 if (this.lastScanOk && items.Length >= targetIdx && (prevSig == "" || sig != prevSig) && (staleSig == "" || sig != staleSig)) {
 if (prevSig == "" || keyword == "" || this.KeywordHit(items, keyword) || sig == candSig) {
@@ -5130,40 +5130,20 @@ candSig := ""
 elapsed := A_TickCount - startTick
 if (selBefore && this.lastScanOk && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
 && this.SelectedCount(items) == 0) {
-if (clearSince < 0) {
+if (clearSince < 0)
 clearSince := elapsed
-if IsObject(redrawFn)
-watchRow := items[targetIdx], watchGone := false
-} else if (watchGone && (keyword == "" || this.KeywordHit(items, keyword))) {
-Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> 다시 그려짐 -> 새 목록으로 인정 (풀림 " clearSince "ms · 인정 " elapsed "ms)")
-items[targetIdx].listSig := sig
-return items[targetIdx]
-}
 if (elapsed - clearSince >= clearMs) {
 Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> " clearMs "ms 그대로 -> 새 목록으로 인정 (풀림 " clearSince "ms · 인정 " elapsed "ms)")
 items[targetIdx].listSig := sig
 return items[targetIdx]
 }
-} else if (candSig == "") {
+} else if (candSig == "")
 clearSince := -1
-if (selBefore)
-watchRow := 0, watchGone := false
-}
 if (IsObject(sameOk) && (goneNow || elapsed >= sameMs) && this.lastScanOk && !this.treeMixed && !this.treeScrolled
 && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)) {
 Log("UIA  제품(중)이 검색 전과 같은 행 -> 제품(소) 목록 그대로 인정 (" (goneNow ? "다시 그려짐" : sameMs "ms 그대로") " · " elapsed "ms)")
 items[targetIdx].listSig := sig
 return items[targetIdx]
-}
-if (!selBefore && IsObject(redrawFn) && prevSig != "" && this.lastScanOk && items.Length >= targetIdx && sig == prevSig
-&& (staleSig == "" || sig != staleSig) && this.KeywordHit(items, keyword)) {
-if !IsObject(watchRow)
-watchRow := items[targetIdx], watchGone := false
-else if (watchGone) {
-Log("UIA  " col "열 목록 그대로 (검색어 든 행 절반 이상) -> 다시 그려짐 -> 새 목록으로 인정 (" elapsed "ms)")
-items[targetIdx].listSig := sig
-return items[targetIdx]
-}
 }
 if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
 && (elapsed >= unchangedMs || (elapsed >= timeoutMs && tries >= 3)) && this.KeywordHit(items, keyword)) {
@@ -10256,7 +10236,7 @@ conOk := false, noneSince := 0
 }
 return (custOk && conOk)
 }
-WaitUntil(Check, WaitMs(5000), 500, 2)
+WaitUntil(Check, WaitMs(5000), 150, 2)
 st := "", stale := false
 if IsObject(last) {
 if (last.found) {
@@ -10900,7 +10880,7 @@ return s.yOption
 }
 ComboExp() => inline.subCombo ? UIAHelper.GetExpandState(inline.subCombo.ref) : -1
 reClicked := false
-if !WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false) {
+if !(yFirst := WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false)) {
 expLast := -1, expN := 0
 ExpNotFolded() => (expN++, (expLast := ComboExp()) != 0)
 WaitUntil(ExpNotFolded, WaitMs(150), 50, 1, false)
@@ -10914,7 +10894,7 @@ reClicked := true
 }
 }
 if (IsMacroRunning)
-yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen)
+yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen, 2, reClicked ? 0 : yFirst)
 }
 if RecModalBlocks("구독여부 'Y' 선택")
 return
@@ -11047,7 +11027,8 @@ Send("{Enter}")
 Sleep(100)
 F2Step("제품(중) 선택")
 midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
-midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, TreeElGone)
+midQuick := (LastProdSearch.term == prodInfo.mid && LastProdSearch.sig != "" && LastProdSearch.sig == midSigBefore)
+midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, midQuick)
 if RecModalBlocks("제품(중) 선택")
 return
 if (!midItem) {
@@ -11116,7 +11097,7 @@ subGone := () => false
 Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
 } else if (subSameOk)
 subGone := () => TreeElGone(subRowBefore)
-subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex) ? TreeElGone : 0)
+subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex))
 if RecModalBlocks("제품(소) 선택")
 return
 if (!subItem) {
