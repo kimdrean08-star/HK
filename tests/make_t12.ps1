@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 $outM = Join-Path $PSScriptRoot '생성\t12m_blocks.ahk'
 #  - 0.6.0 UI/UX S2·S4·S12·S1: 표 Lv 함수 여섯 곳(번호 열 +1)·지우기 묻기·이력셋 새 항목·검사 오류 칸으로 (가짜 표 FakeLv2·가짜 칸 - SendMessage도 가짜)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names 'SettingsRegStart', 'SettingsRegTick', 'SettingsRegKindName', 'SettingsMsg', 'SettingsClose', 'SettingsLvSelect', 'SettingsLvShow', 'RegGuideTick', 'OnHudExitSizeMove',
-    'SettingsLvFill', 'SettingsLvChange', 'SettingsLvAdd', 'SettingsLvDel', 'SettingsLvMove', 'SettingsLvRows', 'SettingsLvRenum', 'SettingsFocusEdit', 'SettingsGoErr',
+    'SettingsLvFill', 'SettingsLvChange', 'SettingsLvAdd', 'SettingsLvDel', 'SettingsLvMove', 'SettingsLvRows', 'SettingsLvRenum', 'SettingsFocusEdit', 'SettingsGoErr', 'SettingsStageGray',
     'SettingsHistFill', 'SettingsHistShow', 'SettingsHistAdd', 'SettingsHistDel', 'SettingsSendShow', 'SettingsTabDefault', 'SettingsNote', 'SettingsNoteEnd', 'SettingsLineSet', 'SettingsWinFront',
     'SettingsBuild', 'SettingsListBuild', 'SettingsTabChanged', 'SettingsAlphaSlide', 'SettingsFontSlide', 'SettingsPctSlide', 'SettingsPopupSlide', 'SettingsAdvToggle',
     'SettingsHistSelect', 'SettingsHistEdit', 'SettingsHistMove', 'SettingsSendSelect', 'SettingsSendEdit', 'SettingsSave', 'SettingsCancelEvt', 'SettingsCancel',

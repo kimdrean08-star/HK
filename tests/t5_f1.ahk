@@ -28,6 +28,7 @@ global MacroStartTick := 0
 ; 7.3.0 F1 CSMS 기능 1·2 시험: 생년월일 변수 / CsmsSearchPhone out 흉내 / 입력칸 값 (7.8.0: 업무.txt 둘째 줄 넣기·메모장 본문·커서 흉내를 뺌)
 global CurrentBirthDate := "", CsmsOutRet := 0, NoteAtCsms := "", ActN := 0
 global InputVal := "", InputClearOnKind := false, BtnClicks := 0, LastPasteTick := 0
+global OptCurrent := Map()   ; 0.15.0 구간 켜기·끄기 (StageOn이 읽음 - 시험이 끌 때만 넣고 되돌림)
 global ClipWaitRet := true
 ; 0.13.0 소프트폰 상태 감시·통화 끝 알림음 (InCallCell: 가짜 IsSoftphoneInCall이 돌려줄 칸 글 · InCallN: 부른 수 · Sounds: 낸 소리 · MediaHas: 소리 파일 있음 흉내)
 global InCallCell := "", InCallN := 0, Sounds := [], MediaHas := true, SoftEndAlarmOn := true, SoftEndSound := "Speech Off.wav", SoftLastCell := ""
@@ -227,6 +228,7 @@ CsRes(kind, ready := true, con := "", cust := "") {
         , name: (kind == "found") ? "홍길동" : "", birth: (kind == "found") ? "19900101" : "", addr: (kind == "found" && con != "none") ? "서울 A동" : ""
         , custPhone: (kind == "found") ? "010-9876-5432" : "", custPhoneGrpN: (kind == "found") ? 1 : 0, custPhoneNumN: (kind == "found") ? 1 : 0   ; 0.0.1 '휴대폰번호' 묶음
         , addrDelSkip: 0, addrAllDel: false, rowOnly: false, multiNoPick: false   ; 0.2.0 주소 고를 때 건너뛴 해지·만기 계약 수 · 모두 해지·만기 / 0.4.0 고객 줄로만 결과 있음
+        , conHi: false, conHiN: 0, conHiDel: false   ; 0.15.0 Shift+F1 CSMS: 계약 목록에서 클릭한 계약을 씀 · 하이라이트 칸 수 · 해지·만기 (고르기 자체는 t3 CH-1~6)
         , endDate: (kind == "found" && con != "none") ? "2027-03-31" : "", endCellN: (kind == "found" && con != "none") ? 1 : 0, endHdrN: 1
         , contractNo: (kind == "found" && con != "none") ? "25000001" : "" }   ; 0.10.0 계약종료일 (주소와 같은 계약 - 주소가 있을 때만) · 재점검 ed-1 머리글 수 / 0.14.0 주소 계약의 계약번호
     if (kind == "fail") {
@@ -519,6 +521,18 @@ Check("  이미 끝난 일에 'CSMS 조회' 없음 (점검 B2)", InStr(BgStopNot
 Reset([Info("01011112222", "가", "렌탈")])
 ExtractCustomerInfo(false)
 Check("CSMS조회 켜기 -> 이미 끝난 일 'CSMS 조회만 직접'", InStr(BgStopNote, "CSMS 조회만 직접") ? 1 : 0, 1)
+; 0.15.0 구간 (설정 창 '구간' 탭 - 시험은 OptCurrent로 끔): CSMS 조회 끔 로그 / 세일즈포스 고객정보 읽기 끔 (CSMS도 함께)
+Reset([Info("01011112222", "가", "렌탈")])
+CsmsLookupOn := false
+ExtractCustomerInfo(false)
+Check("0.15.0 CSMS 조회 끔 -> 조회 0번 · 2번 탭 이동은 함 · 로그 한 줄 (고정 낱말)", CsmsCalls "|" (Sent.Length ? Sent[Sent.Length] : "") "|" LogHas("F1   구간 꺼짐 - CSMS 전화번호 조회 (계약자) 건너뜀 (2번 탭 이동만)"), "0|^2|1")
+Reset([Info("01011112222", "가", "렌탈")])
+OptCurrent := Map("구간_F1_고객정보", false)
+ExtractCustomerInfo(false)
+Check("0.15.0 고객정보 읽기 끔 -> 화면 읽기·키·CSMS 없음 · HUD 값 그대로(앞 CSMS 이름) · 결과 완료 · 툴팁 · 로그"
+    , FakeScan.i "|" Sent.Length "|" CsmsCalls "|" CurrentPhoneNumber "|" CurrentCsmsName "|" (Runs.Length ? Runs[1] : "") "|" (Tips.Length ? Tips[Tips.Length].msg : "") "|" LogHas("F1   구간 꺼짐 - 세일즈포스 고객정보 읽기 건너뜀 (CSMS 조회도)")
+    , "0|0|0||옛이름|완료|✅ [F1] 완료 (고객정보 읽기 끔)|1")
+OptCurrent := Map()
 
 Out("5) ProcessFirstChromeData (#36·#36b 호출부)")
 FakeTitle := "CSMS - 콜센터", FakeTitleAfter1 := ""   ; (이 절과 11절은 예전처럼 CSMS 제목)
@@ -578,6 +592,19 @@ Reset([Info("01012345678", "가")])
 FakeTitle := "상담 - Salesforce", FakeScan.soft := { r: 2, why: "", reservePressed: false }
 ProcessFirstChromeData()
 Check("  (대조) 통화중(r 2·dial 없음) -> '넘김 - 이미 통화중이라 고객정보 추출로' · 인입번호 길 (카드 번호 아님)", (Runs.Length ? Runs[1] : "") "|" CurrentPhoneNumber "|" LogHas("연락처 카드 '전화번호1' 번호로"), "넘김 - 이미 통화중이라 고객정보 추출로|01012345678|0")
+; 0.15.0 업무예약·콜대기 구간 끔 -> 소프트폰을 읽고 누르는 함수(SoftphoneReserveAndCallWait)를 부르지 않고 콜대기 감시만 / 이미 통화중이면 상태 칸만 읽고 바로 고객정보 추출
+Reset([Info("01012345678", "가")])
+OptCurrent := Map("구간_F1_콜대기", false), FakeScan.softN := 0, InCallRet := 0, InCallCell := "대기", WatcherNotice := "x"
+ProcessFirstChromeData()
+Check("0.15.0 업무예약·콜대기 끔 -> 누르는 함수 0번 · 감시 시작(안내 앞말 없음) · 결과 완료 · 로그"
+    , FakeScan.softN "|" IsWaitingCall "|" WatcherNotice "|" (Runs.Length ? Runs[1] : "") "|" LogHas("F1   구간 꺼짐 - 업무예약·콜대기 누르기 건너뜀 (누르지 않고 통화만 기다림)"), "0|1||완료|1")
+StopSoftphoneCallWatcher()
+Reset([Info("01012345678", "가")])
+InCallRet := 1, InCallCell := "통화중", FakeScan.softN := 0
+ProcessFirstChromeData()
+Check("  이미 통화중 -> 누르지 않고 '넘김 - 이미 통화중이라 고객정보 추출로' · 인입번호 길 · 감시 안 켬", FakeScan.softN "|" (Runs.Length ? Runs[1] : "") "|" CurrentPhoneNumber "|" IsWaitingCall
+    , "0|넘김 - 이미 통화중이라 고객정보 추출로|01012345678|0")
+InCallRet := 0, InCallCell := "", OptCurrent := Map()
 FakeTitle := "CSMS - 콜센터"   ; (이 절은 예전처럼 CSMS 제목)
 StopStalePhoneRecheck(), SetTimer(StalePhoneRecheckTick, 0)
 
@@ -1108,6 +1135,13 @@ Check("  로그: 다시 조회 / 번호 그대로 / 결과 있음(글자 수만)
     + LogHas("F1   CSMS 결과 있음 (실사용자 조회 · 고객 줄 1개 · 이름 3자 · 생년월일 8자 · 주소 5자 · 휴대폰 13자(묶음 1개 · 번호 1가지) · 종료일 10자 · 계약번호 기억 (주소 계약))"), 3)
 Check("  로그에 고객 정보 없음", LogHas("홍길동") + LogHas("19900101") + LogHas("서울"), 0)
 Check("  0.0.1 out.phone = '휴대폰번호' 묶음 번호 (보이는 그대로) / 로그에 번호 없음 (글자 수만)", k.out.phone "|" (LogHas("9876") + LogHas("010-")), "010-9876-5432|0")
+; 0.15.0 '결과 없으면 실사용자로 다시 조회' 구간 끔 -> 계약자 결과 없음으로 끝 (다시 조회·청약 내역 조회 없음 - again 거짓)
+OptCurrent := Map("구간_F1_실사용자", false)
+k := KindRun("계약자연락처", 0, false, true, NoneThenFound)
+OptCurrent := Map()
+Check("0.15.0 실사용자 다시 조회 끔 -> '조회' 한 번(입력칸·조회) · 결과 없음 · again 거짓 · 청약 없음 · 로그"
+    , k.r "|" k.out.state "|" k.out.again "|" k.clicks "|" IsObject(k.out.sub) "|" LogHas("F1   구간 꺼짐 - 결과 없으면 실사용자로 다시 조회 건너뜀 (청약 내역 조회도)") "|" LogHas("'실사용자연락처'로 다시 조회")
+    , "|none|0|in btn|0|1|0")
 ; 0.0.1: 서로 다른 번호 묶음 2개 (애매) -> 빈 값 + 로그에 묶음·번호 가짓수
 AmbigFound(n) {
     r := CsRes((BtnClicks >= 2) ? "found" : "none")
@@ -1416,10 +1450,18 @@ Check("  0.10.0 계약종료일도 바뀜 (CsmsSetInfo) · 로그 꼬리 '휴대
 ; 0.14.0 계약번호 (Reset이 앞 번호 99999999를 둠 - 앞 F2 번호 흉내 / 제품군은 Reset이 건드리지 않음)
 CurrentProductGroup := "정수기"
 SF1Csms(fr)
-Check("  0.14.0 Shift+F1 CSMS 읽기 -> 앞 계약번호·제품군은 시작 때 지우고 주소 계약 번호 기억 · 로그 꼬리 (번호 없음)", CurrentContractNo "|" CurrentProductGroup "|" LogHas(" · 계약번호 기억 (주소 계약))") "|" LogHas("25000001"), "25000001||1|0")
+Check("  0.14.0 Shift+F1 CSMS 읽기 -> 앞 계약번호·제품군은 시작 때 지우고 주소 계약 번호 기억 · 로그 꼬리 (번호 없음 · 0.15.0 끝 꼬리 '클릭한 줄 없음')", CurrentContractNo "|" CurrentProductGroup "|" LogHas(" · 계약번호 기억 (주소 계약) · 클릭한 줄 없음 - 지금 규칙)") "|" LogHas("25000001"), "25000001||1|0")
 frE := CsRes("found"), frE.contractNo := "", CurrentProductGroup := "정수기"
 SF1Csms(frE)
-Check("  계약번호 못 읽음(칸 없음·형식 아님 - 빈 값) -> 지운 채 (앞 번호 99999999·제품군 남지 않음) · 꼬리 '계약번호 못 읽음'", CurrentContractNo "|" CurrentProductGroup "|" LogHas(" · 계약번호 못 읽음)"), "||1")
+Check("  계약번호 못 읽음(칸 없음·형식 아님 - 빈 값) -> 지운 채 (앞 번호 99999999·제품군 남지 않음) · 꼬리 '계약번호 못 읽음'", CurrentContractNo "|" CurrentProductGroup "|" LogHas(" · 계약번호 못 읽음 · 클릭한 줄 없음 - 지금 규칙)"), "||1")
+; 0.15.0 (사용자 2026-11-13 '계약 목록에서 클릭한 줄'): 클릭한 계약을 썼으면 결과 줄 끝 꼬리 (고르기는 ScanCsmsResult - t3 CH-1~6) / 하이라이트 칸 여럿이면 개수
+frH := CsRes("found"), frH.conHi := true, frH.conHiN := 1, frH.conHiDel := true
+SF1Csms(frH)
+frM := CsRes("found"), frM.conHiN := 2
+n15 := LogHas(" · 계약번호 기억 (주소 계약) · 클릭한 계약 줄 (해지·만기 - 그대로))")
+SF1Csms(frM)
+Check("  0.15.0 클릭한 계약 -> 결과 줄 꼬리 ' · 클릭한 계약 줄 (해지·만기 - 그대로)' · HUD 주소·계약번호는 그 결과 / 칸 둘 -> ' · 클릭한 칸 2개 - 지금 규칙'"
+    , n15 "|" LogHas(" · 계약번호 기억 (주소 계약) · 클릭한 칸 2개 - 지금 규칙)") "|" CurrentCsmsAddr "|" CurrentContractNo, "1|1|서울 A동|25000001")
 CurrentProductGroup := ""
 ru := CsRes("found"), ru.groupHit := false, ru.contractHit := true
 SF1Csms(ru, "실사용자연락처")

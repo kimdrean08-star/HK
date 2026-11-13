@@ -17,6 +17,7 @@ global IsMacroRunning := true, SendTitleText := "", SendContentText := "고객�
 global AgentName := "김드린", PayLineText := "{제품군} 납부방법 변경 완료 하였습니다."   ; 0.6.0 [옵션] 상담사·납부방법줄
 global Step4ClipBakText := "", Step4ClipBakAll := "", BgStopNote := "", F3ResultTarget := "기타_기타", WaitScale := 0.02, MacroStep := ""
 global FakeClipboard := "원래"   ; (0.6.0 전반 점검 A1: F3가 Configs.Send.Load()를 더 부르지 않아 그 흉내를 뺌)
+global OptCurrent := Map()   ; 0.15.0 구간 켜기·끄기 (StageOn이 읽음 - 시험이 끌 때만 넣고 되돌림)
 global G := {}, passN := 0, failN := 0
 
 Out(t) => FileAppend(t "`n", "*", "UTF-8")
@@ -753,7 +754,7 @@ TestSend() {
 }
 
 TestE2E() {
-    global G, F3ResultTarget, AgentName, SendContentText, SendTitleText, CurrentProductGroup, PayLineText
+    global G, F3ResultTarget, AgentName, SendContentText, SendTitleText, CurrentProductGroup, PayLineText, OptCurrent
     T := E("title", 100, 500, 400, 30), B := E("body", 100, 560, 400, 90)
     Both() => SM({ titleEdit: T, bodyEdit: B })
     OkScan() => SM({ titleEdit: TT(SendTitleText), bodyEdit: BB(true), sendBtn: Btn(1), sendBtnCount: 1 })
@@ -768,6 +769,19 @@ TestE2E() {
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.BQ := [OkScan(), Emptied()]
     ExecuteStep4_SendMessage(false, true, true)
     Check("E2 [F3] 보내기 + 변수삭제", Joined(G.ends) == "완료" && G.resets == 1 && LastTip() == "✅ [F3] 완료 - 보내기·변수삭제")
+    ; 0.15.0 구간 (설정 창 '구간' 탭 - 시험은 OptCurrent로 끔): 보내기 끔 -> [F3]도 입력까지만 / 발송업무 입력 끔 -> 칸을 찾지도 넣지도 않음 (보내기도)
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.BQ := [OkScan(), Emptied()], OptCurrent := Map("구간_F3_보내기", false)
+    ExecuteStep4_SendMessage(false, true, true)
+    OptCurrent := Map()
+    Check("E2s 0.15.0 보내기 끔 -> 처리결과는 바꿈 · 제목·내용 입력 · 보내기 단추 안 읽음·안 누름 · 변수삭제 없음 · 끝 안내 '✅ [F3] 완료' · 로그"
+        , Joined(G.ends) == "완료" && G.rCount >= 1 && G.pastes == 1 && G.bCount == 0 && G.resets == 0 && LastTip() == "✅ [F3] 완료" && HasLog("F3   구간 꺼짐 - 보내기 누르기 ([F3]·[F4]) 건너뜀 (변수삭제도)")
+        , Joined(G.ends) " / " LastTip() " / 보내기 읽기 " G.bCount " / 변수삭제 " G.resets)
+    ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.BQ := [OkScan(), Emptied()], OptCurrent := Map("구간_F3_발송입력", false)
+    ExecuteStep4_SendMessage(false, true, true)
+    OptCurrent := Map()
+    Check("E2t 0.15.0 발송업무 입력 끔 -> 처리결과는 바꿈 · 발송 칸 읽기·입력·붙여넣기·보내기 없음 · 변수삭제 없음 · 완료 · 로그"
+        , Joined(G.ends) == "완료" && G.rCount >= 1 && G.sCount == 0 && G.sendTexts == 0 && G.pastes == 0 && G.bCount == 0 && G.resets == 0 && LastTip() == "✅ [F3] 완료" && HasLog("F3   구간 꺼짐 - 발송업무 제목·내용 입력 건너뜀 (보내기도)")
+        , Joined(G.ends) " / " LastTip() " / 칸 읽기 " G.sCount " / 넣은 글 " G.sendTexts)
 
     ResetMock(), G.RQ := ResOK(), G.SQ := [Both()], G.FQ := [0]
     ExecuteStep4_SendMessage(false, false, false)

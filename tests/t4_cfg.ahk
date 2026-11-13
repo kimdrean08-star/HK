@@ -299,6 +299,53 @@ Check("적용 로그 1줄", LogLines.Length, 1)
 Check("요약에 (건너뜀)", InStr(LogLines[1], "처리결과 (건너뜀)") > 0, 1)
 ApplyOptions(Map())   ; 되돌림 (아래 시험이 기본값 기준)
 
+; ---------- 2-1) 0.15.0 구간 표 (StageSpecs·StageOnIn·StageOn - 설정 창 '구간' 탭) ----------
+Out("2-1) 0.15.0 구간 표")
+stKeys := Map(), stBad := ""
+for i, sp in StageSpecs() {
+    stKeys[sp.key] := true
+    if (sp.par != "") {   ; 앞 구간은 같은 작업의 더 위 줄 (설정 창 들여쓰기·실행 판정이 같은 표)
+        pi := 0
+        for j, q in StageSpecs()
+            if (q.id == sp.par)
+                pi := j
+        if (!pi || pi >= i || StageSpecs()[pi].act != sp.act)
+            stBad .= sp.id " "
+    }
+}
+stOk := 0
+for s in OptionSpecs()
+    if (stKeys.Has(s.key) && s.kind == "onoff" && s.def)
+        stOk++
+Check("표 18줄 · 키 겹침 없음 · 앞 구간은 같은 작업의 더 위 줄 · OptionSpecs에 18개 모두 켜기·끄기 기본 켬 (CSMS조회 포함, 한 번씩)", StageSpecs().Length "|" stKeys.Count "|[" Trim(stBad) "]|" stOk, "18|18|[]|18")
+Check("설정이 비면 모두 켬 (지금 동작 그대로)", StageOnIn(Map(), "F1청약") StageOnIn(Map(), "F2접기") StageOnIn(Map(), "F3보내기"), "111")
+r := ParseOptions("CSMS조회 = 끄기`n구간_F2_제품 = 끄기")
+Check("0.14.0까지의 키 'CSMS조회 = 끄기' 그대로 -> CSMS·그 아래(실사용자·청약·고객 줄) 함께 꺼짐 · 고객정보 읽기·콜대기는 켬 · 경고 0"
+    , StageOnIn(r.data, "F1CSMS") StageOnIn(r.data, "F1실사용자") StageOnIn(r.data, "F1청약") StageOnIn(r.data, "F1고객줄") StageOnIn(r.data, "F1읽기") StageOnIn(r.data, "F1콜대기") "|" r.warnings.Length, "000011|0")
+Check("F2 제품 끄기 -> 증상·[저장]·접기·AI 함께 꺼짐 · 읽기·구독여부·계약번호는 켬", StageOnIn(r.data, "F2증상") StageOnIn(r.data, "F2저장") StageOnIn(r.data, "F2접기") StageOnIn(r.data, "F2AI") StageOnIn(r.data, "F2읽기") StageOnIn(r.data, "F2구독여부") StageOnIn(r.data, "F2계약번호"), "0000111")
+r := ParseOptions("구간_F3_발송입력 = 끄기`n구간_f1_고객정보 = off")
+Check("F3 발송업무 입력 끄기 -> 보내기 함께 꺼짐 (처리결과는 켬) / 영문 소문자 키 f1 -> 고객정보 읽기 끔 -> CSMS도", StageOnIn(r.data, "F3보내기") StageOnIn(r.data, "F3처리결과") StageOnIn(r.data, "F1CSMS"), "010")
+stThrown := 0
+try StageOnIn(Map(), "없는구간")
+catch ValueError
+    stThrown := 1
+Check("표에 없는 id -> 오류 (흐름 코드의 글자 틀림을 시험에서 잡음)", stThrown, 1)
+srcT := FileRead(A_ScriptDir "\..\salesforce_auto_v7.ahk", "UTF-8"), pos := 1, stBadId := "", stN := 0
+while (pos := RegExMatch(srcT, 'Stage(?:On|Skip|End)\("([^"]+)"', &mId, pos)) {
+    stN++
+    try StageSpec(mId[1])
+    catch
+        stBadId .= mId[1] " "
+    pos += mId.Len
+}
+Check("원본 흐름 코드의 StageOn·StageSkip·StageEnd(…) id가 모두 표에 있음 (" stN "곳)", (stN >= 30 ? "30곳 이상" : stN "곳") "|[" Trim(stBadId) "]", "30곳 이상|[]")
+LogLines := []
+ApplyOptions(Map("구간_F2_저장", false, "구간_F3_보내기", false))
+Check("적용: 요약 끝 ' · 구간 끔 2개' · StageOn = 지금 적용 값 (OptCurrent - [저장] 꺼짐 -> 접기도) · CSMS 조회는 그대로 켬"
+    , (LogLines.Length && InStr(LogLines[LogLines.Length], " · 구간 끔 2개") ? 1 : 0) "|" StageOn("F2저장") StageOn("F2접기") StageOn("F2증상") StageOn("F3보내기") "|" CsmsLookupOn, "1|0010|1")
+ApplyOptions(Map())   ; 되돌림
+Check("  모두 켜면 요약에 '구간' 낱말 없음 (0.14.0과 같은 글)", (LogLines.Length && !InStr(LogLines[LogLines.Length], "구간")) ? 1 : 0, 1)
+
 ; ---------- 3) ConfigFile + 설정 원본 (0.6.0: 스크립트 기본값 + HK_config.ini 고친 값 - SettingsSrc / 설정 세대 SettingsGen) ----------
 Out("3) ConfigFile·SettingsSrc (0.6.0)")
 try FileDelete(HudIniFile)

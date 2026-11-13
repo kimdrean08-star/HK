@@ -176,6 +176,7 @@ IniWrite("Title=" IniTextEncode("제목") "`nBody=" IniTextEncode("본문`n둘�
 IniWrite("상담사=" IniTextEncode("`"김`"") "`nCSMS조회=끄기", HudIniFile, "Option")
 s1 := SettingsSrc("발송문구"), s2 := SettingsSrc("옵션")
 Check("SettingsSrc: 발송문구 고친 값 / 옵션 글은 풀어서 '키 = 값' (따옴표 그대로) / stamp = 세대", s1.text.body "|" ParseOptions(s2.text).data["상담사"] "|" s1.stamp, "본문`n둘째|`"김`"|1")
+Check("  0.15.0 0.14.0까지 저장한 'CSMS조회=끄기' 그대로 읽힘 -> 구간 표 'F1CSMS' 꺼짐 (키 이름 그대로 이어 씀 - 사용자 PC ini를 덮어쓰지 않음)", StageOnIn(ParseOptions(s2.text).data, "F1CSMS") ? 1 : 0, 0)
 Clean()
 
 ; ---------- 5) 저장 계획 (SettingsPlan - 기본값과 같으면 지움) ----------
@@ -346,7 +347,7 @@ KeysSet(KeysDefaultBind())
 Out("9) 창 자리·탭·이름")
 XY(a) => a[1] "," a[2]
 Check("SettingsWinPos: 1920x1040 가운데 / 영역보다 큼 -> 왼쪽 위 / 보조 모니터", XY(SettingsWinPos(880, 622, 0, 0, 1920, 1040)) " " XY(SettingsWinPos(2000, 1200, 0, 0, 1920, 1040)) " " XY(SettingsWinPos(880, 622, -1920, 0, 0, 1040)), "520,209 0,0 -1400,209")
-Check("SettingsOptTab·SettingsTabName", SettingsOptTab("팝업투명도") SettingsOptTab("납부방법줄") SettingsOptTab("상담사") SettingsOptTab("키_F1작업") "|" SettingsTabName(7) "|" SettingsTabName(8) "|" SettingsTabName(9), "1628|창 등록|단축키|")   ; (0.10.0: 8번째 단축키 탭)
+Check("SettingsOptTab·SettingsTabName", SettingsOptTab("팝업투명도") SettingsOptTab("납부방법줄") SettingsOptTab("상담사") SettingsOptTab("키_F1작업") "|" SettingsTabName(7) "|" SettingsTabName(8) "|" SettingsTabName(9), "1628|창 등록|단축키|구간")   ; (0.10.0: 8번째 단축키 탭 / 0.15.0: 9번째 구간 탭)
 
 ; ---------- 10) 0.6.0 점검 고침 (w4iba53q8) ----------
 Out("10) 점검 고침")
@@ -823,13 +824,13 @@ for i, a in gG.ctls {
     }
 }
 ys := ""
-Loop 7
+Loop 9   ; (0.15.0: 9번 구간 탭까지)
     ys .= (A_Index > 1 ? " " : "") (maxY.Has(A_Index) ? maxY[A_Index] : 0)
 Out("   탭별 맨 아래 y (탭 본문 끝 " inner[4] "): " ys " / 칸 " gG.ctls.Length "개")
 Check("배치: 창 880x558 (예전 880x622 - 약 10% 낮음) · 탭 h504 / 칸이 탭 본문·창 밖으로 안 나감 / 같은 탭 칸 겹침 없음 / 글이 칸에 듦 (GDI 잼)"
     , sz[1] "x" sz[2] "|" tabC.h "|[" Trim(outS) "]|[" Trim(overS) "]|[" Trim(fitS) "]", "880x558|504|[]|[]|[]")
-Check("  디자인 A: 안내 띠 9개(탭 1·3·4·6·7 + 이력셋 탭 2 - 셋째 점검 sf-3 재통화 안내 + 0.10.0 단축키 탭 2 - 이력셋 개수 글은 띠 없음) · 값 칩 4개 · 표·목록 Explorer 테마 · [저장] 굵게 · 아래 줄 단추 h30"
-    , bars "|" chips "|" ((InStr(bd, "uxtheme\SetWindowTheme") && InStr(bd, "g.SetFont(`"s10 bold`")`n    g.Add(`"Button`", `"x672 y520 w96 h30`", `"저장(&S)`")") && !InStr(bd, " h28`"")) ? 1 : 0), "9|4|1")
+Check("  디자인 A: 안내 띠 10개(탭 1·3·4·6·7 + 이력셋 탭 2 - 셋째 점검 sf-3 재통화 안내 + 0.10.0 단축키 탭 2 + 0.15.0 구간 탭 1 - 이력셋 개수 글·동작 탭 'CSMS 조회는 구간 탭' 한 줄은 띠 없음) · 값 칩 4개 · 표·목록 Explorer 테마 · [저장] 굵게 · 아래 줄 단추 h30"
+    , bars "|" chips "|" ((InStr(bd, "uxtheme\SetWindowTheme") && InStr(bd, "g.SetFont(`"s10 bold`")`n    g.Add(`"Button`", `"x672 y520 w96 h30`", `"저장(&S)`")") && !InStr(bd, " h28`"")) ? 1 : 0), "10|4|1")
 ; 0.10.0 점검 set-4: 단축키 탭 칸 왕복 (실제 SettingsBuild가 만든 칸으로 - 보이기 SettingsKeyShow -> 모으기 SettingsKeyCollect)
 kr := 0, kbad := ""
 for s in OptionSpecs() {
@@ -857,6 +858,46 @@ SettingsKeyShow("키_F2작업", "^F2"), SettingsKeyShow("키_팝업3", "3"), Set
 SetWin.c["tab"].Value := 8, MRet := "Yes"
 SettingsTabDefault()
 Check("  [이 탭 기본값으로] (단축키 탭 8) -> 모든 칸이 기본 키", SettingsKeyCollect(SettingsKeySpec("키_F2작업")) " " SettingsKeyCollect(SettingsKeySpec("키_팝업3")) " " SettingsKeyCollect(SettingsKeySpec("키_비상중지")), "F2 F3 Esc")
+; 0.15.0 구간 탭 (9번 - 사용자 2026-11-13 "새 '구간' 탭 (추천)"): 표 칸 18개 · 'CSMS 조회' 칸은 동작 탭에서 옮김 · 앞 구간을 풀면 뒤 칸 회색 · 모은 값·저장 계획 · [이 탭 기본값으로] · 이어 받기
+st9 := 0, st9In := 0, st9Csms2 := 0
+for a in gG.ctls {
+    if (a.tab == 9 && a.type == "Checkbox")
+        st9++
+    if (a.tab == 2 && a.type == "Checkbox" && InStr(String(a.txt), "CSMS"))
+        st9Csms2++
+}
+for sp in StageSpecs()
+    if (SetWin.c.Has("o_" sp.key) && SetWin.c["o_" sp.key].tab == 9 && SetWin.c["o_" sp.key].Value == 1 && SetWin.c["o_" sp.key].Enabled)
+        st9In++
+Check("구간 탭: 체크 칸 18개 · 표의 칸이 모두 9번 탭에 켜짐·회색 아님 (기본값) · 동작 탭에 CSMS 체크 칸 없음 · 탭 이름·옵션 키의 탭"
+    , st9 "|" st9In "|" st9Csms2 "|" SettingsTabName(9) "|" SettingsOptTab("CSMS조회") SettingsOptTab("구간_F2_저장") SettingsOptTab("상담사"), "18|18|0|구간|992")
+SetWin.c["o_구간_F2_제품"].Value := 0, SetWin.c["o_CSMS조회"].Value := 0
+SettingsStageGray()
+gr9 := ""
+for k in ["구간_F2_증상", "구간_F2_저장", "구간_F2_접기", "구간_F2_AI추천", "구간_F2_구독여부", "구간_F2_제품", "구간_F1_실사용자", "구간_F1_청약", "구간_F1_고객줄", "CSMS조회", "구간_F1_고객정보"]
+    gr9 .= SetWin.c["o_" k].Enabled ? 1 : 0
+co9 := SettingsCollect(), op9 := SettingsPlan(co9)[1]
+Check("  제품·CSMS 칸을 풀면 증상·[저장]·접기·AI·실사용자·청약·고객 줄 칸 회색 (구독여부·푼 칸 자신·고객정보 읽기는 그대로) / 모은 값 / 저장 계획은 푼 두 키만 (회색 칸 체크는 켜기로 남아 안 씀)"
+    , gr9 "|" (co9.opt["CSMS조회"] ? 1 : 0) (co9.opt["구간_F2_제품"] ? 1 : 0) (co9.opt["구간_F2_증상"] ? 1 : 0) "|" (op9.HasOwnProp("pairs") ? StrReplace(op9.pairs, "`n", " / ") : "(지움)")
+    , "00001100011|001|CSMS조회=끄기 / 구간_F2_제품=끄기")
+SetWin.c["tab"].Value := 9, MRet := "Yes"
+SettingsTabDefault()
+dv9 := ""
+for sp in StageSpecs()
+    dv9 .= (SetWin.c["o_" sp.key].Value == 1 && SetWin.c["o_" sp.key].Enabled) ? 1 : 0
+Check("  [이 탭 기본값으로] (구간 탭 9) -> 모든 칸 켜기 · 회색 풀림", dv9, "111111111111111111")
+bak9 := [SetWin.c, SetWin.le, SetWin.hist, SetWin.histSel, SetWin.adv, SetWin.advOn]
+st9s := DefState(), st9s.opt["CSMS조회"] := false
+SetWin.c := Map(), SetWin.le := Map(), SetWin.adv := [], SetWin.advOn := false, SetWin.filling := true
+g9 := FakeGuiG()
+SettingsBuild(g9, st9s, 9)
+SetWin.filling := false
+c9 := SetWin.c
+r9 := c9["o_CSMS조회"].Value "|" (c9["o_CSMS조회"].Enabled ? 1 : 0) (c9["o_구간_F1_실사용자"].Enabled ? 1 : 0) (c9["o_구간_F1_고객줄"].Enabled ? 1 : 0) (c9["o_구간_F1_고객정보"].Enabled ? 1 : 0)
+op9b := SettingsPlan(SettingsCollect())[1]
+SetWin.c := bak9[1], SetWin.le := bak9[2], SetWin.hist := bak9[3], SetWin.histSel := bak9[4], SetWin.adv := bak9[5], SetWin.advOn := bak9[6]
+Check("  이어 받기: 0.14.0까지 동작 탭에서 끈 'CSMS조회' -> 구간 탭 CSMS 칸 풀림·그 아래 칸 회색 / 그대로 [저장]하면 같은 키 'CSMS조회=끄기'"
+    , r9 "|" (op9b.HasOwnProp("pairs") ? op9b.pairs : "(지움)"), "0|1001|CSMS조회=끄기")
 ; 셋째 점검 sf-6 ④: 이력셋 탭 [이 탭 기본값으로] -> 재통화 문구도 기본 · 고친 이력셋 목록도 기본으로 바뀜 (할일.md hd-3: 문구만 되돌릴 때는 칸을 비우고 기본 문구를 다시 씀)
 SetWin.c["o_재통화문구"].Value := "", SetWin.hist := [["바꾼 제목", "바꾼 내용"]], SetWin.histSel := 1
 SetWin.c["tab"].Value := 5, MRet := "Yes"

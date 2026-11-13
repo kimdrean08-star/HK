@@ -49,6 +49,7 @@ global CopyN := 0         ; 최적화 GAP-5: 복사 횟수
 global MinMaxRet := 0, MacroStartTick := 0   ; 7.3.0: 상담 창 최소화(-1) 흉내 / 작업 시작 시각(읽는 사이 끼어든 작업) (0.12.0: 추천 메뉴 저절로 닫기 센 수 RecMenuGoneN을 뺌)
 global TitleRet := "콜센터 | 고객 | Salesforce", RestoreOnActivate := false, KeysUpCalls := []   ; 7.3.0 점검: 앞 탭 제목 / 창을 앞으로 가져오면 최소화 풀림 / 키 떼기 기다림(그때 작업 중인지) (0.12.0: 저절로 닫기 타이머 기록 TimerLog·FakeSetTimer를 뺌)
 global TargetHwndRet := 1   ; 7.3.0 점검 fix-9: 상담 창 찾기 결과 (0.12.0: 저절로 닫기의 이유 로그 표시 RecMenuWhyLogged를 뺌)
+global OptCurrent := Map()   ; 0.15.0 구간 켜기·끄기 (StageOn이 읽음 - 시험이 끌 때만 넣고 되돌림)
 WaitSelectKeysUp() {
     global KeysUpCalls, IsMacroRunning
     KeysUpCalls.Push(IsMacroRunning ? 1 : 0)
@@ -594,6 +595,27 @@ Ck("D5-1b 순서: AI 추천 -> 서랍 -> 탭 -> Search -> 행 -> 저장", CountT
 Ck("F2-1 2부 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 4번)", FakeScan.tabClickScans.Has("symp") && FakeScan.tabClickScans["symp"] == 4
     , FakeScan.tabClickScans.Has("symp") ? FakeScan.tabClickScans["symp"] : "탭 안 누름")
 Ck("D5-1c 증상 직전 목록 거부 없음 (staleSig 빈 값)·대기 한도 x 대기배율", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].stale == "" && FakeScan.waitArgs[1].ms == WaitMs(5000) && FakeScan.waitArgs[1].prevSig == "1:|old")
+; 0.15.0 [저장] 구간 끔 -> 증상까지 고르고 [저장]·저장 확인·서랍 접기 없이 완료 (AI 추천은 누름 · 추천 감시 켬 · 같은 계약 AI 기억은 남김 - 저장 확인 전)
+Setup2([[Row("S", 1)], [], [], []])
+OptCurrent := Map("구간_F2_저장", false)
+ProcessStep3_Part2_Symptom(Symp)
+OptCurrent := Map()
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("0.15.0 [저장] 끔 -> [저장]·접기 안 누름 · 증상 행은 고름 · 완료 · 감시 켬 · AI 기억 남김 · 툴팁 '✅ [F2] 완료' · 로그"
+    , CountTag("save") == 0 && CountTag("util") == 1 && CountTag("symprow") == 1 && CountTag("ai") == 1 && LastRun() == "완료" && watchOn && AiClickContract == "23456789"
+        && (Tips.Length && Tips[Tips.Length] == "✅ [F2] 완료") && HasLog("F2   구간 꺼짐 - [저장] 누르기 건너뜀 (검색 도구 접기도)")
+    , "저장 " CountTag("save") " / 접기 " CountTag("util") " / " LastRun() " / 감시 " watchOn " / AI " AiClickContract)
+; 0.15.0 AI 추천 구간 끔 -> 'AI 추천' 안 누름 · [저장]까지 완료 · 추천 감시 안 켬 (새 추천 창이 오지 않음)
+Setup2([[Row("S", 1)], [], [], []])
+OptCurrent := Map("구간_F2_AI추천", false)
+ProcessStep3_Part2_Symptom(Symp)
+OptCurrent := Map()
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("0.15.0 AI 추천 끔 -> AI 안 누름 · [저장]·접기까지 완료 · 감시 안 켬 · 로그"
+    , CountTag("ai") == 0 && CountTag("save") == 1 && CountTag("util") == 2 && LastRun() == "완료" && !watchOn && HasLog("F2   구간 꺼짐 - AI 추천 누르기·추천 메뉴 건너뜀 (추천 창 기다리기도)")
+    , "AI " CountTag("ai") " / 저장 " CountTag("save") " / " LastRun() " / 감시 " watchOn)
 ; D5-2a 빔 -> 읽기 실패 -> 빔 -> 행 있음 = 미확인 (실패가 셈을 0으로)
 Setup2([[], "fail", [], [Row("S", 1)]])
 ProcessStep3_Part2_Symptom(Symp)
@@ -885,6 +907,45 @@ Ck("(d3) 대기 인자: 제품(중) staleSig·선택 수 / 제품(소) 4초", Fa
 Ck("(d4) 클립보드 백업은 팝업 대기 중 남김 (복원 0번)", Restores == 0)
 Ck("(d5) 0.0.2 f-1: 제품(중) 행이 그대로면 제품(소) 기준을 다시 읽지 않음 (다시 그려짐 로그 없음)", !HasLog("제품(소) 기준 목록 다시 읽음") && !HasLog("다시 그려짐"))
 PopupManager.Close()
+; 0.15.0 구간 (설정 창 '구간' 탭 - 시험은 OptCurrent로 끔)
+ClickOrder() {
+    s := ""
+    for c in Clicks
+        s .= c " "
+    return Trim(s)
+}
+Setup1()
+OptCurrent := Map("구간_F2_구독여부", false)
+ProcessStep3_Salesforce()
+OptCurrent := Map()
+Ck("0.15.0 구독여부 'Y' 끔 -> 연필·콤보·'Y'·계약번호 칸 안 누름 (구독계약번호 입력도 함께) · 제품 검색은 그대로 · 증상 팝업 · 로그"
+    , ClickOrder() == "util prod search mid sub" && LastRun() == "완료(증상 선택 팝업으로)" && Typed.Length == 1 && HasLog("F2   구간 꺼짐 - 구독여부 'Y' 고르기 건너뜀 (구독계약번호 입력도)")
+    , ClickOrder() " / " LastRun() " / 넣은 글 " Typed.Length)
+PopupManager.Close()
+Setup1()
+OptCurrent := Map("구간_F2_계약번호", false)
+ProcessStep3_Salesforce()
+OptCurrent := Map()
+Ck("0.15.0 구독계약번호 입력만 끔 -> 'Y'까지 · 계약번호 칸 안 누름·안 넣음 · 증상 팝업 · 로그"
+    , ClickOrder() == "pencil combo Y util prod search mid sub" && LastRun() == "완료(증상 선택 팝업으로)" && Typed.Length == 1 && HasLog("F2   구간 꺼짐 - 구독계약번호 입력 건너뜀")
+    , ClickOrder() " / " LastRun() " / 넣은 글 " Typed.Length)
+PopupManager.Close()
+Setup1()
+OptCurrent := Map("구간_F2_증상", false)
+ProcessStep3_Salesforce()
+OptCurrent := Map()
+Ck("0.15.0 증상 끔 -> 제품(소)까지 고르고 증상 팝업 없이 1부 끝 '완료(구간 꺼짐)' · 클립보드 되돌림 · 툴팁 F2 완료 · 로그"
+    , ClickOrder() == "pencil combo Y contract util prod search mid sub" && LastRun() == "완료(구간 꺼짐)" && !PopupManager.IsActive("symptom") && Restores >= 1 && Stops.Length == 0
+        && (Tips.Length && Tips[Tips.Length] == "✅ [F2] 완료") && HasLog("F2   구간 꺼짐 - 증상 검색·선택 (증상 팝업) 건너뜀 -> 1부에서 끝 (증상 팝업 없음)")
+    , ClickOrder() " / " LastRun() " / 툴팁 " (Tips.Length ? Tips[Tips.Length] : ""))
+Setup1()
+OptCurrent := Map("구간_F2_읽기", false)
+ProcessStep3_Salesforce()
+OptCurrent := Map()
+Ck("0.15.0 계약번호·제품군 읽기 끔 -> 복사 없음 · 'Y'·계약번호·서랍 안 누름 · 기억값 그대로 · 1부 끝 '완료(구간 꺼짐)' (제품 검색도 함께 꺼짐)"
+    , CopyN == 0 && Clicks.Length == 0 && CurrentContractNo == "" && LastRun() == "완료(구간 꺼짐)" && HasLog("F2   구간 꺼짐 - 계약번호·제품군 읽기 건너뜀 (구독여부·계약번호·제품 검색도)")
+        && HasLog("F2   구간 꺼짐 - 제품 검색·선택 (제품(중)·(소)) 건너뜀 -> 1부에서 끝")
+    , "복사 " CopyN " / 누름 " ClickOrder() " / " LastRun())
 ; 0.0.2 검증 f-1 (2026-11-02): 제품(소) 기준을 읽는 사이 제품(중) 목록이 다시 그려져 찾아 둔 제품(중) 행이 사라짐
 ;  -> 제품(중) 행을 다시 읽은 같은 행으로 바꾸고, 제품(소) 기준도 한 번 더 읽어 그 값을 제품(소) 대기에 넘김
 global Sub3N := 0

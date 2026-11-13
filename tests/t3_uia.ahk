@@ -1161,6 +1161,36 @@ Check("CD-8 결정 읽기에 두 값은 숫자로 · 0.14.0 계약번호는 해�
 NextScan := FS(DelScreen([{ no: "2500001", del: false, rows: [["", "서울 A동"], ["", ""]] }, { no: "25000002", del: false, rows: [["", "부산 B동"]] }]))
 c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
 Check("CD-9 0.14.0 주소 계약의 계약번호가 8자리 꼴이 아님(7자리) -> 계약번호 빈 값 (다음 계약 번호를 대신 넣지 않음 · 주소는 그대로)", c.found && c.addr == "서울 A동" && c.contractNo == "", c.addr " / " c.contractNo)
+; 0.15.0 (사용자 2026-11-13 '계약 목록에서 클릭한 줄' · 없으면 '지금 규칙대로 (추천)'): Shift+F1 CSMS 화면 읽기(anyRow)는 계약 목록 하이라이트(rg-focused-cell) 계약의 주소·계약번호
+;  가짜 화면: DelScreen - 계약 셋 (첫째 두 줄 / 둘째 해지·만기 한 줄 / 셋째 한 줄)
+HiMark(a, text) {   ; 그 글의 데이터 칸에 하이라이트를 더함 (F2가 보는 '클릭한 칸' 꼴 - 업무 PC 실측 2026-11-04 'rg-data-cell … rg-focused-cell')
+    for el in a
+        if (el.CT == 50029 && el.Name == text && InStr(el.Cls, "rg-data-cell"))
+            el.Cls .= " rg-focused-cell"
+    return a
+}
+cons3 := [{ no: "25000001", del: false, rows: [["", "서울 A동"], ["", ""]] }, { no: "25000002", del: true, rows: [["", "부산 X동"]] }, { no: "25000003", del: false, rows: [["", "대구 C동"]] }]
+NextScan := FS(HiMark(DelScreen(cons3), "25000003"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("CH-1 Shift+F1 CSMS: 계약 목록에서 클릭한 계약(셋째 계약번호 칸) -> 그 계약 주소·계약번호 · conHi", c.found && c.addr == "대구 C동" && c.contractNo == "25000003" && c.conHi && c.conHiN == 1 && !c.conHiDel, c.addr " / " c.contractNo " / " c.conHiN)
+NextScan := FS(HiMark(DelScreen(cons3), "대구 C동"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("CH-1b 같은 계약의 다른 칸(주소 칸)을 클릭해도 그 계약", c.addr == "대구 C동" && c.contractNo == "25000003" && c.conHi, c.addr " / " c.contractNo)
+NextScan := FS(DelScreen(cons3))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("CH-2 클릭한 칸 없음 -> 지금 규칙 (해지·만기 아닌 맨 위 계약) · conHi 거짓", c.addr == "서울 A동" && c.contractNo == "25000001" && !c.conHi && c.conHiN == 0, c.addr " / " c.contractNo)
+NextScan := FS(HiMark(DelScreen(cons3), "25000002"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("CH-3 해지·만기 계약을 클릭 -> 그 계약 그대로 (건너뛰지 않음) · conHiDel", c.addr == "부산 X동" && c.contractNo == "25000002" && c.conHi && c.conHiDel && c.addrDelSkip == 0, c.addr " / " c.contractNo " / " c.addrDelSkip)
+NextScan := FS(HiMark(HiMark(DelScreen(cons3), "25000002"), "25000003"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("CH-4 클릭한 칸이 둘 -> 고르지 않고 지금 규칙 · conHiN 2", c.addr == "서울 A동" && c.contractNo == "25000001" && !c.conHi && c.conHiN == 2, c.addr " / " c.conHiN)
+NextScan := FS(HiMark(DelScreen(cons3), "25000003"))
+c := FlowScan.ScanCsmsResult(1, "01011112222", "계약자")
+Check("CH-5 (대조) F1 조회 길(anyRow 아님)은 하이라이트를 보지 않음 -> 지금 규칙", c.found && c.addr == "서울 A동" && c.contractNo == "25000001" && !c.conHi && c.conHiN == 0, c.addr " / " c.conHiN)
+NextScan := FS(HiMark(DelScreen(cons3), "김가"))
+c := FlowScan.ScanCsmsResult(1, "", "", &SgN, true)
+Check("CH-6 고객 목록 칸 하이라이트(고른 고객)는 계약으로 보지 않음 -> 지금 규칙 · 고객 줄 고르기는 그대로", c.addr == "서울 A동" && !c.conHi && c.conHiN == 0 && c.name == "김가", c.addr " / " c.conHiN " / " c.name)
 
 ; ==========================================================
 ; 0.10.0 (사용자 2026-11-10 '생년월일·사업자번호 자리에 계약종료일' · '주소와 같은 계약'): ScanCsmsResult endDate = '계약종료일' 열 칸 (주소를 고른 계약과 같은 규칙)
