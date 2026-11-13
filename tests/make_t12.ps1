@@ -23,7 +23,7 @@ $outM = Join-Path $PSScriptRoot '생성\t12m_blocks.ahk'
     'SettingsLvFill', 'SettingsLvChange', 'SettingsLvAdd', 'SettingsLvDel', 'SettingsLvMove', 'SettingsLvRows', 'SettingsLvRenum', 'SettingsFocusEdit', 'SettingsGoErr', 'SettingsStageGray',
     'SettingsHistFill', 'SettingsHistShow', 'SettingsHistAdd', 'SettingsHistDel', 'SettingsSendShow', 'SettingsTabDefault', 'SettingsNote', 'SettingsNoteEnd', 'SettingsLineSet', 'SettingsWinFront',
     'SettingsBuild', 'SettingsListBuild', 'SettingsTabChanged', 'SettingsAlphaSlide', 'SettingsFontSlide', 'SettingsPctSlide', 'SettingsPopupSlide', 'SettingsAdvToggle',
-    'SettingsHistSelect', 'SettingsHistEdit', 'SettingsHistMove', 'SettingsSendSelect', 'SettingsSendEdit', 'SettingsSave', 'SettingsCancelEvt', 'SettingsCancel',
+    'SettingsHistSelect', 'SettingsHistEdit', 'SettingsHistMove', 'SettingsSendSelect', 'SettingsSendEdit', 'SettingsSave', 'SettingsApply', 'SettingsCancelEvt', 'SettingsCancel',
     'ChromeRoleCands', 'WinRolePick', 'WinRoleHwnd', 'WinAutoRegister', 'WinRoleSet', 'WinRoleName', 'WinRoleWhy', 'WinRoleFail', 'WinAutoRegisterMissing', 'WinRegNow', 'CsmsRegHwnd', 'GetTargetChromeHwnd', 'GetSoftphoneChromeHwnd', 'RegisterLockedWindow', 'SettingsRegShow', 'SettingsRegText' -Out $outM   # 0.9.0 창 자동 등록 (t12 15절 - 창 목록 ChromeWinList는 시험 본문 가짜) / (0.6.0 설정 창 배치 시험: 가짜 창 FakeGuiG로 실제 SettingsBuild - 이벤트 함수는 이름만 있으면 됨)
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $enc = [Text.UTF8Encoding]::new($false)

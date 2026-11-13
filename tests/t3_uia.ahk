@@ -718,8 +718,64 @@ it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 2000, FlowScan.TreeSignature(
 el := A_TickCount - SelT0
 Check("T5-9c 0.13.4 목록 그대로 + 선택 0이 0.5초 x 대기배율 그대로 -> 그때 인정 + 로그 (풀림·인정 ms)"
     , it && it.name == "항목1" && NrLog("UIA  2열 목록 그대로 + 선택 풀림 -> 500ms 그대로 -> 새 목록으로 인정 (풀림 ") == 1 && NrLog("목록 바뀜") == 0 && el >= 480 && el < 1500, el "ms")
+; 0.17.0 (사용자 선택 2026-11-13 '검색 대기 줄이기'): redrawFn = 행 요소가 사라졌는지 보는 함수 (가짜 - 시작부터 RedrawAt ms가 지나면 사라짐 / -1 = 늘 그대로)
+;  -> 선택이 풀린 채 읽은 대상 행이 사라지면(다시 그려짐) 0.5초를 기다리지 않고 그 뒤 읽은 목록으로 / 검색어가 있으면 검색어 결과일 때만 / 못 보면 0.5초 그대로
+global RedrawAt := 150, RedrawRows := []
+FakeRedraw(row) {
+    global RedrawAt, RedrawRows, SelT0
+    RedrawRows.Push(row)
+    return (RedrawAt >= 0 && A_TickCount - SelT0 >= RedrawAt)
+}
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 2000, FlowScan.TreeSignature(mk(2)), "", "", 1, 0, FakeRedraw)
+el := A_TickCount - SelT0
+Check("T5-9d 0.17.0 선택 풀림 + 0.15초에 다시 그려짐 -> 0.5초 전에 인정 + 로그 '다시 그려짐' (지켜본 행 = 선택이 풀린 채 읽은 대상 행)"
+    , it && it.name == "항목1" && NrLog("UIA  2열 목록 그대로 + 선택 풀림 -> 다시 그려짐 -> 새 목록으로 인정 (풀림 ") == 1 && NrLog("500ms 그대로") == 0
+    && el >= 140 && el < 450 && RedrawRows.Length >= 1 && RedrawRows[1].HasOwnProp("name") && RedrawRows[1].name == "항목1", el "ms / 지켜본 " RedrawRows.Length "번")
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 2000, FlowScan.TreeSignature(mk(2)), "에어컨", "", 1, 0, FakeRedraw)
+el := A_TickCount - SelT0
+Check("T5-9e 0.17.0 다시 그려져도 검색어 결과가 아닌 목록 -> 바로 받지 않고 0.5초 그대로 (다른 제품의 옛 목록)"
+    , it && NrLog("다시 그려짐") == 0 && NrLog("UIA  2열 목록 그대로 + 선택 풀림 -> 500ms 그대로 -> 새 목록으로 인정 (풀림 ") == 1 && el >= 480, el "ms")
+RedrawAt := -1
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 2000, FlowScan.TreeSignature(mk(2)), "", "", 1, 0, FakeRedraw)
+el := A_TickCount - SelT0
+Check("T5-9f 0.17.0 다시 그려짐을 못 봄 -> 지금처럼 0.5초 뒤 인정 (늦어지지 않음)"
+    , it && NrLog("다시 그려짐") == 0 && NrLog("UIA  2열 목록 그대로 + 선택 풀림 -> 500ms 그대로 -> 새 목록으로 인정 (풀림 ") == 1 && el >= 480 && el < 1500 && RedrawRows.Length >= 2, el "ms")
+SelSwitch := 100, RedrawAt := 100
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 2000, FlowScan.TreeSignature(mk(2)), "", "", 1, 0, FakeRedraw)
+Check("T5-9g 0.17.0 다시 그려지며 목록이 바뀜 -> 지금처럼 바뀐 새 목록 ('다시 그려짐' 인정 줄 없음)", it && it.name == "새항목1" && NrLog("UIA  2열 선택 풀림 뒤 목록 바뀜") == 1 && NrLog("다시 그려짐") == 0, it ? it.name : "0")
+SelSwitch := -1, RedrawAt := 150
 UIAHelper.DefineProp("Scan", { Call: FakeScan })
 UIAHelper.DefineProp("GetSelectedState", { Call: (cls, el) => 1 })
+; 0.17.0 검색어 길 (selBefore 아님 - 검색 전 선택이 없던 제품(중)): 같은 목록 + 검색어 -> 처음 본 확인의 대상 행이 사라지면 바로 (못 보면 곱하기 전 한도의 절반 그대로)
+same := mk(2)
+same[1].Name := "청소기A", same[2].Name := "청소기B"
+sig := FlowScan.TreeSignature([{ name: "청소기A" }, { name: "청소기B" }])
+NextScan := FS(same)
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 1000, sig, "청소기", "", 0, 0, FakeRedraw)
+el := A_TickCount - SelT0
+Check("T5-6b 0.17.0 같은 목록 + 검색어 + 0.15초에 다시 그려짐 -> 0.5초 전에 인정 + 로그"
+    , it && it.name == "청소기A" && NrLog("UIA  2열 목록 그대로 (검색어 든 행 절반 이상) -> 다시 그려짐 -> 새 목록으로 인정 (") == 1 && el >= 140 && el < 450, el "ms")
+RedrawAt := 0
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 1000, sig, "청소기", "", 0, 0, FakeRedraw)
+Check("T5-6c 0.17.0 첫 확인에서 읽은 행은 바로 인정하지 않음 (사라짐은 두 번째 확인부터 봄 - 지켜보기 1번에 인정)"
+    , it && NrLog("다시 그려짐 -> 새 목록으로 인정") == 1 && RedrawRows.Length == 1, "지켜본 " RedrawRows.Length "번")
+RedrawAt := -1
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 1000, sig, "청소기", "", 0, 0, FakeRedraw)
+el := A_TickCount - SelT0
+Check("T5-6d 0.17.0 다시 그려짐을 못 봄 -> 지금처럼 곱하기 전 한도의 절반(500ms)에 인정", it && NrLog("다시 그려짐") == 0 && el >= 450 && el < 900, el "ms")
+RedrawAt := 0
+NextScan := FS(mk(2))
+LogLines := [], RedrawRows := [], SelT0 := A_TickCount
+it := FlowScan.WaitDrawerTreeItem(1, 2, 1, 0, 500, 600, FlowScan.TreeSignature(mk(2)), "청소기", "", 0, 0, FakeRedraw)
+Check("T5-6e 0.17.0 검색어가 든 행이 절반 미만 -> 지켜보지 않음 + 한도 뒤 0 (지금과 같음)", !it && RedrawRows.Length == 0 && NrLog("다시 그려짐") == 0)
+RedrawAt := 150
 ; 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): sameOk = 누르기 전 그 행 요소가 사라졌는지 보는 함수 (점검 f2flow-2)
 ;  -> 사라졌으면(다시 그려짐) 그 뒤 읽은 목록으로 바로 / 아니면 '곱하기 전 한도의 절반'이 지난 뒤 - 로그에 근거
 NextScan := FS(mk(2, 600))

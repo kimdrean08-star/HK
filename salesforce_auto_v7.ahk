@@ -178,10 +178,13 @@ OnError(HandleGlobalError)
 ;    · F1·F2·F3 구간 켜기·끄기 - 구간 표 StageSpecs 하나로 설정 창 9번 '구간' 탭 칸과 실행 판정(StageOn)을 함께 / 앞 구간을 끄면 뒤 구간도 함께 꺼짐 (회색)
 ;      / 동작 탭 'CSMS 조회' 칸은 이 탭으로 (ini 키 'CSMS조회' 그대로) / 건너뛰면 실행 로그 한 줄 'F1   구간 꺼짐 - … 건너뜀' (툴팁은 지금과 같음)
 ;    · CSMS 화면 Shift+F1: 계약 목록에서 클릭한(하이라이트) 계약의 주소·계약종료일·계약번호 (사용자 "내가 체크해 놓은 줄" - 없으면 지금 규칙, ScanCsmsResult anyRow)
+;  - 0.16.0 (사용자 2026-11-13 '설정창에 적용 만들어줘'): 설정 창 [적용](Alt+A) - [저장]과 같은 검사·쓰기·바로 반영, 창은 닫지 않음 (SettingsApply -> SettingsSave의 SetWin.keep 갈래)
+;  - 0.17.0 (사용자 2026-11-13 '검색 대기 줄이기'): F2 제품(중)·(소) 목록이 검색·누르기 전과 같을 때 정해 둔 시간(0.5초·2.5초)을 다 기다리지 않고
+;    목록이 다시 그려진 것(지켜보던 행 요소가 사라짐)을 보면 바로 인정 - 못 보면 지금 규칙 그대로 (WaitDrawerTreeItem redrawFn)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.15.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.17.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -8249,7 +8252,13 @@ class FlowScan {
     ;                   (키워드 길의 unchangedMs(B6 - 곱하기 전 한도의 절반)는 '그대로면 빨리 인정'하려는 것이라 목적이 반대 - 그 길은 그대로)
     ;                 · 0.2.1 점검 drawer-1: 부르는 쪽이 제품(중)을 다시 골랐거나 다시 눌렀으면 '사라짐'을 믿지 않는 함수(늘 거짓)를 넘김 -> sameMs 뒤에만 인정
     ;               · 열 섞임·스크롤·행 모자람이면 인정 안 함 / 로그에 근거 ('다시 그려짐' / 'n ms 그대로')
-    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0, sameOk := 0) {
+    ;      redrawFn : 0.17.0 (사용자 선택 2026-11-13 '검색 대기 줄이기') - 행 요소가 사라졌는지 보는 함수(TreeElGone)를 넘기면 '목록 그대로'일 때
+    ;                 정해 둔 시간 대신 '다시 그려짐'(지켜보던 행 요소가 사라짐 = 새 결과가 그려진 근거)을 보면 그 뒤 읽은 목록으로 바로 인정 (F2 제품(중)·(소)만 - 증상은 넘기지 않음)
+    ;               · 선택 풀림 길(selBefore): 선택이 풀린 채 처음 읽은 대상 행을 지켜봄 -> 사라지면 바로 (안 사라지면 지금처럼 0.5초 x 대기배율)
+    ;                 (업무 PC 세 번 모두 선택이 풀리고 0.09~0.11초 뒤 새 결과가 다시 그려짐 - 2026-11-02 15:15·11-11 17:16·11-12 09:44 / 검색어가 있으면 검색어가 든 행 절반 이상일 때만)
+    ;               · 검색어 길(selBefore 아님): 목록 그대로 + 검색어를 처음 본 확인에서 읽은 대상 행을 지켜봄 -> 사라지면 바로 (안 사라지면 지금처럼 곱하기 전 한도의 절반 - 11-11 17:17 2.56초)
+    ;               · 다시 그려짐을 못 보면(첫 확인 전에 이미 그려짐 등) 지금 규칙 그대로 - 빨라지기만 하고 늦어지지 않음
+    static WaitDrawerTreeItem(chromeHwnd, col, targetIdx, drawerLeftX, minY, timeoutMs, prevSig := "", keyword := "", staleSig := "", selBefore := 0, sameOk := 0, redrawFn := 0) {
         global WaitScale
         targetIdx := Max(1, targetIdx)
         ; '변경 없음' 인정 시점 = 대기배율을 곱하기 전 한도의 절반 (지금 동작 그대로 - 제품(중)·증상 2.5초, design_review B6)
@@ -8259,13 +8268,17 @@ class FlowScan {
         tries := 0                      ; 확인 횟수 (WaitUntil 회차와 같음)
         clearSince := -1                ; 0.13.4: 목록 그대로 + 선택 0을 처음 본 때 (시작부터 ms / -1 = 아직 못 봄 - 아래 [선택이 풀리면 새 목록])
         clearMs := WaitMs(500)          ;  그 상태를 더 지켜볼 시간 (짐작 - 업무 PC 두 번 모두 0.11초 안에 새 목록)
+        watchRow := 0                   ; 0.17.0 redrawFn: 지켜보는 대상 행 ('목록 그대로'를 처음 본 확인에서 읽은 행 / 0 = 아직 없음)
+        watchGone := false              ;  그 행 요소가 사라졌는지 (다시 그려짐 - 확인마다 읽기 전에 봄)
         startTick := A_TickCount
         Check() {
             tries += 1
             goneNow := false            ; 0.2.1 sameOk: 읽기 전에 '누르기 전 행 요소가 사라짐'을 봄 (사라졌으면 이번 읽기는 다시 그려진 뒤 목록)
             if IsObject(sameOk)
                 try goneNow := sameOk.Call() ? true : false
-            items := this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)   ; 반환할 대상 행만 선택 상태 계산 (selBefore면 모든 행)
+            if (IsObject(watchRow) && !watchGone)   ; 0.17.0: 같은 방식 - 사라졌으면 이번 읽기는 다시 그려진 뒤 목록
+                try watchGone := redrawFn.Call(watchRow) ? true : false
+            items :=this.ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selBefore ? -1 : targetIdx)   ; 반환할 대상 행만 선택 상태 계산 (selBefore면 모든 행)
             sig := this.TreeSignature(items)
             if (this.lastScanOk && items.Length >= targetIdx && (prevSig == "" || sig != prevSig) && (staleSig == "" || sig != staleSig)) {
                 if (prevSig == "" || keyword == "" || this.KeywordHit(items, keyword) || sig == candSig) {
@@ -8294,17 +8307,29 @@ class FlowScan {
             ;    · 0.5초는 짐작 (두 번 모두 0.11초 안 - 넉넉히) / 조건이 깨지면(선택이 다시 생김·읽기 실패 등) 처음부터 - 목록이 바뀌어 한 번 더 확인 중(candSig)이면 둠
             ;  - 제품(중)·제품(소) 같은 규칙 (selBefore를 넘기는 곳 - 증상은 넘기지 않음)
             ;  - v7 (결정 c35): 로그의 '선택 판정 불가 행 수'를 뺌
+            ;  - 0.17.0 (redrawFn): 0.5초를 다 기다리지 않고, 선택이 풀린 채 읽은 대상 행이 사라지면(다시 그려짐) 그 뒤 읽은 목록으로 바로 인정
+            ;    (선택이 풀린 뒤의 행을 지켜봄 - 선택을 풀 때의 다시 그리기는 세지 않음 / 검색어가 있으면 그 목록이 검색어 결과일 때만 - 다른 제품의 옛 목록을 빨리 받지 않게)
             if (selBefore && this.lastScanOk && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
                 && this.SelectedCount(items) == 0) {
-                if (clearSince < 0)
+                if (clearSince < 0) {
                     clearSince := elapsed
+                    if IsObject(redrawFn)
+                        watchRow := items[targetIdx], watchGone := false
+                } else if (watchGone && (keyword == "" || this.KeywordHit(items, keyword))) {
+                    Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> 다시 그려짐 -> 새 목록으로 인정 (풀림 " clearSince "ms · 인정 " elapsed "ms)")
+                    items[targetIdx].listSig := sig
+                    return items[targetIdx]
+                }
                 if (elapsed - clearSince >= clearMs) {
                     Log("UIA  " col "열 목록 그대로 + 선택 풀림 -> " clearMs "ms 그대로 -> 새 목록으로 인정 (풀림 " clearSince "ms · 인정 " elapsed "ms)")
                     items[targetIdx].listSig := sig
                     return items[targetIdx]
                 }
-            } else if (candSig == "")
+            } else if (candSig == "") {
                 clearSince := -1
+                if (selBefore)                ; 0.17.0: 조건이 깨지면 지켜보던 행도 처음부터
+                    watchRow := 0, watchGone := false
+            }
             ; [0.2.1 같은 제품(중)을 다시 누름 - 제품(소) 목록 그대로 인정] sameOk 설명 (업무 PC 2026-11-06 09:50:10 - F2SubSameOk 머리 주석)
             if (IsObject(sameOk) && (goneNow || elapsed >= sameMs) && this.lastScanOk && !this.treeMixed && !this.treeScrolled
                 && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)) {
@@ -8316,6 +8341,18 @@ class FlowScan {
             ;  - 직전 다른 검색어의 목록(staleSig)이 그대로 남은 경우는 인정하지 않음
             ;  - 인정 시점: 인정 시점(unchangedMs)이 지났을 때, 또는 한도와 3회를 다 채운 마지막 회차
             ;    (예전 '반복을 끝낸 뒤 한 번 더 판정'과 같음 - 대기배율 0.5 미만이면 한도가 인정 시점보다 짧아 이 회차에서 인정, 3회 전에는 끝내지 않음)
+            ;  - 0.17.0 (redrawFn): 이 꼴을 처음 본 확인에서 읽은 대상 행이 사라지면(다시 그려짐) 그 뒤 읽은 같은 목록으로 바로 인정
+            ;    (업무 PC 2026-11-11 17:17: 같은 검색어 다시 검색 - 이 규칙으로 2.56초 기다림 / 사라짐을 못 보면 아래 시점 그대로)
+            if (!selBefore && IsObject(redrawFn) && prevSig != "" && this.lastScanOk && items.Length >= targetIdx && sig == prevSig
+                && (staleSig == "" || sig != staleSig) && this.KeywordHit(items, keyword)) {
+                if !IsObject(watchRow)
+                    watchRow := items[targetIdx], watchGone := false
+                else if (watchGone) {
+                    Log("UIA  " col "열 목록 그대로 (검색어 든 행 절반 이상) -> 다시 그려짐 -> 새 목록으로 인정 (" elapsed "ms)")
+                    items[targetIdx].listSig := sig
+                    return items[targetIdx]
+                }
+            }
             if (!selBefore && items.Length >= targetIdx && sig == prevSig && (staleSig == "" || sig != staleSig)
                 && (elapsed >= unchangedMs || (elapsed >= timeoutMs && tries >= 3)) && this.KeywordHit(items, keyword)) {
                 items[targetIdx].listSig := sig
@@ -12122,6 +12159,7 @@ class SetWin {
     static reg     := ""      ; [다시 등록] 기다림 { kind, tick }
     static errText := ""      ; 0.6.0 S1 아래 안내 줄의 '저장 안 함 n건' 빨간 글 (다시 [저장]할 때까지 - 짧은 안내(SettingsNote)가 끝나면 이 글로 돌아감)
     static lineCol := ""      ; 아래 안내 줄 지금 글색 (바뀔 때만 SetFont)
+    static keep    := false   ; 0.16.0 [적용] 중 (SettingsSave가 끝에서 창을 닫지 않음 - SettingsApply)
 }
 
 SettingsFromMenu() => SettingsOpen("물결 메뉴", 1)   ; 물결 메뉴 [F9] (TildeMenuRows가 SetTimer 30ms 한 번으로 부름 - 메뉴가 닫히고 고른 작업 표시가 풀린 뒤)
@@ -12484,9 +12522,11 @@ SettingsBuild(g, st, tab) {
     c["def"] := g.Add("Button", "x8 y520 w170 h30", "이 탭 기본값으로")
     c["def"].OnEvent("Click", SettingsTabDefault)
     g.SetFont("s9 c" UiCol.SetErr)
-    c["err"] := g.Add("Text", "x186 y527 w478 h20 +0x408C", "")   ; (0.6.0 점검 B2: 한 줄·넘치면 끝 '…'(SS_LEFTNOWORDWRAP 0xC + SS_ENDELLIPSIS 0x4000) · '&' 그대로(SS_NOPREFIX 0x80))
+    c["err"] := g.Add("Text", "x186 y527 w374 h20 +0x408C", "")   ; (0.6.0 점검 B2: 한 줄·넘치면 끝 '…'(SS_LEFTNOWORDWRAP 0xC + SS_ENDELLIPSIS 0x4000) · '&' 그대로(SS_NOPREFIX 0x80) / 0.16.0: w478 -> w374 - [적용] 자리)
     g.SetFont("s10 norm cDefault")
     SetWin.errText := "", SetWin.lineCol := UiCol.SetErr
+    ; 0.16.0 (사용자 2026-11-13 '설정창에 적용 만들어줘'): [적용] = [저장]과 같은 검사·쓰기·바로 반영, 창은 닫지 않음 (Alt+A) - [저장]·[취소] 자리는 그대로
+    g.Add("Button", "x568 y520 w96 h30", "적용(&A)").OnEvent("Click", SettingsApply)
     ; 0.6.0 UI/UX S7 일부 (사용자 선택 2026-11-07): 'Alt+S'로도 저장 (Windows 단추 단축 글자 &S - 새 단축키가 아님)
     g.SetFont("s10 bold")
     g.Add("Button", "x672 y520 w96 h30", "저장(&S)").OnEvent("Click", SettingsSave)
@@ -13428,18 +13468,31 @@ SettingsSave(*) {
     for op in ops
         if ((op.HasOwnProp("pairs") || (op.HasOwnProp("key") && op.val != "")) && !InStr("·" mine "·", "·" op.what "·"))
             mine .= (mine != "" ? "·" : "") op.what
-    try Log("SET  설정 저장 (고친 값: " ((mine != "") ? mine : "없음 - 모두 기본값") ")" (bad.Length ? " - 쓰기 실패: " SettingsJoin(bad) : ""))
+    try Log("SET  설정 " (SetWin.keep ? "적용" : "저장") " (고친 값: " ((mine != "") ? mine : "없음 - 모두 기본값") ")" (bad.Length ? " - 쓰기 실패: " SettingsJoin(bad) : ""))   ; (0.16.0: [적용]이면 '설정 적용' - 창 그대로)
     if (bad.Length) {
         SetWin.hud0 := SettingsHudNow()   ; [취소]가 파일에 들어간 모양으로 되돌리게
         SetWin.open := SettingsSig(SettingsStateNow())
         SettingsMsg("HK_config.ini에 저장하지 못한 것이 있습니다: " SettingsJoin(bad) "`n`n파일이 읽기 전용이거나 보안 프로그램이 막는지 확인해 주세요.`n창에 고친 값은 그대로 있습니다.", "Iconx")
         return
     }
-    SettingsClose(false)
     kn := KeysNoteTake()   ; 0.10.0 점검 set-3: 단축키 등록 실패 안내 (바꾼 표가 실패해 기본 키로 돌림 등)
+    if (SetWin.keep) {     ; 0.16.0 [적용]: 창은 그대로 - 지금 값을 '연 때'로 삼음 (그 뒤 [취소]는 적용한 값까지 되돌리지 않음 - 쓰기 실패 길과 같은 두 줄)
+        SetWin.hud0 := SettingsHudNow()
+        SetWin.open := SettingsSig(SettingsStateNow())
+    } else
+        SettingsClose(false)
     if (TipBg.shown != "")   ; 점검 txt-7: 떠 있는 콜대기·재확인 안내를 바뀐 키 이름으로 다시 (TipBgShow가 보일 때 바꿔 끼움)
         TipBgShow()
-    HudTip((kn != "") ? "⚠️ 설정 저장" kn : "✅ 설정 저장 - 바로 반영", (kn != "") ? 4000 : 1500)
+    if (SetWin.keep)
+        SettingsNote((kn != "") ? "⚠️ 설정 적용" kn : "✅ 설정 적용 - 바로 반영", (kn != "") ? 4000 : 2000, true)
+    else
+        HudTip((kn != "") ? "⚠️ 설정 저장" kn : "✅ 설정 저장 - 바로 반영", (kn != "") ? 4000 : 1500)
+}
+; [적용] 0.16.0 (사용자 2026-11-13 '설정창에 적용 만들어줘') - [저장]과 같은 길(막는 조건·검사·쓰기·바로 반영·로그)에서 끝에 창만 닫지 않음
+SettingsApply(*) {
+    SetWin.keep := true
+    try SettingsSave()
+    finally SetWin.keep := false
 }
 
 SettingsJoin(arr) {
@@ -16617,12 +16670,13 @@ ProcessStep3_Salesforce(mode := "") {
         ; [7단계] 2번 영역 '제품명(중)' 콘솔 트리(50024) - 새 목록 확인 뒤 고름
         ;  - 서버 검색 결과 대기는 최대 5초 x 대기배율 (갱신되는 즉시 진행 / 목록이 그대로면: 검색 전 선택이 있었으면 선택이 풀린 채 0.5초 x 대기배율 그대로면 인정 (0.13.4),
         ;    없었으면 검색어가 든 행이 절반 이상일 때 2.5초에 인정 - w139 두기, WaitDrawerTreeItem)
+        ;    · 0.17.0 (사용자 선택 2026-11-13 '검색 대기 줄이기'): 두 경우 모두 그 사이 목록이 다시 그려진 것(행 요소 사라짐)을 보면 바로 인정 (WaitDrawerTreeItem redrawFn)
         ;  - 직전 F2가 '다른 검색어'였으면 그때의 결과 목록은 이번 결과로 채택하지 않음 (midStale - 메모리만, 결정 c61)
         ;  - v7 결정 c113: 갱신이 안 보이면 검색 1회 다시 하던 길을 뺌 -> 바로 멈춤 / c116: 못 고른 이유 진단 로그 뺌 (그 순간 목록은 오류 파일에)
         ; ---------------------------------------------------------
         F2Step("제품(중) 선택")
         midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
-        midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt)
+        midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, TreeElGone)
         if RecModalBlocks("제품(중) 선택")   ; 목록 대기 스캔에서 추천 창이 보임 (목록을 못 찾은 경우도 추천 창 안내 우선)
             return
         if (!midItem) {
@@ -16706,6 +16760,7 @@ ProcessStep3_Salesforce(mode := "") {
         ; ---------------------------------------------------------
         ; [7단계] 3번 영역 '제품명(소)' - 제품(중)을 누른 뒤 목록이 바뀌거나, 그대로여도 선택이 모두 풀리면(새로 그려짐) 그 목록에서 고름
         ;  - 둘 다 아니면 4초(x 대기배율) 뒤 멈춤 (이전 제품의 목록일 수 있어 고르지 않음)
+        ;  - 0.17.0: 선택이 풀린 뒤 0.5초를 다 기다리지 않고 다시 그려진 것을 보면 바로 (제품(중)과 같음 - WaitDrawerTreeItem redrawFn)
         ; ---------------------------------------------------------
         F2Step("제품(소) 선택")
         ;  - 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): 제품(중)이 검색 전에 이미 같은 행으로 선택돼 있었으면(F2SubSameOk) 제품(소) 목록이 그대로여도 인정
@@ -16720,7 +16775,7 @@ ProcessStep3_Salesforce(mode := "") {
             Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
         } else if (subSameOk)
             subGone := () => TreeElGone(subRowBefore)
-        subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone)
+        subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, TreeElGone)
         if RecModalBlocks("제품(소) 선택")
             return
         if (!subItem) {

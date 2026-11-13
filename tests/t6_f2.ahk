@@ -295,8 +295,8 @@ class FakeScan {
         this.recModalSeen := false
         return r
     }
-    static WaitDrawerTreeItem(h, col, idx, x, y, ms, prevSig := "", kw := "", stale := "", selBefore := 0, sameOk := false) {   ; (0.2.1 sameOk)
-        this.waitArgs.Push({ col: col, idx: idx, ms: ms, prevSig: prevSig, kw: kw, stale: stale, selBefore: selBefore, sameOk: sameOk })
+    static WaitDrawerTreeItem(h, col, idx, x, y, ms, prevSig := "", kw := "", stale := "", selBefore := 0, sameOk := false, redrawFn := 0) {   ; (0.2.1 sameOk / 0.17.0 redrawFn)
+        this.waitArgs.Push({ col: col, idx: idx, ms: ms, prevSig: prevSig, kw: kw, stale: stale, selBefore: selBefore, sameOk: sameOk, redrawFn: redrawFn })
         it := this.waitItemQ.Length ? this.waitItemQ.RemoveAt(1) : 0
         if IsObject(it)
             it.listSig := "1:|" it.name   ; 실제 함수처럼 그 시점 목록 서명을 붙임
@@ -595,6 +595,7 @@ Ck("D5-1b 순서: AI 추천 -> 서랍 -> 탭 -> Search -> 행 -> 저장", CountT
 Ck("F2-1 2부 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 4번)", FakeScan.tabClickScans.Has("symp") && FakeScan.tabClickScans["symp"] == 4
     , FakeScan.tabClickScans.Has("symp") ? FakeScan.tabClickScans["symp"] : "탭 안 누름")
 Ck("D5-1c 증상 직전 목록 거부 없음 (staleSig 빈 값)·대기 한도 x 대기배율", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].stale == "" && FakeScan.waitArgs[1].ms == WaitMs(5000) && FakeScan.waitArgs[1].prevSig == "1:|old")
+Ck("D5-1d 0.17.0 증상 대기에는 redrawFn을 넘기지 않음 (제품만 - 지금 규칙 그대로)", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].redrawFn == 0)
 ; 0.15.0 [저장] 구간 끔 -> 증상까지 고르고 [저장]·저장 확인·서랍 접기 없이 완료 (AI 추천은 누름 · 추천 감시 켬 · 같은 계약 AI 기억은 남김 - 저장 확인 전)
 Setup2([[Row("S", 1)], [], [], []])
 OptCurrent := Map("구간_F2_저장", false)
@@ -904,6 +905,9 @@ Ck("(d2) 누른 순서 pencil·combo·Y·contract·util·prod·search·mid·sub"
 Ck("F2-1 1부 서랍 연 뒤 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 2번)", FakeScan.tabClickScans.Has("prod") && FakeScan.tabClickScans["prod"] == 2
     , FakeScan.tabClickScans.Has("prod") ? FakeScan.tabClickScans["prod"] : "탭 안 누름")
 Ck("(d3) 대기 인자: 제품(중) staleSig·선택 수 / 제품(소) 4초", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].selBefore == 1 && FakeScan.waitArgs[1].kw == "정수기" && FakeScan.waitArgs[2].ms == WaitMs(4000) && LastProdSearch.term == "정수기")
+; 0.17.0 (사용자 선택 2026-11-13 '검색 대기 줄이기'): 제품(중)·(소) 대기에 '다시 그려짐'을 보는 함수(TreeElGone - 시험에서는 이 파일의 가짜)를 넘김 / 증상은 넘기지 않음 (D5-1d)
+Ck("(d3b) 0.17.0 제품(중)·(소) 대기에 redrawFn = TreeElGone", FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[1].redrawFn == TreeElGone && FakeScan.waitArgs[2].redrawFn == TreeElGone
+    , (FakeScan.waitArgs.Length == 2) ? Type(FakeScan.waitArgs[1].redrawFn) " / " Type(FakeScan.waitArgs[2].redrawFn) : "대기 " FakeScan.waitArgs.Length)
 Ck("(d4) 클립보드 백업은 팝업 대기 중 남김 (복원 0번)", Restores == 0)
 Ck("(d5) 0.0.2 f-1: 제품(중) 행이 그대로면 제품(소) 기준을 다시 읽지 않음 (다시 그려짐 로그 없음)", !HasLog("제품(소) 기준 목록 다시 읽음") && !HasLog("다시 그려짐"))
 PopupManager.Close()
