@@ -1657,6 +1657,8 @@ FakeScan.treeFn := SS9Tree
 FakeScan.waitItemQ := [Row("정수기", 1, "mid"), Row("S", 0, "sub")]
 ProcessStep3_Salesforce()
 Ck("SS9 검색 전 선택 행 이름이 누른 행과 다름 -> sameOk 거짓", FakeScan.waitArgs.Length == 2 && !IsObject(FakeScan.waitArgs[2].sameOk))
+Ck("SS9b 0.17.0 점검: 다른 제품(중)을 누름 -> 제품(소) 대기에 redrawFn 없음 (지금처럼 0.5초) / 제품(중) 대기는 그대로 TreeElGone"
+    , FakeScan.waitArgs.Length == 2 && FakeScan.waitArgs[2].redrawFn == 0 && FakeScan.waitArgs[1].redrawFn == TreeElGone)
 PopupManager.Close()
 ; 0.2.1 점검 drawer-1: 제품(중) 누르기 직전에 제품(소) 그 행 요소가 이미 사라졌으면 제품(소) 기준을 다시 읽음 -> '사라짐' 신호는 다시 읽은 행으로
 global Col3N := 0

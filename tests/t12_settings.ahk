@@ -398,12 +398,13 @@ Body(head) {
     i := InStr(src, "`n" head)
     return i ? SubStr(src, i, InStr(src, "`n}", , i) - i) : ""
 }
-sv := Body("SettingsSave(*) {"), ls := Body("SettingsLvSelect("), td := Body("SettingsTabDefault(*) {"), mb := Body("SettingsMsg("), cl := Body("SettingsClose("), rt := Body("SettingsRegTick() {"), f3 := Body("F3Run(st, includePaymentChange")
+sv := Body("SettingsSave(ctl := 0, info := 0, keep := false) {"), ls := Body("SettingsLvSelect("), td := Body("SettingsTabDefault(*) {"), mb := Body("SettingsMsg("), cl := Body("SettingsClose("), rt := Body("SettingsRegTick() {"), f3 := Body("F3Run(st, includePaymentChange")
 Check("v60-g2 [저장]: 남은 선입력도 '작업 중' / 팝업이 떠 있으면 '⚠️ 팝업이 떠 있음 - 닫은 뒤 저장' (검사보다 먼저)", (InStr(sv, "KeyQ.starting > 0 || KeyQ.list.Length) {") && InStr(sv, "if (PopupManager.IsOpen) {") && InStr(sv, "HudTip(`"⚠️ 팝업이 떠 있음 - 닫은 뒤 저장`", 1500)") < InStr(sv, "SettingsCheck(st)")) ? 1 : 0, 1)
 Check("  v60-g1 [저장]: 틀린 칸이 고급이면 펼침", (InStr(sv, "if (e.adv && !SetWin.advOn) {") && InStr(sv, "SettingsAdvToggle()")) ? 1 : 0, 1)
 Check("0.16.0 [적용]: [저장]과 같은 길(SettingsSave) · 창은 닫지 않고 지금 값을 '연 때'로 · 안내는 설정 창 안내 줄 · 단추 x568 (Alt+A)"
-    , (InStr(src, "SettingsApply(*) {`n    SetWin.keep := true`n    try SettingsSave()`n    finally SetWin.keep := false")
-    && InStr(sv, "if (SetWin.keep) {") && InStr(sv, "SetWin.open := SettingsSig(SettingsStateNow())`n    } else`n        SettingsClose(false)")
+    , (InStr(src, "SettingsApply(*) => SettingsSave(0, 0, true)") && !InStr(src, "SetWin.keep :=")   ; (0.17.0 점검: 공유 깃발 대신 인자)
+    && InStr(sv, "if (keep) {") && InStr(sv, "SetWin.open := SettingsSig(st)")   ; (0.17.0 점검: [취소]와 같은 칸 글 기준)
+    && InStr(sv, "} else`n        SettingsClose(false)")
     && InStr(sv, "SettingsNote((kn != `"`") ? `"⚠️ 설정 적용`" kn : `"✅ 설정 적용 - 바로 반영`"")
     && InStr(src, "g.Add(`"Button`", `"x568 y520 w96 h30`", `"적용(&A)`").OnEvent(`"Click`", SettingsApply)")) ? 1 : 0, 1)
 Check("v60-g3 표 선택 풀림도 아래 칸 맞춤 (selected를 보지 않음)", (InStr(ls, "if (SetWin.filling || !SetWin.le.Has(sec))") && !InStr(ls, "!selected")) ? 1 : 0, 1)
@@ -687,7 +688,7 @@ Check("S1 오류 칸으로: 옵션 칸 전체 선택 / 표 2번째 줄 골라 �
     , "o_추천대기초 o_추천대기초:SEL p3 p3:SEL h_title h_title:SEL s_edit | 2|0 | 2|둘 | 2|내용글")
 SetWin.gui := "", SetWin.le := Map(), SetWin.c := Map(), SetWin.hist := [], SetWin.send := ""
 ; 실행 파일 글 확인 (창을 띄우지 않음 - 그리기 함수)
-bd := Body("SettingsBuild(g, st, tab) {"), sv := Body("SettingsSave(*) {"), rg := Body("SettingsRegText(hwnd) {")
+bd := Body("SettingsBuild(g, st, tab) {"), sv := Body("SettingsSave(ctl := 0, info := 0, keep := false) {"), rg :=Body("SettingsRegText(hwnd) {")
 Check("S7 일부 [저장] 단추 'Alt+S' (&S) / S10 안내 글 색 이름 / S1 빨간 줄 칸·[저장] 뒤 오류 칸으로 / S8 ✓·✗"
     , (InStr(bd, "`"저장(&S)`"") && InStr(bd, "g.SetFont(`"s9 c`" UiCol.SetHint)") && InStr(bd, "c[`"err`"] := g.Add(`"Text`", `"x186 y527 w374 h20 +0x408C`", `"`")")
     && InStr(sv, "SettingsGoErr(errs[1])") > InStr(sv, "SettingsMsg(msg, `"Icon!`")") && InStr(rg, "`"✓ 등록됨 - `"") && InStr(rg, "`"✗ 미등록 - [다시 등록]을 눌러 주세요`"")) ? 1 : 0, 1)

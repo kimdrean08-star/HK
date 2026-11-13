@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.17.0"
+global ScriptVersion        := "0.17.1"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -7845,7 +7845,6 @@ static hud0    := ""
 static reg     := ""
 static errText := ""
 static lineCol := ""
-static keep    := false
 }
 SettingsFromMenu() => SettingsOpen("물결 메뉴", 1)
 SettingsOpen(from := "", tab := 1) {
@@ -8887,7 +8886,7 @@ try r := MsgBox(msg, "HK 설정", opt ((SetWin.gui != "") ? " Owner" SetWin.gui.
 finally IsConfirming := was
 return IsSet(r) ? r : ""
 }
-SettingsSave(*) {
+SettingsSave(ctl := 0, info := 0, keep := false) {
 global IsMacroRunning, IsConfirming, SettingsGen, Configs, HudAlpha, HudFontNow, HudWidthPct
 if (SetWin.gui == "")
 return
@@ -8944,7 +8943,7 @@ mine := ""
 for op in ops
 if ((op.HasOwnProp("pairs") || (op.HasOwnProp("key") && op.val != "")) && !InStr("·" mine "·", "·" op.what "·"))
 mine .= (mine != "" ? "·" : "") op.what
-try Log("SET  설정 " (SetWin.keep ? "적용" : "저장") " (고친 값: " ((mine != "") ? mine : "없음 - 모두 기본값") ")" (bad.Length ? " - 쓰기 실패: " SettingsJoin(bad) : ""))
+try Log("SET  설정 " (keep ? "적용" : "저장") " (고친 값: " ((mine != "") ? mine : "없음 - 모두 기본값") ")" (bad.Length ? " - 쓰기 실패: " SettingsJoin(bad) : ""))
 if (bad.Length) {
 SetWin.hud0 := SettingsHudNow()
 SetWin.open := SettingsSig(SettingsStateNow())
@@ -8952,23 +8951,19 @@ SettingsMsg("HK_config.ini에 저장하지 못한 것이 있습니다: " Setting
 return
 }
 kn := KeysNoteTake()
-if (SetWin.keep) {
+if (keep) {
 SetWin.hud0 := SettingsHudNow()
-SetWin.open := SettingsSig(SettingsStateNow())
+SetWin.open := SettingsSig(st)
 } else
 SettingsClose(false)
 if (TipBg.shown != "")
 TipBgShow()
-if (SetWin.keep)
+if (keep)
 SettingsNote((kn != "") ? "⚠️ 설정 적용" kn : "✅ 설정 적용 - 바로 반영", (kn != "") ? 4000 : 2000, true)
 else
 HudTip((kn != "") ? "⚠️ 설정 저장" kn : "✅ 설정 저장 - 바로 반영", (kn != "") ? 4000 : 1500)
 }
-SettingsApply(*) {
-SetWin.keep := true
-try SettingsSave()
-finally SetWin.keep := false
-}
+SettingsApply(*) => SettingsSave(0, 0, true)
 SettingsJoin(arr) {
 s := ""
 for x in arr
@@ -10574,6 +10569,14 @@ if (keyword == "" || kwHit * 2 < midBefore.Length)
 return false
 return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : false
 }
+F2MidReclick(midBefore, midName, midIdx) {
+selN := 0, selName := "", selIdx := 0
+if IsObject(midBefore)
+for i, it in midBefore
+if (it.HasOwnProp("selected") && it.selected == 1)
+selN++, selName := it.name, selIdx := i
+return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : false
+}
 ProcessStep3_Salesforce(mode := "") {
 global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
 global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
@@ -11113,7 +11116,7 @@ subGone := () => false
 Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
 } else if (subSameOk)
 subGone := () => TreeElGone(subRowBefore)
-subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, TreeElGone)
+subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex) ? TreeElGone : 0)
 if RecModalBlocks("제품(소) 선택")
 return
 if (!subItem) {

@@ -178,13 +178,15 @@ OnError(HandleGlobalError)
 ;    · F1·F2·F3 구간 켜기·끄기 - 구간 표 StageSpecs 하나로 설정 창 9번 '구간' 탭 칸과 실행 판정(StageOn)을 함께 / 앞 구간을 끄면 뒤 구간도 함께 꺼짐 (회색)
 ;      / 동작 탭 'CSMS 조회' 칸은 이 탭으로 (ini 키 'CSMS조회' 그대로) / 건너뛰면 실행 로그 한 줄 'F1   구간 꺼짐 - … 건너뜀' (툴팁은 지금과 같음)
 ;    · CSMS 화면 Shift+F1: 계약 목록에서 클릭한(하이라이트) 계약의 주소·계약종료일·계약번호 (사용자 "내가 체크해 놓은 줄" - 없으면 지금 규칙, ScanCsmsResult anyRow)
-;  - 0.16.0 (사용자 2026-11-13 '설정창에 적용 만들어줘'): 설정 창 [적용](Alt+A) - [저장]과 같은 검사·쓰기·바로 반영, 창은 닫지 않음 (SettingsApply -> SettingsSave의 SetWin.keep 갈래)
+;  - 0.16.0 (사용자 2026-11-13 '설정창에 적용 만들어줘'): 설정 창 [적용](Alt+A) - [저장]과 같은 검사·쓰기·바로 반영, 창은 닫지 않음 (SettingsApply -> SettingsSave keep 인자 - 0.17.0 점검 전에는 공유 깃발 SetWin.keep)
 ;  - 0.17.0 (사용자 2026-11-13 '검색 대기 줄이기'): F2 제품(중)·(소) 목록이 검색·누르기 전과 같을 때 정해 둔 시간(0.5초·2.5초)을 다 기다리지 않고
 ;    목록이 다시 그려진 것(지켜보던 행 요소가 사라짐)을 보면 바로 인정 - 못 보면 지금 규칙 그대로 (WaitDrawerTreeItem redrawFn)
+;  - 0.17.1 (0.16.0·0.17.0 점검 반영 - 개발 결정): 제품(소) '다시 그려짐' 바로 인정은 검색 전 선택된 제품(중)을 그대로 다시 누른 때만 (F2MidReclick)
+;    / [적용] 뒤 바꾼 것 없이 [취소]해도 묻던 것 고침 (연 때 = 칸 글 기준) / [적용] 공유 깃발 SetWin.keep을 SettingsSave 인자로
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.17.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.17.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -12159,7 +12161,6 @@ class SetWin {
     static reg     := ""      ; [다시 등록] 기다림 { kind, tick }
     static errText := ""      ; 0.6.0 S1 아래 안내 줄의 '저장 안 함 n건' 빨간 글 (다시 [저장]할 때까지 - 짧은 안내(SettingsNote)가 끝나면 이 글로 돌아감)
     static lineCol := ""      ; 아래 안내 줄 지금 글색 (바뀔 때만 SetFont)
-    static keep    := false   ; 0.16.0 [적용] 중 (SettingsSave가 끝에서 창을 닫지 않음 - SettingsApply)
 }
 
 SettingsFromMenu() => SettingsOpen("물결 메뉴", 1)   ; 물결 메뉴 [F9] (TildeMenuRows가 SetTimer 30ms 한 번으로 부름 - 메뉴가 닫히고 고른 작업 표시가 풀린 뒤)
@@ -12517,7 +12518,7 @@ SettingsBuild(g, st, tab) {
 
     ; ---------- 아래 줄 ----------
     ;  - 0.6.0 디자인 A: 단추 h30 · [저장] 굵게 · [저장]·[취소] w96 사이 8 / [이 탭 기본값으로] w170
-    ;  - 안내 줄 c["err"] (x186~664 - 단추와 겹치지 않음): S1 '⚠ 저장 안 함 n건: …' 빨간 글(다시 [저장]할 때까지) + 0.6.0 상태 줄 설정 창 안내(회색, 몇 초 - SettingsNote)
+    ;  - 안내 줄 c["err"] (x186~560 - 단추와 겹치지 않음 / 0.16.0 [적용] 자리 전에는 x186~664): S1 '⚠ 저장 안 함 n건: …' 빨간 글(다시 [저장]할 때까지) + 0.6.0 상태 줄 설정 창 안내(회색, 몇 초 - SettingsNote)
     tb.UseTab()
     c["def"] := g.Add("Button", "x8 y520 w170 h30", "이 탭 기본값으로")
     c["def"].OnEvent("Click", SettingsTabDefault)
@@ -13410,7 +13411,9 @@ SettingsMsg(msg, opt := "") {
 }
 
 ; [저장] 검사 -> 저장 계획 -> 쓰고 확인 -> 바로 적용 -> 닫기 (위 머리 주석)
-SettingsSave(*) {
+;  - keep: 0.16.0 [적용] (SettingsApply) - 참이면 끝에서 창을 닫지 않음 / [저장] 단추는 (단추, 정보) 두 인자로 불러 거짓
+;    (0.17.0 점검: 예전 공유 깃발 SetWin.keep은 [적용]을 빨리 두 번 누르면 안쪽이 깃발을 내려 바깥 [적용]이 창을 닫을 수 있었음 -> 인자로)
+SettingsSave(ctl := 0, info := 0, keep := false) {
     global IsMacroRunning, IsConfirming, SettingsGen, Configs, HudAlpha, HudFontNow, HudWidthPct
     if (SetWin.gui == "")
         return
@@ -13468,7 +13471,7 @@ SettingsSave(*) {
     for op in ops
         if ((op.HasOwnProp("pairs") || (op.HasOwnProp("key") && op.val != "")) && !InStr("·" mine "·", "·" op.what "·"))
             mine .= (mine != "" ? "·" : "") op.what
-    try Log("SET  설정 " (SetWin.keep ? "적용" : "저장") " (고친 값: " ((mine != "") ? mine : "없음 - 모두 기본값") ")" (bad.Length ? " - 쓰기 실패: " SettingsJoin(bad) : ""))   ; (0.16.0: [적용]이면 '설정 적용' - 창 그대로)
+    try Log("SET  설정 " (keep ? "적용" : "저장") " (고친 값: " ((mine != "") ? mine : "없음 - 모두 기본값") ")" (bad.Length ? " - 쓰기 실패: " SettingsJoin(bad) : ""))   ; (0.16.0: [적용]이면 '설정 적용' - 창 그대로)
     if (bad.Length) {
         SetWin.hud0 := SettingsHudNow()   ; [취소]가 파일에 들어간 모양으로 되돌리게
         SetWin.open := SettingsSig(SettingsStateNow())
@@ -13476,24 +13479,20 @@ SettingsSave(*) {
         return
     }
     kn := KeysNoteTake()   ; 0.10.0 점검 set-3: 단축키 등록 실패 안내 (바꾼 표가 실패해 기본 키로 돌림 등)
-    if (SetWin.keep) {     ; 0.16.0 [적용]: 창은 그대로 - 지금 값을 '연 때'로 삼음 (그 뒤 [취소]는 적용한 값까지 되돌리지 않음 - 쓰기 실패 길과 같은 두 줄)
+    if (keep) {            ; 0.16.0 [적용]: 창은 그대로 - 지금 값을 '연 때'로 삼음 (그 뒤 [취소]는 적용한 값까지 되돌리지 않음)
         SetWin.hud0 := SettingsHudNow()
-        SetWin.open := SettingsSig(SettingsStateNow())
+        SetWin.open := SettingsSig(st)   ; 0.17.0 점검: 창을 열 때·[취소]와 같은 칸 글 기준 (예전 SettingsStateNow는 소수를 '1.50' -> '1.5'로 맞춰, 바꾼 것 없이 [취소]해도 물었음 / 쓰기가 성공해 파일 = 칸 글)
     } else
         SettingsClose(false)
     if (TipBg.shown != "")   ; 점검 txt-7: 떠 있는 콜대기·재확인 안내를 바뀐 키 이름으로 다시 (TipBgShow가 보일 때 바꿔 끼움)
         TipBgShow()
-    if (SetWin.keep)
+    if (keep)
         SettingsNote((kn != "") ? "⚠️ 설정 적용" kn : "✅ 설정 적용 - 바로 반영", (kn != "") ? 4000 : 2000, true)
     else
         HudTip((kn != "") ? "⚠️ 설정 저장" kn : "✅ 설정 저장 - 바로 반영", (kn != "") ? 4000 : 1500)
 }
 ; [적용] 0.16.0 (사용자 2026-11-13 '설정창에 적용 만들어줘') - [저장]과 같은 길(막는 조건·검사·쓰기·바로 반영·로그)에서 끝에 창만 닫지 않음
-SettingsApply(*) {
-    SetWin.keep := true
-    try SettingsSave()
-    finally SetWin.keep := false
-}
+SettingsApply(*) => SettingsSave(0, 0, true)
 
 SettingsJoin(arr) {
     s := ""
@@ -15941,6 +15940,19 @@ F2SubSameOk(midBefore, midName, midIdx, keyword, midSt, subSelCnt, subLen, subId
     return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : false
 }
 
+; [검색 전 선택된 제품(중)을 그대로 다시 누름] 0.17.0 점검 (실제 영향 1) - 화면 없이 시험 (t6)
+;  - 검색 전 제품(중) 목록(midBefore - 모든 행 선택 상태)에서 선택된 행이 정확히 1개이고, 그 번호 == 이번에 누른 번호(midIdx)·이름 == 이번에 누른 행 이름(midName)
+;  - 참일 때만 제품(소) 대기에 '다시 그려짐 바로 인정'(WaitDrawerTreeItem redrawFn)을 켬 (제품(소) 목록 내용이 앞과 같아야 하는 때)
+;  - F2SubSameOk의 제품(중) 조건과 같은 꼴 (그쪽은 검색어 결과·제품(소) 조건까지 봄 - 선택 0인 제품(소)만)
+F2MidReclick(midBefore, midName, midIdx) {
+    selN := 0, selName := "", selIdx := 0
+    if IsObject(midBefore)
+        for i, it in midBefore
+            if (it.HasOwnProp("selected") && it.selected == 1)
+                selN++, selName := it.name, selIdx := i
+    return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : false
+}
+
 ; (0.2.1 사용자 2026-11-06: 구독계약번호 칸에는 첫 번호 하나만 넣어 0.2.0의 여러 번호 입력 확인 F2ContractTypedOk를 뺌 - 입력 확인은 예전처럼 숫자 비교, F2 1부 '계약번호 입력' 자리)
 
 ; ==========================================================
@@ -16761,6 +16773,8 @@ ProcessStep3_Salesforce(mode := "") {
         ; [7단계] 3번 영역 '제품명(소)' - 제품(중)을 누른 뒤 목록이 바뀌거나, 그대로여도 선택이 모두 풀리면(새로 그려짐) 그 목록에서 고름
         ;  - 둘 다 아니면 4초(x 대기배율) 뒤 멈춤 (이전 제품의 목록일 수 있어 고르지 않음)
         ;  - 0.17.0: 선택이 풀린 뒤 0.5초를 다 기다리지 않고 다시 그려진 것을 보면 바로 (제품(중)과 같음 - WaitDrawerTreeItem redrawFn)
+        ;    · 0.17.0 점검(실제 영향 1): 검색 전 선택돼 있던 제품(중)을 그대로 다시 누른 때만 (F2MidReclick - 같은 제품(중)이면 제품(소) 목록 내용도 같음)
+        ;      다른 제품(중)을 누르면 제품(소) 목록이 바뀌어야 해 빨라질 것이 없고, 제품(소)는 검색어 확인이 없어 옛 목록을 일찍 받을 틈만 생김 -> 지금처럼 0.5초
         ; ---------------------------------------------------------
         F2Step("제품(소) 선택")
         ;  - 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): 제품(중)이 검색 전에 이미 같은 행으로 선택돼 있었으면(F2SubSameOk) 제품(소) 목록이 그대로여도 인정
@@ -16775,7 +16789,7 @@ ProcessStep3_Salesforce(mode := "") {
             Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
         } else if (subSameOk)
             subGone := () => TreeElGone(subRowBefore)
-        subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, TreeElGone)
+        subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex) ? TreeElGone : 0)
         if RecModalBlocks("제품(소) 선택")
             return
         if (!subItem) {
