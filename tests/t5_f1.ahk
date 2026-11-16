@@ -15,6 +15,7 @@ ErrOut(e, mode) {
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", StopRecorded := false, BgStopNote := ""
 global WaitScale := 0.1   ; 시험을 빠르게 (한도 x 0.1 - 최소 횟수는 그대로)
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentContractNo := "", CurrentProductGroup := ""
+global CurrentProductGroups := ""   ; 0.19.0
 global LastRecordedPhone := "", CallWaitBasePhone := "", AiClickContract := "", CsmsLookupOn := true, StaleRecheckSec := 10
 global IsWaitingCall := false, CallDeferNoticed := false, CallDeferPending := false
 global CallWaitEscTick := 0, CallWaitSoftMissing := false, CallWaitSawWait := false, CallWaitAfterCnt := 0

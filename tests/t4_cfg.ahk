@@ -17,6 +17,7 @@ KeysApply(bind) => KeysSet(bind)   ; 0.10.0 가짜 단축키 등록 (진짜는 H
 global LogLines := [], TipLines := [], StopCalls := [], Warned := []
 global HudIniFile := A_ScriptDir "\생성\t4_hud.ini", OldHudIniFile := A_ScriptDir "\생성\t4_old_hud.ini", SettingsGen := 1   ; 0.6.0 (HK_config.ini 자리 - 시험 파일)
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentContractNo := "", CurrentProductGroup := ""
+global CurrentProductGroups := ""   ; 0.19.0 F3 납부방법 줄 제품군 (Shift+F2 여러 제품군)
 global LastRecordedPhone := "", DummyContractNo := "12345678", TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 0   ; (0.9.0 CSMS 창)
 global RegShowN := 0
 SettingsRegShow() {   ; 0.9.0: 자동 등록이 부르는 설정 창 글 갱신 (가짜 - 부른 수만)
@@ -436,6 +437,15 @@ Check("없는 창 번호 -> 0", TargetChromeHwnd, 0)
 Check("비상 표시 0으로 돌림", IniRead(HudIniFile, "Session", "EmergencyStopped", "?"), "0")
 Check("두 번째 Load -> false", LoadSessionState(), 0)
 Check("SavedBrowserHwnd 글자 -> 0", SavedBrowserHwnd("abc"), 0)
+; 0.19.0 (사용자 2026-11-16): F3 납부방법 줄 제품군 여럿(Shift+F2)도 저장·되살림 / 예전 상태 파일(항목 없음)은 빈 값
+CurrentProductGroups := "정수기, 비데"
+SaveSessionState()
+CurrentProductGroups := "?"
+LoadSessionState()
+Check("0.19.0 F3 제품군 여럿 저장·되살림 (ProductGroups)", IniRead(HudIniFile, "Session", "ProductGroups", "(없음)") "|" CurrentProductGroups, "정수기, 비데|정수기, 비데")
+IniDelete(HudIniFile, "Session", "ProductGroups")
+LoadSessionState()
+Check("  예전 상태 파일(항목 없음) -> 빈 값", CurrentProductGroups, "")
 ; 0.9.0 (사용자 2026-11-10): CSMS 창 번호도 상태 파일에 (CsmsChromeHwnd) - 없는 창·예전 파일(항목 없음)은 0
 try FileDelete(HudIniFile)
 TargetChromeHwnd := 0, SoftphoneChromeHwnd := 0, CsmsChromeHwnd := 999999
@@ -1027,7 +1037,7 @@ TipLines := [], Absorbed := []
 if IsObject(f8)
     f8.action.Call()
 Check("[F8] 변수삭제 -> HUD 세 줄 모두 '-' (CSMS 줄 '- | -')", HudText(), "인입  - | - | -`nCSMS  - | -`n주소  -`n")
-Check("  전역 모두 빈 값 (새 값·계약자 전화번호·0.10.0 계약종료일 포함)", CurrentCustomerName CurrentPhoneNumber CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentContractNo CurrentProductGroup CurrentCsmsAddr CurrentBirthDate CurrentCsmsPhone CurrentContractEnd, "")
+Check("  전역 모두 빈 값 (새 값·계약자 전화번호·0.10.0 계약종료일 포함)", CurrentCustomerName CurrentPhoneNumber CurrentArsType CurrentCsmsName CurrentCsmsKind CurrentContractNo CurrentProductGroup CurrentProductGroups CurrentCsmsAddr CurrentBirthDate CurrentCsmsPhone CurrentContractEnd, "")
 Check("  저장 파일의 계약자 전화번호·계약종료일도 빈 값", IniRead(HudIniFile, "Session", "CsmsPhone", "(없음)") "|" IniRead(HudIniFile, "Session", "CsmsEnd", "(없음)"), "|")
 Check("  LastRecordedPhone은 남김", LastRecordedPhone, "01012345678")
 Check("  안내·키 떼기 기다림 (예전 변수삭제와 같음)", (TipLines.Length ? TipLines[1] : "") "|" (Absorbed.Length ? Absorbed[1] : ""), "✅ [변수] 모두 삭제|변수삭제")   ; (0.6.0 UI/UX 기호 정리: 🧹 -> ✅)
@@ -1542,6 +1552,12 @@ PayLineText := "{제품군} 결제 변경 - 상담사 {상담사}", CurrentProdu
 p4 := Preview()
 Check("포함 문구: 제품군 있음 / 없음 (빠짐) / 7자 자름·'&&'", p1 " / " p2 " / " p3, "포함 문구: 정수기 납부방법 변경 완료 하였습니다. / 포함 문구: 납부방법 변경 완료 하였습니다. / 포함 문구: R&&D가나다… 납부방법 변경 완료 하였습니다.")
 Check("  고친 납부 줄의 {상담사}도 이름으로 (실제 본문과 같게)", p4, "포함 문구: 정수기 결제 변경 - 상담사 김드린")
+; 0.19.0: Shift+F2 제품군 여럿이 있으면 그것 (SendProdText - 미리 보기는 지금처럼 7자까지)
+PayLineText := "{제품군} 납부방법 변경 완료 하였습니다.", CurrentProductGroup := "정수기", CurrentProductGroups := "정수기, 비데"
+p5 := Preview(), s5 := SendProdText()
+CurrentProductGroups := "  "
+Check("0.19.0 F3 제품군 여럿 -> 미리 보기·SendProdText / 빈칸뿐이면 제품군 하나", p5 " / " s5 " / " SendProdText(), "포함 문구: 정수기, 비데 납부방법 변경 완료 하였습니다. / 정수기, 비데 / 정수기")   ; (7자 - 안 잘림)
+CurrentProductGroups := ""
 PayLineText := "{제품군} 납부방법 변경 완료 하였습니다.", AgentName := "", CurrentProductGroup := ""
 try FileDelete(HudIniFile)
 

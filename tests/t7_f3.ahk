@@ -14,6 +14,7 @@ OnErr(e, mode) {
 #Include 생성\t7_blocks.ahk
 
 global IsMacroRunning := true, SendTitleText := "", SendContentText := "고객님 안녕하세요`n본문", CurrentProductGroup := ""
+global CurrentProductGroups := ""   ; 0.19.0
 global AgentName := "김드린", PayLineText := "{제품군} 납부방법 변경 완료 하였습니다."   ; 0.6.0 [옵션] 상담사·납부방법줄
 global Step4ClipBakText := "", Step4ClipBakAll := "", BgStopNote := "", F3ResultTarget := "기타_기타", WaitScale := 0.02, MacroStep := ""
 global FakeClipboard := "원래"   ; (0.6.0 전반 점검 A1: F3가 Configs.Send.Load()를 더 부르지 않아 그 흉내를 뺌)
@@ -754,7 +755,7 @@ TestSend() {
 }
 
 TestE2E() {
-    global G, F3ResultTarget, AgentName, SendContentText, SendTitleText, CurrentProductGroup, PayLineText, OptCurrent
+    global G, F3ResultTarget, AgentName, SendContentText, SendTitleText, CurrentProductGroup, CurrentProductGroups, PayLineText, OptCurrent
     T := E("title", 100, 500, 400, 30), B := E("body", 100, 560, 400, 90)
     Both() => SM({ titleEdit: T, bodyEdit: B })
     OkScan() => SM({ titleEdit: TT(SendTitleText), bodyEdit: BB(true), sendBtn: Btn(1), sendBtnCount: 1 })
@@ -818,6 +819,9 @@ TestE2E() {
     Check("E8b 이름 빈칸이어도 {상담사}가 없으면 멈추지 않음 (제목·본문·납부 줄 모두 없음)", !SendAgentMissing(true))
     ResetMock(), SendContentText := "LG전자 고객센터 {상담사}입니다.`n`n본문 둘째", CurrentProductGroup := "정수기"
     Check("E8c 이름이 있으면 본문 {상담사} -> 이름 / 납부 줄 {제품군} -> 제품군 (첫 줄 뒤)", BuildSendContentText(true) == "LG전자 고객센터 김드린입니다.`n`n정수기 납부방법 변경 완료 하였습니다.`n`n본문 둘째")
+    CurrentProductGroups := "정수기, 비데"   ; 0.19.0 Shift+F2 제품군 여럿 -> 납부 줄에 모두 (검색용 CurrentProductGroup은 그대로)
+    Check("E8c2 0.19.0 Shift+F2 제품군 여럿 -> 납부 줄 '정수기, 비데'", BuildSendContentText(true) == "LG전자 고객센터 김드린입니다.`n`n정수기, 비데 납부방법 변경 완료 하였습니다.`n`n본문 둘째")
+    CurrentProductGroups := ""
     CurrentProductGroup := "", PayLineText := "{제품군} 결제 수단 변경 완료"
     Check("E8d 제품군 빈칸 -> 납부 줄에서 {제품군}과 붙은 빈칸이 빠짐 / 고친 납부 줄 문구", SendPayLine("") "|" SendPayLine(" 냉장고 "), "결제 수단 변경 완료|냉장고 결제 수단 변경 완료")
     SendTitleText := "{상담사} 제목"

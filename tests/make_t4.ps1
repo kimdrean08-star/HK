@@ -20,7 +20,7 @@ $names = 'WaitUntil', 'WaitMs', 'OptGet', 'class:ConfigFile', 'IniTextEncode', '
          'HudCellHit', 'HudCopyPlan', 'HudDragMoved', 'HudPressAccept', 'HudLParamXY', 'HudDragStartPos', 'HudTip', 'HudTipHide', 'HudStatusOn', 'HudStatusShow', 'HudStatusRest', 'HudStatusRefresh', 'HudStatusRemember', 'HudStatusIsResult', 'HudStatusParts', 'HudStatusSymColor', 'HudDimColor', 'HudStatusFlow', 'HudFitEll', 'HudWrapN', 'HudStatusBroken', 'HudStatusFallback', 'KeyQueueDup', 'KeyPressTick', 'class:HudStat', 'TipBgShow', 'TipShowNow', 'class:TipBg',   # 0.6.0 상태 줄 (그리기 HudStatusDraw는 가짜 status_fake.ahk) / 0.1.0 HUD 칸 복사 (0.3.0 HudFlow·HudCellRects는 시험 본문의 가짜 글 너비 FakeW10으로 / 누름·뗌 메시지 함수는 아래 t4m(가짜 창·마우스) - HudClickCell은 아래 t4p)
          'HudSavedAlphaValue', 'HudAlphaPick', 'HudLoadLook', 'HudMonitorWorkArea', 'ActiveWorkWin', 'class:SetWin',   # 0.1.0 HUD 모양 값 (0.6.0: 작은 HUD 설정 창을 뺌 - 통합 설정 창 시험은 t12 / SetWin은 HudEdgeCan이 봄)
          'HudSavedNum', 'HudSnapPct', 'HudGrowInside', 'HudMaxPct', 'HudPressEdge', 'HudEdgeZone', 'HudEdgeAt', 'HudEdgeCan', 'HudEdgePct', 'HudEdgeLeftX', 'HudEdgeLeftAvail', 'HudEdgeDone', 'HudScreenMaxPct', 'HudApplySize', 'HudApplyClickThrough',   #  (가짜 창 객체로 - t4 10-2절)
-         'ShowSendOptionMenu', 'SendPayLine'    # 0.6.0 점검 v60-l7: F3 팝업 '포함 문구' 줄 (0.8.0: 판 확인 HKLibFixFile은 뺌 - 한 파일)
+         'ShowSendOptionMenu', 'SendPayLine', 'SendProdText'    # (0.19.0 SendProdText) 0.6.0 점검 v60-l7: F3 팝업 '포함 문구' 줄 (0.8.0: 판 확인 HKLibFixFile은 뺌 - 한 파일)
 $names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (Tip·멈춤 도우미·옵션이 KeyText 등을 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }

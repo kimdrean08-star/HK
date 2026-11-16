@@ -189,10 +189,13 @@ OnError(HandleGlobalError)
 ;    · F1 CSMS 결과 기다림 확인 간격 0.5초 -> 0.15초 (0.12.0 전과 같게 - CsmsWaitResult)
 ;  - 0.18.1 (사용자 2026-11-16 '주소를 추출하지 못하고 있어 - 따로 오류는 안 떠'): F1 같은 고객 다시 조회(preHit)는 계약 목록이 다 그려진 뒤에만 결과로 받음
 ;    (0.18.0 0.15초 간격이 '조회' 뒤 계약 목록이 비었다 다시 그려지는 틈을 읽어 주소·종료일·계약번호가 빈 채 받음 - CsmsWaitResult)
+;  - 0.19.0 (사용자 2026-11-16 'Shift+F2로 여러 제품군을 추출했을 때는 F3에도 여러 제품군 - 검색은 처음 제품만'):
+;    Shift+F2가 넣는 계약들의 제품군을 차례대로 모아 F3 납부방법 줄 {제품군}에 쉼표로 넣음 (같은 제품군은 한 번 - CurrentProductGroups)
+;    / 제품 검색·이력셋·물결 메뉴 {제품군}은 지금처럼 첫 계약(하이라이트 계약)의 제품군 (사용자 선택 '첫 제품군 그대로')
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.18.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.19.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -2997,6 +3000,9 @@ global CurrentPhoneNumber   := ""  ; 인입번호
 ;  -> 7.6.0 (사용자 2026-10-27): HUD 첫 줄 '인입유형'으로 다시 둠 (아래 [HUD 새 값])
 global CurrentContractNo    := ""  ; 계약번호
 global CurrentProductGroup  := ""  ; 제품군
+; F3 납부방법 줄 제품군 - 0.19.0 (사용자 2026-11-16): Shift+F2로 읽은 계약들의 제품군 '정수기, 비데' (차례대로, 같은 것 한 번) / 빈 값 = CurrentProductGroup
+;  - CurrentProductGroup(첫 계약 - 제품 검색·이력셋·물결 메뉴)을 바꾸는 곳마다 함께 정함 (Shift+F2 밖에서는 비움 - SendProdText)
+global CurrentProductGroups := ""
 ; 생년월일 - 7.3.0 (사용자 2026-10-27): F1이 CSMS 고객 목록에서 읽은 '생년월일/사업자번호' (사업자번호일 수 있음 - 물결 키 메뉴 '생년월일' 줄이 붙임, 7.5.0까지는 F4 변수 줄)
 ;  - 이름·전화번호처럼 HK_config.ini [Session] (0.6.0 전 hud_config.ini)에 저장·복원 / 새 통화(ForgetPrevContract)·변수삭제(ResetSessionVariables) 때 지움
 ;  - 로그·오류 파일에 남기지 않음
@@ -8763,12 +8769,12 @@ class FlowScan {
 ;  - 0.10.0 (사용자 2026-11-10): HUD CSMS 줄 계약종료일(CurrentContractEnd)도 저장 (CsmsEnd - CSMS 주소와 같은 때)
 SaveSessionState(isEmergencyStopped := false) {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
+    global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
     global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd
     pairs := ""
     for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
              , ["BirthDate", CurrentBirthDate]
-             , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
+             , ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup], ["ProductGroups", CurrentProductGroups]   ; 0.19.0 F3 제품군
              , ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
              , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr], ["CsmsPhone", CurrentCsmsPhone]
              , ["CsmsEnd", CurrentContractEnd]   ; 0.10.0 계약종료일
@@ -8799,7 +8805,7 @@ NoteWriteFail(what) {
 ;  - 결정 c62 두기: 저장된 창 번호는 그 창이 있고 크롬일 때만 되살림 (SavedBrowserHwnd - v6와 같은 확인을 한 함수로)
 LoadSessionState() {
     global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-    global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
+    global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
     global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd
     wasStopped := false
     if !FileExist(HudIniFile)
@@ -8811,6 +8817,7 @@ LoadSessionState() {
         CurrentBirthDate    := IniRead(HudIniFile, "Session", "BirthDate", CurrentBirthDate)     ; 7.3.0 (7.2.0 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
         CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)   ; (7.0.3 정리: 더미 거르기 뺌 - 저장할 때부터 확인된 번호만 씀)
         CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
+        CurrentProductGroups := IniRead(HudIniFile, "Session", "ProductGroups", "")   ; 0.19.0 (0.18.x 이전 상태 파일은 항목 없음 -> 빈 값 = 제품군 하나)
         ; 7.8.0 점검 f11: HUD 새 값 (7.7.x 이전 상태 파일은 항목 없음 -> 그대로 빈 값)
         CurrentArsType      := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
         CurrentArsVerified  := (IniRead(HudIniFile, "Session", "ArsVerified", "0") == "1")
@@ -8848,7 +8855,7 @@ SavedBrowserHwnd(saved) {
 ;  - 7.6.0 (사용자 2026-10-27): HUD에 보이고 붙이는 값을 모두 지움 -> HUD 세 줄이 모두 '-' (새 값 인입유형·CSMS 이름·종류·주소 포함)
 ; ==========================================================
 ResetSessionVariables() {
-    global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
+    global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, CurrentCustomerName
     global CurrentPhoneNumber, Step3Context, PrevHwnd
     global AiClickContract   ; 같은 계약 AI 추천 생략 기억 (개선사항 12번 ② - 변수삭제 때 함께 지움, 메모리만이라 저장할 것 없음 / F2 6단계가 이 전역을 빼면 이 줄도 뺌)
     global CurrentBirthDate  ; 7.3.0 (사용자 2026-10-27): 생년월일도 지움
@@ -8861,6 +8868,7 @@ ResetSessionVariables() {
     HudInPrev           := false
     CurrentContractNo   := ""
     CurrentProductGroup := ""
+    CurrentProductGroups := ""   ; 0.19.0 F3 제품군
     CurrentCustomerName := ""
     CurrentPhoneNumber  := ""
     CurrentBirthDate    := ""
@@ -10087,13 +10095,13 @@ WaitSelectKeysUpAbsorb(name) {
 ;  - [F1]·[F2]는 기존처럼 입력만 (보내기는 직접)
 ; ==========================================================
 ShowSendOptionMenu() {
-    global CurrentProductGroup, AgentName
+    global AgentName
 
-    prod := Trim(CurrentProductGroup)
+    prod := Trim(SendProdText())   ; (0.19.0: Shift+F2면 여러 제품군 '정수기, 비데')
     ; [첫 회색 행 한 줄 유지] 개선사항 2번 검증 의견 1) (2026-10-22 사용자 요청: 추천대로) - 제품군이 길면 잘라 '…'을 붙임
     ;  - PopupManager는 행 높이를 stepY로 고정 -> 글이 두 줄로 접히면 아래 [F1] 행과 겹침
     ;    (글자 칸 340px = 너비 380 - 들여쓰기 20 - 오른쪽 20 / 맑은 고딕 s9 한글 12px: 제품군 없는 문구 약 230px -> 제품군은 7자까지(6자 + '…' 약 315px))
-    ;  - 화면 미리보기만 자름 - 실제 발송 문구는 BuildSendContentText가 CurrentProductGroup 원래 값(자르지 않음)으로 만듦
+    ;  - 화면 미리보기만 자름 - 실제 발송 문구는 BuildSendContentText가 SendProdText 원래 값(자르지 않음 - 0.19.0 Shift+F2면 여러 제품군)으로 만듦
     ;  - [& 표시] 검토 지적 #1 (2026-10-22): 팝업 글 칸(Text)은 '&'를 단축키 밑줄 표시로 먹어 'R&D'가 'RD'로 보임 -> 화면 미리보기만 '&&'로 바꿈
     ;    (자른 뒤에 바꾸므로 글자 수·폭 계산은 그대로 / 실제 발송 문구는 그대로)
     ;  - 0.6.0 (사용자 2026-11-06 '납부방법 줄 문구를 고칠 수 있게'): 줄 글은 [옵션] 납부방법줄 ({제품군} 자리 - SendPayLine) / 고친 글이 길어도 한 줄로 26자까지
@@ -14326,8 +14334,8 @@ StalePhoneRecheckTick() {
 ;  (F2가 직전 고객 계약번호를 확인 없이 넣지 않도록 / 인입번호는 다음 비교 기준으로 남김 - 호출부가 저장·HUD)
 ;  - 7.3.0 (사용자 2026-10-27): 직전 고객 생년월일(CurrentBirthDate)도 지움 (새 통화 - F1이 CSMS에서 다시 읽음)
 ForgetPrevContract() {
-    global CurrentContractNo, CurrentProductGroup, AiClickContract, CurrentBirthDate
-    CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := "", CurrentBirthDate := ""
+    global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, AiClickContract, CurrentBirthDate
+    CurrentContractNo := "", CurrentProductGroup := "", CurrentProductGroups := "", AiClickContract := "", CurrentBirthDate := ""   ; (0.19.0 F3 제품군도)
 }
 
 ; [앞 고객 CSMS 값 지우기] 7.6.0 (사용자 2026-10-27) - F1 고객정보 추출을 시작할 때 HUD 'CSMS' 줄의 이름·종류(0.0.1: + 계약자 전화번호)와 '주소' 줄을 바로 '-'로
@@ -15828,12 +15836,14 @@ F2CsmsFrontHwnd() {
 ;      (총 건수는 해지·만기 계약도 센 수 - 사용자 확인 2026-11-04 / N을 못 읽으면(-1) 두 비교 모두 건너뜀)
 ;  - 위험 (0.2.0 점검 csms-1 - 사용자 2026-11-04 '막지 않음'): 조회 뒤 사용자가 클릭하지 않았는데 하이라이트가 남아 있으면(RealGrid가 저절로 붙이거나 앞 고객 위치가 남는 경우 - 실측 전)
 ;    F2·Shift+F2가 그 계약을 확인창 없이 넣을 수 있음 (선입력으로 F1 뒤 바로 돈 F2 포함 - 0.1.0까지는 '#106 계약번호 못 찾음'으로 멈췄음)
-;  - 반환 { way, why, todo, no, prod, n(넣을 계약 수), delOut, badOut, hidden, shown, total, delHi, col(하이라이트 열), src(로그용 갈래 설명) }
+;    · 0.19.0 (사용자 2026-11-16): 넣는 계약들의 제품군을 차례대로 모음 (prods '정수기, 비데' - 같은 것 한 번, 빈 칸은 뺌, 첫째 = 하이라이트 계약 제품군)
+;      -> F3 납부방법 줄만 씀 (CurrentProductGroups) / 제품 검색·이력셋·물결 메뉴는 prod(첫 제품군)만
+;  - 반환 { way, why, todo, no, prod, prods(Shift+F2만), prodN(prods 개수), n(넣을 계약 수), delOut, badOut, hidden, shown, total, delHi, col(하이라이트 열), src(로그용 갈래 설명) }
 ;    · way: "screen"(계약번호·제품군) / "prodOnly"(제품군만) / "copy"(지금 복사 길) / "refuse"(Shift+F2 시작 전 거절 - why) / "stop"(F2Stop - why·todo)
 ;    · why·src는 고정 낱말·개수만 (계약번호·제품군·칸 글 없음)
 ; ==========================================================
 F2CsmsPlan(pk, multi) {
-    out := { way: "", why: "", todo: "", no: "", prod: "", n: 0, delOut: 0, delIn: 0, badOut: 0, hidden: false
+    out := { way: "", why: "", todo: "", no: "", prod: "", prods: "", prodN: 0, n: 0, delOut: 0, delIn: 0, badOut: 0, hidden: false
            , shown: pk.shownN, total: pk.total, delHi: false, col: pk.hiCol, src: "" }
     keyName := multi ? "Shift+F2" : "F2"
     if (!pk.ok) {
@@ -15895,7 +15905,7 @@ F2CsmsPlan(pk, multi) {
     ;  하이라이트 계약이 해지·만기면 그 계약부터 아래로 해지·만기도 모두 넣음(delIn) / 아니면 지금처럼 해지·만기 뺌(delOut)
     ;  -> 넣을 계약 첫 번째(구독계약번호 칸에 넣는 번호)는 늘 하이라이트 계약 = 제품군을 읽은 계약 (점검 f2flow-3 어긋남 없음)
     inclDel := con.del ? true : false
-    seen := Map(), nos := ""
+    seen := Map(), nos := "", pSeen := Map()
     Loop pk.cons.Length - pk.hiIdx + 1 {
         rec := pk.cons[pk.hiIdx + A_Index - 1]
         if (!rec.valid) {
@@ -15913,6 +15923,9 @@ F2CsmsPlan(pk, multi) {
             out.delIn++
         }
         nos .= ((nos != "") ? " " : "") rec.no, out.n++
+        p := Trim(rec.prod, " `t`r`n")
+        if (p != "" && !pSeen.Has(p))   ; (점검: 여러 줄 칸도 넣음 - 첫째가 늘 하이라이트 계약 제품군(prod)과 같게 / 상태 파일에는 줄바꿈이 빈칸으로)
+            pSeen[p] := true, out.prods .= ((out.prods != "") ? ", " : "") p, out.prodN++
     }
     if (!out.n) {
         out.why := "넣을 계약 없음 - 모두 해지·만기", out.todo := "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2"
@@ -15984,7 +15997,7 @@ F2MidReclick(midBefore, midName, midIdx) {
 ;    / 이어서 하기(#104)·이전 값(#106)·Scroll Lock 사전 점검(#107)·'Y' 다시 누르기(#112)·검색 재실행(#113)·진단 로그(#116·#118) 뺌
 ; ==========================================================
 ProcessStep3_Salesforce(mode := "") {
-    global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
+    global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, Step3Context, Step3ClipBak, Step3ClipBakAll
     global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
     global LastProdSearch, PendingRelease, IsWaitingCall, ProductMap, F2RecMenuPending
 
@@ -16139,7 +16152,7 @@ ProcessStep3_Salesforce(mode := "") {
                 if (multi)
                     Log("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 " cp.col " · 넣을 계약 " cp.n "개"
                         . (cp.delOut ? " · 해지·만기 " cp.delOut "개 뺌" : "") (cp.delIn ? " · 해지·만기 " cp.delIn "개 포함(하이라이트가 해지·만기)" : "") (cp.badOut ? " · 계약번호 꼴 아님 " cp.badOut "개 뺌" : "")
-                        . " · 보이는 계약 " cp.shown "개 · " totTxt)
+                        . " · 보이는 계약 " cp.shown "개 · " totTxt " · 제품군 " cp.prodN "개")   ; (0.19.0 F3 납부방법 줄 제품군 수 - 개수만)
                 else
                     Log("F2   CSMS 계약 목록 화면 읽기 - 하이라이트 열 " cp.col " · 보이는 계약 " cp.shown "개 · " totTxt)
                 if (!multi && cp.delHi)   ; F2(하나)는 해지·만기 계약도 그대로 넣음 (사용자가 직접 고른 계약 - 사용자 2026-11-04)
@@ -16171,7 +16184,7 @@ ProcessStep3_Salesforce(mode := "") {
         } else if (productOnly) {
             ; 오른쪽 칸 이동·복사·계약번호 확인창 없음 / 이전 계약번호는 비움 (빈 계약번호는 2부 #105에서 '같은 계약'으로 보지 않음)
             ;  - 로그·오류 파일에 제품군 원문을 넣지 않음 (D4와 같은 규칙)
-            CurrentContractNo := "", CurrentProductGroup := cellProd
+            CurrentContractNo := "", CurrentProductGroup := cellProd, CurrentProductGroups := ""
             if (!viaScreen)   ; (0.2.0 화면 읽기 길은 위 0차에서 갈래 이름으로 남김)
                 Log("F2   선택 셀이 제품군 -> 계약번호 없이 제품군만 (구독여부·계약번호 건너뜀)")
             ; 화면에도 알림 (계약번호 칸 대신 제품군 칸을 잘못 고른 경우 알아챌 수 있게 - 고친 부분 점검 X2)
@@ -16183,7 +16196,7 @@ ProcessStep3_Salesforce(mode := "") {
                 F2Stop("제품군 칸 숫자·날짜 모양", "CSMS 계약 목록의 제품군 칸 확인 뒤 " keyName)
                 return
             }
-            CurrentContractNo := cp.no, CurrentProductGroup := cp.prod   ; (Shift+F2는 '번호 번호 …' - 물결 메뉴·이력셋 {계약번호}도 이 값 그대로, 사용자 선택 / 0.2.1: 구독계약번호 칸에는 첫 번호만 - 계약번호 입력 자리)
+            CurrentContractNo := cp.no, CurrentProductGroup := cp.prod, CurrentProductGroups := cp.prods   ; (0.19.0: F3 납부방법 줄 제품군 - Shift+F2만, F2는 빈 값) (Shift+F2는 '번호 번호 …' - 물결 메뉴·이력셋 {계약번호}도 이 값 그대로, 사용자 선택 / 0.2.1: 구독계약번호 칸에는 첫 번호만 - 계약번호 입력 자리)
         } else if (extractedNo != "") {
             ; 계약번호·제품군 기억값은 제품군까지 읽은 뒤에 한 번에 바꿈 (그 사이 비상 중지되면 '새 계약번호 + 빈 제품군'이 저장되던 문제 방지)
             ;  - 같은 계약번호면 이전에 읽은 제품군을 이어 씀 / 다른 계약번호면 이전 계약의 제품군은 쓰지 않음 (오른쪽 셀 복사 실패 시 이전 제품 오검색 방지)
@@ -16231,7 +16244,7 @@ ProcessStep3_Salesforce(mode := "") {
                     return
                 }
             }
-            CurrentContractNo := extractedNo, CurrentProductGroup := newProduct   ; 계약번호·제품군을 함께 확정
+            CurrentContractNo := extractedNo, CurrentProductGroup := newProduct, CurrentProductGroups := ""   ; 계약번호·제품군을 함께 확정 (0.19.0 F3 제품군은 하나 - 빈 값)
         } else {
             labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})\s*/\s*([^\r\n/]+)"   ; 7.0.3: 8자리만 (예전 7~10자리)
             labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})(?!\d)"
@@ -16271,7 +16284,7 @@ ProcessStep3_Salesforce(mode := "") {
             ; 이미 현재 세션에서 사용 중인 계약번호와 같으면 재확인 생략 (같은 고객 F2 재실행 시 불필요한 팝업 방지)
             if (sameNo) {
                 if (extractedProduct != "" && CurrentProductGroup == "")
-                    CurrentProductGroup := extractedProduct
+                    CurrentProductGroup := extractedProduct, CurrentProductGroups := ""
             } else
                 needConfirm := true
         }
@@ -16299,6 +16312,7 @@ ProcessStep3_Salesforce(mode := "") {
             ; 새 계약번호 확정 -> 제품군도 이번에 찾은 값으로 교체 (이전 계약의 제품군 잔여값으로 오검색 방지)
             CurrentContractNo   := extractedNo
             CurrentProductGroup := extractedProduct
+            CurrentProductGroups := ""   ; 0.19.0 F3 제품군은 하나
         }
 
         ; (7.0.3 사용자 선택 2026-10-26 - 필요 없는 로직 정리: '최종 방어'(계약번호 형식 다시 확인·멈춤)를 뺌
@@ -17761,12 +17775,12 @@ ProcessStep4_SendMessage() {
 ;  - 0.6.0 (사용자 2026-11-06): 본문의 {상담사}를 [옵션] 상담사(AgentName)로 / 납부방법 변경 줄은 [옵션] 납부방법줄 (SendPayLine - 기본 '{제품군} 납부방법 변경 완료 하였습니다.')
 ;    (상담사 이름이 비었는데 {상담사}가 있으면 F3Run이 이 함수 전에 멈춤 - SendAgentMissing)
 BuildSendContentText(includePaymentChange := false) {
-    global SendContentText, CurrentProductGroup, AgentName
+    global SendContentText, AgentName
     body := StrReplace(SendContentText, "{상담사}", AgentName)
     if (!includePaymentChange)
         return body
 
-    paymentLine := StrReplace(SendPayLine(CurrentProductGroup), "{상담사}", AgentName)
+    paymentLine := StrReplace(SendPayLine(SendProdText()), "{상담사}", AgentName)   ; (0.19.0: Shift+F2면 여러 제품군)
 
     if (nlPos := InStr(body, "`n")) {
         firstLine := RTrim(SubStr(body, 1, nlPos - 1), "`r")
@@ -17774,6 +17788,12 @@ BuildSendContentText(includePaymentChange := false) {
         return firstLine "`n`n" paymentLine "`n`n" restBody
     }
     return body "`n`n" paymentLine
+}
+
+; [F3 납부방법 줄 제품군] 0.19.0 (사용자 2026-11-16) - Shift+F2로 읽은 여러 제품군('정수기, 비데')이 있으면 그것, 없으면 제품군 하나 (순수 함수 - t4)
+SendProdText() {
+    global CurrentProductGroup, CurrentProductGroups
+    return (Trim(CurrentProductGroups) != "") ? CurrentProductGroups : CurrentProductGroup
 }
 
 ; [납부방법 변경 줄] 0.6.0 - [옵션] 납부방법줄의 {제품군}을 제품군으로 (제품군이 비면 그 자리와 붙은 빈칸을 지움 - 예전 '제품군 없으면 문구만'과 같음, 순수 함수 - t12)

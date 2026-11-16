@@ -26,6 +26,7 @@ Ck(name, cond, detail := "") {
 global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroStep := "", BgStopNote := "", StopRecorded := false
 global WaitScale := 0.3   ; 시험을 빠르게 (한도 x 0.3 - 최소 횟수는 그대로)
 global CurrentContractNo := "", CurrentProductGroup := "", CurrentPhoneNumber := "", TargetChromeHwnd := 1, SoftphoneChromeHwnd := 0   ; (0.9.0: F2CsmsFrontHwnd가 등록한 소프트폰 창을 뺌)
+global CurrentProductGroups := ""   ; 0.19.0 F3 납부방법 줄 제품군 (Shift+F2 여러 제품군)
 global Step3Context := {}, Step3ClipBak := "", Step3ClipBakAll := "", PendingRelease := "", IsWaitingCall := false
 global LastProdSearch := { term: "", sig: "" }, F2RecMenuPending := false
 global AiClickTick := 0, AiClickContract := "", RecShownTick := 0
@@ -1405,6 +1406,15 @@ p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기" }], "c1", "1"), true)
 Ck("M12 계약 하나 -> F2와 같은 값 (띄어쓰기 없음)", p.no == "25000001" && p.n == 1)
 p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기", h: 38 }, { no: "25000002", prod: "정수기" }, { no: "25000003", prod: "정수기", h: 38 }], "m2", "3"), true)
 Ck("M13 38·76 높이 섞임 -> 하이라이트(둘째 계약 첫 줄) 계약부터", p.no == "25000002 25000003", p.no)
+; 0.19.0 (사용자 2026-11-16): 넣는 계약들의 제품군을 차례대로 모음 (F3 납부방법 줄 - 쉼표, 같은 것 한 번) / prod(제품 검색)는 첫 제품군 그대로
+p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "비데" }, { no: "25000003", prod: "정수기" }, { no: "25000004", prod: "공기청정기" }], "c1", "4"), true)
+Ck("M14 제품군 여럿 -> '정수기, 비데, 공기청정기' (같은 것 한 번·차례대로) · prod는 첫 제품군", p.prods == "정수기, 비데, 공기청정기" && p.prodN == 3 && p.prod == "정수기", p.prods)
+p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "비데" }, { no: "25000002", prod: "정수기", h: 38, del: true }, { no: "25000003", prod: "" }, { no: "2500004", prod: "연수기" }], "c1", "4"), true)
+Ck("M15 뺀 계약(해지·만기·꼴 아님)의 제품군·빈 칸은 안 넣음", p.prods == "비데" && p.prodN == 1 && p.no == "25000001 25000003", p.prods " / " p.no)
+p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기", h: 38, del: true }, { no: "25000002", prod: "비데", h: 38, del: true }, { no: "25000003", prod: "정수기" }], "c1", "3"), true)
+Ck("M16 하이라이트가 해지·만기(모두 넣음) -> 그 계약들 제품군도 모두", p.prods == "정수기, 비데" && p.prodN == 2, p.prods)
+p := F2CsmsPlan(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "비데" }], "c1", "2"), false)
+Ck("M17 (대조) F2(하나)는 prods 빈 값", p.way == "screen" && p.prods == "" && p.prodN == 0 && p.prod == "정수기", p.prods)
 ; ---- 입력 확인 비교·같은 계약 생략 ----
 ; (0.2.1: 여러 번호 입력 확인 F2ContractTypedOk를 뺌 - 구독계약번호 칸에는 첫 번호 하나만, 입력 확인은 숫자 비교 - FS3·FS7)
 Ck("T4 같은 계약 AI 추천 생략: 띄어쓴 번호 묶음이 같을 때만", AiReclickSkipOk("25000001 25000002", "25000001 25000002", 5, 9) && !AiReclickSkipOk("25000001 25000002", "25000001", 5, 9))
@@ -1537,6 +1547,16 @@ Ck("FS7 Shift+F2 입력 확인 실패 -> F2와 같은 이유·할 일 (0.2.1 - �
 SetupCsms(MkPk(Three, "p2", "3"))
 ProcessStep3_Salesforce("multi")
 Ck("FS8 Shift+F2 제품군 칸 하이라이트 -> 계약번호를 넣음 (제품군만 아님)", LastRun() == "완료(증상 선택 팝업으로)" && CurrentContractNo == "25000002 25000003" && CountTag("contract") == 1, CurrentContractNo)
+PopupManager.Close()
+; 0.19.0 (사용자 2026-11-16): Shift+F2 제품군 여럿 -> F3 납부방법 줄용 CurrentProductGroups / 제품 검색·D4는 첫 제품군만 (CurrentProductGroup)
+SetupCsms(MkPk([{ no: "25000001", prod: "정수기" }, { no: "25000002", prod: "비데" }, { no: "25000003", prod: "정수기" }], "c1", "3"))
+ProcessStep3_Salesforce("multi")
+Ck("FS8b Shift+F2 제품군 여럿 -> 첫 제품군으로 검색·완료 · F3 제품군 '정수기, 비데' · 로그는 개수만", LastRun() == "완료(증상 선택 팝업으로)" && CurrentProductGroup == "정수기" && CurrentProductGroups == "정수기, 비데"
+    && HasLog(" · 총 3건 · 제품군 2개") && !HasLog("비데") && CountTag("search") == 1, CurrentProductGroup " / " CurrentProductGroups)
+PopupManager.Close()
+Setup1()
+ProcessStep3_Salesforce()
+Ck("FS8c 뒤이은 F2(하나) -> F3 제품군 비움 (제품군 하나만)", CurrentProductGroups == "", CurrentProductGroups)
 PopupManager.Close()
 Setup1()
 NoTypeEcho := true

@@ -3,7 +3,7 @@ $W = Split-Path $PSScriptRoot -Parent
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '생성') | Out-Null   # 0.8.0 정리: 시험이 만드는 것은 tests\생성\ (git 밖)
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $out = Join-Path $PSScriptRoot '생성\t7_blocks.ahk'
-$names = 'class:TipBg', 'WaitUntil', 'WaitMs', 'OptGet', 'FocusCheck', 'WaitFocus', 'BuildSendContentText', 'SendPayLine', 'SendTitleFinal', 'SendAgentMissing', 'ProcessStep4_SendMessage',
+$names = 'class:TipBg', 'WaitUntil', 'WaitMs', 'OptGet', 'FocusCheck', 'WaitFocus', 'BuildSendContentText', 'SendPayLine', 'SendProdText', 'SendTitleFinal', 'SendAgentMissing', 'ProcessStep4_SendMessage',
          'ExecuteStep4_SendMessage', 'F3Stop', 'F3Hint', 'F3Run', 'F3Finish', 'F3ApplyRecommend', 'F3ResultKept', 'F3ResultKnown', 'F3ValText', 'F3SetResult', 'F3Facts', 'F3FindSendFields', 'F3PressSend', 'F3TitleNorm'
 $names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (F3 끝 기록이 KeyText를 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake

@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.18.1"
+global ScriptVersion        := "0.19.0"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -1970,6 +1970,7 @@ global CurrentCustomerName  := ""
 global CurrentPhoneNumber   := ""
 global CurrentContractNo    := ""
 global CurrentProductGroup  := ""
+global CurrentProductGroups := ""
 global CurrentBirthDate     := ""
 global CurrentArsType       := ""
 global CurrentCsmsName      := ""
@@ -5454,12 +5455,12 @@ return what
 }
 SaveSessionState(isEmergencyStopped := false) {
 global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
+global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd
 pairs := ""
 for kv in [["CustomerName", CurrentCustomerName], ["PhoneNumber", CurrentPhoneNumber], ["LastPhone", LastRecordedPhone]
 , ["BirthDate", CurrentBirthDate]
-, ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup]
+, ["ContractNo", CurrentContractNo], ["ProductGroup", CurrentProductGroup], ["ProductGroups", CurrentProductGroups]
 , ["ArsType", CurrentArsType], ["ArsVerified", CurrentArsVerified ? "1" : "0"]
 , ["CsmsName", CurrentCsmsName], ["CsmsKind", CurrentCsmsKind], ["CsmsAddr", CurrentCsmsAddr], ["CsmsPhone", CurrentCsmsPhone]
 , ["CsmsEnd", CurrentContractEnd]
@@ -5481,7 +5482,7 @@ Tip("⚠️ HK_config.ini 저장 실패 - 재시작 뒤 등록이 풀릴 수 있
 }
 LoadSessionState() {
 global HudIniFile, CurrentCustomerName, CurrentPhoneNumber, LastRecordedPhone, CurrentBirthDate
-global CurrentContractNo, CurrentProductGroup, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
+global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, TargetChromeHwnd, SoftphoneChromeHwnd, CsmsChromeHwnd
 global CurrentArsType, CurrentArsVerified, CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentContractEnd
 wasStopped := false
 if !FileExist(HudIniFile)
@@ -5493,6 +5494,7 @@ LastRecordedPhone   := IniRead(HudIniFile, "Session", "LastPhone", CurrentPhoneN
 CurrentBirthDate    := IniRead(HudIniFile, "Session", "BirthDate", CurrentBirthDate)
 CurrentContractNo   := IniRead(HudIniFile, "Session", "ContractNo", CurrentContractNo)
 CurrentProductGroup := IniRead(HudIniFile, "Session", "ProductGroup", CurrentProductGroup)
+CurrentProductGroups := IniRead(HudIniFile, "Session", "ProductGroups", "")
 CurrentArsType      := IniRead(HudIniFile, "Session", "ArsType", CurrentArsType)
 CurrentArsVerified  := (IniRead(HudIniFile, "Session", "ArsVerified", "0") == "1")
 CurrentCsmsName     := IniRead(HudIniFile, "Session", "CsmsName", CurrentCsmsName)
@@ -5518,7 +5520,7 @@ return Integer(saved)
 return 0
 }
 ResetSessionVariables() {
-global CurrentContractNo, CurrentProductGroup, CurrentCustomerName
+global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, CurrentCustomerName
 global CurrentPhoneNumber, Step3Context, PrevHwnd
 global AiClickContract
 global CurrentBirthDate
@@ -5531,6 +5533,7 @@ AiClickContract     := ""
 HudInPrev           := false
 CurrentContractNo   := ""
 CurrentProductGroup := ""
+CurrentProductGroups := ""
 CurrentCustomerName := ""
 CurrentPhoneNumber  := ""
 CurrentBirthDate    := ""
@@ -6385,8 +6388,8 @@ EndMacro("완료")
 }
 }
 ShowSendOptionMenu() {
-global CurrentProductGroup, AgentName
-prod := Trim(CurrentProductGroup)
+global AgentName
+prod := Trim(SendProdText())
 prodPreview := StrReplace(FitOneLine(StrReplace(SendPayLine(FitOneLine(prod, 7)), "{상담사}", AgentName), 26), "&", "&&")
 PopupManager.Show({
 id: "sendopt",
@@ -9486,8 +9489,8 @@ ExtractCustomerInfo(true, false, info, recheckHwnd)
 }
 }
 ForgetPrevContract() {
-global CurrentContractNo, CurrentProductGroup, AiClickContract, CurrentBirthDate
-CurrentContractNo := "", CurrentProductGroup := "", AiClickContract := "", CurrentBirthDate := ""
+global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, AiClickContract, CurrentBirthDate
+CurrentContractNo := "", CurrentProductGroup := "", CurrentProductGroups := "", AiClickContract := "", CurrentBirthDate := ""
 }
 ForgetCsmsInfo() {
 global CurrentCsmsName, CurrentCsmsKind, CurrentCsmsAddr, CurrentCsmsPhone, CurrentBirthDate, CurrentContractEnd
@@ -10461,7 +10464,7 @@ try t := WinGetTitle("ahk_id " h)
 return (InStr(t, "CSMS") && !InStr(t, "Softphone")) ? h : 0
 }
 F2CsmsPlan(pk, multi) {
-out := { way: "", why: "", todo: "", no: "", prod: "", n: 0, delOut: 0, delIn: 0, badOut: 0, hidden: false
+out := { way: "", why: "", todo: "", no: "", prod: "", prods: "", prodN: 0, n: 0, delOut: 0, delIn: 0, badOut: 0, hidden: false
 , shown: pk.shownN, total: pk.total, delHi: false, col: pk.hiCol, src: "" }
 keyName := multi ? "Shift+F2" : "F2"
 if (!pk.ok) {
@@ -10520,7 +10523,7 @@ out.todo := "CSMS 계약 목록을 확인한 뒤 Shift+F2"
 return out
 }
 inclDel := con.del ? true : false
-seen := Map(), nos := ""
+seen := Map(), nos := "", pSeen := Map()
 Loop pk.cons.Length - pk.hiIdx + 1 {
 rec := pk.cons[pk.hiIdx + A_Index - 1]
 if (!rec.valid) {
@@ -10538,6 +10541,9 @@ continue
 out.delIn++
 }
 nos .= ((nos != "") ? " " : "") rec.no, out.n++
+p := Trim(rec.prod, " `t`r`n")
+if (p != "" && !pSeen.Has(p))
+pSeen[p] := true, out.prods .= ((out.prods != "") ? ", " : "") p, out.prodN++
 }
 if (!out.n) {
 out.why := "넣을 계약 없음 - 모두 해지·만기", out.todo := "해지·만기 아닌 계약을 클릭한 뒤 Shift+F2"
@@ -10570,7 +10576,7 @@ selN++, selName := it.name, selIdx := i
 return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : false
 }
 ProcessStep3_Salesforce(mode := "") {
-global CurrentContractNo, CurrentProductGroup, Step3Context, Step3ClipBak, Step3ClipBakAll
+global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, Step3Context, Step3ClipBak, Step3ClipBakAll
 global IsMacroRunning, IsConfirming, CurrentPhoneNumber, TargetChromeHwnd
 global LastProdSearch, PendingRelease, IsWaitingCall, ProductMap, F2RecMenuPending
 multi := (mode == "multi")
@@ -10666,7 +10672,7 @@ totTxt := (cp.total >= 0) ? "총 " cp.total "건" : "총 건수 못 읽음"
 if (multi)
 Log("F2   Shift+F2 계약 목록 화면 읽기 - 하이라이트 열 " cp.col " · 넣을 계약 " cp.n "개"
 . (cp.delOut ? " · 해지·만기 " cp.delOut "개 뺌" : "") (cp.delIn ? " · 해지·만기 " cp.delIn "개 포함(하이라이트가 해지·만기)" : "") (cp.badOut ? " · 계약번호 꼴 아님 " cp.badOut "개 뺌" : "")
-. " · 보이는 계약 " cp.shown "개 · " totTxt)
+. " · 보이는 계약 " cp.shown "개 · " totTxt " · 제품군 " cp.prodN "개")
 else
 Log("F2   CSMS 계약 목록 화면 읽기 - 하이라이트 열 " cp.col " · 보이는 계약 " cp.shown "개 · " totTxt)
 if (!multi && cp.delHi)
@@ -10690,7 +10696,7 @@ productOnly := true
 }
 if (!readOn) {
 } else if (productOnly) {
-CurrentContractNo := "", CurrentProductGroup := cellProd
+CurrentContractNo := "", CurrentProductGroup := cellProd, CurrentProductGroups := ""
 if (!viaScreen)
 Log("F2   선택 셀이 제품군 -> 계약번호 없이 제품군만 (구독여부·계약번호 건너뜀)")
 Tip("🚀 [F2] 제품군만 진행 (계약번호 없음)", 0)
@@ -10699,7 +10705,7 @@ if ProductCellLooksWrong(cp.prod) {
 F2Stop("제품군 칸 숫자·날짜 모양", "CSMS 계약 목록의 제품군 칸 확인 뒤 " keyName)
 return
 }
-CurrentContractNo := cp.no, CurrentProductGroup := cp.prod
+CurrentContractNo := cp.no, CurrentProductGroup := cp.prod, CurrentProductGroups := cp.prods
 } else if (extractedNo != "") {
 newProduct := (extractedNo == CurrentContractNo) ? CurrentProductGroup : ""
 PendingRelease := () => SendEvent("{Right up}")
@@ -10733,7 +10739,7 @@ F2Stop("제품군 칸 숫자·날짜 모양", "계약번호 셀을 선택했는�
 return
 }
 }
-CurrentContractNo := extractedNo, CurrentProductGroup := newProduct
+CurrentContractNo := extractedNo, CurrentProductGroup := newProduct, CurrentProductGroups := ""
 } else {
 labeledBothRx := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})\s*/\s*([^\r\n/]+)"
 labeledRx     := "(?:문의내용|계약번호|계약)\s*[:：]?\s*(\d{8})(?!\d)"
@@ -10759,7 +10765,7 @@ return
 }
 if (sameNo) {
 if (extractedProduct != "" && CurrentProductGroup == "")
-CurrentProductGroup := extractedProduct
+CurrentProductGroup := extractedProduct, CurrentProductGroups := ""
 } else
 needConfirm := true
 }
@@ -10780,6 +10786,7 @@ return
 }
 CurrentContractNo   := extractedNo
 CurrentProductGroup := extractedProduct
+CurrentProductGroups := ""
 }
 SaveSessionState()
 UpdateHud()
@@ -11760,17 +11767,21 @@ return
 ShowSendOptionMenu()
 }
 BuildSendContentText(includePaymentChange := false) {
-global SendContentText, CurrentProductGroup, AgentName
+global SendContentText, AgentName
 body := StrReplace(SendContentText, "{상담사}", AgentName)
 if (!includePaymentChange)
 return body
-paymentLine := StrReplace(SendPayLine(CurrentProductGroup), "{상담사}", AgentName)
+paymentLine := StrReplace(SendPayLine(SendProdText()), "{상담사}", AgentName)
 if (nlPos := InStr(body, "`n")) {
 firstLine := RTrim(SubStr(body, 1, nlPos - 1), "`r")
 restBody  := LTrim(SubStr(body, nlPos + 1), "`r`n")
 return firstLine "`n`n" paymentLine "`n`n" restBody
 }
 return body "`n`n" paymentLine
+}
+SendProdText() {
+global CurrentProductGroup, CurrentProductGroups
+return (Trim(CurrentProductGroups) != "") ? CurrentProductGroups : CurrentProductGroup
 }
 SendPayLine(prod) {
 global PayLineText

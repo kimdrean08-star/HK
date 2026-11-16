@@ -19,6 +19,7 @@ global IsMacroRunning := false, IsConfirming := false, MacroName := "", MacroSte
 global RecommendWatchActive := false, F2RecMenuPending := false, RecommendWaitSec := 20
 global CurrentCustomerName := "", CurrentPhoneNumber := "", CurrentArsType := "", CurrentArsVerified := false
 global CurrentCsmsName := "", CurrentCsmsKind := "", CurrentContractNo := "", CurrentProductGroup := "", CurrentCsmsAddr := "", CurrentCsmsPhone := "", CurrentBirthDate := "", CurrentContractEnd := ""   ; (0.0.1 계약자 전화번호 / 0.4.0 HUD CSMS 줄 생년월일 -> 0.10.0 계약종료일)
+global CurrentProductGroups := ""   ; 0.19.0
 global LogLines := [], TipLines := [], HudN := 0, Calls := [], Timers := [], KeysDown := Map(), KeyWaits := []
 global LogHook := 0, GlobalHooks := Map()
 global PressAt := 0   ; 7.7.1 같은 키 짧게 두 번 시험: 다음 누름의 '누른 때' (0이면 A_TickCount)
