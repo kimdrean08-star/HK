@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.18.0"
+global ScriptVersion        := "0.18.1"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -10211,17 +10211,29 @@ wasNone := (!known || pre.none)
 start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0
 preHit := (known && pre.found)
 custOk := false, conOk := false, noneSince := 0, byPre := false
+preCon := ""
 Check() {
 chkSig := 0
 last := FlowScan.ScanCsmsResult(targetHwnd, phone, mode, &chkSig)
 sig := chkSig
 if (!last.found) {
-custOk := false, conOk := false, noneSince := 0
+custOk := false, conOk := false, noneSince := 0, preCon := ""
 return (last.none && A_TickCount - start >= noneHold)
 }
 if (preHit) {
-custOk := true, conOk := true, byPre := true
-return true
+custOk := true, byPre := true
+if (sig.conDrawn) {
+noneSince := 0
+conOk := (preCon != "" && sig.con == preCon)
+} else if (sig.conNone) {
+if (!noneSince)
+noneSince := A_TickCount
+conOk := (A_TickCount - noneSince >= hold)
+} else {
+conOk := false, noneSince := 0
+}
+preCon := sig.conDrawn ? sig.con : ""
+return conOk
 }
 custOk := (!known || sig.cust !== preSig.cust)
 if (sig.conDrawn) {

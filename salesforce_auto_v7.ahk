@@ -187,10 +187,12 @@ OnError(HandleGlobalError)
 ;    · F2 제품(중)·(소) 선택 풀림 인정 0.5초 -> 같은 제품을 다시 할 때만 0.2초 x 대기배율 (WaitDrawerTreeItem quick) - 0.17.0 '다시 그려짐 보기'(redrawFn)는 맞은 적이 없어 뺌
 ;    · F2 'Y' 구간: 편집칸 읽기를 이름('구독'·'Y'·'상담 결과 추천')으로 좁힘 (ScanInlineSubFields) · 'Y' 위치 안정 확인이 앞에서 찾은 위치를 이어받음 (WaitStableRect first)
 ;    · F1 CSMS 결과 기다림 확인 간격 0.5초 -> 0.15초 (0.12.0 전과 같게 - CsmsWaitResult)
+;  - 0.18.1 (사용자 2026-11-16 '주소를 추출하지 못하고 있어 - 따로 오류는 안 떠'): F1 같은 고객 다시 조회(preHit)는 계약 목록이 다 그려진 뒤에만 결과로 받음
+;    (0.18.0 0.15초 간격이 '조회' 뒤 계약 목록이 비었다 다시 그려지는 틈을 읽어 주소·종료일·계약번호가 빈 채 받음 - CsmsWaitResult)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.18.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.18.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -15427,17 +15429,36 @@ CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
     start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0
     preHit := (known && pre.found)
     custOk := false, conOk := false, noneSince := 0, byPre := false   ; byPre: 점검 z50-f1 - preHit로 받음 (호출부 CsmsPickRow가 고르기 전 더 기다림)
+    preCon := ""                                         ; 0.18.1 preHit: 앞 읽기의 계약 목록 글 (두 번 연달아 같으면 다 그려진 것)
     Check() {
         chkSig := 0
         last := FlowScan.ScanCsmsResult(targetHwnd, phone, mode, &chkSig)
         sig := chkSig
         if (!last.found) {
-            custOk := false, conOk := false, noneSince := 0
+            custOk := false, conOk := false, noneSince := 0, preCon := ""
             return (last.none && A_TickCount - start >= noneHold)
         }
-        if (preHit) {                                    ; 같은 번호 다시 조회 - 화면이 그대로여도 그 번호의 결과
-            custOk := true, conOk := true, byPre := true
-            return true
+        ; [같은 번호 다시 조회] 화면이 그대로여도 그 번호의 결과 - 고객 목록은 비교하지 않음 (조회 전과 같은 고객)
+        ;  - 0.18.1 (사용자 2026-11-16 '주소를 추출하지 못하고 있어 - 따로 오류는 안 떠'): 계약 목록이 다 그려진 뒤에만 받음
+        ;    · 업무 PC 2026-11-16 09:57:48·09:57:58·09:59:32 (0.18.0): 통화 중 같은 고객 F1 -> 결과 기다림 453~703ms에 받았는데 '주소 0자 · 종료일 0자 · 계약번호 못 읽음'
+        ;      (09:21:13은 주소는 읽고 계약번호만 못 읽음) - '조회' 뒤 계약 목록이 비었다 다시 그려지는 사이에 고객 줄만 보고 받음 (예전엔 계약 목록을 보지 않고 바로 받음)
+        ;    · 0.18.0이 확인 간격을 0.5초 -> 0.15초로 줄여 그 틈을 읽게 됨 (0.12.0~0.17.1은 다음 읽기가 늦어 대개 다 그려진 뒤였음 - 짐작)
+        ;    · 받는 때: 계약 칸이 그려졌고 바로 앞 읽기와 계약 목록 글이 같음 (다 그려짐) / '조회결과가 없습니다'뿐이면 1.5초 x 대기배율 그대로일 때(계약 없음 - 아래 보통 길과 같음)
+        ;    · 한도까지 못 받으면 결과는 받고 주소 빈 값 (addrOk 거짓 - 보통 길과 같음)
+        if (preHit) {
+            custOk := true, byPre := true
+            if (sig.conDrawn) {
+                noneSince := 0
+                conOk := (preCon != "" && sig.con == preCon)
+            } else if (sig.conNone) {
+                if (!noneSince)
+                    noneSince := A_TickCount
+                conOk := (A_TickCount - noneSince >= hold)
+            } else {
+                conOk := false, noneSince := 0
+            }
+            preCon := sig.conDrawn ? sig.con : ""
+            return conOk
         }
         custOk := (!known || sig.cust !== preSig.cust)
         if (sig.conDrawn) {
