@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.19.0"
+global ScriptVersion        := "0.19.1"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -10659,8 +10659,7 @@ return "머리글 " r.hdrN "개 · '구독고객명' 머리글 " (r.custHdr ? "�
 }
 CsmsWaitResult(targetHwnd, phone, mode, pre, preSig) {
 known := (IsObject(pre) && pre.ok && IsObject(preSig))
-wasNone := (!known || pre.none)
-start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(wasNone ? 1000 : 500), last := 0
+start := A_TickCount, hold := WaitMs(1500), noneHold := WaitMs(1000), last := 0
 preHit := (known && pre.found)
 custOk := false, conOk := false, noneSince := 0, byPre := false
 preCon := ""
