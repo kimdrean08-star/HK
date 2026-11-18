@@ -194,10 +194,13 @@ OnError(HandleGlobalError)
 ;    / 제품 검색·이력셋·물결 메뉴 {제품군}은 지금처럼 첫 계약(하이라이트 계약)의 제품군 (사용자 선택 '첫 제품군 그대로')
 ;  - 0.19.1 (사용자 2026-11-18 '계약자 정보가 뜨는 중인데 실사용자로 바꿔 다시 조회' - '1초' · '실사용자도 동일하게'):
 ;    F1 CSMS '조회결과가 없습니다'를 결과 없음으로 받기 전 기다림을 계약자·실사용자 모두 1초 x 대기배율 (계약자 0.5초 -> 1초 - CsmsWaitResult)
+;  - 0.20.0 (사용자 2026-11-18 '셀포스 메인 창에서 F2를 하면 진행이 안 된 곳부터' - '화면을 보고 판단' · '등록되어 있는 칸만 진행, 할 게 없으면 종료' · '증상 팝업부터'):
+;    앞 창이 등록한 상담 창(세일즈포스 화면)일 때 F2는 칸 복사·클립보드 없이 기억한 계약번호·제품군으로, 화면을 읽어 안 된 단계부터 (ProcessStep3_Salesforce sfFront·F2ResumePlan)
+;    · 구독여부 'Y'·같은 계약번호면 건너뜀 / 다른 번호면 멈춤 / 제품명(소)가 저장됐으면 제품·증상 건너뜀 / 서랍이 고른 그대로면 증상 팝업부터 - CSMS 화면 F2·Shift+F2·다른 창 F2는 그대로
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.19.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.20.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -7889,6 +7892,106 @@ class FlowScan {
                 res.yListOpt := 0
         }
         return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })
+    }
+
+    ; [F2 안 된 단계 읽기] 0.20.0 (사용자 2026-11-18) - 상담 레코드의 구독여부·구독계약번호·제품명(소)·접수증상(소) 칸 (읽기만 - 클릭·포커스·스크롤 없음 / 판정은 F2ResumePlan·F2PreSaveCheck·F2SaveRowsDone)
+    ;  - 쓰는 곳: F2 1부 1-2단계 (세일즈포스 화면 F2·CSMS 화면 F2 모두) / 2부 [저장] 직전·저장 확인
+    ;  - 업무 PC 실측 2026-11-18 (레코드 편집 칸이 닫힌 읽기 모드):
+    ;    · 칸 한 줄 = [50007] listitem, class 'slds-grid slds-size_1-of-1 label-inline' / 이름 = 칸 이름 + 값 + (연필 있는 칸은) '칸 이름 편집'
+    ;    · 구독여부: 'Y'면 '구독여부Y구독여부 편집', 빈 값 '구독여부구독여부 편집' (연필 '구독여부 편집' 단추 [50000]가 이 줄 안에 있음)
+    ;    · 구독계약번호: 번호 있음 '구독계약번호' + 8자리 숫자(빈칸 없음) + '구독계약번호 편집', 빈 값 '구독계약번호구독계약번호 편집'
+    ;    · 제품명(소): 연필 없는 칸 - 저장 뒤 '제품명(소)' + 값(예: 중_소 꼴), 저장 전 '제품명(소)'만 (접수증상(소)도 같은 꼴)
+    ;  - 업무 PC 실측 2026-11-18 (레코드 편집 칸이 열린 화면 - F2 1부 뒤 증상 [저장] 전, 1부가 연 편집 칸이 그대로 남음):
+    ;    · 구독여부 콤보 [50003] 이름 '구독여부' 값 'Y'(Value 패턴) / 구독계약번호 [50004] 이름 '구독계약번호' class slds-input, Value 패턴 값(빈 칸이면 '')
+    ;    · 이때 구독계약번호 줄 [50007] 이름은 '구독계약번호'만
+    ;    · 제품명(소)·접수증상(소) 줄 값 자리에 class 'calculate-on-save-msg' 부모의 14자 안내 글 '저장 시 이 필드가 계산됨' (업무 PC 실측 2026-11-18 사용자 확인)
+    ;      -> 저장 전이면 '제품명(소)저장 시 이 필드가 계산됨', 저장 뒤 편집 칸을 열면 값 + 안내 글 (사용자 사진 2026-11-18)
+    ;    · 증상 [저장](서랍 [저장])까지 끝나면 레코드 편집 칸이 닫히고 네 칸이 모두 글자로 보임 (사진 확인)
+    ;  - 읽는 것: 이름에 '구독'·'제품명(소)'·'접수증상(소)'가 든 줄(50007)·단추(50000)·콤보(50003)·편집칸(50004)만 (ScanInlineSubFields와 같은 방식 - 오른쪽 상담 대화 목록 줄은 이름으로 빠짐)
+    ;    · 줄은 class에 'label-inline'이 있고 이름이 그 칸 꼴인 것만 (구독여부·구독계약번호는 '칸 이름…칸 이름 편집' 또는 칸 이름만, 제품명(소)·접수증상(소)는 칸 이름으로 시작)
+    ;    · 고르기 (점검 2026-11-18 - 콘솔의 숨은 상담 탭 줄을 잡지 않게):
+    ;      구독여부·구독계약번호 줄·콤보·편집칸은 화면 안(minY~maxY·화면밖 아님) 정확히 1개일 때만
+    ;      제품명(소)·접수증상(소) 줄은 화면 안 정확히 1개, 또는 화면 안이 없고 전체 1개이면서 같은 읽기에서 구독 줄(또는 콤보·편집칸)이 화면 안에 있을 때 (아래로 스크롤돼 화면 밖인 같은 레코드 칸)
+    ;      그 밖이면 못 읽음 - 숨은 탭의 칸이 읽히는지는 실측 없음 (짐작 - 그래서 화면 밖만 있는 구독 줄은 쓰지 않음)
+    ;    · 콤보·편집칸 값은 고른 1개만 실시간으로 읽음 (값은 비교만 - 로그·결정 읽기에 글자를 남기지 않음, Keep은 글자 수만)
+    ;  - 반환 { ok, subRow, noRow, prodRow, prodN, sympRow, sympN, comboHas, comboVal, noEditHas, noEditVal }
+    ;    · prodN·sympN: 그 줄을 정한 수 (1이면 prodRow·sympRow / 0 없음 / 2 여럿·화면 밖만)
+    static ScanF2Resume(chromeHwnd, minY, maxY) {
+        res := { ok: false, subRow: "", noRow: "", prodRow: "", prodN: 0, sympRow: "", sympN: 0, comboHas: false, comboVal: "", noEditHas: false, noEditVal: "" }
+        ctc := UIAHelper.CondCT(50007, 50000, 50003, 50004)
+        nc := UIAHelper.CondAnd(ctc, UIAHelper.CondNameHas("구독", "제품명(소)", "접수증상(소)"))
+        sc := UIAHelper.Scan(chromeHwnd, nc ? nc : ctc, "F2이어", "base", nc ? ctc : 0)   ; (이름 조건을 못 쓰는 PC면 지금 조건 그대로 - 빈 화면 판정은 지금 조건으로, ScanInlineSubFields와 같음)
+        if !sc.ok
+            return this.Keep("ScanF2Resume", res)
+        res.ok := true
+        subs := [], nos := [], prods := [], symps := [], combos := [], edits := []
+        for el in sc {
+            ct := el.CT
+            name := Trim(el.Name)
+            if (ct == 50007) {
+                isSub := RegExMatch(name, "^구독여부(.*구독여부 편집)?$")
+                isNo := !isSub && RegExMatch(name, "^구독계약번호(.*구독계약번호 편집)?$")
+                isProd := !isSub && !isNo && (SubStr(name, 1, 6) == "제품명(소)")
+                isSymp := !isSub && !isNo && !isProd && (SubStr(name, 1, 7) == "접수증상(소)")
+                if (!(isSub || isNo || isProd || isSymp) || !InStr(el.Cls, "label-inline"))
+                    continue
+                rc := el.Rect
+                if (rc.w <= 0 || rc.h <= 0)
+                    continue
+                c := { name: name, off: (el.Off || rc.cy < minY || rc.cy > maxY) }
+                if (isSub)
+                    subs.Push(c)
+                else if (isNo)
+                    nos.Push(c)
+                else if (isProd)
+                    prods.Push(c)
+                else
+                    symps.Push(c)
+            } else if ((ct == 50000 || ct == 50003) && name == "구독여부") {   ; 편집 칸의 구독여부 콤보 (읽기 모드의 연필은 '구독여부 편집'이라 빠짐)
+                rc := el.Rect
+                if (rc.w > 40 && rc.h > 0)
+                    combos.Push({ el: el, off: (el.Off || rc.cy < minY || rc.cy > maxY) })
+            } else if (ct == 50004 && name == "구독계약번호") {
+                rc := el.Rect
+                if (rc.w > 50 && rc.h > 0)
+                    edits.Push({ el: el, off: (el.Off || rc.cy < minY || rc.cy > maxY) })
+            }
+        }
+        ; 후보 하나 고르기 (화면 안 1개 > offOk면 화면 안이 없을 때 전체 1개 / 그 밖 0) - n: 고른 수 (0 없음 · 1 · 2 여럿·화면 밖만)
+        Pick(list, &n := 0, offOk := false) {
+            on := [], n := 0
+            for c in list
+                if (!c.off)
+                    on.Push(c)
+            if (on.Length == 1 || (offOk && on.Length == 0 && list.Length == 1)) {
+                n := 1
+                return (on.Length == 1) ? on[1] : list[1]
+            }
+            n := (list.Length > 0) ? 2 : 0
+            return 0
+        }
+        if (c := Pick(subs))
+            res.subRow := c.name
+        if (c := Pick(nos))
+            res.noRow := c.name
+        if (cb := Pick(combos))
+            res.comboHas := true, res.comboVal := Trim(UIAHelper.GetValue(cb.el))   ; 'Y'·'--없음--' (콤보 1개만 실시간)
+        if (ed := Pick(edits))
+            res.noEditHas := true, res.noEditVal := Trim(UIAHelper.GetValue(ed.el))
+        subOn := (res.subRow != "" || res.noRow != "" || cb || ed)   ; 같은 읽기에서 구독 줄(또는 편집 칸)이 화면 안에 있음 -> 이 레코드 화면
+        if (c := Pick(prods, &pn, subOn))
+            res.prodRow := c.name
+        res.prodN := pn
+        if (c := Pick(symps, &sn, subOn))
+            res.sympRow := c.name
+        res.sympN := sn
+        return this.Keep("ScanF2Resume", res)
+    }
+    ; [칸 값 하나] 0.20.0 - 찾아 둔 칸(Rect - ref 요소)의 지금 값 (실시간 Value 패턴 / 못 읽으면 "") - 세일즈포스 화면 F2가 서랍 'Search' 칸 값을 비교할 때만 (값은 어디에도 남기지 않음)
+    static ValueOf(rc) {
+        v := ""
+        try v := UIAHelper.GetValue(rc.ref)
+        return Trim(v, " `t`r`n")
     }
 
     ; ==========================================================
@@ -15980,6 +16083,184 @@ F2MidReclick(midBefore, midName, midIdx) {
     return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : false
 }
 
+; ==========================================================
+; [이미 된 단계 판정] 0.20.0 (사용자 2026-11-18) - F2 1부가 상담 화면을 보고 아직 안 된 단계만 할지 (화면·전역 상태를 바꾸지 않음 - 흉내 시험 t6)
+;  - 쓰는 곳: 세일즈포스 화면 F2(상담 창이 앞 - csms 거짓) + CSMS 화면 F2·Shift+F2·다른 창 F2(지금 길 - csms 참, 사용자 2026-11-18 '이미 된 것 건너뜀')
+;  - rs: FlowScan.ScanF2Resume 결과 (상담 레코드의 구독여부·구독계약번호·제품명(소)·접수증상(소) 줄 이름 + 편집 칸의 구독여부 콤보 값·구독계약번호 칸 값)
+;  - no: 넣을 계약번호 (첫 번호 - Shift+F2로 넣은 '번호 번호 …'면 첫 번호, 구독계약번호 칸에 넣는 번호와 같음 / "" = 없음)
+;  - prod: 제품군 ("" = 없음) / on: { y, num, prod, symp } = 구간 'F2구독여부'·'F2계약번호'·'F2제품'·'F2증상'을 할지 (StageOn - symp는 없으면 켬)
+;  - 판정 (업무 PC 실측 2026-11-18 - FlowScan.ScanF2Resume 머리 주석에 화면 사실):
+;    1) 구독여부: 편집 칸이 열렸으면 콤보 값 'Y' / 닫혔으면 줄 이름이 정확히 '구독여부Y구독여부 편집' -> 됨 (건너뜀) / 그 밖(빈 값·다른 값·못 읽음) -> 'Y' 고르기
+;    2) 구독계약번호: 칸 숫자(편집 칸이 열렸으면 칸 값, 닫혔으면 줄 이름 가운데) == no -> 됨 / 빈 값 -> 넣음
+;       · 다른 번호: 세일즈포스 화면 F2는 덮어쓰지 않고 멈춤 (stop) / CSMS 길은 지금처럼 덮어씀 (CSMS에서 고른 계약 우선 - 사용자 2026-11-18)
+;       · 못 읽음(줄·칸 없음)이면 넣는 쪽 (1부 계약번호 입력 자리가 넣기 직전 칸 값을 다시 봄 - 세일즈포스 화면 F2는 다른 번호면 멈춤)
+;    3) 제품·증상 저장 여부: F2RowSaved (제품명(소)·접수증상(소) 줄 - 사용자 2026-11-18 '제품이 입력되어 있으면 제품만 건너뛰고, 증상이 입력되어 있으면 증상도 건너뛰기')
+;       · 제품 끝·증상 끝 -> 둘 다 건너뜀 / 제품 끝·증상 전 -> 제품 단계(4~7단계) 건너뛰고 증상 팝업부터 (2부 그대로 - 단 서랍이 기억 제품 그대로일 때만, 아니면 제품 검색부터: 호출부 1-2단계)
+;         (짐작: 제품을 이 레코드 서랍에서 다시 고르지 않고 증상만 서랍 [저장]해도 되는지는 실측 없음)
+;       · 제품 전·증상 끝 -> 애매 (서랍 [저장] 한 번이 둘 다 저장) -> 아무것도 누르기 전에 멈춤 / 제품 전·증상 전 -> 제품부터
+;       · 못 읽음(-1): 세일즈포스 화면 F2는 제품 못 읽음이면 멈춤, 제품 끝인데 증상 못 읽음이면 멈춤 (개발 결정 2026-11-18 - [저장] 두 번 위험: 2부의 [저장] 전 멈춤은 증상 행 선택 확인만 봄)
+;         / 제품 전·증상 못 읽음은 제품부터 (2부 [저장] 직전에 증상 줄을 다시 봄 - F2PreSaveStop)
+;         / CSMS 길은 둘 중 하나라도 못 읽으면 지금처럼 제품부터 (지금 흐름 유지 - 2부 [저장] 직전 다시 봄)
+;    4) prodMemo: 제품명(소) 줄이 안내 글만 (= 이 레코드를 편집 중이고 제품 저장 전) - 세일즈포스 화면 F2의 '서랍 고른 그대로 -> 증상 팝업부터'의 근거 (점검 2026-11-18:
+;       서랍 선택·Search 값은 저장 뒤·다른 고객에도 남아 그것만으로는 '이번 레코드에서 고름'을 모름 -> 편집 칸이 열려 있고 안내 글만일 때만)
+;  - 반환 { way, why, todo, yDone, noSt, saved, sympSaved, prodMemo, editing, doY, doNo, doProd, doSymp, desc }
+;    · way: "go"(할 일 있음) / "none"(할 일 없음 - 멈춤 아님) / "stop"(F2Stop - why·todo 고정 낱말, 번호·칸 글 없음)
+;    · yDone 1 됨 / 0 안 됨 / -1 못 읽음 · noSt "same"/"empty"/"other"/"unknown" · saved·sympSaved 1 끝 / 0 전 / -1 못 읽음
+;    · doProd: 제품 단계(서랍 제품 검색·선택) / doSymp: 증상(팝업·2부) - doProd 거짓·doSymp 참 = 증상 팝업부터
+;    · desc: 로그용 고정 낱말 ('구독여부 됨 · 계약번호 넣음 · 제품 저장 전 · 증상 저장 전' 꼴 - 계약번호·제품군·칸 글 없음)
+; ==========================================================
+F2ResumePlan(rs, no, prod, on, csms := false) {
+    out := { way: "go", why: "", todo: "", yDone: -1, noSt: "unknown", saved: -1, sympSaved: -1, prodMemo: false, editing: false
+           , doY: false, doNo: false, doProd: false, doSymp: false, desc: "" }
+    hasNo := (no != ""), hasProd := (prod != "")
+    sympStage := !on.HasOwnProp("symp") || on.symp
+    ok := IsObject(rs) && rs.ok
+    out.editing := ok && (rs.comboHas || rs.noEditHas)   ; 편집 칸이 열림 = 구독여부 콤보나 구독계약번호 칸이 보임
+    if (ok) {
+        if (rs.comboHas)
+            out.yDone := (rs.comboVal == "Y") ? 1 : 0
+        else if (rs.subRow != "")
+            out.yDone := (rs.subRow == "구독여부Y구독여부 편집") ? 1 : 0
+        d := "", got := false
+        if (rs.noEditHas)
+            d := RegExReplace(rs.noEditVal, "\D"), got := true
+        else if (!out.editing && RegExMatch(rs.noRow, "^구독계약번호(.*?)(?:구독계약번호 편집)?$", &m))
+            d := RegExReplace(m[1], "\D"), got := true   ; (편집 칸이 열린 동안 줄 이름은 '구독계약번호'만 - 칸 값을 못 읽었으면 '못 읽음')
+        if (got)
+            out.noSt := (d == "") ? "empty" : (d == no) ? "same" : "other"
+        pm := false
+        out.saved := F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &pm)
+        out.prodMemo := (pm && out.saved == 0)   ; 안내 글만 (값 없이) = 이 레코드 편집 중·제품 저장 전
+        out.sympSaved := F2RowSaved(rs.HasOwnProp("sympRow") ? rs.sympRow : "", rs.HasOwnProp("sympN") ? rs.sympN : 0, "접수증상(소)")
+    }
+    yOn := hasNo && on.y, numOn := yOn && on.num, prodOn := hasProd && on.prod, sympOn := prodOn && sympStage
+    out.doY := yOn && out.yDone != 1
+    out.doNo := numOn && out.noSt != "same"
+    ps := out.saved, ss := out.sympSaved
+    if (csms && (ps == -1 || ss == -1))   ; CSMS 길: 못 읽으면 지금처럼 제품부터
+        ps := 0, ss := 0
+    ; CSMS 길: 계약번호 칸의 다른 번호를 덮어씀(이번 F2가 다른 계약을 넣음) -> 칸의 제품·증상은 앞 계약 것이라 건너뛰지 않고 지금처럼(0.19.1) 다시 함 (개발 결정 2026-11-18)
+    otherRedo := (csms && numOn && out.noSt == "other")
+    if (otherRedo)
+        ps := 0, ss := 0
+    out.doProd := prodOn && ps != 1
+    out.doSymp := sympOn && (out.doProd || ss != 1)
+    ; 로그 낱말 (고정 낱말만)
+    p1 := !hasNo ? "계약번호 기억 없음" : !on.y ? "구독여부 구간 꺼짐" : (out.yDone == 1) ? "구독여부 됨" : "구독여부 넣음"
+    p2 := !yOn ? "" : !on.num ? "계약번호 구간 꺼짐" : (out.noSt == "same") ? "계약번호 됨"
+        : (out.noSt == "other") ? (csms ? "계약번호 칸 다른 번호 - 덮어씀" : "계약번호 칸에 다른 번호") : "계약번호 넣음"
+    p3 := !hasProd ? "제품군 기억 없음" : !on.prod ? "제품 구간 꺼짐" : (out.saved == 1) ? "제품 저장 끝" : (out.saved == 0) ? "제품 저장 전" : "제품 저장 여부 못 읽음"
+    p4 := !prodOn ? "" : !sympStage ? "증상 구간 꺼짐" : (out.sympSaved == 1) ? "증상 저장 끝" : (out.sympSaved == 0) ? "증상 저장 전" : "증상 저장 여부 못 읽음"
+    out.desc := p1 ((p2 != "") ? " · " p2 : "") " · " p3 ((p4 != "") ? " · " p4 : "") ((otherRedo && prodOn) ? " · 다른 계약 - 제품·증상 다시" : "")
+    if (!csms && numOn && out.noSt == "other") {
+        out.way := "stop", out.why := "구독계약번호 칸에 다른 번호 있음", out.todo := "칸 번호 확인 - 바꾸려면 직접"
+        return out
+    }
+    if (prodOn && !otherRedo && out.saved == 0 && out.sympSaved == 1) {   ; (두 길 모두 - 둘 다 읽혔을 때만 / 다른 계약을 덮어쓰면 다시 하므로 멈추지 않음)
+        out.way := "stop", out.why := "제품 저장 전인데 증상은 저장돼 있음", out.todo := "제품·증상 화면 확인 - 직접"
+        return out
+    }
+    if (!csms && prodOn && out.saved == -1) {
+        out.way := "stop", out.why := "제품 저장 여부 못 읽음 (제품명(소) 줄 " (ok ? ((rs.prodN > 1) ? "여럿" : "없음") : "화면 읽기 실패") ")"
+        out.todo := "제품·증상은 직접 (저장됐는지 화면 확인)"
+        return out
+    }
+    if (!csms && sympOn && out.saved == 1 && out.sympSaved == -1) {
+        out.way := "stop", out.why := "증상 저장 여부 못 읽음 (접수증상(소) 줄 " ((rs.HasOwnProp("sympN") && rs.sympN > 1) ? "여럿" : "없음") ")"
+        out.todo := "증상은 직접 (저장됐는지 화면 확인)"
+        return out
+    }
+    if (!out.doY && !out.doNo && !out.doProd && !out.doSymp)
+        out.way := "none"
+    return out
+}
+
+; [줄로 본 저장 여부] 0.20.0 (업무 PC 실측 2026-11-18 사용자 확인 - 편집 칸이 열렸는지와 상관없이) - 화면 없이 시험 (t6)
+;  - row: 줄 이름 (제품명(소)·접수증상(소) - 연필 없는 칸) / n: 후보 수 (1이 아니면 못 읽음) / label: 칸 이름
+;  - 줄 이름에서 앞 label을 떼고, 끝에 '저장 시 이 필드가 계산됨'(편집 칸이 열린 동안 붙는 14자 안내 글 - class calculate-on-save-msg 부모)이 있으면 그것도 뗀 뒤
+;    남은 글(앞뒤 빈칸·줄바꿈 뺌)이 있으면 1(저장 끝) / 없으면 0(저장 전) / 못 읽음 -1
+;    · 저장 전 읽기 모드 'label'만 / 저장 전 편집 'label + 안내 글' / 저장 뒤 편집 'label + 값 + 안내 글' / 저장 뒤 읽기 'label + 값' (사용자 사진 2026-11-18 - 대·중·소 모두 안내 글)
+;    · 값과 안내 글 사이에 빈칸·줄바꿈이 끼는지는 실측 없음 (짐작 - Trim으로 흡수)
+;  - memo: 끝에 안내 글이 붙어 있었는지 (편집 칸이 열린 화면)
+F2RowSaved(row, n, label, &memo := false) {
+    static note := "저장 시 이 필드가 계산됨"   ; 업무 PC 실측 2026-11-18 사용자 확인 (14자)
+    memo := false
+    if (n != 1 || SubStr(row, 1, StrLen(label)) != label)
+        return -1
+    rest := Trim(SubStr(row, StrLen(label) + 1), " `t`r`n")
+    if (StrLen(rest) >= StrLen(note) && SubStr(rest, -StrLen(note)) == note)
+        rest := Trim(SubStr(rest, 1, StrLen(rest) - StrLen(note)), " `t`r`n"), memo := true
+    return (rest != "") ? 1 : 0
+}
+
+; [2부 [저장] 직전 증상 줄 확인] 0.20.0 (사용자 2026-11-18 - 두 번 저장 막기) - 화면 없이 시험 (t6)
+;  - rs: [저장] 누르기 직전 FlowScan.ScanF2Resume 결과 / 반환 { stop(접수증상(소)가 이미 저장된 값을 보임 -> 누르지 않음), memo(제품명(소)·접수증상(소) 줄 중 안내 글이 붙은 것 있음 = 편집 칸 열림) }
+;  - 못 읽음(줄 없음·읽기 실패)은 멈추지 않음 (지금처럼 [저장] - 1부가 이미 판정함)
+F2PreSaveCheck(rs) {
+    out := { stop: false, memo: false }
+    if !(IsObject(rs) && rs.ok)
+        return out
+    m1 := false, m2 := false
+    F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &m1)
+    ss := F2RowSaved(rs.HasOwnProp("sympRow") ? rs.sympRow : "", rs.HasOwnProp("sympN") ? rs.sympN : 0, "접수증상(소)", &m2)
+    out.stop := (ss == 1)
+    out.memo := (m1 || m2)
+    return out
+}
+
+; [줄로 본 저장 반영] 0.20.0 (사용자 2026-11-18 '저장 반영 확인 강화') - 화면 없이 시험 (t6)
+;  - [저장] 누르기 전 줄에 안내 글이 붙어 있었고(F2PreSaveCheck memo - 편집 칸 열림), 누른 뒤 읽은 rs에서 제품명(소)나 접수증상(소) 줄이 안내 글 없이 값만 보이면 참
+;    (업무 PC 실측 2026-11-18: 증상 [저장](서랍 [저장])까지 끝나면 레코드 편집 칸이 닫히고 칸이 글자로 보임)
+;  - 누르기 전 안내 글이 없었으면(편집 칸이 안 열렸던 경우) 늘 거짓 -> 지금 신호(증상 목록 비워짐 연속 2번)만
+F2SaveRowsDone(memoBefore, rs) {
+    if (!memoBefore || !(IsObject(rs) && rs.ok))
+        return false
+    m1 := false, m2 := false
+    p := F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &m1)
+    s := F2RowSaved(rs.HasOwnProp("sympRow") ? rs.sympRow : "", rs.HasOwnProp("sympN") ? rs.sympN : 0, "접수증상(소)", &m2)
+    return ((p == 1 && !m1) || (s == 1 && !m2))
+}
+
+; [서랍이 고른 그대로인지] 0.20.0 (사용자 2026-11-18) - 세일즈포스 화면 F2가 제품 저장 전일 때 제품 단계를 건너뛰고 증상 팝업부터 할지 (화면 없이 시험 t6)
+;  - 업무 PC 실측 2026-11-18: 증상 팝업을 Esc로 닫은 뒤에도(저장 뒤에도) 서랍(검색 도구)에 '제품검색' 탭 선택 1 · 'Search' 칸 값 = 넣은 검색어
+;    · 제품(중) 선택 1개 · 제품(소) 선택 1개가 그대로 남음 -> 그래서 서랍만으로는 저장 여부를 못 가림 (저장 여부는 F2ResumePlan 3번)
+;  - 참 조건: 탭 선택 1 · Search 값(앞뒤 빈칸 뺌) == 이번 제품군의 검색어(keyword = prodInfo.mid - 제품 검색에 넣는 글자)
+;    · 제품(중)·(소) 목록(mids·subs - 모든 행 선택 상태)에서 선택된 행이 각각 정확히 1개 · 그 행 번호 == 기억 제품의 (중)·(소) 번호(midIdx·subIdx - [제품매핑] 위치)
+;    (목록 행 번호 = 화면 위에서부터 차례 - 1부가 누르는 번호와 같은 기준 / 목록을 못 읽었거나 열 섞임·스크롤로 비운 목록이면 선택 0 -> 거짓)
+;  - 반환: { midName, subName } (고른 행 이름 - 증상 팝업 맨 위 안내 줄용, 로그에 남기지 않음) / 0 = 아님 (지금처럼 제품 검색부터)
+F2ResumeDrawerOk(tabSel, searchVal, keyword, mids, subs, midIdx, subIdx) {
+    if (tabSel != 1 || keyword == "" || Trim(searchVal, " `t`r`n") != keyword || !IsObject(mids) || !IsObject(subs))
+        return 0
+    OnlySel(items) {
+        n := 0, at := 0
+        for i, it in items
+            if (it.HasOwnProp("selected") && it.selected == 1)
+                n++, at := i
+        return (n == 1) ? at : 0
+    }
+    mi := OnlySel(mids), si := OnlySel(subs)
+    if (!mi || !si || mi != Max(1, midIdx) || si != Max(1, subIdx))
+        return 0
+    return { midName: mids[mi].name, subName: subs[si].name }
+}
+
+; [서랍 읽기 -> 고른 그대로인지] 0.20.0 - F2ResumeDrawerOk에 넘길 값을 읽음 (읽기만 - 클릭·키 없음)
+;  - 서랍 1번('제품검색' 탭 선택 상태 함께) + Search 칸 값 1번(실시간 - 비교만, 어디에도 남기지 않음) + 탭·값이 맞을 때만 제품(중)·(소) 목록 각 1번
+;  - 반환: F2ResumeDrawerOk 결과 (0 = 아님)
+F2ResumeDrawerRead(chromeHwnd, prodInfo) {
+    d := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
+    if (!d.prodTab || !d.searchInput || d.prodTab.selected != 1)
+        return 0
+    sv := FlowScan.ValueOf(d.searchInput)
+    if (Trim(sv, " `t`r`n") != prodInfo.mid)
+        return 0
+    x := d.searchInput.x, y := d.searchInput.y + 25   ; 1부 6단계와 같은 목록 기준 (drawerLeftX·treeMinY)
+    mids := ScanTreeBaseline(chromeHwnd, 2, x, y, true)
+    subs := IsObject(mids) ? ScanTreeBaseline(chromeHwnd, 3, x, y, true) : 0
+    return F2ResumeDrawerOk(d.prodTab.selected, sv, prodInfo.mid, mids, subs, prodInfo.midIndex, prodInfo.subIndex)
+}
+
+
 ; (0.2.1 사용자 2026-11-06: 구독계약번호 칸에는 첫 번호 하나만 넣어 0.2.0의 여러 번호 입력 확인 F2ContractTypedOk를 뺌 - 입력 확인은 예전처럼 숫자 비교, F2 1부 '계약번호 입력' 자리)
 
 ; ==========================================================
@@ -15993,6 +16274,17 @@ F2MidReclick(midBefore, midName, midIdx) {
 ;  - mode "multi" = Shift+F2 (0.2.0): CSMS 탭이 앞일 때만 - 하이라이트 계약부터 아래로 보이는 계약번호(해지·만기 뺌 - 0.2.1: 하이라이트가 해지·만기면 해지·만기도 넣음, 첫 번호는 늘 하이라이트 계약)를 '번호 번호 …'로 기억하고(물결 메뉴·이력셋 {계약번호}) 구독계약번호 칸에는 첫 번호만(0.2.1)
 ;    (CSMS 탭이 아니거나 계약 목록 하이라이트가 없으면 작업 시작 전 거절 - 툴팁 + 로그 한 줄, 오류 파일 없음) / 그 뒤는 F2와 같음
 ;  - 넣는 곳: 상담 화면 구독여부(콤보 'Y')·구독계약번호 칸, 검색 도구 서랍 제품검색 Search 칸·제품(중)·(소) 행
+;  - [세일즈포스 화면 F2] 0.20.0 (사용자 2026-11-18): 보통 F2를 앞 창이 등록한 상담 창(세일즈포스 화면 - CSMS 탭 아님)일 때 누르면 화면을 보고 아직 안 된 단계부터
+;    · 읽는 곳: 기억값(계약번호 첫 번호·제품군 - 칸 복사·클립보드·확인창 없음, 기억값은 바꾸지 않음) + 상담 레코드 칸(FlowScan.ScanF2Resume)·서랍 (F2ResumeDrawerRead)
+;    · 판정: F2ResumePlan - 구독여부 'Y'·계약번호가 이미 맞으면 건너뜀, 칸에 다른 번호면 멈춤, '제품명(소)'·'접수증상(소)' 줄로 저장 끝인 단계 건너뜀
+;      / 이 레코드를 편집 중이고 제품 저장 전이며 서랍이 고른 그대로(F2ResumeDrawerOk)면 증상 팝업부터 / 할 일이 없으면 '할 일 없음'으로 끝 (멈춤 아님 - 기억값이 둘 다 없으면 작업 시작 전 끝)
+;    · 계약번호만 기억이면 구독여부·계약번호까지, 제품군만 기억이면 제품부터 (제품군만 길처럼) / 0.15.0 구간 설정은 그대로 따름
+;    · [저장]은 이 판정으로 두 번 누르지 않음 (저장 끝이면 2부로 가지 않음 - 저장 끝인지 못 읽으면 멈춤)
+;    · CSMS 화면(F2CsmsFrontHwnd)·다른 창(엑셀 등 - 칸 복사 길)의 F2와 Shift+F2는 읽는 곳이 지금 그대로
+;  - [이미 된 것 건너뜀] 0.20.0 (사용자 2026-11-18 선택): CSMS 화면 F2·Shift+F2·다른 창 F2도 1-2단계에서 같은 판정 (F2ResumePlan csms)
+;    · 구독여부가 이미 'Y'면 콤보를 누르지 않음 · 칸이 넣을 번호(첫 번호)와 같으면 다시 넣지 않음 · 다른 번호면 지금처럼 덮어씀 (CSMS에서 고른 계약 우선)
+;    · 편집 칸이 닫혀 있으면 연필은 넣을 것이 있을 때만 / 제품 끝·증상 끝이면 둘 다 건너뜀, 제품 끝·증상 전이면 서랍이 고른 그대로일 때 증상 팝업부터(아니면 제품 검색부터), 제품 전·증상 끝이면 멈춤
+;    · 칸을 못 읽으면 지금처럼 제품부터 (2부 [저장] 직전에 증상 줄을 다시 봐 이미 저장이면 멈춤 - F2PreSaveCheck) / 칸의 다른 번호를 덮어쓰면 제품·증상은 다시 함 (앞 계약 것)
 ;  - [제품군만] 7.0.3 (사용자 2026-10-26): 선택 칸 값이 계약번호(8자리)가 아니고 [제품매핑]에 있는 제품군이면 계약번호 없이 진행
 ;    -> 오른쪽 칸 복사·확인창·구독여부 'Y'·계약번호 입력을 건너뛰고 '검색 도구 열기'부터 (상담 창 열기·상담 화면 확인은 그대로)
 ;  - 대기: 화면 준비는 조건 대기 (한도 x 대기배율 - WaitMs) / 멈추면 F2Stop 한 길 (기록·오류 파일·클립보드 복원·안내)
@@ -16031,6 +16323,19 @@ ProcessStep3_Salesforce(mode := "") {
         KeyQ.dupBlock := false   ; 0.2.1 점검 gap-4: 거절은 작업 끝(KeyQueueOnEnd)을 거치지 않음 - '같은 키 두 번 뒤 미리 누른 키 안 받음'을 풂 (키 누름 없이 시작되는 다음 작업 - 콜대기 자동 기록 등 - 에서 미리 누른 키를 버리지 않게)
         Tip("⚠️ [Shift+F2] CSMS 계약 목록에서 계약을 클릭한 뒤 Shift+F2", 3000, , false)
         return
+    }
+    ; [세일즈포스 화면 F2 - 안 된 단계부터] 0.20.0 (사용자 2026-11-18): CSMS 화면이 아니고 앞 창이 등록한 상담 창(세일즈포스 화면)이면 새 길 (sfFront)
+    ;  - 칸 복사·클립보드 계약번호 읽기·확인창 없이 기억값(계약번호 첫 번호 resNo·제품군)으로, 화면을 보고 아직 안 된 단계부터 (F2ResumePlan)
+    ;  - 기억값은 바꾸지 않음 (CurrentContractNo·CurrentProductGroup·CurrentProductGroups 그대로) / CSMS 화면·다른 창(엑셀 등 - 칸 복사 길)·Shift+F2는 지금 그대로
+    ;  - resNo: 기억한 계약번호의 첫 번호 (Shift+F2로 넣은 '번호 번호 …'면 첫 번호 - 구독계약번호 칸에 넣는 번호와 같음 / 계약번호 꼴이 아니면 없음으로)
+    sfFront := false, resNo := ""
+    if (!csmsHwnd && !multi) {
+        sfH := GetTargetChromeHwnd()
+        sfFront := (sfH && WinActive("A") == sfH)
+        if (sfFront && CurrentContractNo != "") {
+            n1 := Trim(StrSplit(CurrentContractNo, " ")[1])
+            resNo := IsValidContractNo(n1) ? n1 : ""
+        }
     }
     ; 7.7.0 점검 hk2 (사용자 2026-10-28 'F2 누르자마자 툴팁'): 아래 추천 창 확인(크롬 창 전체 읽기, 업무 PC 약 1.25초) 동안 화면에 아무 표시가 없어
     ;  F2를 한 번 더 누르기 쉬움 -> 선입력이 그 둘째 F2를 '증상 2번'으로 담아 서랍 [저장]까지 감 -> 누르자마자 진행 툴팁 (아래에서 한 번 더 띄움)
@@ -16077,8 +16382,20 @@ ProcessStep3_Salesforce(mode := "") {
         }
     }
     ; 7.1.1 (사용자 2026-10-26): 새 F2를 시작하면 앞 상담의 '상담 결과 추천 창' 기다리기를 끔 (F1·F3은 원래 끔 - 이 F2의 2부가 끝나면 새로 켬)
-    StopRecommendWatcher()
+    ;  - 0.20.0 (점검 2026-11-18): 세일즈포스 화면 F2는 1-2단계 판정이 '진행'으로 정해진 뒤에 끔 (할 일 없음·시작 전 끝·멈춤으로 끝나면 기다리기를 그대로 둠)
+    if (!sfFront)
+        StopRecommendWatcher()
     ; (v7 결정 c107·c18: 시작 직후 배율 점검·Scroll Lock 사전 점검 2곳·1부 중간 제품매핑 0개 재판정을 뺌 - 뒤 단계가 같은 경우를 멈춰 줌)
+
+    ; [세일즈포스 화면 F2 - 기억값 없음] 0.20.0: 계약번호·제품군 기억이 둘 다 없으면 할 일 없음 -> 작업 시작 전 끝 (멈춤·오류 파일 아님 - 툴팁 한 줄 + 로그 한 줄)
+    ;  - Shift+F2 시작 전 거절처럼 남은 선입력 키 취소·'같은 키 두 번' 풀기 (작업 끝(KeyQueueOnEnd)을 거치지 않음 - 0.2.0 점검 gap-1·0.2.1 gap-4와 같은 까닭)
+    if (sfFront && resNo == "" && CurrentProductGroup == "") {
+        Log("F2   세일즈포스 화면 F2 - 계약번호·제품군 기억 없음 -> 할 일 없음 (시작 전 끝)")
+        KeyQueueCancel("F2 할 일 없음", false)
+        KeyQ.dupBlock := false
+        Tip("ℹ️ [F2] 계약 기억 없음 - CSMS 계약 목록에서 F2", 3000, , false)   ; (점검 2026-11-18: 할 일을 짧게 - 실사용판 둘째 줄 40자 안)
+        return
+    }
 
     ; [제품매핑 0개 - 시작 전 거절] 개선사항 9번 ② - 매핑이 비었는지는 이번 계약번호·제품군과 상관없으므로 셀 복사보다 먼저
     ;  - 작업 시작 전이라 오류 파일 없이 안내만 (design_review 1.2 X7 - 시작 전 거절은 '멈춤'이 아님)
@@ -16109,12 +16426,16 @@ ProcessStep3_Salesforce(mode := "") {
         ; 0.6.0 사용자 선택 D5 (2026-11-07 '추천대로'): 클립보드를 읽지 못하면(다른 프로그램이 클립보드를 잡고 있으면 AutoHotkey가 오류를 던짐)
         ;  AutoHotkey 오류 창 대신 멈춤 안내 (F3 클립보드 넣기 try와 같은 방식) / 아직 클립보드를 건드리기 전이라 백업 두 값을 비워 멈춤 정리가 아무것도 되돌리지 않게
         clipRead := false
-        try {
-            Step3ClipBak := A_Clipboard      ; 작업 전 순수 텍스트 백업 (대용량 메모리/클립보드 지연 방지)
-            ; 바이너리 백업: 텍스트가 없는 클립보드(이미지 등) + 탐색기에서 복사한 파일(CF_HDROP = 15)
-            ;  (파일 복사는 텍스트로 되돌리면 F2 뒤 파일 붙여넣기가 안 되던 문제 방지 / 일반 텍스트는 텍스트만 - 큰 바이너리 백업으로 느려지지 않도록)
-            Step3ClipBakAll := (Step3ClipBak == "" || DllCall("IsClipboardFormatAvailable", "UInt", 15)) ? ClipboardAll() : ""
-            clipRead := true
+        if (sfFront)   ; 0.20.0 세일즈포스 화면 F2: 칸 복사·클립보드 읽기를 하지 않아 백업도 하지 않음 (되돌릴 것 없음 - 클립보드를 못 읽어 멈추는 일도 없음)
+            clipRead := true, Step3ClipBak := "", Step3ClipBakAll := ""
+        else {
+            try {
+                Step3ClipBak := A_Clipboard      ; 작업 전 순수 텍스트 백업 (대용량 메모리/클립보드 지연 방지)
+                ; 바이너리 백업: 텍스트가 없는 클립보드(이미지 등) + 탐색기에서 복사한 파일(CF_HDROP = 15)
+                ;  (파일 복사는 텍스트로 되돌리면 F2 뒤 파일 붙여넣기가 안 되던 문제 방지 / 일반 텍스트는 텍스트만 - 큰 바이너리 백업으로 느려지지 않도록)
+                Step3ClipBakAll := (Step3ClipBak == "" || DllCall("IsClipboardFormatAvailable", "UInt", 15)) ? ClipboardAll() : ""
+                clipRead := true
+            }
         }
         if (!clipRead) {
             Step3ClipBak := "", Step3ClipBakAll := ""
@@ -16138,7 +16459,12 @@ ProcessStep3_Salesforce(mode := "") {
         ; [0차: CSMS 계약 목록 화면 읽기] 0.2.0 (사용자 2026-11-04) - 갈래·이유는 F2CsmsPlan 머리 주석
         ;  - 로그는 고정 낱말·개수만 (계약번호·제품군·칸 글 금지) / 멈춤은 F2Stop (할 일 'CSMS 계약 목록에서 계약을 클릭한 뒤 F2' 류)
         ;  - 0.15.0 구간 꺼짐(readOn 거짓): 0차·1차·2차 모두 건너뜀 (복사·확인창 없음 - 계약번호·제품군 기억값 그대로, 아래 갈래·D4도 건너뜀)
-        if (!readOn) {
+        ;  - 0.20.0 세일즈포스 화면 F2(sfFront): 0차·1차·2차·확인창 모두 건너뜀 - 기억값 그대로 (계약번호가 없으면 제품군만처럼 구독여부·계약번호 건너뜀)
+        if (sfFront) {
+            productOnly := (resNo == "")
+            if (!readOn)
+                StageSkip("F2읽기", " (구독여부·계약번호·제품 검색도)")
+        } else if (!readOn) {
             StageSkip("F2읽기", " (구독여부·계약번호·제품 검색도)")
         } else if (IsObject(csmsPlan) && csmsPlan.way != "copy") {
             cp := csmsPlan
@@ -16183,8 +16509,8 @@ ProcessStep3_Salesforce(mode := "") {
                 productOnly := true
         }
 
-        if (!readOn) {
-            ; (0.15.0 구간 꺼짐 - 위 0차 자리에서 로그 / 기억값을 바꾸지 않음)
+        if (sfFront || !readOn) {
+            ; (0.15.0 구간 꺼짐 - 위 0차 자리에서 로그 / 기억값을 바꾸지 않음 - 0.20.0 세일즈포스 화면 F2도 기억값을 바꾸지 않음)
         } else if (productOnly) {
             ; 오른쪽 칸 이동·복사·계약번호 확인창 없음 / 이전 계약번호는 비움 (빈 계약번호는 2부 #105에서 '같은 계약'으로 보지 않음)
             ;  - 로그·오류 파일에 제품군 원문을 넣지 않음 (D4와 같은 규칙)
@@ -16328,7 +16654,7 @@ ProcessStep3_Salesforce(mode := "") {
         ; [D4] 제품매핑에 없는 제품군이면 상담 창을 건드리기 전에 멈춤 (2026-10-23 결정 d4 - 예전: 이름 그대로 검색 + 1번째 항목)
         ;  - 빈 제품군은 여기 오지 않음 (0.6.0 사용자 요청 2026-11-07: 위 '제품군 못 읽음' 멈춤 - 예전에는 [옵션] 기본검색어로 진행 / 혹시 오면 GetProductInfo가 unmapped라 이 D4로 멈춤)
         ;  - 화면에는 제품군 원문 20자까지 (어느 줄을 넣을지 알 수 있게) / 로그·오류 파일에는 원문을 넣지 않음
-        if (StageOn("F2제품") && F2ProductUnmapped(CurrentProductGroup)) {   ; (0.15.0: 제품 검색 구간(또는 앞 읽기 구간)을 끄면 제품군을 쓰지 않아 매핑을 보지 않음)
+        if (StageOn("F2제품") && !(sfFront && CurrentProductGroup == "") && F2ProductUnmapped(CurrentProductGroup)) {   ; (0.15.0: 제품 검색 구간(또는 앞 읽기 구간)을 끄면 제품군을 쓰지 않아 매핑을 보지 않음 / 0.20.0: 세일즈포스 화면 F2에서 제품군 기억이 없으면 제품을 하지 않아 보지 않음)
             ; (점검 C4 2026-10-24의 '설정 파일 없음' 갈래는 0.6.0에서 뺌 - 기본값이 늘 있음)
             ;  - 7.4.0 점검 fix-1 (2026-10-27): 할 일(TODO 로그·오류 파일)은 고정 문구만 - 제품군 원문은 선택한 표 칸·클립보드 글이라 고객 정보가 섞일 수 있음
             ;    (원문은 CSMS 계약 목록 제품군 칸에서 확인 - 0.2.0 말 고침 / 0.0.1 (사용자 2026-11-02)부터 HUD에 제품군이 안 보여 예전 할 일 끝 '제품군은 HUD에서 확인'을 바꿈)
@@ -16401,12 +16727,82 @@ ProcessStep3_Salesforce(mode := "") {
         ; (v7 결정 c118·c18: 화면 환경(ENV) 로그 줄과 첫 클릭 전 배율 점검을 뺌 - 멈추면 오류 파일 머리의 '창' 줄에 창 크기·DPI)
 
         ; ---------------------------------------------------------
-        ; [1-1단계] 검색 도구 서랍 상태 - 연필을 찾은 스캔과 같은 결과 (1번 탭 전환이 반영된 화면, 두 판정 사이 클릭·입력 없음)
-        ;  - 서랍이 닫혀 있는데 하단 '검색 도구' 단추가 없으면 4단계에서 반드시 멈춤 -> 구독여부 Y·계약번호를 입력하기 전에 확인
-        ;    (하단 막대가 늦게 그려진 경우 대비: 단추나 열린 서랍이 보이는 즉시 진행, 최대 2초 x 대기배율)
+        ; [1-2단계] 0.20.0 (사용자 2026-11-18) - 상담 레코드를 읽어 이미 된 단계는 건너뜀 (모든 길)
+        ;  - 세일즈포스 화면 F2(sfFront): 기억값으로 안 된 곳부터 / CSMS 화면 F2·Shift+F2·다른 창 F2: 이번에 읽은 계약번호·제품군으로 된 것 건너뜀 (사용자 2026-11-18 선택)
+        ;  - 레코드 칸(FlowScan.ScanF2Resume) -> F2ResumePlan: 구독여부·계약번호·제품·증상 저장 여부 (멈춤 = 다른 번호(세일즈포스 화면 F2만)·저장 여부 애매 / 할 일 없음 = 끝)
+        ;  - 세일즈포스 화면 F2이고 이 레코드를 편집 중이며 제품명(소) 줄이 안내 글만(저장 전)이고 서랍이 열려 있으면 고른 그대로인지(F2ResumeDrawerRead)
+        ;    -> 맞으면 제품 단계(4~7단계)를 건너뛰고 증상 팝업부터 (sympSel - 점검 2026-11-18: 서랍 선택·Search 값은 앞 레코드·앞 고객 것이 남으므로 편집 중 근거가 있을 때만)
+        ;  - 제품 저장 끝·증상 저장 전이면 제품 단계를 건너뛰고 증상 팝업부터 (prodFirst - 두 길 모두)
+        ;  - 로그 한 줄: 고정 낱말만 (계약번호·제품군·칸 글 없음)
+        ;  - 할 일 없음·멈춤으로 끝나면 추천 창 기다리기는 건드리지 않음 (세일즈포스 화면 F2 - 진행으로 정해진 뒤에 끔, 점검 2026-11-18)
         ; ---------------------------------------------------------
         drawer := entry.drawer
-        if (StageOn("F2제품") && !drawer.isSearchOpen && !drawer.utilityBtn) {   ; (0.15.0: 제품 검색 구간을 끄면 서랍을 쓰지 않아 보지 않음)
+        F2Step(sfFront ? "안 된 단계 읽기" : "상담 화면 읽기")
+        planNo := sfFront ? resNo : (productOnly || CurrentContractNo == "") ? "" : Trim(StrSplit(CurrentContractNo, " ")[1])   ; 구독계약번호 칸에 넣는 번호 (첫 번호 - 빈 글은 StrSplit이 빈 배열)
+        resume := F2ResumePlan(FlowScan.ScanF2Resume(chromeHwnd, sfY1, rect[4]), planNo, CurrentProductGroup
+            , { y: StageOn("F2구독여부"), num: StageOn("F2계약번호"), prod: StageOn("F2제품"), symp: StageOn("F2증상") }, !sfFront)
+        sympSel := 0, drawerWord := "", prodInfo := 0   ; (prodInfo: 증상 팝업부터일 때 아래에서 채움 - 보통 길은 6단계)
+        ;  - 제품 저장 끝·증상 저장 전(prodFirst)도 서랍이 기억 제품 그대로일 때만 증상 팝업부터 (2차 점검 2026-11-18 - 2부 서랍 [저장]이 서랍에 남은
+        ;    앞 고객·다른 제품군의 (중)(소) 선택을 레코드에 덮어쓸 수 있음) / 아니면 제품 검색부터 (기억 제품을 다시 고른 뒤 증상 - 멈추지 않음)
+        prodFirst := (resume.way == "go" && !resume.doProd && resume.doSymp)   ; 제품 저장 끝·증상 저장 전
+        if (prodFirst || (sfFront && resume.way == "go" && resume.doProd && resume.editing && resume.prodMemo)) {
+            if (drawer.isSearchOpen) {
+                prodInfo := GetProductInfo(CurrentProductGroup)
+                sympSel := F2ResumeDrawerRead(chromeHwnd, prodInfo)
+                drawerWord := sympSel ? " · 서랍 고른 그대로" : " · 서랍 고른 것 다름"
+            } else
+                drawerWord := " · 서랍 닫힘"
+            if (prodFirst && !sympSel)
+                resume.doProd := true, prodFirst := false   ; 제품 검색부터 (기억 제품을 다시 고름)
+        }
+        startWord := (resume.way == "stop") ? "멈춤" : (resume.way == "none") ? "할 일 없음"
+            : resume.doY ? "구독여부부터" : resume.doNo ? "계약번호부터" : sympSel ? "증상 팝업부터" : resume.doProd ? "제품 검색부터" : "할 일 없음"
+        Log((sfFront ? "F2   세일즈포스 화면 F2 - 안 된 곳부터 (" : "F2   상담 화면 - 된 것 건너뜀 (") resume.desc drawerWord " -> " startWord ")")
+        if (resume.way == "stop") {
+            F2Stop(resume.why, resume.todo, [50007, 50004])
+            return
+        }
+        ; [F2 할 일 없음·끝] 0.20.0 - 제품·증상을 할 일이 없을 때 (멈춤 아님 - 완료 꼴, 결과 글이 '완료(…)'라 미리 누른 키는 취소 - KeyQueueExpect)
+        ;  - input: 이번 F2가 실제로 'Y'를 골랐거나 계약번호를 넣음 (편집 칸이 열린 채 끝남) / opened: 넣은 것 없이 연필로 편집 칸만 엶 (점검 2026-11-18)
+        ;  - 차례 (점검 2026-11-18 - 제품 구간 꺼짐보다 '레코드 [저장]은 직접' 안내가 먼저):
+        ;    · 넣었고 제품 저장이 이미 끝났으면 할 일 '레코드 [저장]은 직접' (레코드 [저장]은 누르지 않음 - 판단은 사용자)
+        ;    · 제품 구간 꺼짐 -> 지금처럼 StageEnd ('완료(구간 꺼짐)')
+        ;    · 넣었으면 구독여부·계약번호까지 / 편집 칸만 열었으면 '편집 칸 취소는 직접' / 그 밖은 '할 일 없음'
+        F2ResumeEnd(input, opened) {
+            RestoreStep3Clipboard()
+            if (input && resume.saved == 1) {
+                Log("F2   제품 저장 끝 - 구독여부·계약번호만 넣음 (할 일: 레코드 [저장]은 직접)")
+                EndMacro("완료(레코드 [저장]은 직접)")
+                Tip("✅ [F2] 완료 - 레코드 [저장]은 직접", 4000)
+            } else if !StageOn("F2제품") {
+                StageEnd("F2제품")
+            } else if (input) {
+                Log("F2   제품 할 일 없음 - 구독여부·계약번호까지 하고 끝")
+                EndMacro("완료(구독여부·계약번호까지)")
+                Tip("✅ [F2] 완료 - 구독여부·계약번호까지", 3000)
+            } else if (opened) {
+                Log("F2   넣은 것 없음 - 편집 칸만 열림 (할 일: 편집 칸 취소는 직접)")
+                EndMacro("완료(할 일 없음 - 편집 칸 열림)")
+                Tip("ℹ️ [F2] 할 일 없음 - 편집 칸 취소는 직접", 4000)
+            } else {
+                Log("F2   할 일 없음 -> 끝")
+                EndMacro("완료(할 일 없음)")
+                Tip("ℹ️ [F2] 할 일 없음", 3000)
+            }
+        }
+        if (resume.way == "none") {
+            F2ResumeEnd(false, false)
+            return
+        }
+        if (sfFront)   ; 7.1.1 앞 상담의 추천 창 기다리기 끄기 - 세일즈포스 화면 F2는 진행으로 정해진 여기서 (함수 앞 자리에서 미룸)
+            StopRecommendWatcher()
+        ; ---------------------------------------------------------
+        ; [1-1단계] 검색 도구 서랍 상태 - 연필을 찾은 스캔과 같은 결과 (1번 탭 전환이 반영된 화면, 두 판정 사이 클릭·입력 없음)
+        ;  - 서랍이 닫혀 있는데 하단 '검색 도구' 단추가 없으면 4단계(또는 2부)에서 반드시 멈춤 -> 구독여부 Y·계약번호를 입력하기 전에 확인
+        ;    (하단 막대가 늦게 그려진 경우 대비: 단추나 열린 서랍이 보이는 즉시 진행, 최대 2초 x 대기배율)
+        ;  - 0.20.0 (점검 2026-11-18): 1-2단계 판정 뒤로 옮김 - 서랍을 쓸 때(제품 검색·증상)만 기다림 (제품·증상 할 일이 없으면 이 단추로 멈추지 않음)
+        ; ---------------------------------------------------------
+        if (StageOn("F2제품") && (resume.doProd || resume.doSymp) && !drawer.isSearchOpen && !drawer.utilityBtn) {   ; (0.15.0: 제품 검색 구간을 끄면 서랍을 쓰지 않아 보지 않음)
             drawer := WaitUntil(() => ((d := FlowScan.ScanSearchToolDrawer(chromeHwnd)).isSearchOpen || d.utilityBtn) ? d : 0, WaitMs(2000), 100, 2)
             if (!drawer) {
                 F2Stop("하단 '검색 도구' 단추 못 찾음 (입력 전)", "화면 맨 아래 '검색 도구' 단추가 보이게 한 뒤 F2", [50000])
@@ -16421,8 +16817,13 @@ ProcessStep3_Salesforce(mode := "") {
         ; [2·3단계] 7.0.3 제품군만이면 통째로 건너뜀 (연필·구독여부 콤보·'Y'·구독계약번호 칸을 누르지 않고 키도 보내지 않음 -> 4단계 검색 도구 열기로)
         ;  - 0.15.0 구간: '구독여부 Y'(또는 앞 읽기 구간)를 끄면 제품군만처럼 통째로 건너뜀 (구독계약번호 입력도 함께 - 'Y' 단계가 연 편집칸에 넣으므로)
         ;    / 계약번호 입력만 끄면 'Y'까지 하고 3단계를 건너뜀 (numOn) - numDone: 3단계까지 끝냄 (4단계 앞 추천 창 확인을 그 스캔이 이미 했는지)
-        inputOn := (!productOnly && StageOn("F2구독여부")), numDone := false
-        if (!productOnly && !inputOn && readOn)   ; (읽기 구간 꺼짐은 위 0차 자리에서 로그)
+        ;  - 0.20.0 (모든 길 - 1-2단계 판정): 화면을 보고 안 된 것만 - doY 거짓(이미 'Y')이면 콤보·'Y'를 건드리지 않고(편집 칸이 닫혀 있으면 연필만 눌러 열고) 계약번호 칸만,
+        ;    doNo 거짓(칸에 이미 같은 번호)이면 계약번호 입력을 건너뜀 / 둘 다 거짓이면 2·3단계를 통째로 건너뜀 (연필도 누르지 않음)
+        ;    (제품군만·구간 꺼짐이면 판정이 둘 다 거짓 - 예전 inputOn과 같음)
+        inputOn := (resume.doY || resume.doNo), numDone := false
+        doY := resume.doY
+        pencilClicked := false, yPicked := false, noTyped := false   ; 0.20.0: 실제로 연필을 눌렀는지 · 'Y'를 골랐는지 · 계약번호를 넣었는지 (F2ResumeEnd 안내 - 점검 2026-11-18)
+        if (!productOnly && !StageOn("F2구독여부") && readOn)   ; (읽기 구간 꺼짐은 위 0차 자리에서 로그)
             StageSkip("F2구독여부", " (구독계약번호 입력도)")
         if (inputOn) {
             ; ---------------------------------------------------------
@@ -16431,7 +16832,7 @@ ProcessStep3_Salesforce(mode := "") {
             ;  - 'Y'를 못 찾으면 상대 이동({Down}{Enter})으로 엉뚱한 값을 고르지 않도록 멈춤
             ;  - v7 결정 c104: 이어서 하기(값이 이미 'Y'면 건너뛰기)를 뺌 - 다시 누른 F2도 처음부터 같은 순서 / 이미 편집 중이면 연필은 누르지 않음(남김)
             ; ---------------------------------------------------------
-            F2Step("구독여부 'Y' 선택")
+            F2Step(doY ? "구독여부 'Y' 선택" : "구독계약번호 편집 칸 열기")   ; (0.20.0: 구독여부가 이미 'Y'면 편집 칸만 열고 콤보는 건드리지 않음)
             inline := { subCombo: 0, yOption: 0, contractEdit: uiaPencil.contractEdit }
             if RecModalBlocks("연필 클릭")   ; F2 전에 직접 누른 'AI 추천'의 결과 창이 떠 있음 (시작 스캔 기준)
                 return
@@ -16454,97 +16855,102 @@ ProcessStep3_Salesforce(mode := "") {
                     Log("F2   구독여부 편집칸이 범위 밖(편집 모드가 열리며 스크롤됨) -> " (inlineScroll != "" ? "스크롤 영역 " inlineScroll : "움직일 스크롤 영역 없음"))
                 }
                 ; w130 (impact 검증 의견): 연필을 새로 눌렀으면 구독여부 콤보가 보일 때까지 (계약번호 칸만 먼저 잡혀 '콤보 못 찾음'으로 멈추지 않게)
-                return pencilClicked ? inline.subCombo : (inline.subCombo || inline.contractEdit)
+                ;  - 0.20.0: 'Y'를 건드리지 않으면(doY 거짓) 계약번호 칸이 보일 때까지
+                return !doY ? inline.contractEdit : pencilClicked ? inline.subCombo : (inline.subCombo || inline.contractEdit)
             }
             WaitUntil(InlineReady, WaitMs(3000))
             if (!inline.contractEdit && uiaPencil.contractEdit)
                 inline.contractEdit := uiaPencil.contractEdit
             ; 편집칸 대기 스캔에서 추천 창이 보임 -> 콤보를 누르지 않음 (편집칸을 못 찾은 경우도 추천 창 안내 우선)
             ;  (이하 1부 클릭 전 확인은 모두 바로 앞 ScanInlineSubFields·서랍 스캔 결과를 씀 - 추가 스캔 없음)
-            if RecModalBlocks("구독여부 'Y' 선택")
+            if RecModalBlocks(doY ? "구독여부 'Y' 선택" : "계약번호 입력")
                 return
-            ; 구독여부 콤보 위치: 화면에서 찾은 구독여부 콤보단추만 (v5의 '계약번호 칸 x-263' 추정 좌표·'연필 자리 다시 누르기'는 v6에서 뺌)
-            if (!inline.subCombo) {
-                if (inline.contractEdit)
-                    F2Stop("구독여부 콤보 못 찾음 (계약번호 칸만 보임)", "편집 모드 열림 - 구독여부 'Y'·계약번호를 직접 넣거나 편집 취소", [50000, 50003, 50004])
-                else
-                    F2Stop("구독여부 편집칸 안 열림", "구독여부 편집 상태 확인 뒤 F2", [50000, 50003, 50004])
-                return
-            }
-            ; 'Y' 옵션은 구독여부 콤보 바로 아래에 펼쳐진 것만 인정 (가로 200px 이내 - 다른 Y/N 드롭다운의 'Y' 오선택 방지)
-            comboX := inline.subCombo.cx
-            IsSubYOption(o) => (o && Abs(o.cx - comboX) <= 200)
-            yOpt := IsSubYOption(inline.yOption) ? inline.yOption : 0   ; 목록이 이미 열려 있으면 콤보를 다시 누르지 않음 (다시 누르면 닫힘)
-            ySeen := false
-            if (!yOpt) {
-                if !SafeClick(inline.subCombo, 60)   ; 펼침 안착 고정 대기 대신 아래에서 'Y' 옵션 위치가 멈출 때까지 확인
+            ; [0.20.0] 구독여부가 이미 'Y'(세일즈포스 화면 F2 - resume.doY 거짓)면 콤보·'Y' 고르기·'Y' 반영 확인을 건너뛰고 3단계(계약번호 칸)로
+            if (doY) {
+                ; 구독여부 콤보 위치: 화면에서 찾은 구독여부 콤보단추만 (v5의 '계약번호 칸 x-263' 추정 좌표·'연필 자리 다시 누르기'는 v6에서 뺌)
+                if (!inline.subCombo) {
+                    if (inline.contractEdit)
+                        F2Stop("구독여부 콤보 못 찾음 (계약번호 칸만 보임)", "편집 모드 열림 - 구독여부 'Y'·계약번호를 직접 넣거나 편집 취소", [50000, 50003, 50004])
+                    else
+                        F2Stop("구독여부 편집칸 안 열림", "구독여부 편집 상태 확인 뒤 F2", [50000, 50003, 50004])
                     return
-                ; [6.2.0 목록 안 'Y'] (2026-10-23 사용자 선택) 편집 모드를 연 직후 목록을 처음 열면 크롬이 약 5초 동안 'Y' 위치를 화면 밖으로 알려 줌
-                ;  (업무 PC 6.1.3 진단 로그 10:30 - FlowScan.ScanInlineSubFields의 listY 설명)
-                ;  -> 화면 안 'Y'가 콤보 가까이에 없을 때만: 부모가 '구독여부' 목록이고 콤보가 펼쳐진 'Y'를 그대로 씀 (SafeClick은 찾아 둔 그 요소에 바로 동작 - 좌표가 틀려도 됨)
-                ;  - 업무 PC 6.2.0 로그 2026-10-23 11:44: 콤보 클릭 뒤 171ms에 화면 밖 'Y'를 골라 눌렀고 값 'Y' 확인
-                ;  - v7 결정 c118: 'Y' 처음 보인 시점·화면 밖 위치 진단 로그는 뺌
-                ScanSubYOption() {
-                    s := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], true)   ; 넷째 인자 listY
-                    if (s.contractEdit)
-                        inline.contractEdit := s.contractEdit
-                    if (s.subCombo)
-                        inline.subCombo := s.subCombo
-                    if !IsSubYOption(s.yOption)
-                        return s.yListOpt ? s.yListOpt : 0   ; (7.0.3 정리: 읽는 곳이 없던 listY 표시를 뺌)
-                    return s.yOption
                 }
-                ; [#112] 콤보 -> 'Y'를 3초(x 대기배율) 기다림 -> 없으면 멈춤
-                ;  / c12 두기: 펼침 애니메이션이 끝나 위치가 멈출 때까지 (연속 두 번 스캔한 위치가 2px 이내)
-                ; [7.0.2 짧게 확인 뒤 다시 누르기] (사용자 2026-10-26 - 7.0.0이 뺀 v6의 '1초 뒤 다시 누르기'를 더 짧게)
-                ;  - 업무 PC 2026-10-26 (7.0.0·7.0.1 두 번): 편집칸이 열린 직후 콤보를 한 번 눌렀는데 목록이 안 열린 채(스크린샷 '--없음--' 닫힘) 3초 뒤 멈춤
-                ;  - 누른 뒤 0.3초(x 대기배율) 안에 'Y'가 한 번도 안 보이면 콤보 펼침 상태를 0.15초(x 대기배율) 동안 0.05초마다 읽어, 내내 '접힘(0)'일 때만 1번 다시 누름
-                ;    (펼침(1)·판정 불가(-1)가 한 번이라도 보이면 바로 그만 읽고 다시 누르지 않음 - 열린 목록을 다시 눌러 닫지 않게 / 첫 누름이 늦게 처리되는 중이면 거름)
-                ;    · 0.6.0 사용자 선택 C10 (2026-11-07 '추천대로'): 예전 '읽기 -> 고정 0.15초 쉼 -> 읽기' 두 번을 조건 대기로 (펼치면 0.15초를 다 기다리지 않음 / 대기배율을 따름)
-                ;  - 짧은 확인은 단계 기록(WAIT 줄)을 남기지 않음 - 'Y' 대기 결과는 아래 3초 대기가 한 줄로 남김 / 다시 누르면 RETRY 줄 1줄 (얼마나 자주인지 자료)
-                ;  - 다시 눌렀으면 그때부터 'Y' 3초 / 아니면 남은 대기 2.7초 (처음 누른 뒤 약 3초 - 지금 한도와 같음)
-                ComboExp() => inline.subCombo ? UIAHelper.GetExpandState(inline.subCombo.ref) : -1   ; 콤보 1개 실시간 읽기 (1 펼침 / 0 접힘 / -1 판정 불가)
-                reClicked := false
-                if !(yFirst := WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false)) {   ; (0.18.0: 찾은 'Y' 위치를 아래 위치 안정 확인의 첫 비교 대상으로 - 스캔 1번 줄임)
-                    expLast := -1, expN := 0   ; 마지막 읽은 펼침 상태 / 읽은 수 (RETRY 줄)
-                    ExpNotFolded() => (expN++, (expLast := ComboExp()) != 0)   ; 접힘(0)이 아니면 참 -> 대기 끝
-                    WaitUntil(ExpNotFolded, WaitMs(150), 50, 1, false)
-                    if (expLast == 0 && IsMacroRunning) {
-                        if RecModalBlocks("구독여부 'Y' 선택")   ; 다시 누르기 전 (바로 앞 'Y' 확인 스캔 결과 - 'Y'가 안 보인 원인이 추천 창일 수 있음)
-                            return
-                        Log("RETRY 구독여부 콤보 다시 누름 (누른 뒤 " WaitMs(300) "ms 동안 'Y' 안 보임 · 펼침 상태 " WaitMs(150) "ms 동안 0 - " expN "번 읽음)")
-                        if !SafeClick(inline.subCombo, 60)
-                            return
-                        reClicked := true
+                ; 'Y' 옵션은 구독여부 콤보 바로 아래에 펼쳐진 것만 인정 (가로 200px 이내 - 다른 Y/N 드롭다운의 'Y' 오선택 방지)
+                comboX := inline.subCombo.cx
+                IsSubYOption(o) => (o && Abs(o.cx - comboX) <= 200)
+                yOpt := IsSubYOption(inline.yOption) ? inline.yOption : 0   ; 목록이 이미 열려 있으면 콤보를 다시 누르지 않음 (다시 누르면 닫힘)
+                ySeen := false
+                if (!yOpt) {
+                    if !SafeClick(inline.subCombo, 60)   ; 펼침 안착 고정 대기 대신 아래에서 'Y' 옵션 위치가 멈출 때까지 확인
+                        return
+                    ; [6.2.0 목록 안 'Y'] (2026-10-23 사용자 선택) 편집 모드를 연 직후 목록을 처음 열면 크롬이 약 5초 동안 'Y' 위치를 화면 밖으로 알려 줌
+                    ;  (업무 PC 6.1.3 진단 로그 10:30 - FlowScan.ScanInlineSubFields의 listY 설명)
+                    ;  -> 화면 안 'Y'가 콤보 가까이에 없을 때만: 부모가 '구독여부' 목록이고 콤보가 펼쳐진 'Y'를 그대로 씀 (SafeClick은 찾아 둔 그 요소에 바로 동작 - 좌표가 틀려도 됨)
+                    ;  - 업무 PC 6.2.0 로그 2026-10-23 11:44: 콤보 클릭 뒤 171ms에 화면 밖 'Y'를 골라 눌렀고 값 'Y' 확인
+                    ;  - v7 결정 c118: 'Y' 처음 보인 시점·화면 밖 위치 진단 로그는 뺌
+                    ScanSubYOption() {
+                        s := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4], true)   ; 넷째 인자 listY
+                        if (s.contractEdit)
+                            inline.contractEdit := s.contractEdit
+                        if (s.subCombo)
+                            inline.subCombo := s.subCombo
+                        if !IsSubYOption(s.yOption)
+                            return s.yListOpt ? s.yListOpt : 0   ; (7.0.3 정리: 읽는 곳이 없던 listY 표시를 뺌)
+                        return s.yOption
                     }
+                    ; [#112] 콤보 -> 'Y'를 3초(x 대기배율) 기다림 -> 없으면 멈춤
+                    ;  / c12 두기: 펼침 애니메이션이 끝나 위치가 멈출 때까지 (연속 두 번 스캔한 위치가 2px 이내)
+                    ; [7.0.2 짧게 확인 뒤 다시 누르기] (사용자 2026-10-26 - 7.0.0이 뺀 v6의 '1초 뒤 다시 누르기'를 더 짧게)
+                    ;  - 업무 PC 2026-10-26 (7.0.0·7.0.1 두 번): 편집칸이 열린 직후 콤보를 한 번 눌렀는데 목록이 안 열린 채(스크린샷 '--없음--' 닫힘) 3초 뒤 멈춤
+                    ;  - 누른 뒤 0.3초(x 대기배율) 안에 'Y'가 한 번도 안 보이면 콤보 펼침 상태를 0.15초(x 대기배율) 동안 0.05초마다 읽어, 내내 '접힘(0)'일 때만 1번 다시 누름
+                    ;    (펼침(1)·판정 불가(-1)가 한 번이라도 보이면 바로 그만 읽고 다시 누르지 않음 - 열린 목록을 다시 눌러 닫지 않게 / 첫 누름이 늦게 처리되는 중이면 거름)
+                    ;    · 0.6.0 사용자 선택 C10 (2026-11-07 '추천대로'): 예전 '읽기 -> 고정 0.15초 쉼 -> 읽기' 두 번을 조건 대기로 (펼치면 0.15초를 다 기다리지 않음 / 대기배율을 따름)
+                    ;  - 짧은 확인은 단계 기록(WAIT 줄)을 남기지 않음 - 'Y' 대기 결과는 아래 3초 대기가 한 줄로 남김 / 다시 누르면 RETRY 줄 1줄 (얼마나 자주인지 자료)
+                    ;  - 다시 눌렀으면 그때부터 'Y' 3초 / 아니면 남은 대기 2.7초 (처음 누른 뒤 약 3초 - 지금 한도와 같음)
+                    ComboExp() => inline.subCombo ? UIAHelper.GetExpandState(inline.subCombo.ref) : -1   ; 콤보 1개 실시간 읽기 (1 펼침 / 0 접힘 / -1 판정 불가)
+                    reClicked := false
+                    if !(yFirst := WaitUntil(ScanSubYOption, WaitMs(300), 50, 2, false)) {   ; (0.18.0: 찾은 'Y' 위치를 아래 위치 안정 확인의 첫 비교 대상으로 - 스캔 1번 줄임)
+                        expLast := -1, expN := 0   ; 마지막 읽은 펼침 상태 / 읽은 수 (RETRY 줄)
+                        ExpNotFolded() => (expN++, (expLast := ComboExp()) != 0)   ; 접힘(0)이 아니면 참 -> 대기 끝
+                        WaitUntil(ExpNotFolded, WaitMs(150), 50, 1, false)
+                        if (expLast == 0 && IsMacroRunning) {
+                            if RecModalBlocks("구독여부 'Y' 선택")   ; 다시 누르기 전 (바로 앞 'Y' 확인 스캔 결과 - 'Y'가 안 보인 원인이 추천 창일 수 있음)
+                                return
+                            Log("RETRY 구독여부 콤보 다시 누름 (누른 뒤 " WaitMs(300) "ms 동안 'Y' 안 보임 · 펼침 상태 " WaitMs(150) "ms 동안 0 - " expN "번 읽음)")
+                            if !SafeClick(inline.subCombo, 60)
+                                return
+                            reClicked := true
+                        }
+                    }
+                    if (IsMacroRunning)
+                        yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen, 2, reClicked ? 0 : yFirst)   ; (다시 눌렀으면 처음부터 - 그 전 위치는 닫힌 목록)
                 }
-                if (IsMacroRunning)
-                    yOpt := WaitStableRect(ScanSubYOption, WaitMs(reClicked ? 3000 : 2700), &ySeen, 2, reClicked ? 0 : yFirst)   ; (다시 눌렀으면 처음부터 - 그 전 위치는 닫힌 목록)
+                if RecModalBlocks("구독여부 'Y' 선택")   ; 'Y' 옵션 대기 스캔에서 추천 창이 보임 ('Y'를 못 찾은 경우도 추천 창 안내 우선)
+                    return
+                if (!yOpt) {   ; #104: 값이 이미 'Y'여도 'Y'를 못 고르면 멈춤 (예전: 진행) / 위치가 계속 바뀌면 다른 값을 고를 수 있어 멈춤
+                    F2Stop(ySeen ? "구독여부 'Y' 항목 위치가 멈추지 않음" : "구독여부 'Y' 항목 못 찾음", "구독여부를 직접 'Y'로 고른 뒤 F2", [50007, 50003, 50000])
+                    return
+                }
+                if !SafeClick(yOpt, 60)   ; w132 (신호 대기로): 200 -> 60 (바로 뒤 'Y' 값 확인이 신호)
+                    return
+                ; [#123 두기 - 'Y' 반영 확인] (검토 확정 지적 2026-10-22 - 업무 PC 1차 시험에서 'Y'를 눌렀는데 값이 '--없음--'으로 남은 채 진행된 실측)
+                ;  - 최대 1초(x 대기배율) 동안 구독여부 값이 'Y'가 되는지 확인 -> 읽은 값이 'Y'가 아니면 계약번호 입력 전에 멈춤 / 못 읽으면 지금처럼 진행
+                ;  - 'Y' 뒤 종속 필드가 나타나 화면이 밀릴 수 있어 계약번호 칸도 이 스캔의 새 요소로
+                yAfter := 0
+                WaitUntil(() => ((yAfter := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])).subCombo && yAfter.subCombo.value == "Y"), WaitMs(1000), 100, 2)
+                if !IsObject(yAfter)   ; 대기 전에 중지됨 (Esc 등)
+                    return
+                if (yAfter.contractEdit)
+                    inline.contractEdit := yAfter.contractEdit
+                yVal := yAfter.subCombo ? yAfter.subCombo.value : ""
+                if (yVal != "" && yVal != "Y") {   ; 목록 값('--없음--' 등)이라 이유에 넣어도 됨 (design_review B23-2)
+                    F2Stop("구독여부 'Y' 반영 안 됨 (값 '" yVal "')", "구독여부를 직접 'Y'로 고른 뒤 F2", [50003, 50000])
+                    return
+                }
+                if (yVal == "")
+                    Log("F2   'Y' 반영 확인 못 함 (구독여부 값 못 읽음) -> 진행")
+                yPicked := true
             }
-            if RecModalBlocks("구독여부 'Y' 선택")   ; 'Y' 옵션 대기 스캔에서 추천 창이 보임 ('Y'를 못 찾은 경우도 추천 창 안내 우선)
-                return
-            if (!yOpt) {   ; #104: 값이 이미 'Y'여도 'Y'를 못 고르면 멈춤 (예전: 진행) / 위치가 계속 바뀌면 다른 값을 고를 수 있어 멈춤
-                F2Stop(ySeen ? "구독여부 'Y' 항목 위치가 멈추지 않음" : "구독여부 'Y' 항목 못 찾음", "구독여부를 직접 'Y'로 고른 뒤 F2", [50007, 50003, 50000])
-                return
-            }
-            if !SafeClick(yOpt, 60)   ; w132 (신호 대기로): 200 -> 60 (바로 뒤 'Y' 값 확인이 신호)
-                return
-            ; [#123 두기 - 'Y' 반영 확인] (검토 확정 지적 2026-10-22 - 업무 PC 1차 시험에서 'Y'를 눌렀는데 값이 '--없음--'으로 남은 채 진행된 실측)
-            ;  - 최대 1초(x 대기배율) 동안 구독여부 값이 'Y'가 되는지 확인 -> 읽은 값이 'Y'가 아니면 계약번호 입력 전에 멈춤 / 못 읽으면 지금처럼 진행
-            ;  - 'Y' 뒤 종속 필드가 나타나 화면이 밀릴 수 있어 계약번호 칸도 이 스캔의 새 요소로
-            yAfter := 0
-            WaitUntil(() => ((yAfter := FlowScan.ScanInlineSubFields(chromeHwnd, sfY1, rect[4])).subCombo && yAfter.subCombo.value == "Y"), WaitMs(1000), 100, 2)
-            if !IsObject(yAfter)   ; 대기 전에 중지됨 (Esc 등)
-                return
-            if (yAfter.contractEdit)
-                inline.contractEdit := yAfter.contractEdit
-            yVal := yAfter.subCombo ? yAfter.subCombo.value : ""
-            if (yVal != "" && yVal != "Y") {   ; 목록 값('--없음--' 등)이라 이유에 넣어도 됨 (design_review B23-2)
-                F2Stop("구독여부 'Y' 반영 안 됨 (값 '" yVal "')", "구독여부를 직접 'Y'로 고른 뒤 F2", [50003, 50000])
-                return
-            }
-            if (yVal == "")
-                Log("F2   'Y' 반영 확인 못 함 (구독여부 값 못 읽음) -> 진행")
 
             ; ---------------------------------------------------------
             ; [3단계] 구독계약번호 칸 -> 커서 확인(D1) -> ^a·입력 -> 값 확인(w133)
@@ -16554,10 +16960,12 @@ ProcessStep3_Salesforce(mode := "") {
             numOn := StageOn("F2계약번호")   ; 0.15.0 구간 (꺼짐 = 칸을 누르지도 넣지도 않음 - 'Y'까지만)
             if (!numOn)
                 StageSkip("F2계약번호")
-            else {
+            else if (!resume.doNo) {
+                ; (0.20.0: 칸에 이미 같은 번호 - 넣지 않음, 1-2단계 로그 '계약번호 됨')
+            } else {
                 F2Step("계약번호 입력")
                 if (!inline.contractEdit) {
-                    F2Stop("구독계약번호 칸 못 찾음", "'Y' 뒤 멈춤 - 계약번호는 직접 넣기", [50004])
+                    F2Stop("구독계약번호 칸 못 찾음", doY ? "'Y' 뒤 멈춤 - 계약번호는 직접 넣기" : "계약번호는 직접 넣기", [50004])
                     return
                 }
                 if RecModalBlocks("계약번호 입력")   ; 'Y' 선택 뒤 스캔에서 추천 창이 보임
@@ -16581,18 +16989,36 @@ ProcessStep3_Salesforce(mode := "") {
                 ;  - 첫 번호 = Shift+F2 넣을 계약 목록의 첫 번째 (= 하이라이트 계약 - 0.2.1 하이라이트가 해지·만기면 해지·만기 포함으로 넣어 늘 하이라이트 계약) / F2는 원래 번호 하나
                 ;  - CurrentContractNo(물결 메뉴 '계약번호'·이력셋 {계약번호}·상태 파일·같은 계약 AI 추천 생략)는 그대로 넣은 번호 모두 (띄어쓰기)
                 ;  - 0.2.0의 여러 번호 입력 확인(띄어쓰기 비교)과 멈춤 이유 '계약번호 n개 입력 확인 안 됨'은 닿지 않게 되어 뺌
-                typedNo := StrSplit(CurrentContractNo, " ")[1]
-                Send("^a")
-                Sleep(80)
-                SendText(typedNo)
-                ; [w133 신호 대기로] 고정 250ms 대신: 커서 칸(구독계약번호) 값의 숫자 = 넣은 번호, 최대 1초(x 대기배율) - 안 맞으면 서랍 열기 전에 멈춤
-                ;  (값은 비교만 하고 어디에도 남기지 않음 / 업무 PC에서 입력 직후 값 읽기가 약 375ms 걸린 실측 - 예전보다 약 0.1초 길 수 있음)
-                focName := "", focVal := ""
-                if !WaitUntil(() => (UIAHelper.GetFocused(&focName, &focVal, true) && focName == "구독계약번호" && RegExReplace(focVal, "\D") == typedNo), WaitMs(1000), 50, 2) {
-                    F2Stop("계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)", "구독계약번호 칸 값 확인", [50004], true)
-                    return
+                typedNo := planNo   ; (= StrSplit(CurrentContractNo, " ")[1] - 세일즈포스 화면 F2는 기억값의 첫 번호)
+                ; [이미 같은 번호·다른 번호] 0.20.0 (사용자 2026-11-18): 넣기 직전 커서 칸 값을 다시 봄 (1-2단계에서 칸 값을 못 읽은 경우의 두 번째 안전망)
+                ;  - 같으면 넣지 않고 진행 (두 길 모두 - 사용자 '이미 된 것 건너뜀') / 못 읽음·빈 칸이면 지금처럼 넣음 (값은 비교만 - 어디에도 남기지 않음)
+                ;  - 다른 번호: 세일즈포스 화면 F2는 키 없이 멈춤 / CSMS·다른 창 F2는 지금처럼 ^a + 입력으로 덮어씀 (CSMS에서 고른 계약 우선 - c104)
+                sameNow := false
+                fn0 := "", fv0 := ""
+                if UIAHelper.GetFocused(&fn0, &fv0, true) {
+                    d0 := RegExReplace(fv0, "\D")
+                    if (sfFront && d0 != "" && d0 != typedNo) {
+                        F2Stop("구독계약번호 칸에 다른 번호 있음", "칸 번호 확인 - 바꾸려면 직접", [50004], true)
+                        return
+                    }
+                    sameNow := (d0 == typedNo)
                 }
-                numDone := true
+                if (sameNow) {
+                    Log("F2   구독계약번호 칸에 이미 같은 번호 -> 넣지 않음")
+                    numDone := true
+                } else {
+                    Send("^a")
+                    Sleep(80)
+                    SendText(typedNo)
+                    ; [w133 신호 대기로] 고정 250ms 대신: 커서 칸(구독계약번호) 값의 숫자 = 넣은 번호, 최대 1초(x 대기배율) - 안 맞으면 서랍 열기 전에 멈춤
+                    ;  (값은 비교만 하고 어디에도 남기지 않음 / 업무 PC에서 입력 직후 값 읽기가 약 375ms 걸린 실측 - 예전보다 약 0.1초 길 수 있음)
+                    focName := "", focVal := ""
+                    if !WaitUntil(() => (UIAHelper.GetFocused(&focName, &focVal, true) && focName == "구독계약번호" && RegExReplace(focVal, "\D") == typedNo), WaitMs(1000), 50, 2) {
+                        F2Stop("계약번호 입력 확인 안 됨 (칸 값이 계약번호와 다름·못 읽음)", "구독계약번호 칸 값 확인", [50004], true)
+                        return
+                    }
+                    numDone := true, noTyped := true
+                }
             }
         }
 
@@ -16601,8 +17027,19 @@ ProcessStep3_Salesforce(mode := "") {
         ;  - 서랍을 연 뒤 '제품검색' 탭이 나타나고 서랍이 올라오는 움직임이 멈출 때까지 조건 대기 (최대 3초 x 대기배율)
         ;  - 0.15.0 구간: 제품 검색·선택(또는 앞 읽기 구간)을 끄면 서랍을 열지 않고 1부에서 끝 (증상 팝업·2부 없음 - StageEnd)
         ; ---------------------------------------------------------
+        ; [0.20.0] 제품·증상 할 일 없음(제품군 기억 없음·둘 다 저장 끝·구간 꺼짐)이면 여기서 끝 / 제품 저장 끝이거나 서랍이 고른 그대로면 4~7단계를 건너뛰고 증상 팝업부터
+        ;  - 증상 팝업부터일 때 팝업 맨 위 '(중)·(소)' 안내 줄: 서랍에서 읽은 선택 행 이름 (증상 팝업부터는 늘 서랍 고른 그대로일 때만)
+        ;  - (점검 2026-11-18: 제품 구간 꺼짐 StageEnd보다 먼저 - '레코드 [저장]은 직접' 안내가 빠지지 않게)
+        if (!resume.doProd && !resume.doSymp) {
+            F2ResumeEnd(yPicked || noTyped, pencilClicked && !(yPicked || noTyped))
+            return
+        }
         if !StageOn("F2제품") {
             StageEnd("F2제품")
+            return
+        }
+        if (sympSel) {   ; (제품 저장 끝이어도 서랍이 고른 그대로일 때만 - 1-2단계)
+            GoSymptom(sympSel.midName, sympSel.subName, 1, 1)   ; (행 선택은 누르지 않았으므로 '확인됨'으로 / 이름은 서랍에서 읽은 선택 행)
             return
         }
         F2Step("검색 도구 열기")
@@ -16843,27 +17280,34 @@ ProcessStep3_Salesforce(mode := "") {
             F2Stop("제품(소) 선택 확인 안 됨 (다시 눌러도)", "제품(소) 직접 선택 뒤 F2 다시", [50024])
             return
         }
-        if !StageOn("F2증상") {   ; 0.15.0 구간 꺼짐: 증상 팝업 없이 1부에서 끝 (2부의 AI 추천·[저장]·접기도 함께 없음)
-            StageEnd("F2증상")
-            return
-        }
-        F2Step("증상 선택 (팝업)")
+        GoSymptom(midItem.name, subItem.name, midSt, subSt)
+        ; [증상 팝업으로] 1부 끝 (0.20.0: 세일즈포스 화면 F2가 서랍 고른 그대로일 때도 이 길 - 그때 행 이름은 1-2단계에서 읽은 선택 행)
+        GoSymptom(midName, subName, mSt, sSt) {
+            global Step3Context
+            if !StageOn("F2증상") {   ; 0.15.0 구간 꺼짐: 증상 팝업 없이 1부에서 끝 (2부의 AI 추천·[저장]·접기도 함께 없음)
+                StageEnd("F2증상")
+                return
+            }
+            F2Step("증상 선택 (팝업)")
 
-        ; [2부로 넘김] v7 결정 c111: 1부 좌표 필드(검색 도구·탭·저장·최소화 좌표, 목록 기준) 뺌 - 2부는 서랍을 새로 읽음
-        Step3Context := {
-            chromeHwnd: chromeHwnd,
-            prodInfo:   prodInfo,
-            ; [1부가 실제로 고른 행 이름] 개선사항 2번 - 증상 선택 팝업 맨 위 회색 안내 행 '(중) …' / '(소) …'에만 씀 (화면 표시만 - 로그에 남기지 않음)
-            midName:    midItem.name,
-            subName:    subItem.name,
-            ; [행 선택 확인 결과] 검토 지적 #3 - 위 이름 행 끝에 '(선택 확인 못 함)'을 붙일지 (1 확인 / -1 판정 불가 / -2 이름 바뀜)
-            midSt:      midSt,
-            subSt:      subSt,
-            ; [제품군만] 7.0.3 - 2부 완료 안내에 '제품군만' (7.4.0: 증상 팝업 취소 안내는 한 줄이라 나누지 않음)
-            productOnly: productOnly
+            ; [2부로 넘김] v7 결정 c111: 1부 좌표 필드(검색 도구·탭·저장·최소화 좌표, 목록 기준) 뺌 - 2부는 서랍을 새로 읽음
+            Step3Context := {
+                chromeHwnd: chromeHwnd,
+                prodInfo:   prodInfo,
+                ; [1부가 실제로 고른 행 이름] 개선사항 2번 - 증상 선택 팝업 맨 위 회색 안내 행 '(중) …' / '(소) …'에만 씀 (화면 표시만 - 로그에 남기지 않음)
+                midName:    midName,
+                subName:    subName,
+                ; [행 선택 확인 결과] 검토 지적 #3 - 위 이름 행 끝에 '(선택 확인 못 함)'을 붙일지 (1 확인 / -1 판정 불가 / -2 이름 바뀜)
+                midSt:      mSt,
+                subSt:      sSt,
+                ; [1부가 읽은 증상 저장 여부] 0.20.0 - 2부 [저장] 직전 확인이 씀 (1 끝 / 0 전 / -1 못 읽음)
+                sympSaved:  resume.sympSaved,
+                ; [제품군만] 7.0.3 - 2부 완료 안내에 '제품군만' (7.4.0: 증상 팝업 취소 안내는 한 줄이라 나누지 않음)
+                productOnly: productOnly
+            }
+            Tip("ℹ️ [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.2.0: Shift+F2면 [Shift+F2]
+            ShowSymptomMenu()
         }
-        Tip("ℹ️ [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.2.0: Shift+F2면 [Shift+F2]
-        ShowSymptomMenu()
     }
     finally {
         ; [정리] 증상 선택 팝업이 떴으면 1부 완료 / 아니면 멈춤 도우미가 이미 정리했거나(F2Stop), 놓친 return이면 그래도 기록
@@ -17117,6 +17561,18 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
                 StartRecommendWatcher()   ; 직접 저장한 뒤에도 평소처럼 추천 메뉴 자동 표시
             return
         }
+        ; [[저장] 직전 상담 화면 칸] 0.20.0 (사용자 2026-11-18) - FlowScan.ScanF2Resume 1번 (제품명(소)·접수증상(소) 줄)
+        ;  - 자리: 아래 추천 창 확인(누르기 직전 확인)보다 앞 (2차 점검 2026-11-18 - 이 읽기 동안 'AI 추천' 결과 창이 떠 [저장]이 가려져도 마지막 확인이 봄)
+        ;  - 증상 이미 저장됨이면 [저장] 전 멈춤 (두 번 저장 막기): 1부가 증상 저장 여부를 못 읽은 때만 (Step3Context.sympSaved -1 - CSMS 길은 못 읽어도 지금처럼 제품부터 왔음)
+        ;    · 1부가 '저장 전'으로 읽었으면 여기서 멈추지 않음 (개발 결정: 서랍에서 증상을 고르는 것만으로 줄에 값이 미리 보이는지는 실측 없음 - 짐작, 그래서 1부 판정을 믿음)
+        ;  - 줄에 안내 글이 붙어 있었는지(pre.memo - 편집 칸 열림) -> 아래 저장 확인의 두 번째 신호에 씀
+        pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4]))
+        if (pre.stop && Step3Context.HasOwnProp("sympSaved") && Step3Context.sympSaved == -1) {
+            F2Stop("증상이 이미 저장돼 있음 - [저장] 전 멈춤", "접수증상 칸 확인 - 다시 저장은 직접", [50007])
+            if (!noWatch)
+                StartRecommendWatcher()   ; 직접 처리한 뒤에도 추천 메뉴 자동 표시 (위 [저장] 전 멈춤들과 같음)
+            return
+        }
         if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
             FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
         if RecModalBlocks("[저장] 클릭")
@@ -17138,18 +17594,36 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 확인이 안 되면 [저장]을 다시 누르지 않고 기록하고 멈춤 + '저장 반영 미확인 - 화면 확인' 안내, 서랍은 그대로 (Q7 답 (가) - 사용자가 서랍에서 바로 확인)
         ;  - 짐작 (design_f2 5.2·실측 M9): 비워지는 것이 3열만인지·서랍이 닫히는지, 느린 날 2초를 넘는지는 업무 PC 실측 전
         ; ---------------------------------------------------------
+        ;  - 0.20.0 (사용자 2026-11-18 '저장 반영 확인 강화'): 또는 누르기 전 제품명(소)·접수증상(소) 줄에 안내 글이 붙어 있었는데(편집 칸 열림 - pre.memo)
+        ;    누른 뒤 그 줄이 안내 글 없이 값만 보이면(읽기 모드 - F2SaveRowsDone) 저장된 것으로 봄 (업무 PC 실측 2026-11-18: 저장이 끝나면 레코드 편집 칸이 닫힘)
+        ;    · 줄 읽기는 이번 회차에 목록이 안 비워졌을 때만 (2차 점검 2026-11-18 - 비워진 회차 뒤에는 바로 다음 목록 읽기로, '연속 2번' 간격을 지금 그대로)
+        ;      / 누르기 전 안내 글이 없었으면 지금 신호만 / 대기 한도·멈춤 문구는 그대로 / 줄 읽기 횟수·걸린 ms는 저장 확인 로그 끝에 (rowN·rowMs)
         F2Step("저장 확인")
-        clearedN := 0
+        clearedN := 0, rowsDone := false, rowN := 0, rowMs := 0
         SaveCleared() {
             rows := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, 0)
             clearedN := F2ListCleared(rows) ? clearedN + 1 : 0
-            return (clearedN >= 2)
+            if (clearedN >= 2)
+                return true
+            if (clearedN == 0 && pre.memo) {
+                t0 := A_TickCount
+                rs := FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4])
+                rowN++, rowMs += A_TickCount - t0
+                if F2SaveRowsDone(true, rs)
+                    return (rowsDone := true)
+            }
+            return false
         }
         saveOk := WaitUntil(SaveCleared, WaitMs(2000), 100, 2)
         if (!IsMacroRunning)
             return
-        if (saveOk)
-            Log("F2   [저장] 뒤 서랍 목록 비워짐 확인 (" (A_TickCount - saveTick) "ms)")   ; 실측 확인용 (design_review 1.2 X6 - 확인이 끝나면 빼는 줄)
+        rowTxt := rowN ? " · 칸 읽기 " rowN "번 " rowMs "ms" : ""
+        if (saveOk && rowsDone)
+            Log("F2   [저장] 뒤 상담 화면 칸 저장 확인 (안내 글 없어짐 - " (A_TickCount - saveTick) "ms" rowTxt ")")
+        else if (saveOk)
+            Log("F2   [저장] 뒤 서랍 목록 비워짐 확인 (" (A_TickCount - saveTick) "ms" rowTxt ")")   ; 실측 확인용 (design_review 1.2 X6 - 확인이 끝나면 빼는 줄)
+        else if (rowN)
+            Log("F2   [저장] 뒤 칸 읽기 " rowN "번 " rowMs "ms (저장 확인 못 함)")
         modalUp := (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
         if (!saveOk) {
             BgStopNote := "서랍 [저장]은 눌렀지만 저장 반영은 확인하지 못했습니다. 다시 저장하기 전에 화면을 확인하세요."
