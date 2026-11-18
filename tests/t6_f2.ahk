@@ -151,7 +151,7 @@ SafeClick(t, post := 50) {
     if (IsObject(t) && t.HasOwnProp("tag") && (t.tag == "prod" || t.tag == "symp") && !FakeScan.tabClickScans.Has(t.tag))
         FakeScan.tabClickScans[t.tag] := FakeScan.drawerScans   ; 최적화 F2-1 시험: 처음 누른 때까지의 서랍 스캔 수
     if (ok && IsObject(t) && t.HasOwnProp("fname"))
-        FakeFocus := (FocusOverride == "none") ? 0 : IsObject(FocusOverride) ? FocusOverride : { n: t.fname, ct: t.fct, v: "" }
+        FakeFocus := (FocusOverride == "none") ? 0 : (IsObject(FocusOverride) && (!FocusOverride.HasOwnProp("only") || FocusOverride.only == t.fname)) ? FocusOverride : { n: t.fname, ct: t.fct, v: "" }   ; (0.20.1: only = 그 칸을 누를 때만)
     return ok
 }
 ; 0.0.2: 찾아 둔 요소 사라짐 판정 흉내 (요소에 gone: true면 사라짐 - 실제 TreeElGone은 UIA 호출이라 t3_real에서 시험)
@@ -234,6 +234,7 @@ class UIAHelper {
         return true
     }
     static NameShown(n, lab := -1) => n
+    static GetValue(el, &hasPat := false) => (hasPat := true, FakeScan.searchVal)   ; 0.20.0 서랍 'Search' 칸 값 (F2ResumeDrawerRead - 0.20.1 정리: FakeScan.ValueOf에서 옮김)
     static ScrollToTopFor(h, cond, fn, sc := 0) {   ; 최적화 ENG-5 시험: 넘겨받은 스캔(마커)을 기록 / 스크롤은 못 한 것으로 ("")
         global ScrollArgs
         ScrollArgs.Push(sc)
@@ -262,17 +263,19 @@ class FakeScan {
         this.drawerScans := 0, this.tabClickScans := Map(), this.entryRec := false, this.markN := 0
         this.applyFn := 0, this.applyN := 0, this.kept := 0
         this.modalCalls := 0, this.csmsRes := 0, this.csmsN := 0, this.csmsH := 0, this.keptRun := []
-        this.resumeRes := 0, this.resumeN := 0, this.searchVal := "", this.resumeFn := 0
+        this.resumeRes := 0, this.resumeN := 0, this.searchVal := "", this.resumeFn := 0, this.resumeKeep := false
     }
     ; 0.20.0 세일즈포스 화면 F2: 상담 레코드 칸 읽기 흉내 (resumeRes 없으면 읽기 실패) / 서랍 'Search' 칸 값
     static resumeRes := 0, resumeN := 0, searchVal := "", resumeFn := 0   ; (resumeFn: 부를 때마다 결과를 정함 - 2부 [저장] 앞뒤)
-    static ScanF2Resume(h, a, b) {
+    static resumeKeep := false   ; 0.20.1: 참이면 읽을 때 결정 읽기 기억(kept)을 바꿈 (실제 Keep 흉내 - 저장 확인 칸 읽기가 되돌리는지)
+    static ScanF2Resume(h, a, b, vals := true, keep := true) {   ; (0.20.1 정리: vals·keep 인자 - keep 거짓이면 기억을 바꾸지 않음)
         this.resumeN++
+        if (this.resumeKeep && keep)
+            this.kept := "F2이어 읽기"
         if (this.resumeFn)
             return this.resumeFn.Call()
-        return this.resumeRes ? this.resumeRes : { ok: false, subRow: "", noRow: "", prodRow: "", prodN: 0, comboHas: false, comboVal: "", noEditHas: false, noEditVal: "" }
+        return this.resumeRes ? this.resumeRes : { ok: false, subRow: "", noRow: "", prodRow: "", prodN: 0, sympRow: "", sympN: 0, comboHas: false, comboVal: "", noEditHas: false, noEditVal: "" }
     }
-    static ValueOf(rc) => this.searchVal
     static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
         this.drawerScans++
         d := this.drawerFn ? this.drawerFn.Call() : { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0 }
@@ -2104,7 +2107,7 @@ Ck("GF20 (A5) 넣은 것 없이 편집 칸만 엶 -> '완료(할 일 없음 - �
 ; GF21 (B2 + 2차 점검 1) 제품 저장 끝·증상 저장 전: 서랍이 기억 제품 그대로일 때만 증상 팝업부터 / 서랍 닫힘·다름 -> 제품 검색부터 (멈추지 않음)
 SetupSf(RS({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집", prodRow: SavedRows.prodRow }), "23456789", "정수기")
 ProcessStep3_Salesforce()
-Ck("GF21 (B2) 제품 끝·증상 전 + 서랍 닫힘 -> 제품 검색부터 (기억 제품 다시 고름)", ClickOrder() == "util prod search mid sub" && LastRun() == "완료(증상 선택 팝업으로)" && Step3Context.sympSaved == 0
+Ck("GF21 (B2) 제품 끝·증상 전 + 서랍 닫힘 -> 제품 검색부터 (기억 제품 다시 고름)", ClickOrder() == "util prod search mid sub" && LastRun() == "완료(증상 선택 팝업으로)" && Step3Context.HasOwnProp("sympRecheck") && !Step3Context.sympRecheck
     && HasLog("(구독여부 됨 · 계약번호 됨 · 제품 저장 끝 · 증상 저장 전 · 서랍 닫힘 -> 제품 검색부터)"), ClickOrder() " / " LastRun())
 PopupManager.Close()
 SetupSf(RS({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집", prodRow: SavedRows.prodRow }), "23456789", "정수기")
@@ -2153,13 +2156,13 @@ Ck("GF24 (B2) CSMS F2: 모두 됨 -> 할 일 없음 · 제품 끝(서랍 닫힘)
     && LastStop().reason == "제품 저장 전인데 증상은 저장돼 있음" && Clicks.Length == 0, r1 " / " r2 " / " LastStop().reason)
 ; GF25 (B3) 2부: 1부가 증상 저장 여부를 못 읽었고 [저장] 직전 증상 값이 보임 -> [저장] 전 멈춤 / 1부가 '저장 전'으로 읽었으면 멈추지 않음
 Setup2([[Row("S", 1)], [], [], []])
-Step3Context.sympSaved := -1
+Step3Context.sympRecheck := true   ; (1부 증상 못 읽음 - 0.20.1 정리: sympSaved -1 대신)
 FakeScan.resumeRes := RS({ sympRow: SavedRows.sympRow })
 ProcessStep3_Part2_Symptom(Symp)
 Ck("GF25 (B3) 증상 이미 저장 (1부 못 읽음) -> [저장] 안 누르고 멈춤", CountTag("save") == 0 && LastStop().reason == "증상이 이미 저장돼 있음 - [저장] 전 멈춤" && LastStop().todo == "접수증상 칸 확인 - 다시 저장은 직접", LastStop().reason)
 StopRecommendWatcher()
 Setup2([[Row("S", 1)], [], [], []])
-Step3Context.sympSaved := 0
+Step3Context.sympRecheck := false   ; (1부 증상 저장 전)
 FakeScan.resumeRes := RS({ sympRow: SavedRows.sympRow })
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
@@ -2213,6 +2216,79 @@ FakeScan.resumeFn := () => RsEdit()
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
 Ck("GF29b 저장 확인 못 함 -> 칸 읽기 줄 + 멈춤 문구 그대로", InStr(LastStop().reason, "[저장] 뒤 저장 반영 확인 안 됨") == 1 && RegExMatch(LogsText(), "F2   \[저장\] 뒤 칸 읽기 \d+번 \d+ms \(저장 확인 못 함\)"), LastStop().reason)
+
+; --- 4차 (전체 점검 0.20.1) ---
+p := F2ResumePlan(RS({ prodRow: "", prodN: 0, sympRow: SavedRows.sympRow }), "25000001", "정수기", On3, true)
+Ck("GP23 CSMS 길: 제품 못 읽음·증상 저장 끝 -> 누르기 전 멈춤", p.way == "stop" && p.why == "제품 저장 여부 못 읽음 - 증상은 저장돼 있음" && p.todo == "제품·증상 화면 확인 - 직접", p.why)
+p := F2ResumePlan(RS({ noRow: "구독계약번호34567890구독계약번호 편집", prodRow: "", prodN: 0, sympRow: SavedRows.sympRow }), "25000001", "정수기", On3, true)
+Ck("GP23b CSMS 길 다른 번호 덮어씀이면 멈추지 않음 · redo 참", p.way == "go" && p.redo && p.doProd, p.way)
+p := F2ResumePlan(RS({ prodRow: "", prodN: 3 }), "23456789", "정수기", On3)
+p2 := F2ResumePlan(RS({ prodRow: SavedRows.prodRow, sympRow: "", sympN: 3 }), "23456789", "정수기", On3)
+Ck("GP24 줄 못 정한 까닭 나눔: 화면 밖만(3) -> '화면 밖'", p.why == "제품 저장 여부 못 읽음 (제품명(소) 줄 화면 밖)" && p2.why == "증상 저장 여부 못 읽음 (접수증상(소) 줄 화면 밖)", p.why " / " p2.why)
+; GF30 CSMS 길: 1-2단계가 칸을 못 읽었는데 넣기 직전 다른 번호 -> 덮어쓰고 제품·증상 다시 (칸 저장 끝이어도)
+SetupCsms(MkPk(Two, "c1", "2"))
+FakeScan.resumeRes := RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "" }, SavedRows))
+FocusOverride := { n: "구독계약번호", ct: 50004, v: "34567890", only: "구독계약번호" }
+ProcessStep3_Salesforce()
+Ck("GF30 넣기 직전 덮어쓰기 -> 제품 검색부터 · 1부 결과 redo", ClickOrder() == "pencil contract util prod search mid sub" && Typed.Length == 2 && Typed[1] == "25000001" && LastRun() == "완료(증상 선택 팝업으로)"
+    && Step3Context.HasOwnProp("sympRecheck") && !Step3Context.sympRecheck && HasLog("F2   구독계약번호 칸에 다른 번호 - 덮어씀 (제품·증상 다시)"), ClickOrder() " / " LastRun())
+PopupManager.Close()
+; GF31 2부: 다시 함이면 저장된(앞 계약) 증상을 보고 멈추지 않음 / 다시 함 아니고 1부가 '저장 끝'으로 넘김 -> 멈춤
+Setup2([[Row("S", 1)], [], [], []])
+Step3Context.sympRecheck := false   ; (1부 증상 저장 끝 + 다시 함)
+FakeScan.resumeRes := RS(SavedRows)
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+r1 := LastRun(), s1 := CountTag("save")
+Setup2([[Row("S", 1)], [], [], []])
+Step3Context.sympRecheck := true   ; (1부 증상 저장 끝 · 다시 함 아님)
+FakeScan.resumeRes := RS(SavedRows)
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("GF31 2부 다시 함 -> [저장] / 다시 함 아님·1부 저장 끝 -> [저장] 전 멈춤", r1 == "완료" && s1 == 1 && CountTag("save") == 0 && LastStop().reason == "증상이 이미 저장돼 있음 - [저장] 전 멈춤", r1 " / " LastStop().reason)
+; GF32 할 일 없음인데 편집 칸이 열려 있음 -> '레코드 [저장]·취소는 직접'
+SetupSf(RsEdit({ prodRow: SavedRows.prodRow MemoTxt, sympRow: SavedRows.sympRow MemoTxt }), "23456789", "정수기")
+ProcessStep3_Salesforce()
+Ck("GF32 할 일 없음 + 편집 칸 열림 -> '완료(할 일 없음 - 편집 칸 열림)' · 안내", Clicks.Length == 0 && LastRun() == "완료(할 일 없음 - 편집 칸 열림)"
+    && HasTip("ℹ️ [F2] 할 일 없음 - [저장]·취소는 직접") && HasLog("F2   할 일 없음 - 편집 칸이 열려 있음 (할 일: 레코드 [저장]·취소는 직접)"), LastRun())
+; GF33 계약번호만 기억 -> '구독여부·계약번호까지 · [저장]은 직접'
+SetupSf(RS(), "23456789", "")
+ProcessStep3_Salesforce()
+Ck("GF33 계약번호까지 끝 안내에 [저장]은 직접", LastRun() == "완료(구독여부·계약번호까지)" && HasTip("✅ [F2] 완료 - 구독여부·계약번호까지 · [저장]은 직접")
+    && HasLog("F2   제품 할 일 없음 - 구독여부·계약번호까지 하고 끝 (할 일: 레코드 [저장]은 직접)"), LastRun())
+; GF34 Shift+F2로 이 길에 닿으면 툴팁 머리 [Shift+F2]
+SetupCsms(MkPk(Three, "c1", "3"))
+FakeScan.resumeRes := RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호25000001구독계약번호 편집" }, SavedRows))
+ProcessStep3_Salesforce("multi")
+Ck("GF34 Shift+F2 할 일 없음 -> 툴팁 [Shift+F2]", LastRun() == "완료(할 일 없음)" && HasTip("ℹ️ [Shift+F2] 할 일 없음"), LastRun())
+; GF35 저장 확인 칸 읽기가 결정 읽기 기억을 바꾸지 않음 (멈추면 목록 읽기가 남음)
+Setup2([[Row("S", 1)]])
+FakeScan.resumeFn := () => RsEdit(), FakeScan.resumeKeep := true
+tf := FakeScan.treeFn
+FakeScan.treeFn := (c) => (FakeScan.kept := "목록 읽기", tf.Call(c))
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+Ck("GF35 저장 확인 칸 읽기 뒤 결정 읽기 기억 = 목록 읽기", InStr(LastStop().reason, "[저장] 뒤 저장 반영 확인 안 됨") == 1 && FakeScan.kept == "목록 읽기" && FakeScan.resumeN >= 2, FakeScan.kept)
+
+; --- 0.20.1 정리 (동작 그대로 - 판정 함수 나눔) ---
+Ck("GN1 F2NoState 빈 칸·같은 번호·다른 번호", F2NoState("", "23456789") == "empty" && F2NoState("23456789", "23456789") == "same" && F2NoState("34567890", "23456789") == "other")
+; GN2 3단계 넣기 직전 덮어쓰기 -> F2ResumePlan(…, "other")로 다시 판정 = 예전 고쳐 쓰기 (제품 구간·제품군 있으면 doProd 참 · doSymp = 증상 구간 · redo 참 / 없으면 할 일 그대로)
+gnBad := "", gnN := 0
+for gnRs in [RS({ noRow: "" }), RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "" }, SavedRows)), RS({ ok: false }), RS({ noRow: "", sympRow: SavedRows.sympRow })]
+    for gnPg in ["정수기", ""]
+        for gnOn in [On3, { y: true, num: true, prod: true, symp: false }, { y: true, num: true, prod: false, symp: true }] {
+            b := F2ResumePlan(gnRs, "25000001", gnPg, gnOn, true)
+            if (b.way != "go" || !b.doNo || b.redo)   ; (예전 고쳐 쓰기가 닿는 판정만 - 3단계 넣기 · 다시 함 아님)
+                continue
+            gnN++
+            o := { doProd: b.doProd, doSymp: b.doSymp }
+            if (gnOn.prod && gnPg != "")
+                o.doProd := true, o.doSymp := (!gnOn.HasOwnProp("symp") || gnOn.symp)
+            n := F2ResumePlan(gnRs, "25000001", gnPg, gnOn, true, "other")
+            if (n.way != "go" || n.doProd != o.doProd || n.doSymp != o.doSymp || ((gnOn.prod && gnPg != "") && !n.redo) || n.saved != b.saved || n.sympSaved != b.sympSaved || n.editing != b.editing)
+                gnBad .= gnN " "
+        }
+Ck("GN2 넣기 직전 덮어쓰기 다시 판정 = 예전 고쳐 쓰기 (" gnN "가지)", gnBad == "" && gnN >= 12, gnBad)
 
 Out("== 합계: 통과 " PassN " / 실패 " FailN " ==")
 ExitApp(FailN ? 1 : 0)

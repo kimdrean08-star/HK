@@ -1975,6 +1975,48 @@ nq5 := EcBoth([FE("김지원 고객님 안녕하세요", 50020), FE("인입번�
 NrEq("EC-9 F1정보 4가지 (화면 밖 번호·ARS·제목 무시 · 빈 ARS · 부정문 안내 · 인사말·탭 · 카드 값 없음 · 카드 둘): 좁힌 조건 결과 = 지금 조건 결과", nq5, "1111")
 UIAHelper.DefineProp("Parent", OrigParent), FlowScan.DefineProp("CardTexts", OrigCardTexts)   ; (EC 가짜 되돌림)
 UIAHelper.DefineProp("CondNameHas", { Call: (cls, words*) => 0 })
+; ==========================================================
+; T-R 0.20.1 점검 (시험 빈틈): F2 안 된 단계 읽기 FlowScan.ScanF2Resume - 실제 줄 이름 꼴·label-inline 거르기·화면 밖 고르기·콤보/칸 값 (가짜 요소)
+; ==========================================================
+UIAHelper.DefineProp("Scan", { Call: FakeScan })
+UIAHelper.DefineProp("CondCT", { Call: (cls, types*) => 1 })
+UIAHelper.DefineProp("CondNameHas", { Call: (cls, words*) => 0 })   ; 이름 조건 못 씀 = 지금 조건 (거르기는 함수 안 판정이 함)
+UIAHelper.DefineProp("GetValue", { Call: (cls, el, &hasPat := false) => (hasPat := !el.HasOwnProp("noPat"), (hasPat && el.HasOwnProp("val")) ? el.val : "") })
+LI := "slds-grid slds-size_1-of-1 label-inline"
+RowE(name, y := 600, off := false, cls := "") => FE(name, 50007, 100, y, 365, 29, off, (cls != "") ? cls : LI)
+NextScan := FS([RowE("구독여부Y구독여부 편집", 560), FE("구독여부 편집", 50000, 450, 566, 17, 17), RowE("구독계약번호23456789구독계약번호 편집", 600)
+    , RowE("제품명(소)정수기_직수", 640), RowE("접수증상(소)누수", 680)])
+r := FlowScan.ScanF2Resume(1, 190, 948)
+Check("T-R1 읽기 모드 줄 이름 4개 · 연필 단추는 콤보 아님", r.ok && r.subRow == "구독여부Y구독여부 편집" && r.noRow == "구독계약번호23456789구독계약번호 편집" && r.prodRow == "제품명(소)정수기_직수" && r.prodN == 1
+    && r.sympRow == "접수증상(소)누수" && r.sympN == 1 && !r.comboHas && !r.noEditHas, r.subRow " / " r.prodN " / " r.sympN)
+cbx := FE("구독여부", 50003, 300, 560, 200, 30), cbx.val := "Y"
+edt := FE("구독계약번호", 50004, 300, 600, 234, 33), edt.val := "23456789"
+NextScan := FS([RowE("구독여부", 560), cbx, RowE("구독계약번호", 600), edt, RowE("제품명(소)저장 시 이 필드가 계산됨", 640), RowE("접수증상(소)저장 시 이 필드가 계산됨", 680)])
+r := FlowScan.ScanF2Resume(1, 190, 948)
+Check("T-R2 편집 모드 콤보 값·칸 값·줄 이름 (안내 글)", r.comboHas && r.comboVal == "Y" && r.noEditHas && r.noEditVal == "23456789" && r.noRow == "구독계약번호" && r.prodRow == "제품명(소)저장 시 이 필드가 계산됨" && r.sympN == 1
+    , r.comboVal " / " r.noEditVal " / " r.prodRow)
+p := F2ResumePlan(r, "23456789", "정수기", { y: true, num: true, prod: true, symp: true })
+Check("T-R2b 그 읽기로 판정 -> 'Y'·번호 됨 · 제품·증상 저장 전 · 안내 글만", p.way == "go" && !p.doY && !p.doNo && p.doProd && p.prodMemo && p.saved == 0 && p.sympSaved == 0, p.desc)
+NextScan := FS([RowE("구독여부구독여부 편집", 560), RowE("제품명(소)정수기_직수", 1200, true), RowE("접수증상(소)", 1240, true)])
+r := FlowScan.ScanF2Resume(1, 190, 948)
+Check("T-R3 화면 안 구독 줄 + 화면 밖 제품·증상 줄 1개씩 -> 고름", r.prodN == 1 && r.prodRow == "제품명(소)정수기_직수" && r.sympN == 1 && r.sympRow == "접수증상(소)", r.prodN " / " r.sympN)
+NextScan := FS([RowE("구독여부구독여부 편집", 1100, true), RowE("제품명(소)정수기_직수", 1200, true), RowE("접수증상(소)", 1240, true)])
+r := FlowScan.ScanF2Resume(1, 190, 948)
+Check("T-R4 구독 줄도 화면 밖(숨은 탭일 수 있음) -> 제품·증상 줄 안 고름 · 3(화면 밖만) · 구독 줄도 안 씀", r.prodN == 3 && r.prodRow == "" && r.sympN == 3 && r.subRow == "", r.prodN " / " r.sympN " / " r.subRow)
+NextScan := FS([RowE("구독여부구독여부 편집", 560), RowE("제품명(소)정수기_직수", 640, false, "slds-form-element"), RowE("구독여부 문의드립니다", 700), RowE("제품명(소)", 720), RowE("제품명(소)", 760)])
+r := FlowScan.ScanF2Resume(1, 190, 948)
+Check("T-R5 label-inline 아닌 줄·칸 꼴 아닌 이름 무시 · 화면 안 제품 줄 2개 -> 2(여럿)", r.subRow == "구독여부구독여부 편집" && r.prodN == 2 && r.prodRow == "", r.subRow " / " r.prodN)
+NextScan := FS([RowE("구독여부구독여부 편집", 560), RowE("구독여부Y구독여부 편집", 600)])
+r := FlowScan.ScanF2Resume(1, 190, 948)
+Check("T-R6 구독여부 줄 화면 안 2개 -> 못 읽음 (빈 값)", r.subRow == "" && r.prodN == 0, r.subRow)
+NextScan := FS([], 0)
+r := FlowScan.ScanF2Resume(1, 190, 948)
+Check("T-R7 읽기 실패 -> ok 거짓 · 결정 읽기 기억은 글자 수만", !r.ok && FlowScan.kept.name == "ScanF2Resume", r.ok)
+FlowScan.kept := "앞 읽기"
+NextScan := FS([RowE("구독여부", 560), cbx, RowE("구독계약번호", 600), edt, RowE("제품명(소)저장 시 이 필드가 계산됨", 640), RowE("접수증상(소)누수", 680)])
+r := FlowScan.ScanF2Resume(1, 190, 948, false, false)
+Check("T-R8 (0.20.1 정리) vals·keep 거짓 -> 콤보·칸은 있음만(값 안 읽음) · 줄은 그대로 · 결정 읽기 기억 그대로", r.ok && r.comboHas && r.comboVal == "" && r.noEditHas && r.noEditVal == ""
+    && r.prodRow == "제품명(소)저장 시 이 필드가 계산됨" && r.sympRow == "접수증상(소)누수" && r.sympN == 1 && FlowScan.kept == "앞 읽기", r.comboVal " / " r.sympN)
 IsMacroRunning := true
 UIAHelper.DefineProp("Scan", OrigScan)
 

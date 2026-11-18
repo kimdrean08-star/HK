@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.20.0"
+global ScriptVersion        := "0.20.1"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -5240,80 +5240,57 @@ res.yListOpt := 0
 }
 return this.Keep("ScanInlineSubFields", res, { recModalSeen: this.recModalSeen })
 }
-static ScanF2Resume(chromeHwnd, minY, maxY) {
+static ScanF2Resume(chromeHwnd, minY, maxY, vals := true, keep := true) {
 res := { ok: false, subRow: "", noRow: "", prodRow: "", prodN: 0, sympRow: "", sympN: 0, comboHas: false, comboVal: "", noEditHas: false, noEditVal: "" }
 ctc := UIAHelper.CondCT(50007, 50000, 50003, 50004)
 nc := UIAHelper.CondAnd(ctc, UIAHelper.CondNameHas("구독", "제품명(소)", "접수증상(소)"))
 sc := UIAHelper.Scan(chromeHwnd, nc ? nc : ctc, "F2이어", "base", nc ? ctc : 0)
 if !sc.ok
-return this.Keep("ScanF2Resume", res)
+return keep ? this.Keep("ScanF2Resume", res) : res
 res.ok := true
 subs := [], nos := [], prods := [], symps := [], combos := [], edits := []
+OffOf(el, rc) => (el.Off || rc.cy < minY || rc.cy > maxY)
 for el in sc {
 ct := el.CT
 name := Trim(el.Name)
 if (ct == 50007) {
-isSub := RegExMatch(name, "^구독여부(.*구독여부 편집)?$")
-isNo := !isSub && RegExMatch(name, "^구독계약번호(.*구독계약번호 편집)?$")
-isProd := !isSub && !isNo && (SubStr(name, 1, 6) == "제품명(소)")
-isSymp := !isSub && !isNo && !isProd && (SubStr(name, 1, 7) == "접수증상(소)")
-if (!(isSub || isNo || isProd || isSymp) || !InStr(el.Cls, "label-inline"))
+bin := RegExMatch(name, "^구독여부(.*구독여부 편집)?$") ? subs
+: RegExMatch(name, "^구독계약번호(.*구독계약번호 편집)?$") ? nos
+: (SubStr(name, 1, 6) == "제품명(소)") ? prods
+: (SubStr(name, 1, 7) == "접수증상(소)") ? symps : 0
+if (!bin || !InStr(el.Cls, "label-inline"))
 continue
 rc := el.Rect
 if (rc.w <= 0 || rc.h <= 0)
 continue
-c := { name: name, off: (el.Off || rc.cy < minY || rc.cy > maxY) }
-if (isSub)
-subs.Push(c)
-else if (isNo)
-nos.Push(c)
-else if (isProd)
-prods.Push(c)
-else
-symps.Push(c)
+bin.Push({ name: name, off: OffOf(el, rc) })
 } else if ((ct == 50000 || ct == 50003) && name == "구독여부") {
 rc := el.Rect
 if (rc.w > 40 && rc.h > 0)
-combos.Push({ el: el, off: (el.Off || rc.cy < minY || rc.cy > maxY) })
+combos.Push({ el: el, off: OffOf(el, rc) })
 } else if (ct == 50004 && name == "구독계약번호") {
 rc := el.Rect
 if (rc.w > 50 && rc.h > 0)
-edits.Push({ el: el, off: (el.Off || rc.cy < minY || rc.cy > maxY) })
+edits.Push({ el: el, off: OffOf(el, rc) })
 }
 }
-Pick(list, &n := 0, offOk := false) {
-on := [], n := 0
-for c in list
-if (!c.off)
-on.Push(c)
-if (on.Length == 1 || (offOk && on.Length == 0 && list.Length == 1)) {
-n := 1
-return (on.Length == 1) ? on[1] : list[1]
-}
-n := (list.Length > 0) ? 2 : 0
-return 0
-}
-if (c := Pick(subs))
+amb := ""
+if (c := this.OnePick(subs, "", &amb, false))
 res.subRow := c.name
-if (c := Pick(nos))
+if (c := this.OnePick(nos, "", &amb, false))
 res.noRow := c.name
-if (cb := Pick(combos))
-res.comboHas := true, res.comboVal := Trim(UIAHelper.GetValue(cb.el))
-if (ed := Pick(edits))
-res.noEditHas := true, res.noEditVal := Trim(UIAHelper.GetValue(ed.el))
+if (cb := this.OnePick(combos, "", &amb, false))
+res.comboHas := true, res.comboVal := vals ? Trim(UIAHelper.GetValue(cb.el)) : ""
+if (ed := this.OnePick(edits, "", &amb, false))
+res.noEditHas := true, res.noEditVal := vals ? Trim(UIAHelper.GetValue(ed.el)) : ""
 subOn := (res.subRow != "" || res.noRow != "" || cb || ed)
-if (c := Pick(prods, &pn, subOn))
+if (c := this.OnePick(prods, "", &amb, subOn, &pn))
 res.prodRow := c.name
 res.prodN := pn
-if (c := Pick(symps, &sn, subOn))
+if (c := this.OnePick(symps, "", &amb, subOn, &sn))
 res.sympRow := c.name
 res.sympN := sn
-return this.Keep("ScanF2Resume", res)
-}
-static ValueOf(rc) {
-v := ""
-try v := UIAHelper.GetValue(rc.ref)
-return Trim(v, " `t`r`n")
+return keep ? this.Keep("ScanF2Resume", res) : res
 }
 static ScanResultField(hwnd, optName := "", wantExpand := false) {
 res := { ok: false, row: 0, rowValue: "", pencil: 0, combo: 0, opt: 0, optCount: 0, save: 0, cancel: 0, pairs: 0, recModal: false, ambiguous: ""
@@ -5394,18 +5371,23 @@ return false
 rc := el.Rect
 return (rc.w > 0 && rc.h > 0 && rc.w <= 80 && rc.h <= 60)
 }
-static OnePick(list, what, &amb, allowOff := true) {
+static OnePick(list, what, &amb, allowOff := true, &n := 0) {
 on := []
 for c in list
 if (!c.off)
 on.Push(c)
+n := 1
 if (on.Length == 1)
 return on[1]
 if (on.Length > 1 || (allowOff && list.Length > 1)) {
 amb .= (amb != "" ? " / " : "") what " " (on.Length > 1 ? on.Length : list.Length) "개"
+n := (on.Length > 1) ? 2 : 3
 return 0
 }
-return (allowOff && list.Length == 1) ? list[1] : 0
+if (allowOff && list.Length == 1)
+return list[1]
+n := list.Length ? 3 : 0
+return 0
 }
 static ScanSearchToolDrawer(chromeHwnd, stateTab := "", aiRgn := 0) {
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50019, 50004, 50000, 50032), (stateTab != "") ? "서랍탭" : "서랍")
@@ -11098,9 +11080,11 @@ if (it.HasOwnProp("selected") && it.selected == 1)
 selN++, selName := it.name, selIdx := i
 return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : false
 }
-F2ResumePlan(rs, no, prod, on, csms := false) {
+F2ResumePlan(rs, no, prod, on, csms := false, noStIn := "") {
 out := { way: "go", why: "", todo: "", yDone: -1, noSt: "unknown", saved: -1, sympSaved: -1, prodMemo: false, editing: false
-, doY: false, doNo: false, doProd: false, doSymp: false, desc: "" }
+, doY: false, doNo: false, doProd: false, doSymp: false, redo: false, desc: "" }
+RowWhy(n) => (n == 2) ? "여럿" : (n == 3) ? "화면 밖" : "없음"
+Stop(why, todo) => (out.way := "stop", out.why := why, out.todo := todo, out)
 hasNo := (no != ""), hasProd := (prod != "")
 sympStage := !on.HasOwnProp("symp") || on.symp
 ok := IsObject(rs) && rs.ok
@@ -11116,12 +11100,14 @@ d := RegExReplace(rs.noEditVal, "\D"), got := true
 else if (!out.editing && RegExMatch(rs.noRow, "^구독계약번호(.*?)(?:구독계약번호 편집)?$", &m))
 d := RegExReplace(m[1], "\D"), got := true
 if (got)
-out.noSt := (d == "") ? "empty" : (d == no) ? "same" : "other"
-pm := false
-out.saved := F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &pm)
-out.prodMemo := (pm && out.saved == 0)
-out.sympSaved := F2RowSaved(rs.HasOwnProp("sympRow") ? rs.sympRow : "", rs.HasOwnProp("sympN") ? rs.sympN : 0, "접수증상(소)")
+out.noSt := F2NoState(d, no)
+r := F2RowsRead(rs)
+out.saved := r.prod
+out.prodMemo := (r.prodMemo && out.saved == 0)
+out.sympSaved := r.symp
 }
+if (noStIn != "")
+out.noSt := noStIn
 yOn := hasNo && on.y, numOn := yOn && on.num, prodOn := hasProd && on.prod, sympOn := prodOn && sympStage
 out.doY := yOn && out.yDone != 1
 out.doNo := numOn && out.noSt != "same"
@@ -11131,6 +11117,7 @@ ps := 0, ss := 0
 otherRedo := (csms && numOn && out.noSt == "other")
 if (otherRedo)
 ps := 0, ss := 0
+out.redo := otherRedo
 out.doProd := prodOn && ps != 1
 out.doSymp := sympOn && (out.doProd || ss != 1)
 p1 := !hasNo ? "계약번호 기억 없음" : !on.y ? "구독여부 구간 꺼짐" : (out.yDone == 1) ? "구독여부 됨" : "구독여부 넣음"
@@ -11139,27 +11126,28 @@ p2 := !yOn ? "" : !on.num ? "계약번호 구간 꺼짐" : (out.noSt == "same") 
 p3 := !hasProd ? "제품군 기억 없음" : !on.prod ? "제품 구간 꺼짐" : (out.saved == 1) ? "제품 저장 끝" : (out.saved == 0) ? "제품 저장 전" : "제품 저장 여부 못 읽음"
 p4 := !prodOn ? "" : !sympStage ? "증상 구간 꺼짐" : (out.sympSaved == 1) ? "증상 저장 끝" : (out.sympSaved == 0) ? "증상 저장 전" : "증상 저장 여부 못 읽음"
 out.desc := p1 ((p2 != "") ? " · " p2 : "") " · " p3 ((p4 != "") ? " · " p4 : "") ((otherRedo && prodOn) ? " · 다른 계약 - 제품·증상 다시" : "")
-if (!csms && numOn && out.noSt == "other") {
-out.way := "stop", out.why := "구독계약번호 칸에 다른 번호 있음", out.todo := "칸 번호 확인 - 바꾸려면 직접"
-return out
-}
-if (prodOn && !otherRedo && out.saved == 0 && out.sympSaved == 1) {
-out.way := "stop", out.why := "제품 저장 전인데 증상은 저장돼 있음", out.todo := "제품·증상 화면 확인 - 직접"
-return out
-}
-if (!csms && prodOn && out.saved == -1) {
-out.way := "stop", out.why := "제품 저장 여부 못 읽음 (제품명(소) 줄 " (ok ? ((rs.prodN > 1) ? "여럿" : "없음") : "화면 읽기 실패") ")"
-out.todo := "제품·증상은 직접 (저장됐는지 화면 확인)"
-return out
-}
-if (!csms && sympOn && out.saved == 1 && out.sympSaved == -1) {
-out.way := "stop", out.why := "증상 저장 여부 못 읽음 (접수증상(소) 줄 " ((rs.HasOwnProp("sympN") && rs.sympN > 1) ? "여럿" : "없음") ")"
-out.todo := "증상은 직접 (저장됐는지 화면 확인)"
-return out
-}
+if (!csms && numOn && out.noSt == "other")
+return Stop("구독계약번호 칸에 다른 번호 있음", "칸 번호 확인 - 바꾸려면 직접")
+if (prodOn && !otherRedo && out.saved == 0 && out.sympSaved == 1)
+return Stop("제품 저장 전인데 증상은 저장돼 있음", "제품·증상 화면 확인 - 직접")
+if (csms && prodOn && !otherRedo && out.saved == -1 && out.sympSaved == 1)
+return Stop("제품 저장 여부 못 읽음 - 증상은 저장돼 있음", "제품·증상 화면 확인 - 직접")
+if (!csms && prodOn && out.saved == -1)
+return Stop("제품 저장 여부 못 읽음 (제품명(소) 줄 " (ok ? RowWhy(rs.prodN) : "화면 읽기 실패") ")", "제품·증상은 직접 (저장됐는지 화면 확인)")
+if (!csms && sympOn && out.saved == 1 && out.sympSaved == -1)
+return Stop("증상 저장 여부 못 읽음 (접수증상(소) 줄 " RowWhy(rs.sympN) ")", "증상은 직접 (저장됐는지 화면 확인)")
 if (!out.doY && !out.doNo && !out.doProd && !out.doSymp)
 out.way := "none"
 return out
+}
+F2NoState(digits, no) {
+return (digits == "") ? "empty" : (digits == no) ? "same" : "other"
+}
+F2RowsRead(rs) {
+pm := false, sm := false
+p := F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &pm)
+s := F2RowSaved(rs.sympRow, rs.sympN, "접수증상(소)", &sm)
+return { prod: p, prodMemo: pm, symp: s, sympMemo: sm }
 }
 F2RowSaved(row, n, label, &memo := false) {
 static note := "저장 시 이 필드가 계산됨"
@@ -11175,20 +11163,16 @@ F2PreSaveCheck(rs) {
 out := { stop: false, memo: false }
 if !(IsObject(rs) && rs.ok)
 return out
-m1 := false, m2 := false
-F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &m1)
-ss := F2RowSaved(rs.HasOwnProp("sympRow") ? rs.sympRow : "", rs.HasOwnProp("sympN") ? rs.sympN : 0, "접수증상(소)", &m2)
-out.stop := (ss == 1)
-out.memo := (m1 || m2)
+r := F2RowsRead(rs)
+out.stop := (r.symp == 1)
+out.memo := (r.prodMemo || r.sympMemo)
 return out
 }
 F2SaveRowsDone(memoBefore, rs) {
 if (!memoBefore || !(IsObject(rs) && rs.ok))
 return false
-m1 := false, m2 := false
-p := F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &m1)
-s := F2RowSaved(rs.HasOwnProp("sympRow") ? rs.sympRow : "", rs.HasOwnProp("sympN") ? rs.sympN : 0, "접수증상(소)", &m2)
-return ((p == 1 && !m1) || (s == 1 && !m2))
+r := F2RowsRead(rs)
+return ((r.prod == 1 && !r.prodMemo) || (r.symp == 1 && !r.sympMemo))
 }
 F2ResumeDrawerOk(tabSel, searchVal, keyword, mids, subs, midIdx, subIdx) {
 if (tabSel != 1 || keyword == "" || Trim(searchVal, " `t`r`n") != keyword || !IsObject(mids) || !IsObject(subs))
@@ -11209,8 +11193,8 @@ F2ResumeDrawerRead(chromeHwnd, prodInfo) {
 d := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
 if (!d.prodTab || !d.searchInput || d.prodTab.selected != 1)
 return 0
-sv := FlowScan.ValueOf(d.searchInput)
-if (Trim(sv, " `t`r`n") != prodInfo.mid)
+sv := Trim(UIAHelper.GetValue(d.searchInput.ref), " `t`r`n")
+if (sv != prodInfo.mid)
 return 0
 x := d.searchInput.x, y := d.searchInput.y + 25
 mids := ScanTreeBaseline(chromeHwnd, 2, x, y, true)
@@ -11321,11 +11305,10 @@ ReleaseModifiers(50)
 extractedNo := "", extractedProduct := "", needConfirm := false, sourceLabel := "", productOnly := false
 noRx := "(?<!\d)(\d{8})(?!\d)"
 viaScreen := false, cellProd := ""
-if (sfFront) {
+if (sfFront || !readOn) {
+if (sfFront)
 productOnly := (resNo == "")
 if (!readOn)
-StageSkip("F2읽기", " (구독여부·계약번호·제품 검색도)")
-} else if (!readOn) {
 StageSkip("F2읽기", " (구독여부·계약번호·제품 검색도)")
 } else if (IsObject(csmsPlan) && csmsPlan.way != "copy") {
 cp := csmsPlan
@@ -11509,8 +11492,9 @@ return
 drawer := entry.drawer
 F2Step(sfFront ? "안 된 단계 읽기" : "상담 화면 읽기")
 planNo := sfFront ? resNo : (productOnly || CurrentContractNo == "") ? "" : Trim(StrSplit(CurrentContractNo, " ")[1])
-resume := F2ResumePlan(FlowScan.ScanF2Resume(chromeHwnd, sfY1, rect[4]), planNo, CurrentProductGroup
-, { y: StageOn("F2구독여부"), num: StageOn("F2계약번호"), prod: StageOn("F2제품"), symp: StageOn("F2증상") }, !sfFront)
+resumeRs := FlowScan.ScanF2Resume(chromeHwnd, sfY1, rect[4])
+resumeOn := { y: StageOn("F2구독여부"), num: StageOn("F2계약번호"), prod: StageOn("F2제품"), symp: StageOn("F2증상") }
+resume := F2ResumePlan(resumeRs, planNo, CurrentProductGroup, resumeOn, !sfFront)
 sympSel := 0, drawerWord := "", prodInfo := 0
 prodFirst := (resume.way == "go" && !resume.doProd && resume.doSymp)
 if (prodFirst || (sfFront && resume.way == "go" && resume.doProd && resume.editing && resume.prodMemo)) {
@@ -11530,30 +11514,27 @@ if (resume.way == "stop") {
 F2Stop(resume.why, resume.todo, [50007, 50004])
 return
 }
-F2ResumeEnd(input, opened) {
+F2ResumeEnd(input := false, opened := false) {
 RestoreStep3Clipboard()
-if (input && resume.saved == 1) {
-Log("F2   제품 저장 끝 - 구독여부·계약번호만 넣음 (할 일: 레코드 [저장]은 직접)")
-EndMacro("완료(레코드 [저장]은 직접)")
-Tip("✅ [F2] 완료 - 레코드 [저장]은 직접", 4000)
-} else if !StageOn("F2제품") {
+if (input && resume.saved == 1)
+e := ["제품 저장 끝 - 구독여부·계약번호만 넣음 (할 일: 레코드 [저장]은 직접)", "완료(레코드 [저장]은 직접)", "✅ [" keyName "] 완료 - 레코드 [저장]은 직접", 4000]
+else if !StageOn("F2제품") {
 StageEnd("F2제품")
-} else if (input) {
-Log("F2   제품 할 일 없음 - 구독여부·계약번호까지 하고 끝")
-EndMacro("완료(구독여부·계약번호까지)")
-Tip("✅ [F2] 완료 - 구독여부·계약번호까지", 3000)
-} else if (opened) {
-Log("F2   넣은 것 없음 - 편집 칸만 열림 (할 일: 편집 칸 취소는 직접)")
-EndMacro("완료(할 일 없음 - 편집 칸 열림)")
-Tip("ℹ️ [F2] 할 일 없음 - 편집 칸 취소는 직접", 4000)
-} else {
-Log("F2   할 일 없음 -> 끝")
-EndMacro("완료(할 일 없음)")
-Tip("ℹ️ [F2] 할 일 없음", 3000)
-}
+return
+} else if (input)
+e := ["제품 할 일 없음 - 구독여부·계약번호까지 하고 끝 (할 일: 레코드 [저장]은 직접)", "완료(구독여부·계약번호까지)", "✅ [" keyName "] 완료 - 구독여부·계약번호까지 · [저장]은 직접", 4000]
+else if (opened)
+e := ["넣은 것 없음 - 편집 칸만 열림 (할 일: 편집 칸 취소는 직접)", "완료(할 일 없음 - 편집 칸 열림)", "ℹ️ [" keyName "] 할 일 없음 - 편집 칸 취소는 직접", 4000]
+else if (resume.editing)
+e := ["할 일 없음 - 편집 칸이 열려 있음 (할 일: 레코드 [저장]·취소는 직접)", "완료(할 일 없음 - 편집 칸 열림)", "ℹ️ [" keyName "] 할 일 없음 - [저장]·취소는 직접", 4000]
+else
+e := ["할 일 없음 -> 끝", "완료(할 일 없음)", "ℹ️ [" keyName "] 할 일 없음", 3000]
+Log("F2   " e[1])
+EndMacro(e[2])
+Tip(e[3], e[4])
 }
 if (resume.way == "none") {
-F2ResumeEnd(false, false)
+F2ResumeEnd()
 return
 }
 if (sfFront)
@@ -11567,7 +11548,8 @@ return
 }
 inputOn := (resume.doY || resume.doNo), numDone := false
 doY := resume.doY
-pencilClicked := false, yPicked := false, noTyped := false
+pencilClicked := false, noTyped := false
+redoNow := false
 if (!productOnly && !StageOn("F2구독여부") && readOn)
 StageSkip("F2구독여부", " (구독계약번호 입력도)")
 if (inputOn) {
@@ -11575,7 +11557,6 @@ F2Step(doY ? "구독여부 'Y' 선택" : "구독계약번호 편집 칸 열기")
 inline := { subCombo: 0, yOption: 0, contractEdit: uiaPencil.contractEdit }
 if RecModalBlocks("연필 클릭")
 return
-pencilClicked := false
 if (!uiaPencil.alreadyEditing) {
 if !SafeClick(uiaPencil, 60)
 return
@@ -11661,7 +11642,6 @@ return
 }
 if (yVal == "")
 Log("F2   'Y' 반영 확인 못 함 (구독여부 값 못 읽음) -> 진행")
-yPicked := true
 }
 numOn := StageOn("F2계약번호")
 if (!numOn)
@@ -11688,12 +11668,16 @@ typedNo := planNo
 sameNow := false
 fn0 := "", fv0 := ""
 if UIAHelper.GetFocused(&fn0, &fv0, true) {
-d0 := RegExReplace(fv0, "\D")
-if (sfFront && d0 != "" && d0 != typedNo) {
+st0 := F2NoState(RegExReplace(fv0, "\D"), typedNo)
+if (sfFront && st0 == "other") {
 F2Stop("구독계약번호 칸에 다른 번호 있음", "칸 번호 확인 - 바꾸려면 직접", [50004], true)
 return
 }
-sameNow := (d0 == typedNo)
+sameNow := (st0 == "same")
+if (!sfFront && !resume.redo && st0 == "other") {
+redoNow := true
+Log("F2   구독계약번호 칸에 다른 번호 - 덮어씀 (제품·증상 다시)")
+}
 }
 if (sameNow) {
 Log("F2   구독계약번호 칸에 이미 같은 번호 -> 넣지 않음")
@@ -11711,8 +11695,10 @@ numDone := true, noTyped := true
 }
 }
 }
+if (redoNow)
+resume := F2ResumePlan(resumeRs, planNo, CurrentProductGroup, resumeOn, true, "other"), sympSel := 0
 if (!resume.doProd && !resume.doSymp) {
-F2ResumeEnd(yPicked || noTyped, pencilClicked && !(yPicked || noTyped))
+F2ResumeEnd(doY || noTyped, pencilClicked)
 return
 }
 if !StageOn("F2제품") {
@@ -11905,7 +11891,7 @@ midName:    midName,
 subName:    subName,
 midSt:      mSt,
 subSt:      sSt,
-sympSaved:  resume.sympSaved,
+sympRecheck: (resume.sympSaved != 0 && !resume.redo),
 productOnly: productOnly
 }
 Tip("ℹ️ [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)
@@ -12092,8 +12078,8 @@ if (!noWatch)
 StartRecommendWatcher()
 return
 }
-pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4]))
-if (pre.stop && Step3Context.HasOwnProp("sympSaved") && Step3Context.sympSaved == -1) {
+pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4], false))
+if (pre.stop && Step3Context.HasOwnProp("sympRecheck") && Step3Context.sympRecheck) {
 F2Stop("증상이 이미 저장돼 있음 - [저장] 전 멈춤", "접수증상 칸 확인 - 다시 저장은 직접", [50007])
 if (!noWatch)
 StartRecommendWatcher()
@@ -12117,7 +12103,7 @@ if (clearedN >= 2)
 return true
 if (clearedN == 0 && pre.memo) {
 t0 := A_TickCount
-rs := FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4])
+rs := FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4], false, false)
 rowN++, rowMs += A_TickCount - t0
 if F2SaveRowsDone(true, rs)
 return (rowsDone := true)
@@ -12125,6 +12111,8 @@ return (rowsDone := true)
 return false
 }
 saveOk := WaitUntil(SaveCleared, WaitMs(2000), 100, 2)
+if (!saveOk && clearedN == 1 && IsMacroRunning)
+saveOk := SaveCleared()
 if (!IsMacroRunning)
 return
 rowTxt := rowN ? " · 칸 읽기 " rowN "번 " rowMs "ms" : ""
