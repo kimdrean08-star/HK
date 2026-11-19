@@ -13,6 +13,12 @@ Log(msg, rawTail := "") {
 }
 global PassN := 0, FailN := 0
 Out(s) => FileAppend(s "`n", "*", "UTF-8")
+HasLogT(s) {   ; 0.21.0: 로그 줄 가운데 정확히 같은 줄이 있는지
+    for x in LogLines
+        if (x == s)
+            return true
+    return false
+}
 Check(name, cond, info := "") {
     global PassN, FailN
     if (cond)
@@ -181,6 +187,14 @@ r := Soft([], 0, 0, -1)
 Check("T2-2b 읽기 실패 r0", r.r == 0 && InStr(r.why, "읽지 못함") && Clicks.Length == 0, r.why)
 r := Soft([FE("기타", 50000)], 0)
 Check("T2-3 업무예약·콜대기 없음 r0", r.r == 0 && InStr(r.why, "찾지 못함") && Clicks.Length == 0, r.why)
+; 0.20.2 (업무 PC 0.20.1 로그 2026-11-19 - 소프트폰 창 앞에 고객 화면): 창 제목에 Softphone이 없으면 이유만 바뀜 (누름 0 그대로)
+origFront := FlowScan.GetOwnPropDesc("SoftFrontNotSoft")
+FlowScan.DefineProp("SoftFrontNotSoft", { Call: (cls, h) => true })
+r := Soft([FE("기타", 50000)], 0)
+FlowScan.DefineProp("SoftFrontNotSoft", origFront)
+Check("T2-3b 제목에 Softphone 없음 -> 이유 '앞 화면이 소프트폰이 아님' r0 · 누름 0", r.r == 0 && InStr(r.why, "앞 화면이 소프트폰이 아님") && Clicks.Length == 0, r.why)
+r := Soft([FE("기타", 50000)], 0)
+Check("T2-3c 제목을 못 읽음(가짜 창) -> 예전 이유 그대로", r.r == 0 && InStr(r.why, "찾지 못함"), r.why)
 r := Soft([lab(), btn()], 0)
 Check("T2-4 글자만 r0 (#36b)", r.r == 0 && InStr(r.why, "글자만") && Clicks.Length == 0 && !r.reservePressed, r.why)
 r := Soft([btn()], 0)
@@ -365,6 +379,73 @@ Check("T4-3 서랍 창 안 [저장] 2개 -> saveBtn 0, 나머지 그대로", !d.
 svOut := FE("저장", 50000, 1200, 900, 50, 20)
 d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, svOut, mn1, rs1, util]), geo)
 Check("T4-3b 서랍 창 밖 [저장]은 세지 않음", d.saveBtn && d.saveBtn.ref == sv1)
+; 0.21.0 서랍 창 자손으로 셈 (다른 분 PC 0.20.1 '[저장] 단추 못 찾음' - 짧은 창에서 레코드 편집 칸 [저장]이 서랍 사각형 안에 겹침, 개발 PC 실측 2026-11-19)
+;  - 위 T4-1~3b는 가짜 서랍 창 요소(FE)라 진짜 DrawerKids가 하위 찾기를 못 해(0) 예전 규칙(사각형 안 + 높이 하한)으로 그대로 통과 = '자손 확인 실패면 예전 규칙' 시험
+Check("T4-5a 자손 확인 실패 -> 예전 규칙 (위 T4-3: 2개 -> saveN 2 · 로그 '서랍 자손 확인 못 함')", FlowScan.DrawerKids({ x: 0, y: 500, w: 840, h: 480, ref: dlgEl }) == 0
+    && HasLogT("UIA  서랍 판정: 서랍 자손 확인 못 함 -> 사각형 안 + 높이 하한 ([저장] 2개)"))
+global KidsQ := 0, KidsN := 0
+origKids := FlowScan.GetOwnPropDesc("DrawerKids")
+KidsFake(cls, dlg) {
+    global KidsN, KidsQ
+    KidsN++
+    return KidsQ
+}
+FlowScan.DefineProp("DrawerKids", { Call: KidsFake })
+svRec := FE("저장", 50000, 720, 940, 59, 32)   ; 레코드 편집 칸 [저장] (서랍 사각형 안 · 서랍 자손 아님 - 개발 PC 1497x872 실측 754,784 자리)
+LogLines := []
+KidsQ := { saves: [sv1.Rect], searches: [srch.Rect] }
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, svRec, util]), geo)
+Check("T4-5 사각형 안 [저장] 2개 중 서랍 자손 1개 -> 그것만 고름 (예전 규칙이면 0) · saveN 1 · Search도 자손",
+    d.saveBtn && d.saveBtn.ref == sv1 && d.saveN == 1 && d.searchInput && d.searchInput.ref == srch && KidsN == 1)
+Check("T4-5b 로그 숫자만 '사각형 안 2개 · 서랍 자손 1개'", HasLogT("UIA  서랍 판정: [저장] 사각형 안 2개 · 서랍 자손 1개 / Search 사각형 안 1개 · 서랍 자손 1개"), JoinL(LogLines))
+n0 := LogLines.Length
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, svRec, util]), geo)
+Check("T4-5c 같은 판정이 이어지면 로그를 다시 남기지 않음", LogLines.Length == n0, LogLines.Length - n0)
+KidsQ := { saves: [], searches: [srch.Rect] }
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, svRec, util]), geo)
+Check("T4-6 사각형 안 [저장]이 자손이 아님 -> 0 (예전 규칙이면 svRec를 고름) · saveN 0", !d.saveBtn && d.saveN == 0 && d.searchInput)
+KidsQ := { saves: [sv1.Rect, sv2.Rect], searches: [srch.Rect] }
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, sv2, util]), geo)
+Check("T4-7 서랍 자손 [저장] 2개 -> 0 · saveN 2", !d.saveBtn && d.saveN == 2 && d.searchInput)
+KidsQ := { saves: [sv1.Rect], searches: [srch.Rect, srch.Rect] }
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, srch, sv1, util]), geo)
+Check("T4-7b 서랍 자손 Search 2개 -> searchInput 0 ([저장]은 그대로)", !d.searchInput && d.saveBtn)
+; 높이 하한: 자손으로 셀 때는 보지 않음 / 예전 규칙(자손 확인 실패)에서는 그대로
+dlgTall := FE("검색 도구", 50032, 0, 300, 840, 680)
+svHi := FE("저장", 50000, 700, 400, 50, 20)   ; 서랍 사각형 안 · 높이 하한(창 위 + 450) 위
+KidsQ := { saves: [svHi.Rect], searches: [] }
+d := FlowScan.DrawerFromArray(FS([dlgTall, tab, svHi, util]), geo)
+Check("T4-8 자손이면 높이 하한 위의 서랍 [저장]도 고름", d.saveBtn && d.saveBtn.ref == svHi && d.saveN == 1)
+KidsQ := 0
+d := FlowScan.DrawerFromArray(FS([dlgTall, tab, svHi, sv1, util]), geo)
+Check("T4-8b 자손 확인 실패 -> 예전 규칙 (높이 하한 위 [저장]은 세지 않음 -> sv1)", d.saveBtn && d.saveBtn.ref == sv1 && d.saveN == 1)
+KidsN := 0, KidsQ := { saves: [], searches: [] }
+d := FlowScan.DrawerFromArray(FS([dlgEl, tab, svOut, util]), geo)
+Check("T4-9 사각형 안 후보가 없으면 자손 찾기를 하지 않음 · saveN 0", KidsN == 0 && !d.saveBtn && d.saveN == 0)
+d := FlowScan.DrawerFromArray(FS([tab, sv1, util]), geo)
+Check("T4-9b 서랍 창 못 찾음 -> saveN -1 · 자손 찾기 안 함", KidsN == 0 && !d.saveBtn && d.saveN == -1)
+FlowScan.DefineProp("DrawerKids", origKids)
+; 0.21.0 웹 화면 위 끝 (WebTopY - 창마다 기억 · 못 읽으면 창 위 + 129 · 바뀔 때만 로그)
+global DocQ := 0, DocN := 0
+DocFake(cls, h) {
+    global DocN, DocQ
+    DocN++
+    return DocQ
+}
+UIAHelper.DefineProp("TopDocOf", { Call: DocFake })
+LogLines := []
+DocQ := FE("", 50030, 0, 221, 1481, 743)
+y := WebTopY(9101, [0, 100, 1497, 972])
+Check("W-1 웹 문서 위 끝 = 창 위 + 121 (보통 크기 창 실측) · 로그 숫자만", y == 221 && DocN == 1 && HasLogT("UIA  웹 화면 위 = 창 위 + 121 (창 1497x872)"), y " / " JoinL(LogLines))
+DocQ := FE("", 50030, 0, 900, 10, 10)
+y := WebTopY(9101, [0, 100, 1497, 972])
+Check("W-2 같은 창·같은 크기·30초 안 -> 다시 읽지 않음 (기억 값) · 로그 없음", y == 221 && DocN == 1 && LogLines.Length == 1)
+y := WebTopY(9101, [0, 100, 1497, 1000])
+Check("W-3 창 크기가 바뀌면 다시 읽음 -> 위 끝이 창 위 + 800 (범위 0~300 밖) -> 129 · '못 읽음' 로그", y == 229 && DocN == 2 && HasLogT("UIA  웹 화면 위를 못 읽음 -> 창 위 + 129로 (창 1497x900)"), y " / " JoinL(LogLines))
+DocQ := 0
+y := WebTopY(9102, [-8, -8, 1928, 1040])
+Check("W-4 웹 문서 없음 -> 창 위 + 129 (업무 PC 최대화 창 = 예전과 같은 결과)", y == 121 && DocN == 3, y)
+UIAHelper.DefineProp("TopDocOf", { Call: (cls, h) => 0 })   ; 아래 시험(추천 창 읽기 등)은 웹 위 = 창 위 + 129 (예전 값 그대로)
 ai1 := FE("AI 추천", 50000, 400, 300, 60, 20)
 ai2 := FE("AI 추천", 50000, 1500, 300, 60, 20)
 d := FlowScan.DrawerFromArray(FS([ai2, ai1]), geo, "", { x1: 340, x2: 960, y1: 190, y2: 610 })   ; (v6와 같이 영역 안 단추를 찾기 전의 영역 밖 단추만 셈)

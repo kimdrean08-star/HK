@@ -202,7 +202,7 @@ OnError(HandleGlobalError)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.20.1"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.21.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -683,6 +683,40 @@ GetWinRect(hwnd) {
         }
     }
     return [0, 0, A_ScreenWidth, A_ScreenHeight]
+}
+
+; [웹 화면 위 끝] 0.21.0 (사용자 2026-11-19 '어떤 PC에서든 범용적으로') - 크롬 창의 웹 화면(문서 요소 50030) 위 끝 화면 y
+;  - 화면 위치 기준을 '창 위 + N'(업무 PC 최대화 창에서 잰 값)에서 '웹 위 + (N - 129)'로 바꾼 곳들이 씀
+;    (업무 PC 최대화 창: 웹 화면 = 창 위 + 129 / 개발 PC 실측 2026-11-19: 최대화 창 + 129, 보통 크기 창(1497x872) + 121
+;     -> 크롬 탭 줄·주소줄·북마크 줄·창 테두리가 PC·창 모양마다 달라도 세일즈포스 화면 안 위치로 맞춤)
+;  - wr: 호출부가 이미 읽은 창 영역 (GetWinRect 꼴 - 없으면 읽음)
+;  - 창마다 기억: 창 크기가 같고 30초 안이면 다시 읽지 않음 (못 읽었으면 5초 안 - 개발 PC 읽기 8~20ms)
+;  - 못 읽으면(웹 문서 없음·위 끝이 창 위 0~300 밖) 창 위 + 129 = 예전과 같은 결과
+;  - 로그: 창마다 값·창 크기가 바뀔 때만 한 줄 (숫자만 - 창 제목 없음)
+WebTopY(hwnd, wr := 0) {
+    static memo := Map()
+    if !IsObject(wr)
+        wr := GetWinRect(hwnd)
+    w := wr[3] - wr[1], h := wr[4] - wr[2]
+    prev := memo.Has(hwnd) ? memo[hwnd] : 0
+    if (prev && prev.w == w && prev.h == h && A_TickCount - prev.tick < (prev.ok ? 30000 : 5000))
+        return wr[2] + prev.off
+    off := 129, ok := false
+    try {
+        if (doc := UIAHelper.TopDocOf(hwnd)) {
+            r := doc.Rect
+            if (r.w > 0 && r.h > 0 && r.y - wr[2] >= 0 && r.y - wr[2] <= 300)
+                off := r.y - wr[2], ok := true
+        }
+    }
+    if (!ok && prev && prev.ok && prev.w == w && prev.h == h)   ; (0.21.0 점검: 다시 읽기 한 번 실패로 잘 읽어 둔 값을 129로 덮지 않음 - 같은 크기면 그 값을 30초 더)
+        off := prev.off, ok := true
+    if (!prev)
+        UIAHelper.PruneGone(memo)   ; 새 칸을 넣기 전에 닫힌 창 칸을 지움 (WokenMap과 같은 방식)
+    memo[hwnd] := { w: w, h: h, off: off, ok: ok, tick: A_TickCount }
+    if (!prev || prev.off != off || prev.ok != ok || prev.w != w || prev.h != h)
+        Log(ok ? "UIA  웹 화면 위 = 창 위 + " off " (창 " w "x" h ")" : "UIA  웹 화면 위를 못 읽음 -> 창 위 + 129로 (창 " w "x" h ")")
+    return wr[2] + off
 }
 
 ; ==========================================================
@@ -2003,7 +2037,7 @@ class UIAHelper {
 
     ; ----------------------------------------------------------
     ; [스크롤] F2: 대상 요소를 담은 스크롤 영역을 맨 위로 (2026-10-22 사용자 요청 - 페이지를 내린 채 F2를 눌러도 구독여부·AI 추천을 찾도록)
-    ;    - F2의 위치 기준(연필 창 상단+190 ~ 하단-100 / AI 추천 영역 x 340~960·y 190~610)은 모두 페이지 '맨 위' 화면에서 실측한 값
+    ;    - F2의 위치 기준(연필 창 상단+190 ~ 하단-100 / AI 추천 영역 x 340~960·y 190~610)은 모두 페이지 '맨 위' 화면에서 실측한 값 (0.21.0부터 세로는 웹 화면 위 기준 - 웹 위 + 61·61~481, WebTopY)
     ;      -> 요소를 화면 가운데로 끌어오지 않고(가운데는 AI 추천 영역 아래일 수 있음) 실측 때와 같은 '맨 위'로 되돌린 뒤 기존 기준 그대로 다시 찾음
     ;    - 머리글 밑에 가려진 요소도 처리: 연필을 누르면 페이지가 122px 내려가 'AI 추천'이 머리글 밑(y 121)에 들어간 실측이 있는데,
     ;      크롬은 고정 머리글에 가려진 요소를 '보임'으로 봐서 ScrollIntoView(F3 방식)로는 움직이지 않음
@@ -6175,6 +6209,7 @@ IsValidContractNo(no) {
 class ScreenRef {
     static WinW    := 1936   ; 업무 PC 최대화 크롬 창 너비 (GetWinRect: -8 ~ 1928) - AI 추천 영역 가로 비율 계산용
     static WinH    := 1048   ; 업무 PC 최대화 크롬 창 높이 (실측 2026-10-21: 창 -8,-8 1936x1048, 웹 화면 1920x911)
+    ; 0.21.0: 웹 화면 위 = 창 위 + 129 (이 창에서) - 위쪽 한계들은 WebTopY(웹 화면 위 끝)에 더하는 값으로 바꿈 (못 읽으면 129)
 }
 
 ; [업무예약 처리 정하기] #36·#36b (2026-10-23 결정 - design_f1 3-2, design_review B9) - 화면·전역 없는 계산 (흉내 시험용)
@@ -6774,7 +6809,10 @@ class FlowScan {
                 btn := el                                        ; 콜대기 단추
         }
         if (!chk && !txtFound && !btn) {
-            res.why := "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
+            ; 0.20.2 (업무 PC 0.20.1 로그 2026-11-19 09:35:45 - 등록한 소프트폰 창 앞에 세일즈포스 고객 화면이 있었음, 사용자 '안내만 바꾸기'):
+            ;  창 제목에 'Softphone'이 없으면 멈춤 이유를 '앞 화면이 소프트폰이 아님'으로 (멈추는 것·누르지 않는 것은 그대로 / 제목은 로그에 남기지 않음)
+            res.why := this.SoftFrontNotSoft(softHwnd) ? "소프트폰 창 앞 화면이 소프트폰이 아님 (창 제목에 Softphone 없음)"
+                                                       : "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
             return this.Keep("SoftphoneReserveAndCallWait", res)
         }
         Log("F1   소프트폰 상태 '" ((seen != "") ? seen : "그 밖") "' -> 업무예약·콜대기")   ; 0.13.1 판정 로그
@@ -6805,6 +6843,12 @@ class FlowScan {
         } else
             res.r := -1
         return this.Keep("SoftphoneReserveAndCallWait", res)   ; chk·btn·sc는 함수가 끝나며 저절로 놓임
+    }
+    ; [앞 화면이 소프트폰이 아님] 0.20.2 - 창 제목을 읽었고 'Softphone'(대소문자 구분 - 자동 등록 후보 조건과 같음)이 없으면 참 / 제목을 못 읽으면 거짓 (예전 글 그대로)
+    static SoftFrontNotSoft(softHwnd) {
+        t := ""
+        try t := WinGetTitle("ahk_id " softHwnd)
+        return (t != "" && !InStr(t, "Softphone", true))
     }
     ; [누르기 직전 상태 칸 다시] 0.13.1 (업무 PC 0.13.0 로그 2026-11-11 16:01:19 - 사용자 '발신중에 f1 눌렀을 때 진행이 안 됨'):
     ;  F1 읽기 때는 상태 칸이 아직 '발신중'이 아니었는데(전화걸기 직후 소프트폰·크롬 접근성이 늦게 바뀜 - 짐작) 업무예약·콜대기를 눌러 버림
@@ -8144,7 +8188,8 @@ class FlowScan {
     ;  - v7 (결정 c35 빼기 + design_review B14): 'AI 추천' 단추 사용가능(aiBtn.enabled)·영역 밖 단추 위치 목록 읽기를 뺌
     ;    (영역 밖 같은 이름 단추 수 aiOutside는 남김 - 2부 스크롤 판정·안내에 씀) / Search 칸 값(searchInput.value)·isOpen도 뺌 (쓰는 곳 없음 - #113·#115)
     static DrawerFromArray(sc, geo, stateTab := "", aiRgn := 0) {
-        res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0, sc: 0 }   ; sc: ScanSearchToolDrawer가 채움 (ENG-5)
+        static lastWhy := ""   ; 0.21.0 서랍 판정 로그 - 바뀔 때만 (아래)
+        res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, saveN: -1, aiBtn: 0, aiOutside: 0, sc: 0 }   ; sc: ScanSearchToolDrawer가 채움 (ENG-5)
         if (!sc)
             return res
         ; Y 하한은 창 하단 기준으로 환산 (창이 위쪽 보조 모니터 등에 있어도, 창 높이가 달라도 동일하게 판정)
@@ -8178,8 +8223,8 @@ class FlowScan {
                 }
             } else if (ct == 50004 && name == "Search") {
                 rc := el.Rect
-                if (rc.w > 0 && rc.h > 0 && rc.y > inMinY && !el.Off)
-                    searches.Push(rc)                  ; 서랍 창 안의 칸만 (아래에서 결정)
+                if (rc.w > 0 && rc.h > 0 && !el.Off)
+                    rc.low := (rc.y > inMinY), searches.Push(rc)   ; 서랍 창 안의 칸만 (아래에서 결정 - 0.21.0: 높이 하한(low)은 자손 확인을 못 할 때만 봄)
             } else if (ct == 50000) {
                 if (name == "검색 도구") {
                     rc := el.Rect
@@ -8187,8 +8232,8 @@ class FlowScan {
                         res.utilityBtn := rc
                 } else if (name == "저장") {
                     rc := el.Rect
-                    if (rc.w > 0 && rc.h > 0 && rc.y > btnMinY)
-                        saves.Push(rc)
+                    if (rc.w > 0 && rc.h > 0)
+                        rc.low := (rc.y > btnMinY), saves.Push(rc)       ; (0.21.0: 높이 하한(low)은 자손 확인을 못 할 때만 봄)
                 } else if (aiRgn && !res.aiBtn && InStr(name, "AI 추천")) {
                     rc := el.Rect   ; 상담 창 지정 영역 안의 첫 번째 'AI 추천' 단추만 (다른 패널의 같은 이름 단추 오클릭 방지)
                     if (rc.w > 0 && rc.h > 0 && rc.cy >= aiRgn.y1 && rc.cy <= aiRgn.y2 && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2)
@@ -8209,19 +8254,81 @@ class FlowScan {
                     break
                 }
         ; [c43] 서랍 창 안의 것만, 이름마다 정확히 1개일 때만 고름 (서랍 창을 못 찾았거나 2개 이상이면 0 - 애매하면 멈춤)
-        OnlyOneIn(list) {
+        ;  - 0.21.0 (다른 분 PC 0.20.1 '[저장] 단추 못 찾음' - 창 1497x872, 사용자 2026-11-19 '어떤 PC에서든 범용적으로'):
+        ;    '서랍 창 사각형 안' 대신 '서랍 창(50032 '검색 도구') 요소의 자손'으로 셈 (사각형 안이면서 자손인 것 - 지금보다 넓어지지 않음)
+        ;    · 개발 PC 실측 2026-11-19 (창 1936x1048·1497x872 둘 다): 서랍 [저장]·Search 칸·탭은 서랍 창 자손 (4·5·2단계)
+        ;      / 레코드 인라인 편집 칸의 [저장](연필을 연 채 - F2 1부가 남기는 화면)은 짧은 창에서 서랍 사각형 안(창 기준 754,784)인데 자손이 아님
+        ;      -> 다른 분 PC 멈춤 기록의 753,791 단추와 같은 자리 (그 PC 실측은 없음 - 같은 화면 모양으로 짐작)
+        ;    · 자손 확인 = 서랍 창을 뿌리로 한 하위 찾기 1번 (DrawerKids - 개발 PC 0ms, 5개) / 사각형 안 후보가 하나도 없으면 하지 않음 (결과가 어차피 0)
+        ;    · 자손 확인을 못 하면(하위 찾기 실패) 예전 규칙(사각형 안 + 높이 하한 BottomMinY) 그대로
+        ;    · 높이 하한: 자손으로 셀 때는 보지 않음 (서랍 창은 탭으로 정하고, 자손이 서랍 밖 요소를 막음 - 짧은 창에서 하한이 서랍 위쪽을 자르던 일도 없어짐)
+        ;      / 탭(서랍 창을 정하는 기준)·'검색 도구' 단추(서랍이 닫히면 서랍 창이 없음)는 높이 하한 그대로
+        ;  - res.saveN: 서랍 [저장] 후보 수 (-1 = 서랍 창 못 찾음) - 2부 멈춤 이유를 '0개'·'2개 이상'으로 나눔
+        OnlyOneIn(list, &n := 0) {
             hit := 0, n := 0
             if (dlg)
                 for b in list
-                    if InRect(b, dlg)
+                    if (b.low && InRect(b, dlg))
                         n++, hit := b
             return (n == 1) ? hit : 0
         }
-        res.saveBtn     := OnlyOneIn(saves)
-        res.searchInput := OnlyOneIn(searches)
+        CountIn(list) {
+            n := 0
+            if (dlg)
+                for b in list
+                    if InRect(b, dlg)
+                        n++
+            return n
+        }
+        if (dlg) {   ; (서랍 창을 못 찾으면 saveBtn·searchInput은 처음 값 0 그대로)
+            saveIn := CountIn(saves), searchIn := CountIn(searches)
+            if !(saveIn || searchIn) {   ; 사각형 안 후보가 없음 -> 자손 확인을 하지 않음 (결과는 어차피 0 - 서랍이 열리는 중)
+                res.saveN := 0
+                why := "UIA  서랍 판정: [저장]·Search 사각형 안 0개 (자손 확인 안 함)"
+            } else if (kids := this.DrawerKids(dlg)) {
+                res.saveBtn     := (kids.saves.Length == 1) ? kids.saves[1] : 0
+                res.searchInput := (kids.searches.Length == 1) ? kids.searches[1] : 0
+                res.saveN := kids.saves.Length
+                why := "UIA  서랍 판정: [저장] 사각형 안 " saveIn "개 · 서랍 자손 " kids.saves.Length "개 / Search 사각형 안 " searchIn "개 · 서랍 자손 " kids.searches.Length "개"
+            } else {
+                res.saveBtn     := OnlyOneIn(saves, &sn)
+                res.searchInput := OnlyOneIn(searches)
+                res.saveN := sn
+                why := "UIA  서랍 판정: 서랍 자손 확인 못 함 -> 사각형 안 + 높이 하한 ([저장] " sn "개)"
+            }
+            if (why != lastWhy)   ; 바뀔 때만 (조건 대기가 같은 화면을 여러 번 읽음)
+                Log(why), lastWhy := why
+        }
         this.recModalSeen := recSeen
         res.isSearchOpen := (res.prodTab || res.sympTab) ? true : false   ; 검색 도구 서랍 자체가 열려 있음
         return res
+    }
+    ; [서랍 창 자손] 0.21.0 - 서랍 창(dlg: 영역 + ref = 서랍 창 요소)을 뿌리로 단추·편집칸(50000·50004)을 한 번에 찾아
+    ;  서랍 창 사각형 안의 [저장](크기 있음)·'Search' 칸(크기 있음·화면 안)만 담음 -> { saves, searches } / 0 = 찾기 실패 (호출부가 예전 규칙으로)
+    ;  - 찾은 요소에 원래 화면 읽기의 창 번호(win)를 적음 (SafeClick이 앞 창을 잃었을 때 가져올 크롬 창 - UIAEl 머리)
+    ;  - 흉내 시험(t3)은 이 함수를 바꿔 끼움 (가짜 서랍 창 요소는 하위 찾기가 실패 -> 예전 규칙)
+    static DrawerKids(dlg) {
+        root := (IsObject(dlg) && dlg.HasOwnProp("ref")) ? dlg.ref : 0
+        if !(root is UIAEl)
+            return 0
+        arr := UIAHelper.FindAllElements(root, UIAHelper.CondCT(50000, 50004))
+        if (!arr)
+            return 0
+        out := { saves: [], searches: [] }
+        for el in UIAScan(0, arr, UIAHelper.ArrLen(arr), false, root.win) {
+            ct := el.CT
+            name := Trim(el.Name)
+            if !((ct == 50000 && name == "저장") || (ct == 50004 && name == "Search"))
+                continue
+            rc := el.Rect
+            if (rc.w <= 0 || rc.h <= 0 || rc.cx < dlg.x - 2 || rc.cx > dlg.x + dlg.w + 2 || rc.cy < dlg.y - 2 || rc.cy > dlg.y + dlg.h + 2)
+                continue
+            if (ct == 50000)
+                out.saves.Push(rc)
+            else if (!el.Off)
+                out.searches.Push(rc)
+        }
+        return out
     }
     ;  - [서랍 'Search' 입력칸 실측] 업무 PC 2026-11-04 17:25 (평소 상태 uia_test F10): 증상검색 탭의 검색칸 = [50004] 이름 'Search', class slds-input,
     ;    ARIA 역할 searchbox, AutomationId input-(숫자), 창 기준 @38,626 406x32, 값 패턴 있음 / 부모 slds-form-element__control > slds-form-element > custom_search
@@ -8477,7 +8584,7 @@ class FlowScan {
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50032), "추천창확인")
         if !sc.ok
             return -1
-        yMin := GetWinRect(chromeHwnd)[2] + 250
+        yMin := WebTopY(chromeHwnd) + 121   ; 0.21.0: 창 위 + 250 -> 웹 위 + 121 (업무 PC 최대화 창에서 같은 값 - WebTopY / 대화상자를 못 찾으면 모든 처리내용 칸이 후보라 남김)
         bodies := [], groups := [], dialogs := []
         for el in sc {
             ct := el.CT
@@ -8552,7 +8659,7 @@ class FlowScan {
         sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50013, 50029, 50032), "추천창")
         if !sc.ok
             return this.Keep("ScanRecommendModal", res)
-        yMin := GetWinRect(chromeHwnd)[2] + 250   ; 창 상단 기준 상대값
+        yMin := WebTopY(chromeHwnd) + 121   ; 0.21.0: 창 위 + 250 -> 웹 위 + 121 (업무 PC 최대화 창에서 같은 값 - WebTopY)
         bodies := [], groups := [], radios := [], others := [], dialogs := []
         for el in sc {
             ct := el.CT
@@ -8686,7 +8793,10 @@ class FlowScan {
     ;    · 끌어오기 고르는 규칙 그대로: 화면 밖 포함(off로 담음)·영역 있는 첫 패널·첫 탭·너비 100 넘는 제목·내용 칸
     ;      (위 결과 칸은 화면 밖을 거르고 탭은 마지막 것이라 거르기가 다름 -> 섞지 않고 따로 담음)
     ;    · '보내기' 단계(wantSend)에서는 담지 않음 / 읽기 실패·0개면 0 (ScrollSendIntoView가 지금처럼 직접 읽음)
-    static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false, wantBtn := -1) {
+    ;  - minY 기본값: 0.21.0 웹 화면 위 + 71 (F3FindSendFields와 같음 - 예전 기본 200은 창이 아니라 화면 y였음 / 기본값으로 부르는 곳은 없음)
+    static ScanSendMessageTab(hwnd, minY := "", tabMinY := 0, wantSend := false, wantBtn := -1) {
+        if (minY == "")
+            minY := WebTopY(hwnd) + 71
         res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0, drag: 0 }
         withBtn := (wantBtn == -1) ? wantSend : wantBtn
         cond := withBtn ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
@@ -13833,7 +13943,8 @@ ProcessFirstChromeData() {
             StopMacro(sr.why, { step: "소프트폰 업무예약·콜대기"
                 , done: sr.reservePressed ? "업무예약 체크 칸을 1번 눌렀습니다 (체크 확인 안 됨 - 콜대기는 안 누름)" : "아무것도 누르지 않았습니다"
                 , els: { hwnd: softHwnd, cts: [50002, 50000] }   ; 7.4.0: 화면 안내는 툴팁 한 줄 '⚠️ [F1] 멈춤 (로그 확인)'
-                , todo: "소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1" })   ; 7.4.0 점검 fix-4: 할 일은 로그 'TODO [F1] …'
+                , todo: InStr(sr.why, "앞 화면이 소프트폰이 아님") ? "소프트폰 화면을 앞에 두거나 Alt+Q [F2]로 다시 등록한 뒤 F1"   ; 0.20.2 (위 SoftFrontNotSoft)
+                      : "소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1" })   ; 7.4.0 점검 fix-4: 할 일은 로그 'TODO [F1] …'
             return
         }
         ; [실행 결과] 2 = 이미 통화중 -> 고객정보 추출(따로 기록되는 'F1 고객정보 추출' 실행)로 넘김 / -1 = 콜대기 단추 실행 못 함은 감시는 시작하므로 '완료(…)'
@@ -16691,7 +16802,8 @@ ProcessStep3_Salesforce(mode := "") {
         ;  - 7.0.3 제품군만: 연필은 누르지 않지만 '맞은 화면(1번 탭 상담 화면)인지' 확인으로 그대로 찾음 (같은 화면이라 이 조건으로 따로 멈추지 않음)
         ; ---------------------------------------------------------
         F2Step("상담 화면 확인")
-        sfY1 := rect[2] + 190   ; v7: 배율 곱셈 뺌 - 업무 PC 배율 1.0 상수 (결정 c18, design_review B13)
+        sfY1 := WebTopY(chromeHwnd, rect) + 61   ; v7: 배율 곱셈 뺌 - 업무 PC 배율 1.0 상수 (결정 c18, design_review B13)
+                                                 ; 0.21.0: 창 위 + 190 -> 웹 화면 위 + 61 (업무 PC 최대화 창에서 같은 값 - 웹 위 = 창 위 + 129, WebTopY)
         sfY2 := rect[4] - 100
         entry := 0, pencilScrolls := 0
         ; [#129 두기 - 스크롤된 화면 대응] (2026-10-22 사용자 요청 - 페이지를 내린 채 F2를 눌러도 구독여부를 찾도록)
@@ -17378,9 +17490,12 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 창 너비가 업무 PC와 다르면 너비 비율만큼 넓힘 (배율 곱셈은 뺌 - 결정 c18, design_review B13)
         ;  - 위쪽 한계 +190: 세일즈포스 상단 고정 머리글(업무 PC 실측 창 기준 y 129~179) 아래만
         ;    (연필을 누르면 페이지가 위로 122px 스크롤되어 'AI 추천'이 머리글 밑(y 121)으로 들어간 실측 -> 그 자리를 누르면 머리글이 눌림)
+        ;  - 0.21.0: 세로는 웹 화면 위 기준 (창 위 + 190~610 -> 웹 위 + 61~481, 업무 PC 최대화 창에서 같은 값 - WebTopY) / 가로 비율은 그대로
+        ;    (webY는 아래 [저장] 직전 상담 화면 칸 읽기 위쪽 한계에도 씀)
         wr := (rect[3] - rect[1]) / ScreenRef.WinW
+        webY := WebTopY(chromeHwnd, rect)
         aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr))
-                 , y1: rect[2] + 190, y2: rect[2] + 610 }
+                 , y1: webY + 61, y2: webY + 481 }
 
         ; ---------------------------------------------------------
         ; [8단계] AI 추천 단추 + 검색 도구 서랍을 스캔 1회로 확인
@@ -17564,7 +17679,10 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         }
         F2Step("저장 클릭")
         if (!drawerNow.saveBtn) {
-            F2Stop("[저장] 단추 못 찾음 - 저장 안 함", "증상은 골라짐 - [저장]은 직접", [50000])
+            ; 0.21.0: 까닭을 나눔 (서랍 안 [저장] 0개 / 2개 이상 / 서랍 창 못 찾음 - FlowScan.DrawerFromArray saveN, 고정 낱말·숫자만)
+            sn := drawerNow.HasOwnProp("saveN") ? drawerNow.saveN : -2
+            F2Stop("[저장] 단추 못 찾음" ((sn == 0) ? " (서랍 안 0개)" : (sn >= 2) ? " (서랍 안 2개 이상)" : (sn == -1) ? " (서랍 창 못 찾음)" : "")
+                . " - 저장 안 함", "증상은 골라짐 - [저장]은 직접", [50000])
             if (!noWatch)
                 StartRecommendWatcher()   ; 직접 저장한 뒤에도 평소처럼 추천 메뉴 자동 표시
             return
@@ -17575,7 +17693,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;    · 1부가 '저장 전'으로 읽었으면 여기서 멈추지 않음 (개발 결정: 서랍에서 증상을 고르는 것만으로 줄에 값이 미리 보이는지는 실측 없음 - 짐작, 그래서 1부 판정을 믿음)
         ;  - 줄에 안내 글이 붙어 있었는지(pre.memo - 편집 칸 열림) -> 아래 저장 확인의 두 번째 신호에 씀
         ;  - 콤보·편집칸 값은 읽지 않음 (vals 거짓 - 쓰는 것은 제품명(소)·접수증상(소) 줄만)
-        pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4], false))
+        pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, webY + 61, rect[4], false))   ; (0.21.0: 창 위 + 190 -> 웹 위 + 61)
         ;  - 0.20.1 점검: 조건을 '1부가 저장 전(0)으로 읽은 것이 아니고 다시 함도 아님'으로 넓힘 (sympSaved -1·1 / 1부 결과에 값이 없으면 멈추지 않음 - 예전 흐름)
         if (pre.stop && Step3Context.HasOwnProp("sympRecheck") && Step3Context.sympRecheck) {
             F2Stop("증상이 이미 저장돼 있음 - [저장] 전 멈춤", "접수증상 칸 확인 - 다시 저장은 직접", [50007])
@@ -17618,7 +17736,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             if (clearedN == 0 && pre.memo) {
                 t0 := A_TickCount
                 ; (keep 거짓 - 0.20.1 점검: 칸 읽기가 결정 읽기 기억을 덮지 않게 (멈추면 오류 파일 '결정 읽기'가 목록 읽기로 남음) / vals 거짓 - 줄만 씀)
-                rs := FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4], false, false)
+                rs := FlowScan.ScanF2Resume(chromeHwnd, webY + 61, rect[4], false, false)   ; (0.21.0: 웹 위 + 61)
                 rowN++, rowMs += A_TickCount - t0
                 if F2SaveRowsDone(true, rs)
                     return (rowsDone := true)
@@ -18897,8 +19015,9 @@ F3SetResult(hwnd) {
 ; ==========================================================
 F3FindSendFields(hwnd) {
     rect := GetWinRect(hwnd)
-    startY  := rect[2] + 200   ; 칸은 창 위 200px 아래만 (주소창·탭 줄 제외)
-    tabMinY := rect[2] + 185   ; '발송업무' 탭만: 고정 머리글 아래면 인정 (편집 모드로 페이지가 올라가 탭 cy가 창 기준 191인 업무 PC 실측) - 배율 1.0 상수 (c18, B13)
+    webY    := WebTopY(hwnd, rect)   ; 0.21.0: 아래 두 값을 창 위 기준에서 웹 화면 위 기준으로 (업무 PC 최대화 창에서 같은 값 - 웹 위 = 창 위 + 129)
+    startY  := webY + 71   ; 칸은 창 위 200px 아래만 (주소창·탭 줄 제외) - 0.21.0: 웹 위 + 71
+    tabMinY := webY + 56   ; '발송업무' 탭만: 고정 머리글 아래면 인정 (편집 모드로 페이지가 올라가 탭 cy가 창 기준 191인 업무 PC 실측) - 배율 1.0 상수 (c18, B13) - 0.21.0: 창 위 + 185 -> 웹 위 + 56
     hint := F3Hint("발송")
     scrollErr := ""
     Scan() => FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY)

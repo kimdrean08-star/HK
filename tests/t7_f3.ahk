@@ -128,6 +128,7 @@ class FakeScan {
             return Pop(G.BQ)
         }
         G.sCount++
+        G.lastMinY := minY "/" tabMinY   ; 0.21.0: 칸·탭 위쪽 한계 (웹 화면 위 + 71·56)
         G.lastScan := Pop(G.SQ)
         return G.lastScan
     }
@@ -264,6 +265,7 @@ ResetSessionVariables() {
     G.resets++
 }
 GetWinRect(h) => [0, 0, 1200, 900]
+WebTopY(h, wr := 0) => (IsObject(wr) ? wr[2] : GetWinRect(h)[2]) + 129   ; 0.21.0 웹 화면 위 끝 가짜 (업무 PC 최대화 창 = 창 위 + 129)
 ; 점검 D2 (2026-10-26): F3Facts가 부르는 라이브러리 결정 읽기 줄 - 가짜 (받아 둔 때를 읽기 횟수로 가림)
 ErrDecisionLines(h) {
     global G
@@ -668,6 +670,7 @@ TestFind() {
     r := F3FindSendFields(1)
     Check("U4 탭 뒤 한 번 더 끌어오기", r.act == "ok" && Joined(G.clicks) == "tab" && G.xCount == 2)
     Check("U4b 끌어오기 2번 모두 바로 전 읽기 결과로 고름 (최적화 F3-3 - 다시 읽지 않음)", G.xFromOk && G.sCount == 3)
+    Check("U4c 0.21.0 칸·탭 위쪽 한계 = 웹 위(창 위 + 129) + 71·56 = 예전 창 위 + 200·185 · 결과에도 같은 값", G.lastMinY == "200/185" && r.startY == 200 && r.tabMinY == 185, G.lastMinY)
     ResetMock(), G.SQ := [SM({ sendTab: TB }), SM({ titleEdit: T, sendTab: TB })], G.XQ := [{ what: "", err: "" }, { what: "", err: "스크롤 요청 미지원" }]
     r := F3FindSendFields(1)
     Check("U5 스크롤 못 함 + 두 칸 안 보임 -> 내용 칸 못 찾음 멈춤", r.act == "stop" && InStr(r.why, "'내용' 칸 못 찾음") && InStr(r.why, "스크롤 요청 미지원") && Joined(G.clicks) == "tab")

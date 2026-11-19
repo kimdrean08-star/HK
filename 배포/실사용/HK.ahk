@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.20.1"
+global ScriptVersion        := "0.21.0"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -281,6 +281,31 @@ return [wx, wy, wx + ww, wy + wh]
 }
 }
 return [0, 0, A_ScreenWidth, A_ScreenHeight]
+}
+WebTopY(hwnd, wr := 0) {
+static memo := Map()
+if !IsObject(wr)
+wr := GetWinRect(hwnd)
+w := wr[3] - wr[1], h := wr[4] - wr[2]
+prev := memo.Has(hwnd) ? memo[hwnd] : 0
+if (prev && prev.w == w && prev.h == h && A_TickCount - prev.tick < (prev.ok ? 30000 : 5000))
+return wr[2] + prev.off
+off := 129, ok := false
+try {
+if (doc := UIAHelper.TopDocOf(hwnd)) {
+r := doc.Rect
+if (r.w > 0 && r.h > 0 && r.y - wr[2] >= 0 && r.y - wr[2] <= 300)
+off := r.y - wr[2], ok := true
+}
+}
+if (!ok && prev && prev.ok && prev.w == w && prev.h == h)
+off := prev.off, ok := true
+if (!prev)
+UIAHelper.PruneGone(memo)
+memo[hwnd] := { w: w, h: h, off: off, ok: ok, tick: A_TickCount }
+if (!prev || prev.off != off || prev.ok != ok || prev.w != w || prev.h != h)
+Log(ok ? "UIA  웹 화면 위 = 창 위 + " off " (창 " w "x" h ")" : "UIA  웹 화면 위를 못 읽음 -> 창 위 + 129로 (창 " w "x" h ")")
+return wr[2] + off
 }
 ChromeWinList() {
 wins := []
@@ -4036,7 +4061,8 @@ txtFound := true
 btn := el
 }
 if (!chk && !txtFound && !btn) {
-res.why := "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
+res.why := this.SoftFrontNotSoft(softHwnd) ? "소프트폰 창 앞 화면이 소프트폰이 아님 (창 제목에 Softphone 없음)"
+: "소프트폰에서 '업무예약'·'콜대기'를 찾지 못함"
 return this.Keep("SoftphoneReserveAndCallWait", res)
 }
 Log("F1   소프트폰 상태 '" ((seen != "") ? seen : "그 밖") "' -> 업무예약·콜대기")
@@ -4065,6 +4091,11 @@ res.r := (UIAHelper.ClickElement(btn, 0, 0) != "") ? 1 : -1
 } else
 res.r := -1
 return this.Keep("SoftphoneReserveAndCallWait", res)
+}
+static SoftFrontNotSoft(softHwnd) {
+t := ""
+try t := WinGetTitle("ahk_id " softHwnd)
+return (t != "" && !InStr(t, "Softphone", true))
 }
 static SoftCallingNow(softHwnd, what, res) {
 cell := ""
@@ -4996,7 +5027,8 @@ return this.Keep("ScanSearchToolDrawer", res, { recModalSeen: this.recModalSeen 
 static BottomMinY(geo, topOff) => Max(geo.top + 140
 , Min(geo.top + topOff, geo.bottom - (ScreenRef.WinH - topOff)))
 static DrawerFromArray(sc, geo, stateTab := "", aiRgn := 0) {
-res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0, sc: 0 }
+static lastWhy := ""
+res := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, saveN: -1, aiBtn: 0, aiOutside: 0, sc: 0 }
 if (!sc)
 return res
 tabMinY  := this.BottomMinY(geo, 350)
@@ -5028,8 +5060,8 @@ res.sympTab := rc
 }
 } else if (ct == 50004 && name == "Search") {
 rc := el.Rect
-if (rc.w > 0 && rc.h > 0 && rc.y > inMinY && !el.Off)
-searches.Push(rc)
+if (rc.w > 0 && rc.h > 0 && !el.Off)
+rc.low := (rc.y > inMinY), searches.Push(rc)
 } else if (ct == 50000) {
 if (name == "검색 도구") {
 rc := el.Rect
@@ -5037,8 +5069,8 @@ if (rc.w > 0 && rc.h > 0 && rc.y > utilMinY)
 res.utilityBtn := rc
 } else if (name == "저장") {
 rc := el.Rect
-if (rc.w > 0 && rc.h > 0 && rc.y > btnMinY)
-saves.Push(rc)
+if (rc.w > 0 && rc.h > 0)
+rc.low := (rc.y > btnMinY), saves.Push(rc)
 } else if (aiRgn && !res.aiBtn && InStr(name, "AI 추천")) {
 rc := el.Rect
 if (rc.w > 0 && rc.h > 0 && rc.cy >= aiRgn.y1 && rc.cy <= aiRgn.y2 && rc.cx >= aiRgn.x1 && rc.cx <= aiRgn.x2)
@@ -5057,19 +5089,67 @@ if InRect(anchor, r) {
 dlg := r
 break
 }
-OnlyOneIn(list) {
+OnlyOneIn(list, &n := 0) {
 hit := 0, n := 0
 if (dlg)
 for b in list
-if InRect(b, dlg)
+if (b.low && InRect(b, dlg))
 n++, hit := b
 return (n == 1) ? hit : 0
 }
-res.saveBtn     := OnlyOneIn(saves)
+CountIn(list) {
+n := 0
+if (dlg)
+for b in list
+if InRect(b, dlg)
+n++
+return n
+}
+if (dlg) {
+saveIn := CountIn(saves), searchIn := CountIn(searches)
+if !(saveIn || searchIn) {
+res.saveN := 0
+why := "UIA  서랍 판정: [저장]·Search 사각형 안 0개 (자손 확인 안 함)"
+} else if (kids := this.DrawerKids(dlg)) {
+res.saveBtn     := (kids.saves.Length == 1) ? kids.saves[1] : 0
+res.searchInput := (kids.searches.Length == 1) ? kids.searches[1] : 0
+res.saveN := kids.saves.Length
+why := "UIA  서랍 판정: [저장] 사각형 안 " saveIn "개 · 서랍 자손 " kids.saves.Length "개 / Search 사각형 안 " searchIn "개 · 서랍 자손 " kids.searches.Length "개"
+} else {
+res.saveBtn     := OnlyOneIn(saves, &sn)
 res.searchInput := OnlyOneIn(searches)
+res.saveN := sn
+why := "UIA  서랍 판정: 서랍 자손 확인 못 함 -> 사각형 안 + 높이 하한 ([저장] " sn "개)"
+}
+if (why != lastWhy)
+Log(why), lastWhy := why
+}
 this.recModalSeen := recSeen
 res.isSearchOpen := (res.prodTab || res.sympTab) ? true : false
 return res
+}
+static DrawerKids(dlg) {
+root := (IsObject(dlg) && dlg.HasOwnProp("ref")) ? dlg.ref : 0
+if !(root is UIAEl)
+return 0
+arr := UIAHelper.FindAllElements(root, UIAHelper.CondCT(50000, 50004))
+if (!arr)
+return 0
+out := { saves: [], searches: [] }
+for el in UIAScan(0, arr, UIAHelper.ArrLen(arr), false, root.win) {
+ct := el.CT
+name := Trim(el.Name)
+if !((ct == 50000 && name == "저장") || (ct == 50004 && name == "Search"))
+continue
+rc := el.Rect
+if (rc.w <= 0 || rc.h <= 0 || rc.cx < dlg.x - 2 || rc.cx > dlg.x + dlg.w + 2 || rc.cy < dlg.y - 2 || rc.cy > dlg.y + dlg.h + 2)
+continue
+if (ct == 50000)
+out.saves.Push(rc)
+else if (!el.Off)
+out.searches.Push(rc)
+}
+return out
 }
 static ScanDrawerTreeColumn(chromeHwnd, col, drawerLeftX, minY, selIdx := 0) {
 wasMixed := this.treeMixed
@@ -5226,7 +5306,7 @@ static IsRecommendModalOpen(chromeHwnd) {
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50032), "추천창확인")
 if !sc.ok
 return -1
-yMin := GetWinRect(chromeHwnd)[2] + 250
+yMin := WebTopY(chromeHwnd) + 121
 bodies := [], groups := [], dialogs := []
 for el in sc {
 ct := el.CT
@@ -5282,7 +5362,7 @@ res := { isOpen: false, rowCells: [], radioGroup: 0, freeRadio: 0, otherPicked: 
 sc := UIAHelper.Scan(chromeHwnd, UIAHelper.CondCT(50004, 50026, 50013, 50029, 50032), "추천창")
 if !sc.ok
 return this.Keep("ScanRecommendModal", res)
-yMin := GetWinRect(chromeHwnd)[2] + 250
+yMin := WebTopY(chromeHwnd) + 121
 bodies := [], groups := [], radios := [], others := [], dialogs := []
 for el in sc {
 ct := el.CT
@@ -5378,7 +5458,9 @@ if (res.btnCount != 1)
 res.btn := 0
 return this.Keep("ScanRecommendApply", res)
 }
-static ScanSendMessageTab(hwnd, minY := 200, tabMinY := 0, wantSend := false, wantBtn := -1) {
+static ScanSendMessageTab(hwnd, minY := "", tabMinY := 0, wantSend := false, wantBtn := -1) {
+if (minY == "")
+minY := WebTopY(hwnd) + 71
 res := { titleEdit: 0, bodyEdit: 0, sendTab: 0, recModal: false, sendBtn: 0, sendBtnCount: 0, drag: 0 }
 withBtn := (wantBtn == -1) ? wantSend : wantBtn
 cond := withBtn ? UIAHelper.CondCT(50000, 50004, 50019, 50033, 50032) : UIAHelper.CondCT(50004, 50019, 50033, 50032)
@@ -9183,7 +9265,8 @@ if (sr.r == 0) {
 StopMacro(sr.why, { step: "소프트폰 업무예약·콜대기"
 , done: sr.reservePressed ? "업무예약 체크 칸을 1번 눌렀습니다 (체크 확인 안 됨 - 콜대기는 안 누름)" : "아무것도 누르지 않았습니다"
 , els: { hwnd: softHwnd, cts: [50002, 50000] }
-, todo: "소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1" })
+, todo: InStr(sr.why, "앞 화면이 소프트폰이 아님") ? "소프트폰 화면을 앞에 두거나 Alt+Q [F2]로 다시 등록한 뒤 F1"
+: "소프트폰의 업무예약 체크·콜대기를 확인한 뒤 F1" })
 return
 }
 runResult := (sr.r == 2) ? ((sr.HasOwnProp("dial") && sr.dial) ? "넘김 - 발신중이라 연락처 카드 번호로 고객정보 추출" : "넘김 - 이미 통화중이라 고객정보 추출로")
@@ -11012,7 +11095,7 @@ Send("^1")
 WaitUntil(() => WinTitleChanged(chromeHwnd, tabTitle0), 60, 10, 1)
 rect := GetWinRect(chromeHwnd)
 F2Step("상담 화면 확인")
-sfY1 := rect[2] + 190
+sfY1 := WebTopY(chromeHwnd, rect) + 61
 sfY2 := rect[4] - 100
 entry := 0, pencilScrolls := 0
 PencilMatch(ct, name, rc) => (ct == 50000 && name == "구독여부 편집") ? 1 : (ct == 50004 && name == "구독계약번호" && rc.w > 50) ? 2 : 0
@@ -11486,8 +11569,9 @@ return
 try {
 rect := GetWinRect(chromeHwnd)
 wr := (rect[3] - rect[1]) / ScreenRef.WinW
+webY := WebTopY(chromeHwnd, rect)
 aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr))
-, y1: rect[2] + 190, y2: rect[2] + 610 }
+, y1: webY + 61, y2: webY + 481 }
 F2Step("검색 도구 확인")
 drawerNow := 0
 WaitUntil(() => ((drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab", aiRgn)).isSearchOpen || drawerNow.utilityBtn), WaitMs(2000), 100, 2)
@@ -11620,12 +11704,14 @@ return
 }
 F2Step("저장 클릭")
 if (!drawerNow.saveBtn) {
-F2Stop("[저장] 단추 못 찾음 - 저장 안 함", "증상은 골라짐 - [저장]은 직접", [50000])
+sn := drawerNow.HasOwnProp("saveN") ? drawerNow.saveN : -2
+F2Stop("[저장] 단추 못 찾음" ((sn == 0) ? " (서랍 안 0개)" : (sn >= 2) ? " (서랍 안 2개 이상)" : (sn == -1) ? " (서랍 창 못 찾음)" : "")
+. " - 저장 안 함", "증상은 골라짐 - [저장]은 직접", [50000])
 if (!noWatch)
 StartRecommendWatcher()
 return
 }
-pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4], false))
+pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, webY + 61, rect[4], false))
 if (pre.stop && Step3Context.HasOwnProp("sympRecheck") && Step3Context.sympRecheck) {
 F2Stop("증상이 이미 저장돼 있음 - [저장] 전 멈춤", "접수증상 칸 확인 - 다시 저장은 직접", [50007])
 if (!noWatch)
@@ -11650,7 +11736,7 @@ if (clearedN >= 2)
 return true
 if (clearedN == 0 && pre.memo) {
 t0 := A_TickCount
-rs := FlowScan.ScanF2Resume(chromeHwnd, rect[2] + 190, rect[4], false, false)
+rs := FlowScan.ScanF2Resume(chromeHwnd, webY + 61, rect[4], false, false)
 rowN++, rowMs += A_TickCount - t0
 if F2SaveRowsDone(true, rs)
 return (rowsDone := true)
@@ -12488,8 +12574,9 @@ return { act: "unconf"
 }
 F3FindSendFields(hwnd) {
 rect := GetWinRect(hwnd)
-startY  := rect[2] + 200
-tabMinY := rect[2] + 185
+webY    := WebTopY(hwnd, rect)
+startY  := webY + 71
+tabMinY := webY + 56
 hint := F3Hint("발송")
 scrollErr := ""
 Scan() => FlowScan.ScanSendMessageTab(hwnd, startY, tabMinY)

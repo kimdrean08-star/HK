@@ -179,6 +179,8 @@ ActivateWin(*) {
     return ActivateRet
 }
 GetWinRect(*) => [0, 0, 1936, 1048]
+global FakeWebOff := 129   ; 0.21.0 웹 화면 위 = 창 위 + FakeWebOff (WebTopY 가짜 - 업무 PC 최대화 창 129)
+WebTopY(h, wr := 0) => (IsObject(wr) ? wr[2] : GetWinRect(h)[2]) + FakeWebOff
 ReleaseModifiers(*) => 0
 CopySelection(*) {
     global CopyQ, CopyN
@@ -269,6 +271,7 @@ class FakeScan {
     static resumeRes := 0, resumeN := 0, searchVal := "", resumeFn := 0   ; (resumeFn: 부를 때마다 결과를 정함 - 2부 [저장] 앞뒤)
     static resumeKeep := false   ; 0.20.1: 참이면 읽을 때 결정 읽기 기억(kept)을 바꿈 (실제 Keep 흉내 - 저장 확인 칸 읽기가 되돌리는지)
     static ScanF2Resume(h, a, b, vals := true, keep := true) {   ; (0.20.1 정리: vals·keep 인자 - keep 거짓이면 기억을 바꾸지 않음)
+        this.resumeMinY := a   ; 0.21.0: 위쪽 한계 (웹 화면 위 + 61)
         this.resumeN++
         if (this.resumeKeep && keep)
             this.kept := "F2이어 읽기"
@@ -277,6 +280,8 @@ class FakeScan {
         return this.resumeRes ? this.resumeRes : { ok: false, subRow: "", noRow: "", prodRow: "", prodN: 0, sympRow: "", sympN: 0, comboHas: false, comboVal: "", noEditHas: false, noEditVal: "" }
     }
     static ScanSearchToolDrawer(h, stateTab := "", aiRgn := 0) {
+        if (aiRgn)
+            this.lastAiRgn := aiRgn   ; 0.21.0: AI 추천 영역 (세로 = 웹 화면 위 + 61~481)
         this.drawerScans++
         d := this.drawerFn ? this.drawerFn.Call() : { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0 }
         this.recModalSeen := d.HasOwnProp("rec") ? d.rec : false
@@ -611,6 +616,32 @@ Ck("F2-1 2부 탭 전 다시 읽기 없음 (탭 누를 때까지 서랍 스캔 4
     , FakeScan.tabClickScans.Has("symp") ? FakeScan.tabClickScans["symp"] : "탭 안 누름")
 Ck("D5-1c 증상 직전 목록 거부 없음 (staleSig 빈 값)·대기 한도 x 대기배율", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].stale == "" && FakeScan.waitArgs[1].ms == WaitMs(5000) && FakeScan.waitArgs[1].prevSig == "1:|old")
 Ck("D5-1d 0.18.0 증상 대기에는 quick을 넘기지 않음 (제품만 - 지금 규칙 그대로)", FakeScan.waitArgs.Length == 1 && FakeScan.waitArgs[1].quick == false)
+; 0.21.0 웹 화면 위 기준: 업무 PC 최대화 창(웹 위 = 창 위 + 129)에서 예전 값 그대로 (AI 추천 영역 y 190~610 · [저장] 직전 칸 읽기 위쪽 190)
+Ck("WEB-1 2부 AI 추천 영역 세로·[저장] 직전 칸 읽기 위쪽 = 예전 값 (웹 위 129 + 61·481)", FakeScan.HasOwnProp("lastAiRgn") && FakeScan.lastAiRgn.y1 == 190 && FakeScan.lastAiRgn.y2 == 610 && FakeScan.resumeMinY == 190
+    , FakeScan.HasOwnProp("lastAiRgn") ? FakeScan.lastAiRgn.y1 "~" FakeScan.lastAiRgn.y2 " / " FakeScan.resumeMinY : "영역 없음")
+FakeWebOff := 121   ; 보통 크기 창 (개발 PC 1497x872 실측)
+Setup2([[Row("S", 1)], [], [], []])
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+FakeWebOff := 129
+Ck("WEB-2 웹 위 = 창 위 + 121이면 영역·위쪽이 8 줄어듦 (182~602 · 182) · 완료 그대로", LastRun() == "완료" && FakeScan.lastAiRgn.y1 == 182 && FakeScan.lastAiRgn.y2 == 602 && FakeScan.resumeMinY == 182
+    , LastRun() " / " FakeScan.lastAiRgn.y1 "~" FakeScan.lastAiRgn.y2 " / " FakeScan.resumeMinY)
+; 0.21.0 [저장] 못 찾음 까닭 나눔 (서랍 판정 saveN: 0개 / 2개 이상 / 서랍 창 못 찾음 / 없으면 예전 글)
+NoSave(d, n) {
+    d.saveBtn := 0
+    if (n != "")
+        d.saveN := n
+    return d
+}
+for c in [[0, "[저장] 단추 못 찾음 (서랍 안 0개) - 저장 안 함"], [2, "[저장] 단추 못 찾음 (서랍 안 2개 이상) - 저장 안 함"], [3, "[저장] 단추 못 찾음 (서랍 안 2개 이상) - 저장 안 함"]
+       , [-1, "[저장] 단추 못 찾음 (서랍 창 못 찾음) - 저장 안 함"], ["", "[저장] 단추 못 찾음 - 저장 안 함"]] {
+    Setup2([[Row("S", 1)], [], [], []])
+    sn := c[1]
+    FakeScan.drawerFn := () => (CountTag("util") == 1) ? NoSave(OpenDrawer(util), sn) : closedD
+    ProcessStep3_Part2_Symptom(Symp)
+    StopRecommendWatcher()
+    Ck("SAVE-N " (sn == "" ? "없음" : sn) " -> 멈춤 이유 '" c[2] "' · [저장] 안 누름", Stops.Length && LastStop().reason == c[2] && CountTag("save") == 0, Stops.Length ? LastStop().reason : "멈춤 없음")
+}
 ; 0.15.0 [저장] 구간 끔 -> 증상까지 고르고 [저장]·저장 확인·서랍 접기 없이 완료 (AI 추천은 누름 · 추천 감시 켬 · 같은 계약 AI 기억은 남김 - 저장 확인 전)
 Setup2([[Row("S", 1)], [], [], []])
 OptCurrent := Map("구간_F2_저장", false)
