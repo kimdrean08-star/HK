@@ -181,6 +181,8 @@ ActivateWin(*) {
 GetWinRect(*) => [0, 0, 1936, 1048]
 global FakeWebOff := 129   ; 0.21.0 웹 화면 위 = 창 위 + FakeWebOff (WebTopY 가짜 - 업무 PC 최대화 창 129)
 WebTopY(h, wr := 0) => (IsObject(wr) ? wr[2] : GetWinRect(h)[2]) + FakeWebOff
+global FakeWebLeft := 8   ; 0.23.0 웹 화면 왼쪽 = 창 왼쪽 + FakeWebLeft (WebLeftX 가짜 - 업무 PC 최대화 크롬 8 = 예전 창 왼쪽 기준)
+WebLeftX(h, wr := 0) => (IsObject(wr) ? wr[1] : GetWinRect(h)[1]) + FakeWebLeft
 ReleaseModifiers(*) => 0
 CopySelection(*) {
     global CopyQ, CopyN
@@ -629,6 +631,15 @@ StopRecommendWatcher()
 FakeWebOff := 129
 Ck("WEB-2 웹 위 = 창 위 + 121이면 영역·위쪽이 8 줄어듦 (182~602 · 182) · 완료 그대로", LastRun() == "완료" && FakeScan.lastAiRgn.y1 == 182 && FakeScan.lastAiRgn.y2 == 602 && FakeScan.resumeMinY == 182
     , LastRun() " / " FakeScan.lastAiRgn.y1 "~" FakeScan.lastAiRgn.y2 " / " FakeScan.resumeMinY)
+; 0.23.0 가로도 웹 화면 왼쪽 기준 (사용자 선택 2026-12-11): 웹 왼쪽 = 창 왼쪽 + 8 (크롬 최대화)이면 예전 340~960 · 엣지 세로 탭(+ 308)이면 300 오른쪽으로
+Ck("WEB-3 AI 추천 영역 가로: 웹 왼쪽 + 8 -> 340~960 (예전 값 그대로)", FakeScan.lastAiRgn.x1 == 340 && FakeScan.lastAiRgn.x2 == 960, FakeScan.lastAiRgn.x1 "~" FakeScan.lastAiRgn.x2)
+FakeWebLeft := 308
+Setup2([[Row("S", 1)], [], [], []])
+ProcessStep3_Part2_Symptom(Symp)
+StopRecommendWatcher()
+FakeWebLeft := 8
+Ck("WEB-4 웹 왼쪽 + 308 (엣지 세로 탭 꼴) -> 640~1260 · 세로 그대로 · 완료", LastRun() == "완료" && FakeScan.lastAiRgn.x1 == 640 && FakeScan.lastAiRgn.x2 == 1260 && FakeScan.lastAiRgn.y1 == 190
+    , LastRun() " / " FakeScan.lastAiRgn.x1 "~" FakeScan.lastAiRgn.x2 " / " FakeScan.lastAiRgn.y1)
 ; 0.21.0 [저장] 못 찾음 까닭 나눔 (서랍 판정 saveN: 0개 / 2개 이상 / 서랍 창 못 찾음 / 없으면 예전 글)
 NoSave(d, n) {
     d.saveBtn := 0
@@ -759,7 +770,7 @@ Ck("2부 컨텍스트 만료 -> 시작 전 거절 (멈춤 기록 없음)", Stops
 Setup2([[]])
 ActivateRet := false
 ProcessStep3_Part2_Symptom(Symp)
-Ck("2부 활성화 실패 -> 멈춤 + 정리", LastStop().reason == "크롬 창 다시 활성화 실패" && Restores >= 1 && !Step3Context.HasOwnProp("chromeHwnd"))
+Ck("2부 활성화 실패 -> 멈춤 + 정리", LastStop().reason == "브라우저 창 다시 활성화 실패" && Restores >= 1 && !Step3Context.HasOwnProp("chromeHwnd"))
 
 ; =====================================================================
 ; C. 추천 선택 (a)·감시 (b)
@@ -1645,7 +1656,7 @@ Setup1()
 TargetHwndRet := 0, ActivateRet := false   ; (가짜 ActivateWin은 창 번호를 보지 않음 - 실제는 0이면 거짓)
 WinRoleWhy("main", "multi", 2)
 ProcessStep3_Salesforce()
-Ck("FS16 F2 상담 창이 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록'", LastStop().reason == "상담 크롬 창이 여럿 (자동 등록 안 함)" && LastStop().todo == "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록", LastStop().reason " / " LastStop().todo)
+Ck("FS16 F2 상담 창이 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록'", LastStop().reason == "상담 브라우저 창이 여럿 (자동 등록 안 함)" && LastStop().todo == "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록", LastStop().reason " / " LastStop().todo)
 SetupCsms(MkPk(Three, "c1", "3"))
 TargetHwndRet := 0, ActivateRet := false   ; (가짜 ActivateWin은 창 번호를 보지 않음 - 실제는 0이면 거짓)
 WinRoleWhy("main", "csms", 1)
@@ -1656,7 +1667,7 @@ Setup1()
 TargetHwndRet := 0, ActivateRet := false   ; (가짜 ActivateWin은 창 번호를 보지 않음 - 실제는 0이면 거짓)
 WinRoleWhy("main", "")
 ProcessStep3_Salesforce()
-Ck("  (대조) 까닭 모름·없음 -> 지금 글 '상담 크롬 창 없음 (활성화 실패)'", LastStop().reason == "상담 크롬 창 없음 (활성화 실패)" && LastStop().todo == "Alt+Q로 상담 창 등록 뒤 F2", LastStop().reason)
+Ck("  (대조) 까닭 모름·없음 -> 지금 글 '상담 브라우저 창 없음 (활성화 실패)'", LastStop().reason == "상담 브라우저 창 없음 (활성화 실패)" && LastStop().todo == "Alt+Q로 상담 창 등록 뒤 F2", LastStop().reason)
 PopupManager.Close()
 F2StopTodo(name, todo) {   ; 작업 이름 name으로 F2Stop -> 남은 할 일
     global IsMacroRunning, MacroName

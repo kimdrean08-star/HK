@@ -45,7 +45,7 @@ Tip(msg, ms := 2000, bg := "", mem := true) {   ; (0.6.0 T1: 셋째 인자 바�
     global TipLines
     TipLines.Push(msg)
 }
-IsBrowserExe(name) => (name = "chrome.exe")
+IsBrowserExe(name) => (name = "chrome.exe" || name = "msedge.exe")   ; (0.23.0 원본과 같게 - 크롬·엣지)
 global UpdateHudN := 0, KeepOnScreenN := 0, LastAnchor := ""   ; 0.3.0 HudApplySize 시험: 다시 그리기·화면 안으로 부른 수 / 그때 왼쪽 끌기 기준(점검 edge-2)
 global HudHiddenByUser := false, HudEdgeStep := false, HudEdgeAnchor := 0   ; 0.3.0 점검 edge-1·2
 UpdateHud() {

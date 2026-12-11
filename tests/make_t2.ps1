@@ -3,7 +3,7 @@ $W = Split-Path $PSScriptRoot -Parent
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot '생성') | Out-Null   # 0.8.0 정리: 시험이 만드는 것은 tests\생성\ (git 밖)
 $src = Join-Path $W 'salesforce_auto_v7.ahk'
 $out = Join-Path $PSScriptRoot '생성\t2_blocks.ahk'
-$names = 'PasteAndConfirm', 'FocusCheck', 'WaitFocus', 'WaitUntil', 'StepWaitLog', 'WaitMs', 'SafeClick', 'ClickFrontExe', 'ClickFrontWait', 'ClickOwnWin', 'ClickFrontIsOther', 'ClickRefocus', 'ClickTargetWin', 'TargetPoint', 'StartupWindowRegistration',   # StepWaitLog: 최적화 GAP-5 붙여넣기 WAIT 줄
+$names = 'PasteAndConfirm', 'FocusCheck', 'WaitFocus', 'WaitUntil', 'StepWaitLog', 'WaitMs', 'SafeClick', 'ClickFrontExe', 'ClickFrontWait', 'ClickOwnWin', 'ClickFrontIsOther', 'ClickSameBrowser', 'ClickRefocus', 'ClickTargetWin', 'TargetPoint', 'StartupWindowRegistration', 'IsBrowserExe',   # StepWaitLog: 최적화 GAP-5 붙여넣기 WAIT 줄
          'UIAHelper.labels', 'UIAHelper.prefixes', 'UIAHelper.SetLabels', 'UIAHelper.LabelOf', 'UIAHelper.NameShown'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out -Fake
 if ($LASTEXITCODE -ne 0) { exit 1 }

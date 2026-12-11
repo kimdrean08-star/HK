@@ -157,7 +157,7 @@ ActivateWin(h, timeout := 1.5) {   ; 0.13.0 가짜 - 부른 창·한도를 적�
         FakeForce := h
     return FakeActOk
 }
-IsBrowserExe(name) => (name = "chrome.exe")
+; (0.23.0: IsBrowserExe는 원본 블록 - make_t2가 뗌, 크롬·엣지)
 FakeClick(el, x, y, &why) {
     global FakeClickHow, Calls
     Calls.Push("Click:" (IsObject(el) ? el.p : el) "@" x "," y)   ; 3단계: SafeClick이 target.ref(감싸개)를 그대로 넘김
@@ -317,6 +317,19 @@ Check("RF-0 누를 요소의 크롬 창 (ClickTargetWin): 읽은 창 100(크롬)
     , ClickTargetWin(elW) == 100 && ClickTargetWin(el) == 0 && ClickTargetWin({ ref: { p: 1, win: 0 } }) == 0 && ClickTargetWin(0) == 0 && ClickTargetWin({ ref: { p: 1, win: 200 } }) == 0)
 Check("RF-0b 앞 창이 다른 프로그램인지 (ClickFrontIsOther - 점검 A1·A2·T3): 메신저 참 / 크롬·다른 크롬 창·HK 자기 창·0·이름 못 읽는 창 거짓"
     , (ClickFrontIsOther(200) "|" ClickFrontIsOther(100) "|" ClickFrontIsOther(500) "|" ClickFrontIsOther(400) "|" ClickFrontIsOther(0) "|" ClickFrontIsOther(300)) == "1|0|0|0|0|0")
+; 0.23.0 엣지 (사용자 2026-12-11 '엣지에서도'): 엣지 창(600 msedge.exe)도 크롬처럼 - 요소의 창으로 인정 · 다른 프로그램이 아님 / 웨일 등은 여전히 다른 프로그램
+FakeExeOf[600] := "msedge.exe", FakeExeOf[700] := "whale.exe"
+Check("RF-0c 엣지 창: 허용 브라우저 (IsBrowserExe 크롬·엣지·대소문자 무시 / 웨일 아님) · 요소의 창 600 · 다른 프로그램 아님 / 웨일 창은 요소의 창 0 · 다른 프로그램"
+    , (IsBrowserExe("msedge.exe") "|" IsBrowserExe("MSEDGE.EXE") "|" IsBrowserExe("chrome.exe") "|" IsBrowserExe("whale.exe") "|" ClickTargetWin({ ref: { p: 1, win: 600 } }) "|" ClickFrontIsOther(600) "|" ClickTargetWin({ ref: { p: 1, win: 700 } }) "|" ClickFrontIsOther(700)) == "1|1|1|0|600|0|0|1")
+; 0.23.0 점검 (사용자 선택 2026-12-11 '같은 브라우저만'): 상담 화면이 든 창(100 크롬)과 다른 브라우저 창(600 엣지)은 다른 프로그램 / 같은 크롬 창(500)은 아님 / 기준 창이 없으면 예전처럼 브라우저
+Check("RF-0d 같은 브라우저 판정 (ClickSameBrowser·ClickFrontIsOther 기준 창): 크롬 기준 엣지 앞 참 · 크롬 기준 다른 크롬 거짓 · 엣지 기준 엣지 거짓 · 기준 없음 엣지 거짓"
+    , (ClickSameBrowser("msedge.exe", "chrome.exe") "|" ClickSameBrowser("CHROME.EXE", "chrome.exe") "|" ClickSameBrowser("msedge.exe", "") "|" ClickFrontIsOther(600, 100) "|" ClickFrontIsOther(500, 100) "|" ClickFrontIsOther(600, 600) "|" ClickFrontIsOther(600)) == "0|1|1|1|0|0|0")
+FakeActOk := true, ClickRefocusN := 0
+r := SeqClick("RF-0e 엣지 앞 -> 가져옴", [{ t: 0, h: 600 }], 50, elW)
+Check("RF-0e 누르기 전 다른 브라우저(엣지)가 앞 -> 요소의 크롬 창(100)을 앞으로 -> 그대로 누름 + 로그 'CLICK 앞 창 msedge.exe -> 크롬 다시 앞으로 (…ms) - 계속' (0.22.0과 같은 동작)"
+    , r.r == true && InStr(r.calls, "Click:778") && !InStr(r.calls, "FocusLost") && InStr(r.calls, "Act:100@0.75")
+    && RegExMatch(r.log, "^CLICK 앞 창 msedge\.exe -> 크롬 다시 앞으로 \(\d+ms\) - 계속$"))
+FakeExeOf.Delete(600), FakeExeOf.Delete(700)
 FakeActOk := true, ClickRefocusN := 0
 r := SeqClick("RF-1 메신저 앞 -> 가져옴", [{ t: 0, h: 200 }], 50, elW)
 Check("RF-1 누르기 전 다른 프로그램(메신저)이 앞 -> 요소의 크롬 창(100)을 한도 0.75초로 앞으로 -> 그대로 누름 + 로그 'CLICK 앞 창 NEXUSCUBE-M.exe -> 크롬 다시 앞으로 (…ms) - 계속' · 1번 셈"
@@ -380,7 +393,7 @@ Check("실행 중 아님 -> false", SafeClick(el) == false)
 Calls := []
 FakeMissing := "메인 상담창 / 소프트폰"
 r := StartupWindowRegistration("⚠️ 비상 중지 - 다시 시작 (로그 확인) · ")   ; 7.4.0 툴팁 간소화: 시작 코드가 넘기는 접두와 같은 꼴 (0.6.0 UI/UX 기호 정리: 🛑·📌 -> ⚠️)
-Check("빠짐 -> true + 접두 + 타이머", r == true && RegGuide.active && InStr(Calls[1], "Tip:⚠️ 비상 중지 - 다시 시작 (로그 확인) · ⚠️ 창 등록 필요: 메인 상담창 / 소프트폰 - 크롬 창 클릭"))
+Check("빠짐 -> true + 접두 + 타이머", r == true && RegGuide.active && InStr(Calls[1], "Tip:⚠️ 비상 중지 - 다시 시작 (로그 확인) · ⚠️ 창 등록 필요: 메인 상담창 / 소프트폰 - 브라우저 창 클릭"))
 Check("7.4.0 등록 안내 한 줄", !InStr(Calls[1], "`n"))
 SetTimer(RegGuideTick, 0)
 FakeMissing := ""
@@ -388,7 +401,7 @@ Check("다 있음 -> false", StartupWindowRegistration() == false)
 ; 0.9.0 (사용자 2026-11-10 '창 등록은 자동, 필요할 때만 수동'): 안내 전에 빈 등록을 자동으로 채워 봄 (WinAutoRegisterMissing - 시험 t12) -> 자동 등록한 것은 꼬리 ' · … 자동 등록'
 Calls := [], FakeAuto := "상담 창", FakeMissing := "소프트폰", an := "?"
 r := StartupWindowRegistration("", " · HUD 꺼짐 (F7)", &an)
-Check("0.9.0 자동 등록 뒤에도 빠짐 -> 안내 + 자동 등록 꼬리(HUD 꺼짐 앞) / autoNote", r == true && Calls.Length && Calls[1] == "Tip:⚠️ 창 등록 필요: 소프트폰 - 크롬 창 클릭 · 상담 창 자동 등록 · HUD 꺼짐 (F7)" && an == " · 상담 창 자동 등록")
+Check("0.9.0 자동 등록 뒤에도 빠짐 -> 안내 + 자동 등록 꼬리(HUD 꺼짐 앞) / autoNote", r == true && Calls.Length && Calls[1] == "Tip:⚠️ 창 등록 필요: 소프트폰 - 브라우저 창 클릭 · 상담 창 자동 등록 · HUD 꺼짐 (F7)" && an == " · 상담 창 자동 등록")
 SetTimer(RegGuideTick, 0)
 Calls := [], FakeAuto := "상담 창·소프트폰 창", FakeMissing := "", an := "?"
 r := StartupWindowRegistration("", "", &an)

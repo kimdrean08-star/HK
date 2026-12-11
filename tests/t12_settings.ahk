@@ -975,6 +975,13 @@ Check("  다른 역할로 등록된 창은 후보 아님 (상담 7이 CSMS 등�
     , Join(ChromeRoleCands(wins, "main", { main: 0, soft: 0, csms: 7 }), ",") "|" Join(ChromeRoleCands(wins, "csms", { main: 3, soft: 0, csms: 0 }), ",") "|" Join(ChromeRoleCands(wins, "soft", { main: 0, soft: 0, csms: 2 }), ","), "1|9|")
 Check("  자기 역할로 등록된 창은 그대로 후보 (부르는 쪽이 등록 창을 먼저 봄)", Join(ChromeRoleCands(wins, "main", { main: 1, soft: 2, csms: 3 }), ","), "1,7")
 Check("  빈 목록 -> 후보 0개", ChromeRoleCands([], "main", reg0).Length, 0)
+; 0.23.0 엣지 (사용자 선택 2026-12-11 '같은 기준'): 제목 끝이 엣지 꼴(' - 프로필 1 - Microsoft​ Edge', U+200B 포함)이어도 크롬과 같은 규칙 - 크롬·엣지 둘 다 상담 창이면 '여럿'
+edgeT := " - 프로필 1 - Microsoft" Chr(0x200B) " Edge"
+mix := [W(51, "상담 - Salesforce - Chrome"), W(52, "상담" edgeT " - Salesforce" edgeT), W(53, "LGE Softphone - Salesforce" edgeT), W(54, "CSMS - 고객" edgeT)]
+Check("  크롬·엣지 섞임 -> 상담 51,52 · 소프트폰 53(엣지) · CSMS 54(엣지) / 상담 자동 = CSMS 화면 창이 있어 0 · 소프트폰 자동 = 53"
+    , Join(ChromeRoleCands(mix, "main", reg0), ",") "|" Join(ChromeRoleCands(mix, "soft", reg0), ",") "|" Join(ChromeRoleCands(mix, "csms", reg0), ",") "|" PickTxt(WinRolePick(mix, "main", reg0)) "|" PickTxt(WinRolePick(mix, "soft", reg0))
+    , "51,52|53|54|0|2|csms|53|1|")
+Check("  엣지 창 하나만 상담 창 -> 자동 등록 후보 그 창", PickTxt(WinRolePick([W(52, "상담 - Salesforce" edgeT), W(55, "새 탭" edgeT)], "main", reg0)), "52|1|")
 ; WinRolePick (사용자 선택 2026-11-10 'CSMS 창이 있으면 자동 안 함' - 점검 reg-2·csms-2)
 PickTxt(p) => p.hwnd "|" p.n "|" p.why
 Check("WinRolePick 상담: 1개·CSMS 창 없음 -> 그 창 / 0개 -> none / 여럿 -> multi", PickTxt(WinRolePick([W(11, "A - Salesforce")], "main", reg0)) " / " PickTxt(WinRolePick([W(4, "Gmail")], "main", reg0)) " / " PickTxt(WinRolePick([W(11, "A - Salesforce"), W(12, "B - Salesforce")], "main", reg0))
@@ -1018,7 +1025,7 @@ h1 := GetTargetChromeHwnd(), l1 := LastLog(), h2 := GetTargetChromeHwnd()
 Check("  후보 여럿 -> 0 (자동 고르기 없음 - 예전 '주 모니터 먼저'를 뺌)·등록 안 함·로그 한 줄 (같은 까닭이면 다시 안 적음) · 까닭 multi"
     , h1 "|" h2 "|" TargetChromeHwnd "|" SaveN "|" l1 "|" LogLines.Length "|" TipsT.Length "|" WinRoleWhy("main"), "0|0|0|0|REG  상담 창 후보 2개 - 자동 등록 안 함 (여럿 - Alt+Q로 고름)|1|0|multi")
 f := WinRoleFail("main", "F1")
-Check("  WinRoleFail 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록' (40자 안)", f.reason "|" f.todo "|" (StrLen(f.todo) <= 40), "상담 크롬 창이 여럿 (자동 등록 안 함)|상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록|1")
+Check("  WinRoleFail 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록' (40자 안)", f.reason "|" f.todo "|" (StrLen(f.todo) <= 40), "상담 브라우저 창이 여럿 (자동 등록 안 함)|상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록|1")
 ; 점검 gap-4: 수동 등록 -> 그 창이 닫혀 다시 여럿 -> 같은 줄을 다시 적음
 RegisterLockedWindow(21, "main")
 DeadWins := Map(21, 1), LogLines := []

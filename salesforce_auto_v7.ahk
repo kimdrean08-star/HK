@@ -202,7 +202,7 @@ OnError(HandleGlobalError)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.22.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.23.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -278,8 +278,10 @@ global StepLogOn           := true                   ; [옵션] 단계기록 (�
 ;  - 실행 파일 BeginMacro가 작업마다 0으로 (이 구역 안에서는 늘리기만)
 global ClickRefocusN       := 0
 
-; 허용 브라우저(크롬) 창 조건 "ahk_group SfBrowser" - 크롬 창 목록(ChromeWinList - 0.9.0, 예전 GetTargetChromeHwnd·GetSoftphoneChromeHwnd)과 실행 파일 창 등록이 씀 (IsBrowserExe와 같은 기준)
+; 허용 브라우저(크롬·엣지) 창 조건 "ahk_group SfBrowser" - 크롬 창 목록(ChromeWinList - 0.9.0, 예전 GetTargetChromeHwnd·GetSoftphoneChromeHwnd)과 실행 파일 창 등록이 씀 (IsBrowserExe와 같은 기준)
+;  - 0.23.0 (사용자 2026-12-11 '엣지에서도'): 엣지(msedge.exe)를 더함 - 크롬과 같은 줄에 섞여 Z 순서대로 셈 (사용자 선택: 자동 등록은 크롬·엣지를 가리지 않고 같은 기준)
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
+GroupAdd("SfBrowser", "ahk_exe msedge.exe")
 
 ; ##########################################################
 ; ## [라이브러리 L1] 조건 대기 · 대기배율 · 인코딩 안내 글자(KStr) · 옵션 꺼내기(OptGet)  (툴팁·작업 시작/끝·전역 오류는 7.5.0부터 실행 파일 [파트 0])
@@ -646,13 +648,18 @@ WaitFocus(want, wantCt := 50004, &info := "", timeoutMs := 1000) {
 ; ##########################################################
 
 ; ==========================================================
-; [허용 브라우저] 세일즈포스·소프트폰을 여는 브라우저 = 크롬만
-;  - 창 등록(Alt+Q·시작 시 안내)·등록 창 복원·상담창/소프트폰/CSMS 자동 등록(0.9.0)·붙여넣기 확인의 창 조건을 크롬 하나로 통일
+; [허용 브라우저] 세일즈포스·소프트폰을 여는 브라우저 = 크롬·엣지 (0.23.0 - 0.22.0까지 크롬만)
+;  - 창 등록(Alt+Q·시작 시 안내)·등록 창 복원·상담창/소프트폰/CSMS 자동 등록(0.9.0)·붙여넣기 확인·앞 창 바로잡기의 창 조건을 이 둘로 통일
 ;    (창 조건 "ahk_group SfBrowser"는 시작 초기화에서 GroupAdd로 등록 / 프로세스 이름 비교는 아래 IsBrowserExe)
-;  - 다른 브라우저(엣지·웨일 등)는 화면 스캔과 접근성 깨우기 경로가 검증되지 않아 넣지 않음
+;  - 엣지 (개발 PC 실측 2026-12-11, 엣지 158 - 시험 페이지): 창 종류 Chrome_WidgetWin_1 · 렌더 창 Chrome_RenderWidgetHostHWND1 (크롬과 같음)
+;    · 화면 요소 종류·이름·class·aria 값이 크롬과 같은 꼴 (같은 크로미움 - 버튼 50000·편집칸 50004 'Search' slds-input·탭 50019 선택·트리 행 50024·콤보 50003·대화상자 50032)
+;    · 다른 것: 프로세스 이름 · 창 제목 끝 ' - 프로필 1 - Microsoft Edge'(Microsoft와 Edge 사이에 보이지 않는 글자 U+200B - 제목 끝은 어디서도 보지 않음)
+;      · 웹 화면 위 끝 (최대화 창 + 90 · 보통 크기 + 82 - 크롬 + 129·+ 121 / 즐겨찾기 모음이 없음 - WebTopY가 읽고, 못 읽을 때만 WebTopFallback)
+;    · 접근성 깨우기: 렌더 창이 처음엔 0개 -> WM_GETOBJECT만으로 17개 (IAccessible 요청 없이 - UIAHelper.WakeChromeAccessibility는 그 요청을 크롬에만 그대로 둠)
+;  - 그 밖의 브라우저(웨일 등)는 화면 스캔과 접근성 깨우기 경로가 검증되지 않아 넣지 않음
 ;  - v5의 허용 목록 클래스(BrowserCfg, 항목이 크롬 하나뿐)는 v6에서 이 함수 하나로 줄임 (동작 같음)
 ; ==========================================================
-IsBrowserExe(name) => (name = "chrome.exe")   ; 프로세스 이름이 크롬인지 (대소문자 무시)
+IsBrowserExe(name) => (name = "chrome.exe" || name = "msedge.exe")   ; 프로세스 이름이 크롬·엣지인지 (대소문자 무시)
 
 ; 창 활성화 (최소화 자동 복원 + 대기 포함)
 ;  - v7 (2026-10-23, 결정 c13 빼기): 한도 안에 앞으로 나오지 않으면 1회 다시 활성화하던 재시도를 뺌 -> 한 번만 (호출부가 false면 멈추거나 안내)
@@ -691,32 +698,58 @@ GetWinRect(hwnd) {
 ;     -> 크롬 탭 줄·주소줄·북마크 줄·창 테두리가 PC·창 모양마다 달라도 세일즈포스 화면 안 위치로 맞춤)
 ;  - wr: 호출부가 이미 읽은 창 영역 (GetWinRect 꼴 - 없으면 읽음)
 ;  - 창마다 기억: 창 크기가 같고 30초 안이면 다시 읽지 않음 (못 읽었으면 5초 안 - 개발 PC 읽기 8~20ms)
-;  - 못 읽으면(웹 문서 없음·위 끝이 창 위 0~300 밖) 창 위 + 129 = 예전과 같은 결과
-;  - 로그: 창마다 값·창 크기가 바뀔 때만 한 줄 (숫자만 - 창 제목 없음)
+;  - 못 읽으면(웹 문서 없음·위 끝이 창 위 0~300 밖) 창 위 + WebTopFallback (크롬 129 = 예전과 같은 결과 / 엣지 90 - 0.23.0)
+;  - 로그: 창마다 값·창 크기가 바뀔 때만 한 줄 (숫자·프로그램 이름만 - 창 제목 없음)
+;    · 0.23.0: 줄 끝에 ' · 왼쪽 + N · chrome.exe'(또는 msedge.exe)를 붙임 - 앞부분('UIA  웹 화면 위 = 창 위 + 129 (창 1936x1048)')은 그대로
 WebTopY(hwnd, wr := 0) {
-    static memo := Map()
     if !IsObject(wr)
         wr := GetWinRect(hwnd)
+    return wr[2] + WebEdgeRead(hwnd, wr).off
+}
+
+; [웹 화면 왼쪽 끝] 0.23.0 (사용자 선택 2026-12-11 '웹 화면 왼쪽 기준') - 웹 문서 왼쪽 끝 화면 x (WebTopY와 같은 읽기·기억)
+;  - 엣지 '세로 탭'(탭 줄을 왼쪽에 세로로)이나 왼쪽 사이드바를 켜면 웹 화면이 오른쪽으로 밀림 -> 가로 범위를 창 왼쪽이 아니라 여기서 잼
+;  - 못 읽으면(웹 문서 없음·왼쪽 끝이 창 왼쪽 0~600 밖) 창 왼쪽 + 8 (업무 PC 최대화 크롬: 창 -8, 웹 0 -> 예전 '창 왼쪽' 기준과 같은 결과)
+WebLeftX(hwnd, wr := 0) {
+    if !IsObject(wr)
+        wr := GetWinRect(hwnd)
+    return wr[1] + WebEdgeRead(hwnd, wr).offL
+}
+
+; [못 읽을 때 웹 화면 위 끝] 창 위 + N - 0.23.0: 브라우저마다 (크롬 129 = 업무 PC 최대화 창 실측 / 엣지 90 = 개발 PC 엣지 158 최대화 창 실측 2026-12-11, 즐겨찾기 모음 없음)
+;  - 엣지 값은 개발 PC 한 곳 실측 (짐작 섞임: 즐겨찾기 모음을 늘 보이게 둔 PC는 더 큼 - 평소에는 WebTopY가 문서를 읽어 이 값을 쓰지 않음)
+WebTopFallback(exe) => (exe = "msedge.exe") ? 90 : 129
+
+; [웹 화면 위·왼쪽 끝 읽기] WebTopY·WebLeftX 공통 - 창마다 기억 { w, h, off, offL, ok, exe, tick } (0.21.0 WebTopY의 기억을 그대로 옮김 + 0.23.0 왼쪽·프로그램 이름)
+;  - 위·왼쪽은 같은 문서 한 번 읽기로 함께 정함 (WebTopY 뒤 WebLeftX는 기억에서 - 다시 읽지 않음)
+;  - 위 끝을 못 읽으면 왼쪽도 못 읽은 것으로 봄 (ok 하나 - 둘 다 기본값)
+WebEdgeRead(hwnd, wr) {
+    static memo := Map()
     w := wr[3] - wr[1], h := wr[4] - wr[2]
     prev := memo.Has(hwnd) ? memo[hwnd] : 0
     if (prev && prev.w == w && prev.h == h && A_TickCount - prev.tick < (prev.ok ? 30000 : 5000))
-        return wr[2] + prev.off
-    off := 129, ok := false
+        return prev
+    exe := ""
+    try exe := WinGetProcessName("ahk_id " hwnd)
+    off := WebTopFallback(exe), offL := 8, ok := false
     try {
         if (doc := UIAHelper.TopDocOf(hwnd)) {
             r := doc.Rect
             if (r.w > 0 && r.h > 0 && r.y - wr[2] >= 0 && r.y - wr[2] <= 300)
                 off := r.y - wr[2], ok := true
+            if (ok && r.x - wr[1] >= 0 && r.x - wr[1] <= 600)   ; (0.23.0 왼쪽 - 세로 탭을 넓게 펼쳐도 600 안 / 밖이면 위 끝만 쓰고 왼쪽은 8)
+                offL := r.x - wr[1]
         }
     }
-    if (!ok && prev && prev.ok && prev.w == w && prev.h == h)   ; (0.21.0 점검: 다시 읽기 한 번 실패로 잘 읽어 둔 값을 129로 덮지 않음 - 같은 크기면 그 값을 30초 더)
-        off := prev.off, ok := true
+    if (!ok && prev && prev.ok && prev.w == w && prev.h == h)   ; (0.21.0 점검: 다시 읽기 한 번 실패로 잘 읽어 둔 값을 기본값으로 덮지 않음 - 같은 크기면 그 값을 30초 더)
+        off := prev.off, offL := prev.offL, ok := true
     if (!prev)
         UIAHelper.PruneGone(memo)   ; 새 칸을 넣기 전에 닫힌 창 칸을 지움 (WokenMap과 같은 방식)
-    memo[hwnd] := { w: w, h: h, off: off, ok: ok, tick: A_TickCount }
-    if (!prev || prev.off != off || prev.ok != ok || prev.w != w || prev.h != h)
-        Log(ok ? "UIA  웹 화면 위 = 창 위 + " off " (창 " w "x" h ")" : "UIA  웹 화면 위를 못 읽음 -> 창 위 + 129로 (창 " w "x" h ")")
-    return wr[2] + off
+    cur := memo[hwnd] := { w: w, h: h, off: off, offL: offL, ok: ok, exe: exe, tick: A_TickCount }
+    if (!prev || prev.off != off || prev.offL != offL || prev.ok != ok || prev.w != w || prev.h != h)
+        Log((ok ? "UIA  웹 화면 위 = 창 위 + " off " (창 " w "x" h ") · 왼쪽 + " offL
+                : "UIA  웹 화면 위를 못 읽음 -> 창 위 + " off "로 (창 " w "x" h ")") ((exe != "") ? " · " exe : ""))
+    return cur
 }
 
 ; ==========================================================
@@ -854,17 +887,18 @@ SafeClick(target, postWait := 50) {
     ; [앞 창 확인] 누르기 전에 앞 창이 크롬인지 확인 (진행 중 사용자가 다른 프로그램을 눌러 앞 창이 바뀐 경우)
     ;  - 다른 프로그램 화면을 훑지 않음 (검토 확정 지적 2026-10-22) / 0.1.1: 앞 창이 '없음'이면 먼저 최대 0.5초 기다려 다시 읽음 (위 머리 주석)
     ;  - 0.13.0: 다른 프로그램이거나 '없음'이 이어지면 크롬을 다시 앞으로 가져와 이어 감 (fix = 그 로그 머리 / HK 자기 창은 지금처럼 바로 멈춤)
+    refExe := ClickFrontExe(ClickTargetWin(target))   ; 0.23.0: 누를 요소가 든 브라우저의 프로그램 (모르면 "" - 크롬·엣지 모두 브라우저로 봄, ClickSameBrowser)
     exe := ClickFrontExe(activeBefore), fix := ""
     if (exe == "") {
-        fw := ClickFrontWait(activeBefore, 0)
+        fw := ClickFrontWait(activeBefore, 0, refExe)
         activeBefore := fw.hwnd, exe := fw.exe, fix := fw.fix
         if (!IsMacroRunning)        ; 기다리는 동안 작업이 멈춤(Esc 등) -> 누르지 않음
             return false
-        if (fix == "" && !IsBrowserExe(exe)) {   ; (기다린 뒤 HK 자기 창 - ClickFrontWait가 '멈춤' 줄을 남김)
+        if (fix == "" && !ClickSameBrowser(exe, refExe)) {   ; (기다린 뒤 HK 자기 창 - ClickFrontWait가 '멈춤' 줄을 남김)
             StopForFocusLost(activeBefore, true)
             return false
         }
-    } else if !IsBrowserExe(exe) {
+    } else if !ClickSameBrowser(exe, refExe) {   ; (0.23.0: 누를 요소와 다른 브라우저 창도 다른 프로그램처럼 - 사용자 선택 2026-12-11)
         if ClickOwnWin(activeBefore) {           ; HK 자기 창 -> 지금처럼 바로 멈춤 (로그 없음 - 예전과 같음)
             StopForFocusLost(activeBefore, true)
             return false
@@ -902,11 +936,11 @@ SafeClick(target, postWait := 50) {
         nowHwnd := WinActive("A")
         exe := ClickFrontExe(nowHwnd), fix := ""
         if (exe == "") {
-            fw := ClickFrontWait(nowHwnd, activeBefore)
+            fw := ClickFrontWait(nowHwnd, activeBefore, refExe)
             if (fw.back)
                 return true
             nowHwnd := fw.hwnd, fix := fw.fix
-        } else if (!IsBrowserExe(exe) && !ClickOwnWin(nowHwnd))
+        } else if (!ClickSameBrowser(exe, refExe) && !ClickOwnWin(nowHwnd))
             fix := "CLICK 누른 뒤 앞 창 " exe " -> "
         if (fix != "" && IsMacroRunning && ClickRefocus(target, fix))
             return true
@@ -936,10 +970,17 @@ ClickOwnWin(hwnd) {
 ; [앞 창이 다른 프로그램인지] 0.13.0 점검 A1·A2 (사용자 2026-11-11 '적용 (추천)') - 크롬도 HK 자기 창도 아닌, 이름이 읽히는 프로그램 창이면 true
 ;  - 흐름이 '앞 창이 상담 크롬인지' 미리 보는 곳(CSMS 고객 줄 고르기·연락처 종류 고르기)이 이 경우에는 확인을 건너뛰고 SafeClick의 '크롬 다시 앞으로'에 맡김
 ;    (다른 크롬 창·HK 자기 창·앞 창 없음이면 false - 그 흐름은 지금처럼)
-ClickFrontIsOther(hwnd) {
+;  - 0.23.0 refHwnd: 상담 화면이 든 창 (주면 그 창과 다른 브라우저 창도 다른 프로그램 - ClickSameBrowser / 0이면 크롬·엣지 모두 브라우저)
+ClickFrontIsOther(hwnd, refHwnd := 0) {
     exe := ClickFrontExe(hwnd)
-    return (exe != "" && !IsBrowserExe(exe) && !ClickOwnWin(hwnd))
+    return (exe != "" && !ClickSameBrowser(exe, ClickFrontExe(refHwnd)) && !ClickOwnWin(hwnd))
 }
+
+; [앞 창이 누를 화면과 같은 브라우저인지] 0.23.0 (점검 2026-12-11 + 사용자 선택 '같은 브라우저만') - 앞 창 바로잡기(SafeClick·ClickFrontWait·ClickFrontIsOther)용
+;  - refExe = 누를 요소(또는 상담 화면)가 든 창의 프로그램 이름: 주면 그 프로그램일 때만 참 / ""(모름)면 IsBrowserExe (크롬·엣지 모두)
+;  - 까닭: 크롬에서 상담 중 업무와 상관없는 엣지 창(엣지로 열린 PDF·링크)이 앞에 오면 0.22.0처럼 '다른 프로그램'으로 보고 크롬을 다시 앞으로 가져와 이어 감
+;    (엣지를 허용 브라우저로 넣으며 '다른 크롬 창'처럼 멈추던 것 - 크롬만 쓰는 PC는 0.22.0과 같은 동작 / 같은 브라우저의 다른 창은 지금처럼 멈춤)
+ClickSameBrowser(exe, refExe) => (refExe != "") ? (exe = refExe) : IsBrowserExe(exe)
 
 ; [앞 창 없음 - 잠깐 기다림] 0.1.1 (사용자 선택 2026-11-09) - SafeClick이 앞 창 '없음'을 봤을 때 최대 WaitMs(500)(50ms마다) 기다려 다시 읽음
 ;  - first: 처음 읽은 앞 창 (0 또는 이름을 못 읽은 창) / backHwnd: 누른 뒤 확인이면 누르기 전 크롬 (0 = 누르기 전 확인)
@@ -950,7 +991,7 @@ ClickFrontIsOther(hwnd) {
 ;    · 0.13.0: '없음'이 이어짐·다른 프로그램이면 줄을 남기지 않고 fix에 머리 '… -> 500ms 동안 없음 -> ' / '… -> 80ms 뒤 다른 창(EXCEL.EXE) -> '를 줌
 ;      -> SafeClick이 크롬을 다시 앞으로 가져오고 ClickRefocus가 결과를 붙여 한 줄 (예전 0.1.1: '… 동안 없음 - 멈춤' / '… 뒤 다른 창(EXCEL.EXE) - 멈춤')
 ;  - WaitUntil의 단계 통과 기록(WAIT 줄)은 남기지 않음 (위 CLICK 줄 하나로)
-ClickFrontWait(first, backHwnd := 0) {
+ClickFrontWait(first, backHwnd := 0, refExe := "") {
     t0 := A_TickCount, cur := 0, exe := ""
     Seen() {
         cur := WinActive("A"), exe := ClickFrontExe(cur)
@@ -965,9 +1006,9 @@ ClickFrontWait(first, backHwnd := 0) {
     fix := ""
     if (exe == "")
         fix := head ms "ms 동안 없음 -> "
-    else if (backHwnd ? back : IsBrowserExe(exe))
+    else if (backHwnd ? back : ClickSameBrowser(exe, refExe))
         Log(head ms "ms 뒤 크롬 다시 앞 - 계속")
-    else if (IsBrowserExe(exe) || ClickOwnWin(cur))
+    else if (ClickSameBrowser(exe, refExe) || ClickOwnWin(cur))
         Log(head ms "ms 뒤 다른 창(" exe ") - 멈춤")
     else
         fix := head ms "ms 뒤 다른 창(" exe ") -> "
@@ -1508,6 +1549,7 @@ class UIAHelper {
                 ;  - 다른 크롬 엔진 앱(Electron 등)이나 렌더 화면이 아닌 창에서는 돌려받은 객체 해제 시
                 ;    메모리 접근 오류로 스크립트 전체가 강제 종료될 수 있음 (try로도 막을 수 없는 치명적 오류, 실측 확인)
                 ;  - 나중에 허용 브라우저(IsBrowserExe)를 넓히더라도 이 요청은 크롬 전용으로 둠
+                ;    (0.23.0 엣지: 위 WM_GETOBJECT만으로 렌더 창 0개 -> 17개 - 개발 PC 엣지 158 실측 2026-12-11 / 엣지에 이 요청을 해도 오류는 없었으나 필요 없어 크롬 전용 그대로)
                 isChrome := false
                 try isChrome := (WinGetProcessName("ahk_id " chromeHwnd) = "chrome.exe")
                 if (renderHwnd && isChrome) {
@@ -2302,7 +2344,7 @@ class UIAHelper {
         ;    -> v6는 기본 동작을 이름이 비어 있어도 보냈음 / v7은 확인(실시간 선택 = 1)은 남기고 누르지 않음("") -> SafeClick이 이유를 안내하고 멈춤
         ;       (조용히 넘어가 다음 단계에서 헛대기하지 않도록 / F2는 6.3.0부터 목록이 새로 그려져 선택이 풀린 뒤에 고름)
         if (this.GetIsSelected(el, true) == 1) {                    ; 반드시 실시간 (누르기 바로 전 상태 - 캐시 값이 아님)
-            why := "이미 선택된 항목이라 누르지 않음 (크롬 Select는 이미 선택된 항목에 아무것도 안 함)"
+            why := "이미 선택된 항목이라 누르지 않음 (브라우저 Select는 이미 선택된 항목에 아무것도 안 함)"
             return ""
         }
         return Call3(10010, "Select")
@@ -3351,8 +3393,8 @@ LockTargetChrome() {
         PopupManager.Close()
         return
     }
-    if !WinActive("ahk_group SfBrowser") {   ; 허용 브라우저(크롬) 창만 등록
-        Tip("⚠️ 크롬 창을 누른 뒤 Alt+Q", 2500, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
+    if !WinActive("ahk_group SfBrowser") {   ; 허용 브라우저(크롬·엣지) 창만 등록
+        Tip("⚠️ 브라우저 창을 누른 뒤 Alt+Q", 2500, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return
     }
     ShowWindowLockMenu(WinActive("A"))
@@ -3383,8 +3425,8 @@ ShowWindowLockMenu(hwnd) {
 
     PopupManager.Show({
         id: "winlock",
-        title: "크롬 창 등록",
-        header: "=== 📌 크롬 창 등록 ===",
+        title: "브라우저 창 등록",
+        header: "=== 📌 브라우저 창 등록 ===",
         width: isMain ? 500 : 380,
         footer: "[F1 / F2 / F3] 선택   |   [Esc] 닫기",
         rows: [
@@ -3404,6 +3446,7 @@ RegisterLockedWindow(hwnd, kind) {
     }
     WinRoleSet(hwnd, kind)   ; 같은 창을 두 역할로 중복 등록 방지 (그 창의 다른 역할은 비움 - WinRoleSet)
     SaveSessionState()
+    Log("REG  " WinRoleName(kind) " 직접 등록" WinExeTail(hwnd))   ; 0.23.0: 크롬·엣지 중 어느 창인지 (프로그램 이름만 - 창 제목 없음)
     Tip((kind == "main") ? "✅ 메인 상담창 등록 완료" : (kind == "csms") ? "✅ CSMS 창 등록 완료" : "✅ 소프트폰 창 등록 완료", 2000, , false)   ; (0.6.0 UI/UX 기호 정리: 📌 -> ✅)
 }
 
@@ -3430,6 +3473,13 @@ WinRoleSet(hwnd, kind) {
 
 ; [역할 이름] 로그·툴팁용 고정 낱말 (0.9.0) - role: "main" / "soft"·"softphone" / "csms"
 WinRoleName(role) => (role == "main") ? "상담 창" : (role == "csms") ? "CSMS 창" : "소프트폰 창"
+
+; [등록 로그 꼬리] 0.23.0 - ' · chrome.exe' / ' · msedge.exe' (이름을 못 읽으면 "")
+WinExeTail(hwnd) {
+    exe := ""
+    try exe := WinGetProcessName("ahk_id " hwnd)
+    return (exe != "") ? " · " exe : ""
+}
 
 ; ==========================================================
 ; [창 자동 등록] 0.9.0 (사용자 2026-11-10 '추천대로' - 창 등록은 자동, 필요할 때만 수동)
@@ -3500,7 +3550,7 @@ WinAutoRegister(hwnd, role, n, quiet := false) {
     global IsMacroRunning, IsConfirming
     WinRoleSet(hwnd, role)
     SaveSessionState()
-    Log("REG  " WinRoleName(role) " 자동 등록 (후보 " n "개)")
+    Log("REG  " WinRoleName(role) " 자동 등록 (후보 " n "개)" WinExeTail(hwnd))   ; 0.23.0: 끝에 ' · msedge.exe'처럼 프로그램 이름
     if (!quiet && !(IsMacroRunning || IsConfirming || TipBg.run != ""))
         Tip("✅ " WinRoleName(role) " 자동 등록", 2000, , false)
     SettingsRegShow()   ; (설정 창이 닫혀 있으면 아무것도 안 함)
@@ -3529,7 +3579,7 @@ WinRoleWhy(role, why := "?", n := 0) {
 WinRoleFail(role, key := "") {
     w := WinRoleWhy(role)
     if (w == "multi")
-        return (role == "main") ? { reason: "상담 크롬 창이 여럿 (자동 등록 안 함)", todo: "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록" }
+        return (role == "main") ? { reason: "상담 브라우저 창이 여럿 (자동 등록 안 함)", todo: "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록" }
                                 : { reason: "소프트폰 창이 여럿 (자동 등록 안 함)", todo: "소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록" }
     if (w == "csms" && role == "main")
         return { reason: "CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함", todo: "쓸 상담 창을 누르고 Alt+Q [F1]로 등록" ((key != "") ? "한 뒤 " key : "") }
@@ -3574,7 +3624,7 @@ StartupWindowRegistration(prefix := "", suffix := "", &autoNote := "") {
         return false
     RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }
     Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
-    Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" autoNote suffix, 6000, , false)
+    Tip(prefix "⚠️ 창 등록 필요: " missing " - 브라우저 창 클릭" autoNote suffix, 6000, , false)
     SetTimer(RegGuideTick, 500)   ; 0.12.0 (사용자 2026-11-10 "모니터링하는 건 전부 0.5로"): 0.5초 (0.11.0까지 0.3초 - 크롬 창을 누른 뒤 등록 메뉴가 뜨기까지 최대 0.2초 더)
     return true
 }
@@ -5700,7 +5750,7 @@ KeySpecOk(id, spec) {
 ;    / Alt+Shift+F4도 막음 (Windows는 Alt가 눌린 F4를 Shift와 상관없이 창 닫기로 봄 - 짐작, 눌러 보지 않음)
 KeyBlockedList() {
     static bad := [["!F4", "창 닫기"], ["!+F4", "창 닫기"], ["^F4", "탭 닫기"], ["^F5", "새로고침"], ["+F5", "새로고침"], ["+F10", "오른쪽 메뉴"]
-                 , ["^+q", "크롬 끝내기"], ["q", "글자가 입력됨"], ["+q", "글자가 입력됨"], ["+SC029", "물결 글자가 입력됨"]]
+                 , ["^+q", "브라우저 끝내기"], ["q", "글자가 입력됨"], ["+q", "글자가 입력됨"], ["+SC029", "물결 글자가 입력됨"]]
     return bad
 }
 KeyBlockedWhy(spec) {
@@ -12689,7 +12739,7 @@ SettingsBuild(g, st, tab) {
     Lab(28, 180, "CSMS 창", "따로 띄운 CSMS 창일 때만", 300)
     c["r_csms"] := g.Add("Text", "x28 y202 w600", "")
     g.Add("Button", "x660 y188 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("csms"))
-    Hint(28, 248, 820, 60, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q) 맞는 창이 하나뿐이면 저절로 등록됩니다.`n2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요 (등록한 창에 CSMS가 없으면 2번 탭을 먼저 씀).")   ; (0.9.0 점검 docs-3: 등록을 지우는 단추는 두지 않음 - 할 수 있는 말로)
+    Hint(28, 248, 820, 60, "[다시 등록] 뒤 30초 안에 등록할 브라우저 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 브라우저 창을 누르고 Alt+Q) 맞는 창이 하나뿐이면 저절로 등록됩니다.`n2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요 (등록한 창에 CSMS가 없으면 2번 탭을 먼저 씀).")   ; (0.9.0 점검 docs-3: 등록을 지우는 단추는 두지 않음 - 할 수 있는 말로)
     SettingsRegShow()
 
     ; ---------- 8 단축키 (0.10.0 - 사용자 2026-11-10 '모든 단축키를 바꿀 수 있게' · '팝업 번호 키도') ----------
@@ -13452,7 +13502,7 @@ SettingsRegText(hwnd) {
 ;    (앞 창이 다른 창으로 바뀌면 풀림 - 그 뒤 다시 누르면 받음) / 다른 역할로 이미 등록된 창이면 등록하지 않고 툴팁
 SettingsRegStart(kind) {
     SetWin.reg := { kind: kind, tick: A_TickCount, busy: false, skip: 0 }
-    SettingsNote("ℹ️ 등록할 크롬 창을 누르세요 (30초)", 3000)
+    SettingsNote("ℹ️ 등록할 브라우저 창을 누르세요 (30초)", 3000)
     SetTimer(SettingsRegTick, 250)   ; (0.12.0 '모니터링 0.5초'에서 뺌: 크롬을 읽지 않고 앞 창만 보는 가벼운 확인 - [다시 등록] 뒤 30초 동안만, 누른 창이 바로 받아지게 0.25초 그대로)
 }
 
@@ -13942,7 +13992,7 @@ ProcessFirstChromeData() {
         sfHwnd := GetTargetChromeHwnd()
         if (!sfHwnd) {
             f := WinRoleFail("main", "F1")
-            StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "상담 창 등록 필요"
+            StopMacro(f ? f.reason : "상담 브라우저 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "상담 창 등록 필요"
                 , done: "아무것도 누르지 않았습니다 (업무예약·콜대기 안 누름)"
                 , todo: f ? f.todo : "상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1" })
             return
@@ -14683,7 +14733,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
             ; 0.9.0 점검 reg-6 + 사용자 선택 (2026-11-10): 못 정한 까닭(여럿·CSMS 화면인 창 있음)이면 그 이유·할 일 (WinRoleFail) / 없음은 지금 글
             f := targetHwnd ? 0 : WinRoleFail("main", keyName)
-            StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
+            StopMacro(f ? f.reason : "상담 브라우저 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"   ; 7.4.0: 안내창 '이유 + 할 일' 두 줄 (사용자 2026-10-27)
                 , todo: f ? f.todo : "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })   ; (0.2.0 점검 key-4: Shift+F1이면 Shift+F1)
             return
         }
@@ -14784,7 +14834,7 @@ ExtractCustomerInfo(fast := false, fromWatcher := false, preInfo := 0, preHwnd :
         if (phoneNum == "") {
             wasActive := WinActive("ahk_id " targetHwnd)
             if !ActivateWin(targetHwnd) {
-                StopMacro("상담 크롬 창을 앞으로 가져오지 못함", { step: "상담 창 앞으로", box: true, boxTitle: "알림"
+                StopMacro("상담 브라우저 창을 앞으로 가져오지 못함", { step: "상담 창 앞으로", box: true, boxTitle: "알림"
                     , todo: "상담 창을 확인한 뒤 " keyName "을 다시 누르세요" })
                 return
             }
@@ -15579,7 +15629,7 @@ CsmsPickRow(targetHwnd, phoneNum, mode, w := 0) {
     ; ② 앞 창 (점검 r50-g1)
     ;  - 0.13.0 점검 A2 (사용자 2026-11-11 '적용 (추천)'): 앞 창이 크롬도 HK 창도 아닌 다른 프로그램(메신저 알림 등)이면 이 확인은 건너뛰고
     ;    SafeClick의 '크롬 다시 앞으로'에 맡김 (가져오지 못하면 SafeClick이 지금처럼 멈춤) / 다른 크롬 창·HK 창·앞 창 없음이면 지금처럼 이름만 넣음 (r50-g1)
-    if (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A")))
+    if (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A"), targetHwnd))
         return NameOnly("앞 창이 상담 크롬 창이 아니라 고객 줄을 누르지 않음")
     if !SafeClick(cell, 50) {
         out.err := "중지됨"
@@ -15917,7 +15967,7 @@ CsmsKeyPick(targetHwnd, want, combo, curVal, isCsms) {
     ;  - 0.13.0 점검 A1 (사용자 2026-11-11 '적용 (추천)'): 앞 창이 크롬도 HK 창도 아닌 다른 프로그램(메신저 알림 등)이면 이 앞 창 확인은 건너뛰고
     ;    아래 SafeClick(콤보)의 '크롬 다시 앞으로'에 맡김 (커서가 그 프로그램에 있어 FocusOk가 거짓 -> 늘 SafeClick으로 감)
     ;    / 다른 크롬 창·HK 창·앞 창 없음이면 지금처럼 멈춤 / CSMS 탭 확인(창 제목)과 키 보내기 전 KeyCheck(앞 창 확인 포함)는 그대로
-    if (!isCsms() || (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A"))))
+    if (!isCsms() || (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A"), targetHwnd)))
         return "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
     ; 커서가 이미 그 콤보·목록 항목이면 다시 누르지 않음 (열린 목록이 다시 누름에 닫힐 수 있음 - 검토 지적 2026-10-22)
     if !FocusOk() {
@@ -17087,7 +17137,7 @@ ProcessStep3_Salesforce(mode := "") {
             if (f)
                 F2Stop(f.reason, f.todo)
             else
-                F2Stop("상담 크롬 창 없음 (활성화 실패)", "Alt+Q로 상담 창 등록 뒤 F2")
+                F2Stop("상담 브라우저 창 없음 (활성화 실패)", "Alt+Q로 상담 창 등록 뒤 F2")
             return
         }
         Sleep(50)   ; 활성화 뒤 ^1 키 입력이 들어갈 준비 (개선사항 4번 A 검증 의견: 조건 대기와 겹치는 대기가 아님)
@@ -17579,7 +17629,7 @@ ProcessStep3_Part2_Symptom(symptomInfo, num := 0) {
 
     F2Step("크롬 창 다시 열기")
     if !ActivateWin(chromeHwnd) {   ; w135 빼기: 최소화 기억·첫 클릭까지 120ms 채우기 뺌 (복원은 ActivateWin, 그려짐은 아래 서랍 대기가 봄)
-        F2Stop("크롬 창 다시 활성화 실패")
+        F2Stop("브라우저 창 다시 활성화 실패")
         return
     }
     try {
@@ -17590,9 +17640,12 @@ ProcessStep3_Part2_Symptom(symptomInfo, num := 0) {
         ;    (연필을 누르면 페이지가 위로 122px 스크롤되어 'AI 추천'이 머리글 밑(y 121)으로 들어간 실측 -> 그 자리를 누르면 머리글이 눌림)
         ;  - 0.21.0: 세로는 웹 화면 위 기준 (창 위 + 190~610 -> 웹 위 + 61~481, 업무 PC 최대화 창에서 같은 값 - WebTopY) / 가로 비율은 그대로
         ;    (webY는 아래 [저장] 직전 상담 화면 칸 읽기 위쪽 한계에도 씀)
+        ;  - 0.23.0 (사용자 선택 2026-12-11 '웹 화면 왼쪽 기준'): 가로도 웹 화면 왼쪽 기준 (창 왼쪽 + 340~960 -> 웹 왼쪽 - 8 + 340~960, WebLeftX)
+        ;    · 업무 PC 최대화 크롬은 웹 왼쪽 = 창 왼쪽 + 8이라 같은 값 / 엣지 '세로 탭'을 켜 웹 화면이 오른쪽으로 밀려도 같은 자리 (너비 비율은 창 너비 그대로)
         wr := (rect[3] - rect[1]) / ScreenRef.WinW
         webY := WebTopY(chromeHwnd, rect)
-        aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr))
+        webX0 := WebLeftX(chromeHwnd, rect) - 8
+        aiRgn := { x1: webX0 + Min(340, Round(340 * wr)), x2: webX0 + Max(960, Round(960 * wr))
                  , y1: webY + 61, y2: webY + 481 }
 
         ; [증상 다름 -> 제품·증상 다시] 0.22.0 (사용자 2026-11-23 '다르면 도구 서랍을 열고 제품 고르고 증상 고르고 AI 추천')

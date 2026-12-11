@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.22.0"
+global ScriptVersion        := "0.23.0"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -32,6 +32,7 @@ global WaitScale           := 1.0
 global StepLogOn           := true
 global ClickRefocusN       := 0
 GroupAdd("SfBrowser", "ahk_exe chrome.exe")
+GroupAdd("SfBrowser", "ahk_exe msedge.exe")
 KStr(hex) {
 s := ""
 Loop StrLen(hex) // 4
@@ -257,7 +258,7 @@ last := 1
 info := inf
 return last
 }
-IsBrowserExe(name) => (name = "chrome.exe")
+IsBrowserExe(name) => (name = "chrome.exe" || name = "msedge.exe")
 ActivateWin(hwnd, timeout := 1.5) {
 global WaitScale
 if (!hwnd || !WinExist("ahk_id " hwnd))
@@ -283,29 +284,43 @@ return [wx, wy, wx + ww, wy + wh]
 return [0, 0, A_ScreenWidth, A_ScreenHeight]
 }
 WebTopY(hwnd, wr := 0) {
-static memo := Map()
 if !IsObject(wr)
 wr := GetWinRect(hwnd)
+return wr[2] + WebEdgeRead(hwnd, wr).off
+}
+WebLeftX(hwnd, wr := 0) {
+if !IsObject(wr)
+wr := GetWinRect(hwnd)
+return wr[1] + WebEdgeRead(hwnd, wr).offL
+}
+WebTopFallback(exe) => (exe = "msedge.exe") ? 90 : 129
+WebEdgeRead(hwnd, wr) {
+static memo := Map()
 w := wr[3] - wr[1], h := wr[4] - wr[2]
 prev := memo.Has(hwnd) ? memo[hwnd] : 0
 if (prev && prev.w == w && prev.h == h && A_TickCount - prev.tick < (prev.ok ? 30000 : 5000))
-return wr[2] + prev.off
-off := 129, ok := false
+return prev
+exe := ""
+try exe := WinGetProcessName("ahk_id " hwnd)
+off := WebTopFallback(exe), offL := 8, ok := false
 try {
 if (doc := UIAHelper.TopDocOf(hwnd)) {
 r := doc.Rect
 if (r.w > 0 && r.h > 0 && r.y - wr[2] >= 0 && r.y - wr[2] <= 300)
 off := r.y - wr[2], ok := true
+if (ok && r.x - wr[1] >= 0 && r.x - wr[1] <= 600)
+offL := r.x - wr[1]
 }
 }
 if (!ok && prev && prev.ok && prev.w == w && prev.h == h)
-off := prev.off, ok := true
+off := prev.off, offL := prev.offL, ok := true
 if (!prev)
 UIAHelper.PruneGone(memo)
-memo[hwnd] := { w: w, h: h, off: off, ok: ok, tick: A_TickCount }
-if (!prev || prev.off != off || prev.ok != ok || prev.w != w || prev.h != h)
-Log(ok ? "UIA  웹 화면 위 = 창 위 + " off " (창 " w "x" h ")" : "UIA  웹 화면 위를 못 읽음 -> 창 위 + 129로 (창 " w "x" h ")")
-return wr[2] + off
+cur := memo[hwnd] := { w: w, h: h, off: off, offL: offL, ok: ok, exe: exe, tick: A_TickCount }
+if (!prev || prev.off != off || prev.offL != offL || prev.ok != ok || prev.w != w || prev.h != h)
+Log((ok ? "UIA  웹 화면 위 = 창 위 + " off " (창 " w "x" h ") · 왼쪽 + " offL
+: "UIA  웹 화면 위를 못 읽음 -> 창 위 + " off "로 (창 " w "x" h ")") ((exe != "") ? " · " exe : ""))
+return cur
 }
 ChromeWinList() {
 wins := []
@@ -363,17 +378,18 @@ global IsMacroRunning
 if (!IsMacroRunning)
 return false
 activeBefore := WinActive("A")
+refExe := ClickFrontExe(ClickTargetWin(target))
 exe := ClickFrontExe(activeBefore), fix := ""
 if (exe == "") {
-fw := ClickFrontWait(activeBefore, 0)
+fw := ClickFrontWait(activeBefore, 0, refExe)
 activeBefore := fw.hwnd, exe := fw.exe, fix := fw.fix
 if (!IsMacroRunning)
 return false
-if (fix == "" && !IsBrowserExe(exe)) {
+if (fix == "" && !ClickSameBrowser(exe, refExe)) {
 StopForFocusLost(activeBefore, true)
 return false
 }
-} else if !IsBrowserExe(exe) {
+} else if !ClickSameBrowser(exe, refExe) {
 if ClickOwnWin(activeBefore) {
 StopForFocusLost(activeBefore, true)
 return false
@@ -408,11 +424,11 @@ if (IsMacroRunning && !WinActive("ahk_id " activeBefore)) {
 nowHwnd := WinActive("A")
 exe := ClickFrontExe(nowHwnd), fix := ""
 if (exe == "") {
-fw := ClickFrontWait(nowHwnd, activeBefore)
+fw := ClickFrontWait(nowHwnd, activeBefore, refExe)
 if (fw.back)
 return true
 nowHwnd := fw.hwnd, fix := fw.fix
-} else if (!IsBrowserExe(exe) && !ClickOwnWin(nowHwnd))
+} else if (!ClickSameBrowser(exe, refExe) && !ClickOwnWin(nowHwnd))
 fix := "CLICK 누른 뒤 앞 창 " exe " -> "
 if (fix != "" && IsMacroRunning && ClickRefocus(target, fix))
 return true
@@ -434,11 +450,12 @@ return false
 try return (WinGetPID("ahk_id " hwnd) == ProcessExist())
 return false
 }
-ClickFrontIsOther(hwnd) {
+ClickFrontIsOther(hwnd, refHwnd := 0) {
 exe := ClickFrontExe(hwnd)
-return (exe != "" && !IsBrowserExe(exe) && !ClickOwnWin(hwnd))
+return (exe != "" && !ClickSameBrowser(exe, ClickFrontExe(refHwnd)) && !ClickOwnWin(hwnd))
 }
-ClickFrontWait(first, backHwnd := 0) {
+ClickSameBrowser(exe, refExe) => (refExe != "") ? (exe = refExe) : IsBrowserExe(exe)
+ClickFrontWait(first, backHwnd := 0, refExe := "") {
 t0 := A_TickCount, cur := 0, exe := ""
 Seen() {
 cur := WinActive("A"), exe := ClickFrontExe(cur)
@@ -453,9 +470,9 @@ head := "CLICK " (backHwnd ? "누른 뒤 " : "") "앞 창 없음(" (first ? "이
 fix := ""
 if (exe == "")
 fix := head ms "ms 동안 없음 -> "
-else if (backHwnd ? back : IsBrowserExe(exe))
+else if (backHwnd ? back : ClickSameBrowser(exe, refExe))
 Log(head ms "ms 뒤 크롬 다시 앞 - 계속")
-else if (IsBrowserExe(exe) || ClickOwnWin(cur))
+else if (ClickSameBrowser(exe, refExe) || ClickOwnWin(cur))
 Log(head ms "ms 뒤 다른 창(" exe ") - 멈춤")
 else
 fix := head ms "ms 뒤 다른 창(" exe ") -> "
@@ -1407,7 +1424,7 @@ return "Collapse"
 }
 }
 if (this.GetIsSelected(el, true) == 1) {
-why := "이미 선택된 항목이라 누르지 않음 (크롬 Select는 이미 선택된 항목에 아무것도 안 함)"
+why := "이미 선택된 항목이라 누르지 않음 (브라우저 Select는 이미 선택된 항목에 아무것도 안 함)"
 return ""
 }
 return Call3(10010, "Select")
@@ -2134,7 +2151,7 @@ PopupManager.Close()
 return
 }
 if !WinActive("ahk_group SfBrowser") {
-Tip("⚠️ 크롬 창을 누른 뒤 Alt+Q", 2500, , false)
+Tip("⚠️ 브라우저 창을 누른 뒤 Alt+Q", 2500, , false)
 return
 }
 ShowWindowLockMenu(WinActive("A"))
@@ -2153,8 +2170,8 @@ csmsNote := isMain ? "지금 상담 창 - 2번 탭이면 누르지 않음" : mai
 isMain := isMain || mainEmpty
 PopupManager.Show({
 id: "winlock",
-title: "크롬 창 등록",
-header: "=== 📌 크롬 창 등록 ===",
+title: "브라우저 창 등록",
+header: "=== 📌 브라우저 창 등록 ===",
 width: isMain ? 500 : 380,
 footer: "[F1 / F2 / F3] 선택   |   [Esc] 닫기",
 rows: [
@@ -2172,6 +2189,7 @@ return
 }
 WinRoleSet(hwnd, kind)
 SaveSessionState()
+Log("REG  " WinRoleName(kind) " 직접 등록" WinExeTail(hwnd))
 Tip((kind == "main") ? "✅ 메인 상담창 등록 완료" : (kind == "csms") ? "✅ CSMS 창 등록 완료" : "✅ 소프트폰 창 등록 완료", 2000, , false)
 }
 WinRoleSet(hwnd, kind) {
@@ -2192,6 +2210,11 @@ if (kind != "csms")
 WinRoleWhy((kind == "main") ? "main" : "soft", "")
 }
 WinRoleName(role) => (role == "main") ? "상담 창" : (role == "csms") ? "CSMS 창" : "소프트폰 창"
+WinExeTail(hwnd) {
+exe := ""
+try exe := WinGetProcessName("ahk_id " hwnd)
+return (exe != "") ? " · " exe : ""
+}
 GetTargetChromeHwnd() {
 return WinRoleHwnd("main")
 }
@@ -2228,7 +2251,7 @@ WinAutoRegister(hwnd, role, n, quiet := false) {
 global IsMacroRunning, IsConfirming
 WinRoleSet(hwnd, role)
 SaveSessionState()
-Log("REG  " WinRoleName(role) " 자동 등록 (후보 " n "개)")
+Log("REG  " WinRoleName(role) " 자동 등록 (후보 " n "개)" WinExeTail(hwnd))
 if (!quiet && !(IsMacroRunning || IsConfirming || TipBg.run != ""))
 Tip("✅ " WinRoleName(role) " 자동 등록", 2000, , false)
 SettingsRegShow()
@@ -2246,7 +2269,7 @@ last[role] := why, lastKey[role] := k
 WinRoleFail(role, key := "") {
 w := WinRoleWhy(role)
 if (w == "multi")
-return (role == "main") ? { reason: "상담 크롬 창이 여럿 (자동 등록 안 함)", todo: "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록" }
+return (role == "main") ? { reason: "상담 브라우저 창이 여럿 (자동 등록 안 함)", todo: "상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록" }
 : { reason: "소프트폰 창이 여럿 (자동 등록 안 함)", todo: "소프트폰 창이 여럿 - 쓸 창을 누르고 Alt+Q [F2]로 등록" }
 if (w == "csms" && role == "main")
 return { reason: "CSMS 화면인 창이 있어 상담 창을 자동으로 못 정함", todo: "쓸 상담 창을 누르고 Alt+Q [F1]로 등록" ((key != "") ? "한 뒤 " key : "") }
@@ -2271,7 +2294,7 @@ if (missing == "")
 return false
 RegGuide := { active: true, startTick: A_TickCount, lastHwnd: 0 }
 Log("REG  시작 시 창 등록 안내 (미등록: " missing ")")
-Tip(prefix "⚠️ 창 등록 필요: " missing " - 크롬 창 클릭" autoNote suffix, 6000, , false)
+Tip(prefix "⚠️ 창 등록 필요: " missing " - 브라우저 창 클릭" autoNote suffix, 6000, , false)
 SetTimer(RegGuideTick, 500)
 return true
 }
@@ -3389,7 +3412,7 @@ return false
 }
 KeyBlockedList() {
 static bad := [["!F4", "창 닫기"], ["!+F4", "창 닫기"], ["^F4", "탭 닫기"], ["^F5", "새로고침"], ["+F5", "새로고침"], ["+F10", "오른쪽 메뉴"]
-, ["^+q", "크롬 끝내기"], ["q", "글자가 입력됨"], ["+q", "글자가 입력됨"], ["+SC029", "물결 글자가 입력됨"]]
+, ["^+q", "브라우저 끝내기"], ["q", "글자가 입력됨"], ["+q", "글자가 입력됨"], ["+SC029", "물결 글자가 입력됨"]]
 return bad
 }
 KeyBlockedWhy(spec) {
@@ -8226,7 +8249,7 @@ g.Add("Button", "x660 y120 w180 h30", "다시 등록").OnEvent("Click", (*) => S
 Lab(28, 180, "CSMS 창", "따로 띄운 CSMS 창일 때만", 300)
 c["r_csms"] := g.Add("Text", "x28 y202 w600", "")
 g.Add("Button", "x660 y188 w180 h30", "다시 등록").OnEvent("Click", (*) => SettingsRegStart("csms"))
-Hint(28, 248, 820, 60, "[다시 등록]을 누른 뒤 30초 안에 등록할 크롬 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 크롬 창을 누르고 Alt+Q) 맞는 창이 하나뿐이면 저절로 등록됩니다.`n2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요 (등록한 창에 CSMS가 없으면 2번 탭을 먼저 씀).")
+Hint(28, 248, 820, 60, "[다시 등록] 뒤 30초 안에 등록할 브라우저 창을 누르세요. 바로 등록되고 [저장]·[취소]와 상관없이 남습니다.`n(설정 창 밖에서는 브라우저 창을 누르고 Alt+Q) 맞는 창이 하나뿐이면 저절로 등록됩니다.`n2번 탭으로 쓰면 따로 띄운 CSMS 창은 닫으세요 (등록한 창에 CSMS가 없으면 2번 탭을 먼저 씀).")
 SettingsRegShow()
 tb.UseTab(8)
 Lab(28, 40, "기능 키", "보조키 + 키", 300)
@@ -8859,7 +8882,7 @@ return "✓ 등록됨 - " FitOneLine(title, 30)
 }
 SettingsRegStart(kind) {
 SetWin.reg := { kind: kind, tick: A_TickCount, busy: false, skip: 0 }
-SettingsNote("ℹ️ 등록할 크롬 창을 누르세요 (30초)", 3000)
+SettingsNote("ℹ️ 등록할 브라우저 창을 누르세요 (30초)", 3000)
 SetTimer(SettingsRegTick, 250)
 }
 SettingsRegTick() {
@@ -9266,7 +9289,7 @@ SetStep("상담 창 찾기")
 sfHwnd := GetTargetChromeHwnd()
 if (!sfHwnd) {
 f := WinRoleFail("main", "F1")
-StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "상담 창 등록 필요"
+StopMacro(f ? f.reason : "상담 브라우저 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "상담 창 등록 필요"
 , done: "아무것도 누르지 않았습니다 (업무예약·콜대기 안 누름)"
 , todo: f ? f.todo : "상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1" })
 return
@@ -9707,7 +9730,7 @@ SetStep("상담 창 찾기")
 targetHwnd := GetTargetChromeHwnd()
 if (!targetHwnd || !WinExist("ahk_id " targetHwnd)) {
 f := targetHwnd ? 0 : WinRoleFail("main", keyName)
-StopMacro(f ? f.reason : "상담 크롬 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"
+StopMacro(f ? f.reason : "상담 브라우저 창을 찾지 못함", { step: "상담 창 찾기", box: true, boxTitle: "알림"
 , todo: f ? f.todo : "상담 창을 누르고 Alt+Q로 등록한 뒤 " keyName })
 return
 }
@@ -9782,7 +9805,7 @@ TakeInfo(uiaInfo)
 if (phoneNum == "") {
 wasActive := WinActive("ahk_id " targetHwnd)
 if !ActivateWin(targetHwnd) {
-StopMacro("상담 크롬 창을 앞으로 가져오지 못함", { step: "상담 창 앞으로", box: true, boxTitle: "알림"
+StopMacro("상담 브라우저 창을 앞으로 가져오지 못함", { step: "상담 창 앞으로", box: true, boxTitle: "알림"
 , todo: "상담 창을 확인한 뒤 " keyName "을 다시 누르세요" })
 return
 }
@@ -10321,7 +10344,7 @@ SetStep("CSMS 고객 줄 고르기")
 Log("F1   CSMS 고객 줄 " r0.custRowN "개 - 생년월일 있는 " r0.pickIdx "째 줄이 " (r0.pickFKnown ? "골라져 있지 않음" : "맨 위 줄이 아님 (골라진 줄 못 가림)") " -> 그 줄 이름 칸 누름")
 if !IsObject(cell)
 return NameOnly("고를 줄 이름 칸을 못 찾음")
-if (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A")))
+if (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A"), targetHwnd))
 return NameOnly("앞 창이 상담 크롬 창이 아니라 고객 줄을 누르지 않음")
 if !SafeClick(cell, 50) {
 out.err := "중지됨"
@@ -10545,7 +10568,7 @@ KeyCheck() => !IsMacroRunning ? "!중지됨"
 : (!WinActive("ahk_id " targetHwnd) || !isCsms()) ? "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
 : !FocusOk() ? "연락처 종류 칸에서 커서가 벗어나 키보드로 고르지 않음" : ""
 Scan() => FlowScan.ScanCsmsListOption(targetHwnd, want, combo)
-if (!isCsms() || (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A"))))
+if (!isCsms() || (!WinActive("ahk_id " targetHwnd) && !ClickFrontIsOther(WinActive("A"), targetHwnd)))
 return "!연락처 종류를 고르는 중 다른 창·탭이 앞으로 나옴"
 if !FocusOk() {
 if !SafeClick(combo, 50)
@@ -11283,7 +11306,7 @@ f := chromeHwnd ? 0 : WinRoleFail("main")
 if (f)
 F2Stop(f.reason, f.todo)
 else
-F2Stop("상담 크롬 창 없음 (활성화 실패)", "Alt+Q로 상담 창 등록 뒤 F2")
+F2Stop("상담 브라우저 창 없음 (활성화 실패)", "Alt+Q로 상담 창 등록 뒤 F2")
 return
 }
 Sleep(50)
@@ -11612,14 +11635,15 @@ Tip((aiSkipped ? "⚠️" : "✅") " [F2] 완료" ((s != "") ? " - " SubStr(s, 4
 }
 F2Step("크롬 창 다시 열기")
 if !ActivateWin(chromeHwnd) {
-F2Stop("크롬 창 다시 활성화 실패")
+F2Stop("브라우저 창 다시 활성화 실패")
 return
 }
 try {
 rect := GetWinRect(chromeHwnd)
 wr := (rect[3] - rect[1]) / ScreenRef.WinW
 webY := WebTopY(chromeHwnd, rect)
-aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr))
+webX0 := WebLeftX(chromeHwnd, rect) - 8
+aiRgn := { x1: webX0 + Min(340, Round(340 * wr)), x2: webX0 + Max(960, Round(960 * wr))
 , y1: webY + 61, y2: webY + 481 }
 if (sympFirst && !aiOnly) {
 drawerP := WaitUntil(() => ((d := FlowScan.ScanSearchToolDrawer(chromeHwnd)).isSearchOpen || d.utilityBtn) ? d : 0, WaitMs(2000), 100, 2)

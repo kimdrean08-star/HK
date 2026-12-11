@@ -38,7 +38,7 @@ global FrontOther := false, RefocusTag := ""
 FakeSoundPlay(f, wait := false) => Sounds.Push("play:" f)
 FakeSoundBeep(*) => Sounds.Push("beep")
 FakeFileExist(f) => MediaHas ? "A" : ""
-ClickFrontIsOther(h) => FrontOther
+ClickFrontIsOther(h, refHwnd := 0) => FrontOther   ; (0.23.0: 상담 화면이 든 창도 받음 - 가짜는 쓰지 않음)
 global WinActiveRet := true, ClipSetFail := false, TextMovesFocus := ""   ; 점검 r50-g1 앞 창 / r50-f3 클립보드 넣기 실패 / r50-f2 입력 뒤 커서가 다른 칸으로
 FakeClipSet(v) {   ; (make_t5: 'try FakeClipboard := phoneNum' -> 실패 흉내)
     global ClipSetFail
@@ -409,7 +409,7 @@ Check("  수동이면 계약번호 안 지움", CurrentContractNo, "99999999")
 Reset([Info()])
 TargetRet := 0
 ExtractCustomerInfo(false)
-Check("상담 창 없음 -> 안내창 멈춤", Stops.Length ? Stops[1].reason : "", "상담 크롬 창을 찾지 못함")
+Check("상담 창 없음 -> 안내창 멈춤", Stops.Length ? Stops[1].reason : "", "상담 브라우저 창을 찾지 못함")
 Check("  7.4.0 안내창 할 일", Stops.Length ? OptGet(Stops[1].opt, "todo", "") : "", "상담 창을 누르고 Alt+Q로 등록한 뒤 F1")
 Reset([Info()])
 ActivateRet := false
@@ -2146,14 +2146,14 @@ TargetRet := 0, FakeScan.softN := 0, FakeScan.soft := { r: 1, why: "", reservePr
 ProcessFirstChromeData()
 Check("F1 콜대기 전 상담 창 없음 -> 소프트폰처럼 안내창 멈춤 · 업무예약·콜대기 안 누름(읽지도 않음) · 이미 끝난 일 · 할 일 (사용자 선택 '콜대기 전에 멈춤')"
     , (Stops.Length ? Stops[1].reason "|" OptGet(Stops[1].opt, "box", false) "|" OptGet(Stops[1].opt, "boxTitle", "") "|" OptGet(Stops[1].opt, "done", "") "|" OptGet(Stops[1].opt, "todo", "") : "멈춤 없음") "|" FakeScan.softN "|" IsWaitingCall
-    , "상담 크롬 창을 찾지 못함|1|상담 창 등록 필요|아무것도 누르지 않았습니다 (업무예약·콜대기 안 누름)|상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1|0|0")
+    , "상담 브라우저 창을 찾지 못함|1|상담 창 등록 필요|아무것도 누르지 않았습니다 (업무예약·콜대기 안 누름)|상담 창을 누르고 Alt+Q [F1]로 등록한 뒤 F1|0|0")
 Reset([Info()])
 TargetRet := 0, FakeScan.softN := 0
 WinRoleWhy("main", "multi", 2)
 ProcessFirstChromeData()
 td := Stops.Length ? OptGet(Stops[1].opt, "todo", "") : ""
 Check("  상담 창이 여럿 -> 이유·할 일 '상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록' (40자 안) · 안 누름"
-    , (Stops.Length ? Stops[1].reason : "") "|" td "|" (StrLen(td) <= 40) "|" FakeScan.softN, "상담 크롬 창이 여럿 (자동 등록 안 함)|상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록|1|0")
+    , (Stops.Length ? Stops[1].reason : "") "|" td "|" (StrLen(td) <= 40) "|" FakeScan.softN, "상담 브라우저 창이 여럿 (자동 등록 안 함)|상담 창이 여럿 - 쓸 창을 누르고 Alt+Q [F1]로 등록|1|0")
 Reset([Info()])
 TargetRet := 0, FakeScan.softN := 0
 WinRoleWhy("main", "csms", 1)
