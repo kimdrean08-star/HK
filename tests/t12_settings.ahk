@@ -868,7 +868,17 @@ sc["font"].Value := 20
 SettingsFontSlide(sc["font"], 5)
 s3 .= " " sc["fontN"].Value
 Check("0.24.0 슬라이더 숫자 칸: 칸 4개·꼬리 / 너비 73 -> 슬라이더 75·칸 그대로, 떠나면 75 / 투명도 3(범위 밖) 그대로 -> 200 슬라이더·HUD·꼬리 -> 30 떠나면 60 / 팝업 300 -> 255 / 빈 칸 -> 슬라이더 값 / 슬라이더 끌면 칸"
-    , sn " " s1 " / " s2 " / " s3, "1 75|73|% 75|75 / 225|3 200|200|진하기 78% 60|60|진하기 24% / 255|255 / 14 20")
+    , sn " " s1 " / " s2 " / " s3, "1 75|73|% 75|75 / 225|3 200|200|진하기 78% 60|60|진하기 24% / 255|255 14 20")   ; (점검 A1: 기댓값의 ' / ' 하나 더 있던 것 고침)
+; 점검 A2: 칸에 200을 써 슬라이더를 옮긴 뒤 슬라이더 홈 누름(220)이 칸 떠남보다 먼저 처리돼도 슬라이더는 220 그대로·칸도 220 / 그 뒤 칸에 30(범위 밖)을 쓰고 떠나면 60
+sc["alphaN"].Value := "200"
+SettingsSlideNumEdit("alpha", sc["alphaN"])
+sc["alpha"].Value := 220
+SettingsSlideNumLeave("alpha", sc["alphaN"])
+s4 := sc["alpha"].Value "|" sc["alphaN"].Value
+sc["alphaN"].Value := "30"
+SettingsSlideNumLeave("alpha", sc["alphaN"])
+s4 .= " " sc["alpha"].Value "|" sc["alphaN"].Value
+Check("  점검 A2: 칸에 쓴 값을 이미 준 뒤 슬라이더가 옮겨졌으면 떠날 때 되돌리지 않음 / 새로 쓴 범위 밖 값은 맞춤", s4, "220|220 60|60")
 HudAlpha := 225
 for k, a in sv0
     sc[k].Value := a[1], sc[k "N"].Value := a[2], sc[k "T"].Value := a[3]

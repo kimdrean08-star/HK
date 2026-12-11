@@ -9681,8 +9681,8 @@ ApplyOptions(data) {
              . (data.Has("재통화문구") ? " · 재통화문구 " ((RecallLine != "") ? "고침" : "(빈칸)") : "")   ; 0.10.0 (기본값이면 0.9.0과 같은 글 - 문구 글자는 남기지 않음)
              . " · 통화끝알림음 " (SoftEndAlarmOn ? "켜기" : "끄기") " · 통화끝소리 " ((SoftEndSound != "") ? SoftEndSound : "(기본)")   ; 0.13.0 (파일 이름만 - 고객 정보 아님)
              . (KeysIsDefault(kb) ? "" : " · 단축키 바꿈")   ; 0.10.0 (바꾼 키 이름은 KeysApply 'KEY  단축키 적용' 줄 - 기본값이면 0.9.0과 같은 글)
-             . (stOff ? " · 구간 끔 " stOff "개" : "")
-             . ((PopupManager.Monitor != "주") ? " · 팝업모니터 " ((PopupManager.Monitor != "") ? PopupManager.Monitor : "(빈칸)") : "")   ; 0.24.0 (기본 '주'면 0.23.0과 같은 글)   ; 0.15.0 (어느 구간인지는 건너뛸 때 'F1   구간 꺼짐 - …' 줄)
+             . (stOff ? " · 구간 끔 " stOff "개" : "")   ; 0.15.0 (어느 구간인지는 건너뛸 때 'F1   구간 꺼짐 - …' 줄)
+             . ((PopupManager.Monitor != "주") ? " · 팝업모니터 " ((PopupManager.Monitor != "") ? PopupManager.Monitor : "(빈칸)") : "")   ; 0.24.0 (기본 '주'면 0.23.0과 같은 글)
     first   := (lastSummary == "")      ; 이번이 처음 적용인지 (갱신 전에 잡아 둠 - 검토 지적 #20)
     changed := (summary != lastSummary) && (!first || data.Count > 0)
     lastSummary := summary
@@ -12458,6 +12458,7 @@ class SetWin {
     static sendSel := 1       ; 발송문구 탭 고른 줄 (1 제목 / 2 내용 / 3 납부방법 변경 줄)
     static adv     := []      ; 동작 탭 고급 칸 (펼침·접힘)
     static advOn   := false
+    static numGiven := Map()  ; 0.24.0 점검 A2: 슬라이더 숫자 칸마다 칸이 마지막으로 보인 값·슬라이더에 준 값 (SettingsSlideNumShow·Edit - Leave가 견줌)
     static monVals := []      ; 0.24.0 화면 탭 팝업 모니터 목록의 값 ('주'·'상담창'·'마우스'·'1'~ - 칸의 고른 차례 = 이 배열 차례, PopupMonItems)
     static sndItems := []     ; 0.13.0 동작 탭 통화 끝 알림 소리 목록 (SoundListMerge - 칸의 고른 차례 = 이 배열 차례)
     static filling := false   ; 칸을 코드로 채우는 중 (바뀜 이벤트 무시)
@@ -12603,6 +12604,7 @@ SettingsBuild(g, st, tab) {
         r := SettingsSlideRange(sk), v := c[sk].Value
         g.SetFont("s11 bold")
         c[sk "N"] := g.Add("Edit", "x682 y" y " w80 h26 Number Center", v)
+        SetWin.numGiven[sk] := String(v)   ; (점검 A2 - SettingsSlideNumLeave)
         ud := g.Add("UpDown", "Range" r[1] "-" r[2] " 0x80", v)   ; (0x80 = 천 단위 쉼표 없음 - 동작 탭 Num과 같음)
         if (step != 1) {
             acc := Buffer(8, 0), NumPut("UInt", 0, "UInt", step, acc)   ; UDACCEL { nSec 0 · nInc step }
@@ -13256,8 +13258,11 @@ SettingsSlideNumShow(sk, keepEdit := false, val := "") {
     if !(c.Has(sk) && c.Has(sk "N"))
         return
     v := (val != "") ? val : c[sk].Value
-    if (!keepEdit && String(c[sk "N"].Value) != String(v))
-        try c[sk "N"].Value := v
+    if (!keepEdit) {
+        SetWin.numGiven[sk] := String(v)
+        if (String(c[sk "N"].Value) != String(v))
+            try c[sk "N"].Value := v
+    }
     if c.Has(sk "T")
         try c[sk "T"].Value := SettingsSlideTail(sk, v)
 }
@@ -13276,14 +13281,21 @@ SettingsSlideNumEdit(sk, ctrl, *) {
     if (v < r[1] || v > r[2] || String(cur) == String(v))
         return
     try s.Value := v
+    SetWin.numGiven[sk] := String(v)   ; (점검 A2: 이 글은 이미 슬라이더에 줌 - 떠날 때 다시 주지 않음)
     SettingsSlideFire(sk, true)
 }
 
 ; [숫자 칸을 떠남] 범위 밖은 끝값으로 · 너비는 5 단위로 · 숫자가 아니면(빈 칸) 슬라이더 값으로 -> 칸 글을 슬라이더 값으로 맞춤
+;  - 점검 A2: 칸 글이 칸이 마지막으로 보인 값·슬라이더에 준 값(SetWin.numGiven)과 같으면 슬라이더를 옮기지 않고 칸만 슬라이더 값으로
+;    (칸에 쓴 뒤 같은 줄 슬라이더 홈을 누르면 칸 떠남이 슬라이더 이동보다 먼저 돌 수 있음 - 옛 칸 글로 슬라이더를 되돌려 누른 한 번이 사라지던 것)
 SettingsSlideNumLeave(sk, ctrl, *) {
     if (SetWin.filling || !SetWin.c.Has(sk))
         return
     s := SetWin.c[sk], r := SettingsSlideRange(sk), t := Trim(ctrl.Value)
+    if (SetWin.numGiven.Has(sk) && SetWin.numGiven[sk] == t) {
+        SettingsSlideNumShow(sk)
+        return
+    }
     v := RegExMatch(t, "^\d{1,4}$") ? Max(r[1], Min(r[2], Integer(t))) : s.Value
     if (sk == "pct")
         v := HudSnapPct(v)
@@ -13642,8 +13654,10 @@ PopupMonWork(sel) {
     static lastIdx := 0
     try {
         sel := Trim(String(sel))
-        if (sel == "" || sel == "주")
+        if (sel == "" || sel == "주") {
+            lastIdx := 0   ; (점검 B1: 주 모니터로 돌아간 뒤 다시 같은 번호를 골라도 POP 줄이 남게)
             return 0
+        }
         mons := PopupMonList(), prim := MonitorGetPrimary()
         mainPt := 0, mousePt := 0
         if (sel == "상담창" && TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) {
@@ -13673,6 +13687,8 @@ SettingsMonShow(v) {
     if !c.Has("o_팝업모니터")
         return
     v := Trim(String(v))
+    if RegExMatch(v, "^\d{1,2}$")   ; (점검 B2: 손으로 쓴 '02'도 2번 줄 - PopupMonPick이 Integer로 읽는 것과 같게)
+        v := String(Integer(v))
     for i, x in SetWin.monVals
         if (x == v) {
             c["o_팝업모니터"].Value := i
