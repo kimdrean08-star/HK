@@ -891,6 +891,8 @@ Check("0.24.0 PopupMonLabel: 주 / 오른쪽 · 크기 / 주가 2번이면 1번�
     , PopupMonLabel(1, mz, 1) "|" PopupMonLabel(2, mz, 1) "|" PopupMonLabel(1, mz, 2) "|" PopupMonLabel(2, [[0, 0, 1920, 1080], [0, 1080, 1920, 2160]], 1) "|" PopupMonLabel(2, [[0, 0, 1920, 1080], [0, -1080, 1920, 0]], 1)
     , "1번 모니터 (주 · 1920x1080)|2번 모니터 (주 모니터 오른쪽 · 2560x1440)|1번 모니터 (주 모니터 왼쪽 · 1920x1080)|2번 모니터 (주 모니터 아래 · 1920x1080)|2번 모니터 (주 모니터 위 · 1920x1080)")
 mi1 := PopupMonItems("주", mz, 1), mi2 := PopupMonItems("3", mz, 1)
+mi3 := PopupMonItems("03", mz, 1), mi4 := PopupMonItems("02", mz, 1)
+Check("  점검 C1: 손으로 쓴 '03'(없음) -> 값 '3' 줄 / '02'(있음) -> 덧줄 없음", mi3.items.Length "|" mi3.vals[6] "|" mi4.items.Length, "6|3|5")
 Check("0.24.0 PopupMonItems: 자리 규칙 3줄 + 모니터 2줄 / 저장한 3번이 없으면 끝에 그 줄", mi1.items.Length "|" Join(mi1.vals, ",") "|" mi2.items.Length "|" mi2.items[6] "|" mi2.vals[6]
     , "5|주,상담창,마우스,1,2|6|3번 모니터 (지금 없음 - 주 모니터에 뜸)|3")
 Check("0.24.0 [옵션] 팝업모니터: 기본 '주' · 화면 탭(1) · 이름", OptionValue(Map(), "팝업모니터") "|" SettingsOptTab("팝업모니터") "|" SettingsOptName("팝업모니터"), "주|1|선택 팝업 모니터")

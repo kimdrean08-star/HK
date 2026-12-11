@@ -13635,8 +13635,11 @@ PopupMonItems(cur, mons, prim) {
     for i, m in mons
         items.Push(PopupMonLabel(i, mons, prim)), vals.Push(String(i))
     cur := Trim(String(cur))
-    if (RegExMatch(cur, "^\d{1,2}$") && Integer(cur) > mons.Length)
-        items.Push(cur "번 모니터 (지금 없음 - 주 모니터에 뜸)"), vals.Push(cur)
+    if RegExMatch(cur, "^\d{1,2}$") {   ; (점검 C1: '03'도 '3'으로 - SettingsMonShow가 같은 모양으로 찾음)
+        cur := String(Integer(cur))
+        if (Integer(cur) > mons.Length)
+            items.Push(cur "번 모니터 (지금 없음 - 주 모니터에 뜸)"), vals.Push(cur)
+    }
     return { items: items, vals: vals }
 }
 
