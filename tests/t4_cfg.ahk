@@ -78,10 +78,11 @@ RestoreStep3Clipboard() {
     Step3Restored += 1
 }
 SafeRestoreClipboard(clipAll, clipText) => FakeRestoreOk
-ProcessStep3_Part2_Symptom(sel) {
-    global Part2Called
-    Part2Called += 1
+ProcessStep3_Part2_Symptom(sel, num := 0) {   ; (0.22.0: SelectSymptom이 고른 번호도 넘김 - 로그 '고른 증상(n번)')
+    global Part2Called, Part2Num
+    Part2Called += 1, Part2Num := num
 }
+global Part2Num := 0
 class ConfigNotice {
     static AddWarnings(label, warnings) {
         global Warned
@@ -510,11 +511,23 @@ Check("안내 1건", TipLines.Length, 1)
 IsMacroRunning := false
 SelectSymptom(1)
 Check("평소 -> 2부 실행", Part2Called, 1)
+Check("0.22.0 2부에 고른 번호 넘김", Part2Num, 1)
+; 0.22.0 증상 팝업 먼저: (중)·(소) 대신 '지금 저장된 증상: …' 한 줄 + 간격 (15자 자르기·& 바꿈) / 값이 비면 행 없음
+rows := SymptomMenuInfoRows({ sympFirst: true, sympVal: "R&D 누수 아주아주아주 긴 증상 이름", midName: "", subName: "" })
+Check("0.22.0 증상 먼저 -> 행 2개(안내·간격)", rows.Length, 2)
+Check("0.22.0 증상 먼저 안내 줄", rows[1].text, "지금 저장된 증상: R&&D 누수 아주아주아주…")
+Check("0.22.0 증상 먼저 값 없음 -> 행 없음", SymptomMenuInfoRows({ sympFirst: true, sympVal: " ", midName: "M" }).Length, 0)
 SymptomMenuCancel()
 Check("취소 -> 클립보드 되돌림", Step3Restored, 1)
 Check("취소 -> 1부 결과 지움", Step3Context.HasOwnProp("chromeHwnd"), 0)
 Check("취소 안내 (F2ProgText 없음)", InStr(TipLines[TipLines.Length], "증상·[저장]은 직접") > 0, 1)
 Check("7.4.0 취소 안내 한 줄", TipLines[TipLines.Length], "❌ [F2] 증상 선택 취소 - 증상·[저장]은 직접")
+; 0.22.0 증상 팝업 먼저에서 Esc -> 지금과 같은 취소 (클립보드 되돌림·1부 결과(저장된 증상 값 포함) 지움·같은 안내)
+Step3Context := { chromeHwnd: 1, sympFirst: true, sympVal: "누수", recSave: true }
+SymptomMenuCancel()
+Check("0.22.0 증상 먼저 Esc -> 1부 결과 지움", Step3Context.HasOwnProp("sympFirst") || Step3Context.HasOwnProp("sympVal"), 0)
+Check("0.22.0 증상 먼저 Esc -> 클립보드 되돌림", Step3Restored, 2)
+Check("0.22.0 증상 먼저 Esc -> 같은 안내", TipLines[TipLines.Length], "❌ [F2] 증상 선택 취소 - 증상·[저장]은 직접")
 
 ; ---------- 6) F4 멈춤 쪽 (w27·#73) ----------
 Out("6) StopWorkPaste / WaitWorkFocus")
@@ -1557,6 +1570,22 @@ PayLineText := "{제품군} 납부방법 변경 완료 하였습니다.", Curren
 p5 := Preview(), s5 := SendProdText()
 CurrentProductGroups := "  "
 Check("0.19.0 F3 제품군 여럿 -> 미리 보기·SendProdText / 빈칸뿐이면 제품군 하나", p5 " / " s5 " / " SendProdText(), "포함 문구: 정수기, 비데 납부방법 변경 완료 하였습니다. / 정수기, 비데 / 정수기")   ; (7자 - 안 잘림)
+CurrentProductGroups := ""
+; 0.22.0 (사용자 2026-11-23 '어떤 제품군이 포함되는지 팝업에 같이'): 미리 보기 아래 제품군 전체 회색 줄 (SendProdRows - 제품군 사이에서만 나눔·3줄까지)
+JoinR(a) {
+    s := ""
+    for t in a
+        s .= (A_Index > 1 ? " | " : "") t
+    return s
+}
+Check("0.22.0 제품군 줄: 하나 / 없음 / 여럿 한 줄", JoinR(SendProdRows("정수기")) " // " JoinR(SendProdRows("")) " // " JoinR(SendProdRows("정수기, 비데"))
+    , "제품군 1개: 정수기 // 제품군: 없음 (납부방법 줄에서 빠짐) // 제품군 2개: 정수기, 비데")
+many := "정수기, 비데, 공기청정기, 연수기, 식기세척기, 안마의자, 전기레인지, 스타일러, 건조기"
+Check("  많으면 제품군 사이에서 줄 나눔 (26자)", JoinR(SendProdRows(many)), "제품군 9개: 정수기, 비데, 공기청정기, | 연수기, 식기세척기, 안마의자, 전기레인지, | 스타일러, 건조기")
+Check("  3줄 넘으면 마지막 줄 '외 n개'", JoinR(SendProdRows(many ", 의류관리기, 공기순환기, 제습기")), "제품군 12개: 정수기, 비데, 공기청정기, | 연수기, 식기세척기, 안마의자, 전기레인지, | 스타일러, 건조기, 의류관리기 외 2개")   ; (0.22.0 점검: 마지막 줄은 ' 외 k개' 자리를 남김 - 26 - 5자)
+CurrentProductGroup := "정수기", CurrentProductGroups := "R&D, 비데"
+PopupManager.shown := 0, ShowSendOptionMenu()
+Check("  팝업: 미리 보기 다음 줄이 제품군 줄 ('&&') · F1 줄은 그 다음", PopupManager.shown.rows[2].text " / " PopupManager.shown.rows[3].key, "제품군 2개: R&&D, 비데 / F1")
 CurrentProductGroups := ""
 PayLineText := "{제품군} 납부방법 변경 완료 하였습니다.", AgentName := "", CurrentProductGroup := ""
 try FileDelete(HudIniFile)

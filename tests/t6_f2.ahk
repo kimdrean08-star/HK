@@ -204,7 +204,10 @@ KeyQueueCancel(why, showTip := true) {
     return false
 }
 WinTitleChanged(*) => true
+global SymMenuN := 0   ; 0.22.0: 증상 팝업을 띄운 수 (증상 팝업 먼저 - 다른 증상이어도 팝업을 두 번 띄우지 않는지)
 ShowSymptomMenu() {
+    global SymMenuN
+    SymMenuN++
     PopupManager.active := "symptom", PopupManager.IsOpen := true
 }
 ShowRecommendMenu() {
@@ -1853,13 +1856,15 @@ p := F2ResumePlan(RS(), "23456789", "정수기", On3)
 Ck("GP1 닫힘·빈 칸·저장 전 -> 셋 다 함 · 로그 낱말", p.way == "go" && p.doY && p.doNo && p.doProd && p.saved == 0 && !p.editing
     && p.desc == "구독여부 넣음 · 계약번호 넣음 · 제품 저장 전 · 증상 저장 전" && p.doSymp, p.way " / " p.desc)
 p := F2ResumePlan(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기", On3)
-Ck("GP2 닫힘·'Y'·같은 번호·제품·증상 저장 끝 -> 할 일 없음", p.way == "none" && p.yDone == 1 && p.noSt == "same" && p.saved == 1 && p.sympSaved == 1
-    && p.desc == "구독여부 됨 · 계약번호 됨 · 제품 저장 끝 · 증상 저장 끝", p.way " / " p.desc)
+Ck("GP2 닫힘·'Y'·같은 번호·제품·증상 저장 끝 -> 증상만 다시 고름 (0.22.0 - 예전: 할 일 없음)", p.way == "go" && !p.doY && !p.doNo && !p.doProd && p.doSymp && p.yDone == 1 && p.noSt == "same" && p.saved == 1 && p.sympSaved == 1
+    && p.desc == "구독여부 됨 · 계약번호 됨 · 제품 저장 끝 · 증상 저장 끝 - 다시 고름", p.way " / " p.desc)
+p := F2ResumePlan(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기", { y: true, num: true, prod: true, symp: false })
+Ck("GP2b (0.22.0) 모두 저장 끝 + 증상 구간 꺼짐 -> 할 일 없음 (예전 그대로)", p.way == "none" && !p.doSymp, p.way " / " p.desc)
 p := F2ResumePlan(RsEdit(), "23456789", "정수기", On3)
 Ck("GP3 편집 칸 열림(1부 뒤 Esc)·콤보 'Y'·칸 같은 번호·안내 글만 -> 제품부터 (저장 전 · 안내 글만 표시)", p.way == "go" && !p.doY && !p.doNo && p.doProd && p.doSymp && p.saved == 0 && p.editing && p.prodMemo
     && p.desc == "구독여부 됨 · 계약번호 됨 · 제품 저장 전 · 증상 저장 전", p.way " / " p.desc)
 p := F2ResumePlan(RsEdit({ prodRow: "제품명(소)정수기_직수" MemoTxt, sympRow: "접수증상(소)누수" MemoTxt }), "23456789", "정수기", On3)
-Ck("GP4 편집 칸 열림·저장된 값 + 안내 글 -> 저장 끝 · 할 일 없음 (사용자 사진 2026-11-18)", p.way == "none" && p.saved == 1, p.way " / " p.saved)
+Ck("GP4 편집 칸 열림·저장된 값 + 안내 글 -> 저장 끝 · 증상만 다시 (사용자 사진 2026-11-18 / 0.22.0 - 예전: 할 일 없음)", p.way == "go" && !p.doProd && p.doSymp && p.saved == 1, p.way " / " p.saved)
 p := F2ResumePlan(RsEdit({ prodRow: "제품명(소) 정수기_직수`r`n" MemoTxt " " }), "23456789", "정수기", On3)
 Ck("GP4b 값과 안내 글 사이 빈칸·줄바꿈 -> 저장 끝 (Trim)", p.saved == 1, p.saved)
 p := F2ResumePlan(RS({ prodRow: "제품명(소) `n" MemoTxt }), "23456789", "정수기", On3)
@@ -1966,11 +1971,22 @@ OptCurrent := Map("구간_F2_증상", false)
 ProcessStep3_Salesforce()
 OptCurrent := Map()
 Ck("GF3c 증상 구간 꺼짐 -> 증상 팝업 없이 1부 끝", Clicks.Length == 0 && LastRun() == "완료(구간 꺼짐)" && !PopupManager.IsActive("symptom"), LastRun())
-; GF4 저장 끝·모두 됨 -> 할 일 없음 (누름 없음)
+; GF4 저장 끝·모두 됨 -> 0.22.0 증상만 다시 고름 / 증상 구간을 끄면 예전처럼 할 일 없음 (누름 없음)
+;  - 기대값 바뀜 (0.22.0 사용자 2026-11-23 '증상이 입력되어 있을 때 증상 팝업을 물어봐'): 예전 '서랍 닫힘 -> 제품 검색부터(util prod search mid sub)'
+;    -> 제품·증상 모두 저장 끝이라 서랍을 열지 않고 증상 팝업 먼저 (누름·입력 없음 - 같음·다름은 2부가 가림)
 SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기")
 ProcessStep3_Salesforce()
-Ck("GF4 저장 끝·모두 됨 -> '완료(할 일 없음)' (누름·입력·멈춤 없음)", Clicks.Length == 0 && Typed.Length == 0 && Stops.Length == 0 && LastRun() == "완료(할 일 없음)"
-    && HasTip("ℹ️ [F2] 할 일 없음") && HasLog("(구독여부 됨 · 계약번호 됨 · 제품 저장 끝 · 증상 저장 끝 -> 할 일 없음)") && HasLog("F2   할 일 없음 -> 끝"), LastRun())
+Ck("GF4 (0.22.0) 저장 끝·모두 됨 -> 서랍 없이 증상 팝업 먼저 (누름·입력 없음) · 1부 결과 sympFirst·저장된 값 · recSave 거짓", Clicks.Length == 0 && Typed.Length == 0 && Stops.Length == 0 && LastRun() == "완료(증상 선택 팝업으로)"
+    && Step3Context.sympFirst && Step3Context.sympVal == "누수" && !Step3Context.recSave && IsObject(Step3Context.prodInfo) && Step3Context.prodInfo.mid == "정수기"
+    && HasLog("(구독여부 됨 · 계약번호 됨 · 제품 저장 끝 · 증상 저장 끝 - 다시 고름 -> 증상 팝업 먼저)") && HasLog("F2   제품·증상 저장 끝 -> 증상 팝업 먼저") && !InStr(LogsText(), "누수")
+    , LastRun() " / " ClickOrder() " / " RegExReplace(LogsText(), "s).*(F2   세일즈포스 화면 F2[^\n]*).*", "$1"))
+PopupManager.Close()
+SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기")
+OptCurrent := Map("구간_F2_증상", false)
+ProcessStep3_Salesforce()
+OptCurrent := Map()
+Ck("GF4b 저장 끝·모두 됨 + 증상 구간 꺼짐 -> '완료(할 일 없음)' (누름·입력·멈춤 없음)", Clicks.Length == 0 && Typed.Length == 0 && Stops.Length == 0 && LastRun() == "완료(할 일 없음)"
+    && HasTip("ℹ️ [F2] 할 일 없음") && HasLog("F2   할 일 없음 -> 끝"), LastRun())
 ; GF5 칸에 다른 번호 -> 누르기 전 멈춤
 SetupSf(RS({ noRow: "구독계약번호34567890구독계약번호 편집" }), "23456789", "정수기")
 ProcessStep3_Salesforce()
@@ -1986,7 +2002,15 @@ PopupManager.Close()
 ; GF7 제품 저장 끝인데 구독여부 빈 값 -> 'Y'·계약번호만 넣고 '레코드 [저장]은 직접' (서랍·[저장] 없음)
 SetupSf(RS(SavedRows), "23456789", "정수기")
 ProcessStep3_Salesforce()
-Ck("GF7 저장 끝·'Y' 빈 값 -> 'Y'·계약번호만 · 완료(레코드 [저장]은 직접) · 서랍 안 엶", ClickOrder() == "pencil combo Y contract" && LastRun() == "완료(레코드 [저장]은 직접)" && Stops.Length == 0
+;  - 기대값 바뀜 (0.22.0 증상 팝업 먼저): 예전 'Y'·계약번호 뒤 'util prod search mid sub' -> 'Y'·계약번호까지 하고 서랍 없이 증상 팝업 (넣었으므로 recSave 참)
+Ck("GF7 (0.22.0) 저장 끝·'Y' 빈 값 -> 'Y'·계약번호 뒤 서랍 없이 증상 팝업 먼저 · recSave 참", ClickOrder() == "pencil combo Y contract" && LastRun() == "완료(증상 선택 팝업으로)" && Stops.Length == 0
+    && Step3Context.sympFirst && Step3Context.recSave, ClickOrder() " / " LastRun())
+PopupManager.Close()
+SetupSf(RS(SavedRows), "23456789", "정수기")
+OptCurrent := Map("구간_F2_증상", false)
+ProcessStep3_Salesforce()
+OptCurrent := Map()
+Ck("GF7b 증상 구간 꺼짐 -> 예전처럼 'Y'·계약번호만 · 완료(레코드 [저장]은 직접) · 서랍 안 엶", ClickOrder() == "pencil combo Y contract" && LastRun() == "완료(레코드 [저장]은 직접)" && Stops.Length == 0
     && HasTip("✅ [F2] 완료 - 레코드 [저장]은 직접") && HasLog("F2   제품 저장 끝 - 구독여부·계약번호만 넣음 (할 일: 레코드 [저장]은 직접)"), ClickOrder() " / " LastRun())
 ; GF8 계약번호만 기억 -> 구독여부·계약번호까지 (제품매핑 D4 멈춤 없음)
 SetupSf(RS(), "23456789", "")
@@ -2054,11 +2078,11 @@ Ck("GR4 후보 0·2개·다른 칸 이름 -> 못 읽음 -1", F2RowSaved("", 0, "
 p := F2ResumePlan(RS({ prodRow: SavedRows.prodRow }), "23456789", "정수기", On3)
 Ck("GP13 제품 저장 끝·증상 저장 전 -> 제품 건너뛰고 증상부터", p.way == "go" && !p.doProd && p.doSymp && p.saved == 1 && p.sympSaved == 0 && InStr(p.desc, "제품 저장 끝 · 증상 저장 전"), p.desc)
 p := F2ResumePlan(RS({ sympRow: SavedRows.sympRow }), "23456789", "정수기", On3)
-Ck("GP14 제품 저장 전·증상 저장 끝 -> 애매 멈춤", p.way == "stop" && p.why == "제품 저장 전인데 증상은 저장돼 있음" && p.todo == "제품·증상 화면 확인 - 직접", p.why)
+Ck("GP14 (0.22.0) 제품 저장 전·증상 저장 끝 -> 멈추지 않고 제품부터 · 증상 다시", p.way == "go" && p.doProd && p.doSymp && InStr(p.desc, "증상 저장 끝 - 다시 고름"), p.way " / " p.why)
 p := F2ResumePlan(RS({ sympRow: SavedRows.sympRow }), "23456789", "정수기", On3, true)
-Ck("GP14b CSMS 길도 제품 전·증상 끝이면 멈춤", p.way == "stop" && p.why == "제품 저장 전인데 증상은 저장돼 있음", p.way)
+Ck("GP14b (0.22.0) CSMS 길도 제품 전·증상 끝 -> 제품부터", p.way == "go" && p.doProd && p.doSymp, p.way)
 p := F2ResumePlan(RS({ prodRow: SavedRows.prodRow, sympRow: "", sympN: 0 }), "23456789", "정수기", On3)
-Ck("GP15 세일즈포스 화면 F2: 제품 끝·증상 줄 없음 -> 멈춤", p.way == "stop" && p.why == "증상 저장 여부 못 읽음 (접수증상(소) 줄 없음)" && p.todo == "증상은 직접 (저장됐는지 화면 확인)", p.why)
+Ck("GP15 (0.22.0) 세일즈포스 화면 F2: 제품 끝·증상 줄 없음 -> 멈추지 않고 증상 다시", p.way == "go" && !p.doProd && p.doSymp && InStr(p.desc, "증상 저장 여부 못 읽음 - 다시 고름"), p.way " / " p.why)
 p := F2ResumePlan(RS({ sympRow: "", sympN: 0 }), "23456789", "정수기", On3)
 Ck("GP16 제품 전·증상 줄 없음 -> 제품부터 (2부 [저장] 직전 다시 봄)", p.way == "go" && p.doProd && p.doSymp && p.sympSaved == -1, p.way)
 p := F2ResumePlan(RS({ noRow: "구독계약번호34567890구독계약번호 편집", subRow: "구독여부Y구독여부 편집" }), "25000001", "정수기", On3, true)
@@ -2068,18 +2092,18 @@ Ck("GP18 CSMS 길: 화면 읽기 실패 -> 지금처럼 모두 (멈춤 없음)",
 p := F2ResumePlan(RS({ prodRow: SavedRows.prodRow, sympRow: "", sympN: 0 }), "25000001", "정수기", On3, true)
 Ck("GP18b CSMS 길: 제품 끝·증상 못 읽음 -> 지금처럼 제품부터", p.way == "go" && p.doProd && p.doSymp, p.way)
 p := F2ResumePlan(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호25000001구독계약번호 편집" }, SavedRows)), "25000001", "정수기", On3, true)
-Ck("GP19 CSMS 길: 모두 됨 -> 할 일 없음", p.way == "none", p.way)
+Ck("GP19 (0.22.0) CSMS 길: 모두 됨 -> 증상만 다시", p.way == "go" && !p.doY && !p.doNo && !p.doProd && p.doSymp, p.way)
 p := F2ResumePlan(RS(), "23456789", "정수기", { y: true, num: true, prod: true, symp: false })
 Ck("GP20 증상 구간 꺼짐 -> 제품까지 · 증상 안 함", p.doProd && !p.doSymp && InStr(p.desc, "증상 구간 꺼짐"), p.desc)
 p := F2ResumePlan(RsEdit({ prodRow: SavedRows.prodRow MemoTxt }), "23456789", "정수기", On3)
 Ck("GP21 편집 중·저장된 값 + 안내 글 -> '안내 글만' 아님 (서랍 지름길 근거 아님)", !p.prodMemo && p.saved == 1, p.prodMemo)
 ; [저장] 직전 확인·저장 반영 (F2PreSaveCheck·F2SaveRowsDone)
 pc := F2PreSaveCheck(RsEdit())
-Ck("GS1 [저장] 직전 편집 중·안내 글만 -> 멈춤 아님 · 안내 글 있음", !pc.stop && pc.memo)
+Ck("GS1 [저장] 직전 편집 중·안내 글만 -> 안내 글 있음", pc.memo && !pc.HasOwnProp("stop"))   ; (0.22.0: stop을 뺌)
 pc := F2PreSaveCheck(RS({ sympRow: SavedRows.sympRow }))
-Ck("GS2 [저장] 직전 증상 값 보임 -> 멈춤 · 안내 글 없음", pc.stop && !pc.memo)
+Ck("GS2 [저장] 직전 증상 값 보임 -> 안내 글 없음", !pc.memo)
 pc := F2PreSaveCheck({ ok: false })
-Ck("GS3 [저장] 직전 못 읽음 -> 멈춤 아님", !pc.stop && !pc.memo)
+Ck("GS3 [저장] 직전 못 읽음 -> 안내 글 없음", !pc.memo)
 Ck("GS4 저장 반영: 전 안내 글 + 뒤 값만 -> 참 / 뒤에도 안내 글·전 안내 글 없음 -> 거짓", F2SaveRowsDone(true, RS(SavedRows)) && F2SaveRowsDone(true, RS({ sympRow: SavedRows.sympRow }))
     && !F2SaveRowsDone(true, RsEdit()) && !F2SaveRowsDone(true, RsEdit({ prodRow: SavedRows.prodRow MemoTxt })) && !F2SaveRowsDone(false, RS(SavedRows)) && !F2SaveRowsDone(true, { ok: false }))
 
@@ -2095,7 +2119,9 @@ PopupManager.Close()
 ; GF17 (A2) 세일즈포스 화면 F2가 할 일 없음·멈춤으로 끝나면 추천 창 기다리기를 끄지 않음 / 진행이면 끔
 SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기")
 StartRecommendWatcher()
+OptCurrent := Map("구간_F2_증상", false)   ; (0.22.0: 증상을 늘 다시 고르므로 할 일 없음 길은 증상 구간을 꺼야 닿음)
 ProcessStep3_Salesforce()
+OptCurrent := Map()
 w1 := RecommendWatchActive
 SetupSf(RS({ noRow: "구독계약번호34567890구독계약번호 편집" }), "23456789", "정수기")
 StartRecommendWatcher()
@@ -2112,8 +2138,15 @@ SetupSf(RS(SavedRows), "23456789", "정수기")
 noUtil := { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: 0, aiOutside: 0 }
 FakeScan.entry := { pencil: { ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: noUtil, pencilHidden: false }
 FakeScan.drawerFn := () => noUtil
+OptCurrent := Map("구간_F2_증상", false)   ; (0.22.0: 증상을 늘 다시 고르므로 할 일 없음 길은 증상 구간을 꺼야 닿음)
 ProcessStep3_Salesforce()
+OptCurrent := Map()
 Ck("GF18 (A3) 서랍 단추 없음 + 제품·증상 할 일 없음 -> 'Y'·계약번호만 넣고 '레코드 [저장]은 직접' (단추 멈춤 없음)", ClickOrder() == "pencil combo Y contract" && LastRun() == "완료(레코드 [저장]은 직접)" && Stops.Length == 0, ClickOrder() " / " LastRun())
+SetupSf(RS(SavedRows), "23456789", "정수기")
+FakeScan.entry := { pencil: { ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: noUtil, pencilHidden: false }
+FakeScan.drawerFn := () => noUtil
+ProcessStep3_Salesforce()
+Ck("GF18b (0.22.0) 서랍 단추 없음 + 증상 다시 고름 -> 아무것도 넣기 전에 '검색 도구' 단추 못 찾음 멈춤", Clicks.Length == 0 && Typed.Length == 0 && InStr(LastStop().reason, "'검색 도구' 단추 못 찾음"), ClickOrder() " / " LastStop().reason)
 SetupSf(RS(), "23456789", "정수기")
 FakeScan.entry := { pencil: { ref: {}, alreadyEditing: false, contractEdit: 0, tag: "pencil" }, drawer: noUtil, pencilHidden: false }
 FakeScan.drawerFn := () => noUtil
@@ -2132,13 +2165,15 @@ Ck("GF19 (A4) 제품 구간 꺼짐: 넣음+저장 끝 -> 레코드 [저장]은 �
 ; GF20 (A5) 계약번호 칸을 못 읽어 편집 칸만 열고 같은 번호라 안 넣음 -> '할 일 없음 - 편집 칸 열림'
 SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "" }, SavedRows)), "23456789", "정수기")
 FocusOverride := { n: "구독계약번호", ct: 50004, v: "23456789" }
+OptCurrent := Map("구간_F2_증상", false)   ; (0.22.0: 증상을 늘 다시 고르므로 할 일 없음 길은 증상 구간을 꺼야 닿음)
 ProcessStep3_Salesforce()
+OptCurrent := Map()
 Ck("GF20 (A5) 넣은 것 없이 편집 칸만 엶 -> '완료(할 일 없음 - 편집 칸 열림)' · 안내", ClickOrder() == "pencil contract" && Typed.Length == 0 && LastRun() == "완료(할 일 없음 - 편집 칸 열림)"
     && HasTip("ℹ️ [F2] 할 일 없음 - 편집 칸 취소는 직접") && HasLog("F2   넣은 것 없음 - 편집 칸만 열림 (할 일: 편집 칸 취소는 직접)"), ClickOrder() " / " LastRun())
 ; GF21 (B2 + 2차 점검 1) 제품 저장 끝·증상 저장 전: 서랍이 기억 제품 그대로일 때만 증상 팝업부터 / 서랍 닫힘·다름 -> 제품 검색부터 (멈추지 않음)
 SetupSf(RS({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집", prodRow: SavedRows.prodRow }), "23456789", "정수기")
 ProcessStep3_Salesforce()
-Ck("GF21 (B2) 제품 끝·증상 전 + 서랍 닫힘 -> 제품 검색부터 (기억 제품 다시 고름)", ClickOrder() == "util prod search mid sub" && LastRun() == "완료(증상 선택 팝업으로)" && Step3Context.HasOwnProp("sympRecheck") && !Step3Context.sympRecheck
+Ck("GF21 (B2) 제품 끝·증상 전 + 서랍 닫힘 -> 제품 검색부터 (기억 제품 다시 고름)", ClickOrder() == "util prod search mid sub" && LastRun() == "완료(증상 선택 팝업으로)" && !Step3Context.HasOwnProp("sympRecheck")
     && HasLog("(구독여부 됨 · 계약번호 됨 · 제품 저장 끝 · 증상 저장 전 · 서랍 닫힘 -> 제품 검색부터)"), ClickOrder() " / " LastRun())
 PopupManager.Close()
 SetupSf(RS({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집", prodRow: SavedRows.prodRow }), "23456789", "정수기")
@@ -2174,7 +2209,8 @@ Ck("GF23 (B1) CSMS F2: 다른 번호 -> 덮어씀 (넣기 직전 다른 번호�
 SetupCsms(MkPk(Two, "c1", "2"))
 FakeScan.resumeRes := RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호25000001구독계약번호 편집" }, SavedRows))
 ProcessStep3_Salesforce()
-r1 := LastRun(), c1 := Clicks.Length
+r1 := LastRun(), c1 := ClickOrder()
+PopupManager.Close()
 SetupCsms(MkPk(Two, "c1", "2"))
 FakeScan.resumeRes := RS({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호25000001구독계약번호 편집", prodRow: SavedRows.prodRow })
 ProcessStep3_Salesforce()
@@ -2183,21 +2219,16 @@ PopupManager.Close()
 SetupCsms(MkPk(Two, "c1", "2"))
 FakeScan.resumeRes := RS({ sympRow: SavedRows.sympRow })
 ProcessStep3_Salesforce()
-Ck("GF24 (B2) CSMS F2: 모두 됨 -> 할 일 없음 · 제품 끝(서랍 닫힘) -> 제품 검색부터 · 제품 전·증상 끝 -> 누르기 전 멈춤", r1 == "완료(할 일 없음)" && c1 == 0 && r2 == "완료(증상 선택 팝업으로)" && c2 == "util prod search mid sub"
-    && LastStop().reason == "제품 저장 전인데 증상은 저장돼 있음" && Clicks.Length == 0, r1 " / " r2 " / " LastStop().reason)
-; GF25 (B3) 2부: 1부가 증상 저장 여부를 못 읽었고 [저장] 직전 증상 값이 보임 -> [저장] 전 멈춤 / 1부가 '저장 전'으로 읽었으면 멈추지 않음
+;  - 기대값 바뀜 (0.22.0 증상 팝업 먼저): 모두 됨(c1)은 예전 'util prod search mid sub' -> 누름 없이 증상 팝업 먼저 (CSMS 길도 같음 - 다른 번호 덮어쓰기가 아닐 때)
+Ck("GF24 (B2·0.22.0) CSMS F2: 모두 됨 -> 서랍 없이 증상 팝업 먼저 · 제품 끝·증상 전(서랍 닫힘) -> 제품 검색부터 · 제품 전·증상 끝 -> 멈추지 않고 제품부터", r1 == "완료(증상 선택 팝업으로)" && c1 == "" && r2 == "완료(증상 선택 팝업으로)" && c2 == "util prod search mid sub"
+    && LastRun() == "완료(증상 선택 팝업으로)" && Stops.Length == 0, r1 " / " r2 " / " LastRun())
+PopupManager.Close()
+; GF25 (B3·0.22.0) 2부: [저장] 직전 증상 값이 보여도 멈추지 않고 고른 증상으로 [저장] (예전 0.20.0: 1부가 못 읽었으면 멈춤 - '증상 늘 다시 고름'으로 뺌)
 Setup2([[Row("S", 1)], [], [], []])
-Step3Context.sympRecheck := true   ; (1부 증상 못 읽음 - 0.20.1 정리: sympSaved -1 대신)
-FakeScan.resumeRes := RS({ sympRow: SavedRows.sympRow })
-ProcessStep3_Part2_Symptom(Symp)
-Ck("GF25 (B3) 증상 이미 저장 (1부 못 읽음) -> [저장] 안 누르고 멈춤", CountTag("save") == 0 && LastStop().reason == "증상이 이미 저장돼 있음 - [저장] 전 멈춤" && LastStop().todo == "접수증상 칸 확인 - 다시 저장은 직접", LastStop().reason)
-StopRecommendWatcher()
-Setup2([[Row("S", 1)], [], [], []])
-Step3Context.sympRecheck := false   ; (1부 증상 저장 전)
 FakeScan.resumeRes := RS({ sympRow: SavedRows.sympRow })
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
-Ck("GF25b (대조) 1부가 '저장 전'으로 읽음 -> 멈추지 않고 [저장]", CountTag("save") == 1 && LastRun() == "완료", LastRun())
+Ck("GF25 (0.22.0) 증상 이미 저장 -> 멈추지 않고 [저장] · 1부 결과에 sympRecheck 없음", CountTag("save") == 1 && LastRun() == "완료" && !HasLog("증상이 이미 저장돼 있음"), LastRun())
 ; GF26 (B3) 저장 확인: 목록이 안 비워져도 [저장] 전 안내 글 -> 뒤 값만 이면 저장 확인
 Setup2([[Row("S", 1)]])
 FakeScan.resumeFn := () => CountTag("save") ? RS(SavedRows) : RsEdit()
@@ -2221,7 +2252,7 @@ p := F2ResumePlan(RS(Mg({ noRow: "구독계약번호34567890구독계약번호 �
 p2 := F2ResumePlan(RS({ noRow: "구독계약번호34567890구독계약번호 편집", sympRow: SavedRows.sympRow }), "25000001", "정수기", On3, true)
 p3 := F2ResumePlan(RS(Mg({ noRow: "구독계약번호25000001구독계약번호 편집" }, SavedRows)), "25000001", "정수기", On3, true)
 Ck("GP22 CSMS 다른 번호 덮어씀 -> 제품·증상 다시 · 멈춤 없음 / 같은 번호면 건너뜀", p.way == "go" && p.doNo && p.doProd && p.doSymp && InStr(p.desc, " · 다른 계약 - 제품·증상 다시")
-    && p2.way == "go" && p2.doProd && p3.way == "go" && !p3.doProd && !p3.doSymp, p.desc " / " p2.way)
+    && p2.way == "go" && p2.doProd && p3.way == "go" && !p3.doProd && p3.doSymp, p.desc " / " p2.way)   ; (0.22.0: 같은 번호·모두 저장이어도 증상은 다시)
 ; GF27 CSMS 길 흐름: 다른 번호 + 칸 저장 끝 -> 'Y'·덮어쓰기 뒤 제품부터 다시
 SetupCsms(MkPk(Two, "c1", "2"))
 FakeScan.resumeRes := RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호34567890구독계약번호 편집" }, SavedRows))
@@ -2250,36 +2281,31 @@ Ck("GF29b 저장 확인 못 함 -> 칸 읽기 줄 + 멈춤 문구 그대로", In
 
 ; --- 4차 (전체 점검 0.20.1) ---
 p := F2ResumePlan(RS({ prodRow: "", prodN: 0, sympRow: SavedRows.sympRow }), "25000001", "정수기", On3, true)
-Ck("GP23 CSMS 길: 제품 못 읽음·증상 저장 끝 -> 누르기 전 멈춤", p.way == "stop" && p.why == "제품 저장 여부 못 읽음 - 증상은 저장돼 있음" && p.todo == "제품·증상 화면 확인 - 직접", p.why)
+Ck("GP23 (0.22.0) CSMS 길: 제품 못 읽음·증상 저장 끝 -> 멈추지 않고 제품부터 (증상 다시)", p.way == "go" && p.doProd && p.doSymp, p.way " / " p.why)
 p := F2ResumePlan(RS({ noRow: "구독계약번호34567890구독계약번호 편집", prodRow: "", prodN: 0, sympRow: SavedRows.sympRow }), "25000001", "정수기", On3, true)
 Ck("GP23b CSMS 길 다른 번호 덮어씀이면 멈추지 않음 · redo 참", p.way == "go" && p.redo && p.doProd, p.way)
 p := F2ResumePlan(RS({ prodRow: "", prodN: 3 }), "23456789", "정수기", On3)
 p2 := F2ResumePlan(RS({ prodRow: SavedRows.prodRow, sympRow: "", sympN: 3 }), "23456789", "정수기", On3)
-Ck("GP24 줄 못 정한 까닭 나눔: 화면 밖만(3) -> '화면 밖'", p.why == "제품 저장 여부 못 읽음 (제품명(소) 줄 화면 밖)" && p2.why == "증상 저장 여부 못 읽음 (접수증상(소) 줄 화면 밖)", p.why " / " p2.why)
+Ck("GP24 줄 못 정한 까닭 나눔: 화면 밖만(3) -> '화면 밖' / (0.22.0) 증상 줄 화면 밖은 멈추지 않음", p.why == "제품 저장 여부 못 읽음 (제품명(소) 줄 화면 밖)" && p2.way == "go" && p2.doSymp, p.why " / " p2.way)
 ; GF30 CSMS 길: 1-2단계가 칸을 못 읽었는데 넣기 직전 다른 번호 -> 덮어쓰고 제품·증상 다시 (칸 저장 끝이어도)
 SetupCsms(MkPk(Two, "c1", "2"))
 FakeScan.resumeRes := RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "" }, SavedRows))
 FocusOverride := { n: "구독계약번호", ct: 50004, v: "34567890", only: "구독계약번호" }
 ProcessStep3_Salesforce()
 Ck("GF30 넣기 직전 덮어쓰기 -> 제품 검색부터 · 1부 결과 redo", ClickOrder() == "pencil contract util prod search mid sub" && Typed.Length == 2 && Typed[1] == "25000001" && LastRun() == "완료(증상 선택 팝업으로)"
-    && Step3Context.HasOwnProp("sympRecheck") && !Step3Context.sympRecheck && HasLog("F2   구독계약번호 칸에 다른 번호 - 덮어씀 (제품·증상 다시)"), ClickOrder() " / " LastRun())
+    && !Step3Context.HasOwnProp("sympRecheck") && HasLog("F2   구독계약번호 칸에 다른 번호 - 덮어씀 (제품·증상 다시)"), ClickOrder() " / " LastRun())   ; (0.22.0: sympRecheck를 뺌)
 PopupManager.Close()
-; GF31 2부: 다시 함이면 저장된(앞 계약) 증상을 보고 멈추지 않음 / 다시 함 아니고 1부가 '저장 끝'으로 넘김 -> 멈춤
+; GF31 (0.22.0) 2부: 제품·증상 줄이 모두 저장 끝이어도 [저장] (예전: 다시 함이 아니면 멈춤)
 Setup2([[Row("S", 1)], [], [], []])
-Step3Context.sympRecheck := false   ; (1부 증상 저장 끝 + 다시 함)
 FakeScan.resumeRes := RS(SavedRows)
 ProcessStep3_Part2_Symptom(Symp)
 StopRecommendWatcher()
-r1 := LastRun(), s1 := CountTag("save")
-Setup2([[Row("S", 1)], [], [], []])
-Step3Context.sympRecheck := true   ; (1부 증상 저장 끝 · 다시 함 아님)
-FakeScan.resumeRes := RS(SavedRows)
-ProcessStep3_Part2_Symptom(Symp)
-StopRecommendWatcher()
-Ck("GF31 2부 다시 함 -> [저장] / 다시 함 아님·1부 저장 끝 -> [저장] 전 멈춤", r1 == "완료" && s1 == 1 && CountTag("save") == 0 && LastStop().reason == "증상이 이미 저장돼 있음 - [저장] 전 멈춤", r1 " / " LastStop().reason)
+Ck("GF31 (0.22.0) 2부 제품·증상 저장 끝 -> [저장] · 완료", LastRun() == "완료" && CountTag("save") == 1, LastRun())
 ; GF32 할 일 없음인데 편집 칸이 열려 있음 -> '레코드 [저장]·취소는 직접'
 SetupSf(RsEdit({ prodRow: SavedRows.prodRow MemoTxt, sympRow: SavedRows.sympRow MemoTxt }), "23456789", "정수기")
+OptCurrent := Map("구간_F2_증상", false)   ; (0.22.0: 증상을 늘 다시 고르므로 할 일 없음 길은 증상 구간을 꺼야 닿음)
 ProcessStep3_Salesforce()
+OptCurrent := Map()
 Ck("GF32 할 일 없음 + 편집 칸 열림 -> '완료(할 일 없음 - 편집 칸 열림)' · 안내", Clicks.Length == 0 && LastRun() == "완료(할 일 없음 - 편집 칸 열림)"
     && HasTip("ℹ️ [F2] 할 일 없음 - [저장]·취소는 직접") && HasLog("F2   할 일 없음 - 편집 칸이 열려 있음 (할 일: 레코드 [저장]·취소는 직접)"), LastRun())
 ; GF33 계약번호만 기억 -> '구독여부·계약번호까지 · [저장]은 직접'
@@ -2290,7 +2316,9 @@ Ck("GF33 계약번호까지 끝 안내에 [저장]은 직접", LastRun() == "완
 ; GF34 Shift+F2로 이 길에 닿으면 툴팁 머리 [Shift+F2]
 SetupCsms(MkPk(Three, "c1", "3"))
 FakeScan.resumeRes := RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호25000001구독계약번호 편집" }, SavedRows))
+OptCurrent := Map("구간_F2_증상", false)   ; (0.22.0: 증상을 늘 다시 고르므로 할 일 없음 길은 증상 구간을 꺼야 닿음)
 ProcessStep3_Salesforce("multi")
+OptCurrent := Map()
 Ck("GF34 Shift+F2 할 일 없음 -> 툴팁 [Shift+F2]", LastRun() == "완료(할 일 없음)" && HasTip("ℹ️ [Shift+F2] 할 일 없음"), LastRun())
 ; GF35 저장 확인 칸 읽기가 결정 읽기 기억을 바꾸지 않음 (멈추면 목록 읽기가 남음)
 Setup2([[Row("S", 1)]])
@@ -2320,6 +2348,134 @@ for gnRs in [RS({ noRow: "" }), RS(Mg({ subRow: "구독여부Y구독여부 편�
                 gnBad .= gnN " "
         }
 Ck("GN2 넣기 직전 덮어쓰기 다시 판정 = 예전 고쳐 쓰기 (" gnN "가지)", gnBad == "" && gnN >= 12, gnBad)
+
+; =====================================================================
+; H. 0.22.0 증상 팝업 먼저 (사용자 2026-11-23 '증상이 입력되어 있을 때 증상 팝업을 물어봐 - 같으면 AI 추천만, 다르면 제품·증상·AI 추천')
+; =====================================================================
+Out("== H. 0.22.0 증상 팝업 먼저 ==")
+; --- 같음 판정 (F2SympSame) - 저장된 값 안에 검색어 (짐작: 실제 접수증상(소) 글과 검색어 관계는 실측 없음) ---
+Ck("HS1 같은 글·값 안에 포함 -> 같음", F2SympSame("누수", "누수") && F2SympSame("정수기 누수 점검", "누수") && F2SympSame(" 계약 관련 문의 ", " 계약 관련 "))
+Ck("HS2 대소문자 가리지 않음", F2SympSame("AS 접수", "as"))
+Ck("HS3 검색어 빈 값·빈칸 -> 다름", !F2SympSame("누수", "") && !F2SympSame("누수", "  "))
+Ck("HS4 저장된 값 없음 -> 다름", !F2SympSame("", "누수") && !F2SympSame(" `n", "누수"))
+Ck("HS5 들어 있지 않음 -> 다름", !F2SympSame("누수", "냉각 불량") && !F2SympSame("누", "누수"))
+m := false, v := "x"
+r1 := F2RowSaved("접수증상(소)누수 " MemoTxt, 1, "접수증상(소)", &m, &v)
+v1 := v
+r2 := F2RowSaved("", 0, "접수증상(소)", &m, &v)
+Ck("HS6 F2RowSaved val: 칸 이름·안내 글 뗀 값 / 못 읽음이면 빈 값", r1 == 1 && v1 == "누수" && r2 == -1 && v == "", v1 " / " v)
+; --- 판정 (F2ResumePlan sympFirst) ---
+AllSaved := RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows))
+p := F2ResumePlan(AllSaved, "23456789", "정수기", On3)
+Ck("HP1 제품·증상 모두 저장 끝 -> 증상 팝업 먼저 · 저장된 값 · desc에 값 없음", p.sympFirst && p.sympVal == "누수" && p.doSymp && !p.doProd && !InStr(p.desc, "누수"), p.desc)
+p := F2ResumePlan(RS(SavedRows), "23456789", "정수기", On3)
+Ck("HP2 'Y'·계약번호 할 일 있어도 모두 저장 끝이면 증상 팝업 먼저", p.sympFirst && p.doY && p.doNo, p.desc)
+p1 := F2ResumePlan(RS({ prodRow: SavedRows.prodRow }), "23456789", "정수기", On3)
+p2 := F2ResumePlan(RS({ sympRow: SavedRows.sympRow }), "23456789", "정수기", On3)
+p3 := F2ResumePlan(RS({ prodRow: SavedRows.prodRow, sympRow: "", sympN: 0 }), "23456789", "정수기", On3)
+Ck("HP3 제품만 저장·증상만 저장·증상 못 읽음 -> 아님 (지금 흐름)", !p1.sympFirst && !p2.sympFirst && !p3.sympFirst)
+p1 := F2ResumePlan(AllSaved, "23456789", "정수기", { y: true, num: true, prod: true, symp: false })
+p2 := F2ResumePlan(AllSaved, "23456789", "정수기", { y: true, num: true, prod: false, symp: true })
+Ck("HP4 증상 구간·제품 구간 꺼짐 -> 아님", !p1.sympFirst && !p2.sympFirst)
+p1 := F2ResumePlan(AllSaved, "25000001", "정수기", On3, true)
+p2 := F2ResumePlan(AllSaved, "23456789", "정수기", On3, true, "other")
+p3 := F2ResumePlan(AllSaved, "23456789", "정수기", On3, true)
+Ck("HP5 CSMS 길: 다른 번호 덮어씀(redo)·넣기 직전 다른 번호 -> 아님 / 같은 번호 -> 증상 팝업 먼저", !p1.sympFirst && p1.redo && !p2.sympFirst && p3.sympFirst)
+; --- 흐름: 1부 (서랍 없이 팝업 먼저) -> 2부 ---
+AiDrawer(d) => Mg(d, { aiBtn: Rc({ tag: "ai" }) })   ; 상담 화면 'AI 추천' 단추가 영역 안에 보임
+SameRows := Mg(SavedRows, { sympRow: "접수증상(소)계약 관련 문의" })   ; 고를 증상(Symp - 검색어 '계약 관련')이 저장된 값 안에 있음
+; HF1 같은 증상 -> AI 추천만 (서랍·증상 검색·[저장] 없음)
+SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SameRows)), "23456789", "정수기")
+SymMenuN := 0
+ProcessStep3_Salesforce()
+c1 := ClickOrder(), r1 := LastRun(), d1 := FakeScan.drawerScans
+Ck("HF1a 모두 저장 끝 -> 누름·서랍 읽기 없이 증상 팝업 (한 번) · 로그", c1 == "" && r1 == "완료(증상 선택 팝업으로)" && SymMenuN == 1 && d1 == 0 && Step3Context.sympFirst
+    && HasLog("F2   제품·증상 저장 끝 -> 증상 팝업 먼저") && !InStr(LogsText(), "계약 관련"), c1 " / " r1 " / 서랍 읽기 " d1)
+PopupManager.Close()
+FakeScan.drawerFn := () => AiDrawer(closed1)
+ProcessStep3_Part2_Symptom(Symp, 3)
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("HF1b 같은 증상 -> 'AI 추천'만 누름 · 서랍·[저장] 0 · 완료 · 추천 감시 켬 · AI 기억 남김 · 툴팁 · 로그 (증상 이름 없음)", ClickOrder() == "ai" && CountTag("save") == 0 && CountTag("util") == 0
+    && LastRun() == "완료" && watchOn && AiClickContract == "23456789" && Typed.Length == 0 && FakeScan.resumeN == 1 && SymMenuN == 1
+    && HasLog("F2   고른 증상(3번)이 저장된 증상과 같음 -> AI 추천만") && HasLog("F2   AI 추천만 하고 끝 (서랍·증상·[저장] 안 함)")
+    && (Tips.Length && Tips[Tips.Length] == "✅ [F2] 완료 - 같은 증상 그대로") && !InStr(LogsText(), "계약 관련") && !Step3Context.HasOwnProp("chromeHwnd")
+    , ClickOrder() " / " LastRun() " / 감시 " watchOn " / " (Tips.Length ? Tips[Tips.Length] : ""))
+; HF2 같은 증상 + 편집 칸 열림 -> AI 추천만 · 끝 안내 '레코드 [저장]은 직접'
+SetupSf(RsEdit({ prodRow: SavedRows.prodRow MemoTxt, sympRow: SameRows.sympRow MemoTxt }), "23456789", "정수기")
+ProcessStep3_Salesforce()
+c1 := ClickOrder(), rs1 := Step3Context.HasOwnProp("recSave") && Step3Context.recSave
+PopupManager.Close()
+FakeScan.drawerFn := () => AiDrawer(closed1)
+ProcessStep3_Part2_Symptom(Symp, 1)
+StopRecommendWatcher()
+Ck("HF2 편집 칸 열림 + 같은 증상 -> 1부 누름 없음 · AI 추천만 · '완료(AI 추천만 - 레코드 [저장]은 직접)' · 안내", c1 == "" && rs1 && ClickOrder() == "ai" && CountTag("save") == 0
+    && LastRun() == "완료(AI 추천만 - 레코드 [저장]은 직접)" && (Tips.Length && Tips[Tips.Length] == "✅ [F2] 완료 - 같은 증상 그대로 · 레코드 [저장]은 직접")
+    && HasLog("F2   AI 추천만 하고 끝 (서랍·증상·[저장] 안 함 · 할 일: 레코드 [저장]은 직접)"), c1 " / " ClickOrder() " / " LastRun())
+; HF2b 'Y'·계약번호를 넣은 뒤 같은 증상 -> AI 추천만 · '레코드 [저장]은 직접'
+SetupSf(RS(SameRows), "23456789", "정수기")
+ProcessStep3_Salesforce()
+c1 := ClickOrder()
+PopupManager.Close()
+FakeScan.drawerFn := () => AiDrawer(closed1)
+ProcessStep3_Part2_Symptom(Symp, 1)
+StopRecommendWatcher()
+Ck("HF2b 'Y'·계약번호 넣음 + 같은 증상 -> 'Y'·계약번호 뒤 AI 추천만 · 레코드 [저장]은 직접", c1 == "pencil combo Y contract" && ClickOrder() == "pencil combo Y contract ai"
+    && LastRun() == "완료(AI 추천만 - 레코드 [저장]은 직접)", c1 " / " ClickOrder() " / " LastRun())
+; HF3 다른 증상 -> 서랍 열기·제품 검색·(중)(소) 뒤 2부 그대로 (AI 추천·증상검색·행·[저장]·접기) · 팝업 한 번
+SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기")
+SymMenuN := 0
+ProcessStep3_Salesforce()
+PopupManager.Close()
+FakeScan.drawerFn := () => (CountTag("util") == 1) ? AiDrawer(OpenDrawer(util1)) : AiDrawer(closed1)
+FakeScan.treeFn := (c) => (CountTag("save") >= 1) ? [] : (c == 2) ? [Row("M", 1)] : CountTag("symprow") ? [Row("S", 1)] : CountTag("sub") ? [Row("SS", 1)] : [Row("old", 0)]
+FakeScan.waitItemQ := [Row("M", 1, "mid"), Row("SS", 0, "sub"), Row("S", 0, "symprow")]
+ProcessStep3_Part2_Symptom(Symp, 2)
+StopRecommendWatcher()
+Ck("HF3 다른 증상 -> util prod search mid sub 뒤 2부 ai symp search symprow save util · 완료 · 팝업 한 번 · 검색어 제품군·증상 · 로그", ClickOrder() == "util prod search mid sub ai symp search symprow save util"
+    && LastRun() == "완료" && SymMenuN == 1 && Typed.Length == 2 && Typed[1] == "정수기" && Typed[2] == "계약 관련" && Stops.Length == 0
+    && HasLog("F2   고른 증상(2번)이 저장된 증상과 다름 -> 제품·증상 다시") && !HasLog("AI 추천만 하고 끝") && !InStr(LogsText(), "누수")
+    , ClickOrder() " / " LastRun() " / 멈춤 " (Stops.Length ? LastStop().reason : "없음"))
+; HF3c (0.22.0 점검) 다른 증상 + 제품(중) 선택 판정 불가(-1) -> 제품 단계 뒤 AI 추천·증상·[저장] 전에 멈춤 (팝업이 이미 닫혀 확인 기회가 없음)
+SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기")
+ProcessStep3_Salesforce()
+PopupManager.Close()
+FakeScan.drawerFn := () => (CountTag("util") == 1) ? AiDrawer(OpenDrawer(util1)) : AiDrawer(closed1)
+FakeScan.treeFn := (c) => (c == 2) ? [Row("M", -1)] : CountTag("sub") ? [Row("SS", 1)] : [Row("old", 0)]
+FakeScan.waitItemQ := [Row("M", -1, "mid"), Row("SS", 0, "sub")]
+ProcessStep3_Part2_Symptom(Symp, 2)
+StopRecommendWatcher()
+Ck("HF3c 다름 + 제품 선택 확인 못 함 -> 제품 단계 뒤 [저장] 전 멈춤 (AI 추천·증상·[저장] 없음)", InStr(ClickOrder(), "util prod search mid") == 1 && CountTag("ai") == 0 && CountTag("save") == 0 && CountTag("symp") == 0
+    && LastStop().reason == "제품 선택 확인 못 함 (증상 바꾸는 중) - [저장] 전 멈춤" && LastStop().todo == "제품(중)·(소) 확인 뒤 증상·[저장]은 직접", ClickOrder() " / " (Stops.Length ? LastStop().reason : "멈춤 없음"))
+; HF3b 다른 증상인데 서랍 단추가 끝내 없음 -> 제품 단계가 '서랍 열기' 단추 못 찾음으로 멈춤 (AI 추천·[저장] 없음)
+SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SavedRows)), "23456789", "정수기")
+ProcessStep3_Salesforce()
+PopupManager.Close()
+FakeScan.drawerFn := () => { isSearchOpen: false, utilityBtn: 0, prodTab: 0, sympTab: 0, searchInput: 0, saveBtn: 0, aiBtn: Rc({ tag: "ai" }), aiOutside: 0 }
+ProcessStep3_Part2_Symptom(Symp, 2)
+StopRecommendWatcher()
+Ck("HF3b 다름 + 서랍 단추 없음 -> 누름 없이 멈춤 '하단 검색 도구 단추 못 찾음 (서랍 열기)'", Clicks.Length == 0 && LastStop().reason == "하단 '검색 도구' 단추 못 찾음 (서랍 열기)", ClickOrder() " / " LastStop().reason)
+; HF4 (대조) 제품 저장 전·증상 저장 끝 -> 지금처럼 제품부터 (팝업 먼저 아님)
+SetupSf(RS({ sympRow: SavedRows.sympRow }), "23456789", "정수기")
+ProcessStep3_Salesforce()
+Ck("HF4 (대조) 제품 저장 전 -> 'Y'·계약번호·제품 뒤 팝업 (sympFirst 없음 · 팝업 먼저 로그 없음)", ClickOrder() == "pencil combo Y contract util prod search mid sub" && LastRun() == "완료(증상 선택 팝업으로)"
+    && !Step3Context.HasOwnProp("sympFirst") && Step3Context.midName == "M" && !HasLog("증상 팝업 먼저"), ClickOrder() " / " LastRun())
+PopupManager.Close()
+; HF5 (대조) sympFirst 없는 1부 결과 -> 2부 지금 그대로 (같음·다름 로그 없음)
+Setup2([[Row("S", 1)], [], [], []])
+ProcessStep3_Part2_Symptom(Symp, 1)
+StopRecommendWatcher()
+Ck("HF5 (대조) 보통 2부 -> 지금 그대로 [저장]까지 · 같음·다름 로그 없음", LastRun() == "완료" && CountTag("save") == 1 && !HasLog("저장된 증상과"), LastRun())
+; HF6 같은 증상 + 같은 계약 추천 창이 이미 떴음(#105) -> AI 추천도 누르지 않고 끝 (감시 안 켬)
+SetupSf(RS(Mg({ subRow: "구독여부Y구독여부 편집", noRow: "구독계약번호23456789구독계약번호 편집" }, SameRows)), "23456789", "정수기")
+ProcessStep3_Salesforce()
+PopupManager.Close()
+FakeScan.drawerFn := () => AiDrawer(closed1)
+AiClickContract := "23456789", AiClickTick := 5, RecShownTick := 9
+ProcessStep3_Part2_Symptom(Symp, 1)
+watchOn := RecommendWatchActive
+StopRecommendWatcher()
+Ck("HF6 같은 증상 + 같은 계약 생략 -> 누름 없음 · 완료 · 감시 안 켬", Clicks.Length == 0 && LastRun() == "완료" && !watchOn && HasLog("같은 계약 추천 창이 이미 떴음"), ClickOrder() " / " LastRun())
 
 Out("== 합계: 통과 " PassN " / 실패 " FailN " ==")
 ExitApp(FailN ? 1 : 0)

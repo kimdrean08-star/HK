@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.21.0"
+global ScriptVersion        := "0.22.0"
 global LogDir              := A_ScriptDir "\logs"
 global LogEnabled          := true
 global MacroStartTick      := 0
@@ -6970,6 +6970,13 @@ ShowSendOptionMenu() {
 global AgentName
 prod := Trim(SendProdText())
 prodPreview := StrReplace(FitOneLine(StrReplace(SendPayLine(FitOneLine(prod, 7)), "{상담사}", AgentName), 26), "&", "&&")
+rows := [{ text: "포함 문구: " prodPreview, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 }]
+for t in SendProdRows(prod)
+rows.Push({ text: StrReplace(t, "&", "&&"), fontOpt: "s9 norm", color: "AAAAAA", stepY: 22 })
+rows.Push({ key: "F1", text: "[F1]  미포함",                                 color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) })
+rows.Push({ key: "F2", text: "[F2]  납부방법 변경 포함",                     color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) })
+rows.Push({ key: "F3", text: "[F3]  미포함 (보내기 + 변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true, true) })
+rows.Push({ key: "F4", text: "[F4]  납부방법 변경 포함 (보내기 + 변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true, true) })
 PopupManager.Show({
 id: "sendopt",
 title: "발송 문구 선택",
@@ -6977,14 +6984,29 @@ header: KeyText("=== 📨 발송 문구 선택 (F3) ==="),
 width: 380,
 footer: "[F1 ~ F4] 선택   |   [Esc] 취소 / 닫기",
 onCancel: (*) => Tip("❌ [F3] 취소", 1000),
-rows: [
-{ text: "포함 문구: " prodPreview, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
-{ key: "F1", text: "[F1]  미포함",                                 color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) },
-{ key: "F2", text: "[F2]  납부방법 변경 포함",                     color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) },
-{ key: "F3", text: "[F3]  미포함 (보내기 + 변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true, true) },
-{ key: "F4", text: "[F4]  납부방법 변경 포함 (보내기 + 변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true, true) }
-]
+rows: rows
 })
+}
+SendProdRows(prod, n := 26, maxRows := 3) {
+parts := []
+for p in StrSplit(prod, ",")
+if ((p := Trim(p)) != "")
+parts.Push(p)
+if !parts.Length
+return ["제품군: 없음 (납부방법 줄에서 빠짐)"]
+rows := [], cur := "제품군 " parts.Length "개: ", have := 0
+for i, p in parts {
+lim := (rows.Length + 1 >= maxRows) ? n - 5 : n
+if (have && StrLen(cur ", " p) > lim) {
+if (rows.Length + 1 >= maxRows)
+return (rows.Push(FitOneLine(cur, n) " 외 " (parts.Length - i + 1) "개"), rows)
+rows.Push(FitOneLine(cur ",", n + 1)), cur := p, have := 1
+continue
+}
+cur .= (have ? ", " : "") p, have++
+}
+rows.Push(FitOneLine(cur, n))
+return rows
 }
 ShowSymptomMenu() {
 global SymptomList, Step3Context
@@ -7022,6 +7044,12 @@ SymptomMenuInfoRows(ctx) {
 rows := []
 if !IsObject(ctx)
 return rows
+if (ctx.HasOwnProp("sympFirst") && ctx.sympFirst) {
+sv := ctx.HasOwnProp("sympVal") ? Trim(ctx.sympVal, " `t`r`n") : ""
+if (sv != "")
+rows.Push({ text: "지금 저장된 증상: " StrReplace(FitOneLine(sv, 15), "&", "&&"), fontOpt: "s9 norm", color: "AAAAAA", stepY: 20 }, { gap: 6 })
+return rows
+}
 midName := ctx.HasOwnProp("midName") ? Trim(ctx.midName) : ""
 subName := ctx.HasOwnProp("subName") ? Trim(ctx.subName) : ""
 static unsure := " (선택 확인 못 함)"
@@ -7044,7 +7072,7 @@ Log("F2   증상 고른 순간 다른 작업 중 -> 2부 시작 안 함 (F2 다�
 Tip("⚠️ [F2] 다른 작업 중 - 끝난 뒤 F2 다시", 3000, , false)
 return
 }
-ProcessStep3_Part2_Symptom(SymptomList[num])
+ProcessStep3_Part2_Symptom(SymptomList[num], num)
 }
 PasteToWorkWindow(text, what, item := "", again := "", note := "") {
 global PrevHwnd, Step4ClipBakText, Step4ClipBakAll
@@ -11165,7 +11193,7 @@ return (selN == 1 && selName == midName && selIdx == Max(1, midIdx)) ? true : fa
 }
 F2ResumePlan(rs, no, prod, on, csms := false, noStIn := "") {
 out := { way: "go", why: "", todo: "", yDone: -1, noSt: "unknown", saved: -1, sympSaved: -1, prodMemo: false, editing: false
-, doY: false, doNo: false, doProd: false, doSymp: false, redo: false, desc: "" }
+, doY: false, doNo: false, doProd: false, doSymp: false, redo: false, desc: "", sympVal: "", sympFirst: false }
 RowWhy(n) => (n == 2) ? "여럿" : (n == 3) ? "화면 밖" : "없음"
 Stop(why, todo) => (out.way := "stop", out.why := why, out.todo := todo, out)
 hasNo := (no != ""), hasProd := (prod != "")
@@ -11188,6 +11216,7 @@ r := F2RowsRead(rs)
 out.saved := r.prod
 out.prodMemo := (r.prodMemo && out.saved == 0)
 out.sympSaved := r.symp
+out.sympVal := r.sympVal
 }
 if (noStIn != "")
 out.noSt := noStIn
@@ -11202,23 +11231,18 @@ if (otherRedo)
 ps := 0, ss := 0
 out.redo := otherRedo
 out.doProd := prodOn && ps != 1
-out.doSymp := sympOn && (out.doProd || ss != 1)
+out.doSymp := sympOn
+out.sympFirst := (out.doSymp && !out.doProd && !otherRedo && out.saved == 1 && out.sympSaved == 1)
 p1 := !hasNo ? "계약번호 기억 없음" : !on.y ? "구독여부 구간 꺼짐" : (out.yDone == 1) ? "구독여부 됨" : "구독여부 넣음"
 p2 := !yOn ? "" : !on.num ? "계약번호 구간 꺼짐" : (out.noSt == "same") ? "계약번호 됨"
 : (out.noSt == "other") ? (csms ? "계약번호 칸 다른 번호 - 덮어씀" : "계약번호 칸에 다른 번호") : "계약번호 넣음"
 p3 := !hasProd ? "제품군 기억 없음" : !on.prod ? "제품 구간 꺼짐" : (out.saved == 1) ? "제품 저장 끝" : (out.saved == 0) ? "제품 저장 전" : "제품 저장 여부 못 읽음"
-p4 := !prodOn ? "" : !sympStage ? "증상 구간 꺼짐" : (out.sympSaved == 1) ? "증상 저장 끝" : (out.sympSaved == 0) ? "증상 저장 전" : "증상 저장 여부 못 읽음"
+p4 := !prodOn ? "" : !sympStage ? "증상 구간 꺼짐" : (out.sympSaved == 1) ? "증상 저장 끝 - 다시 고름" : (out.sympSaved == 0) ? "증상 저장 전" : "증상 저장 여부 못 읽음 - 다시 고름"
 out.desc := p1 ((p2 != "") ? " · " p2 : "") " · " p3 ((p4 != "") ? " · " p4 : "") ((otherRedo && prodOn) ? " · 다른 계약 - 제품·증상 다시" : "")
 if (!csms && numOn && out.noSt == "other")
 return Stop("구독계약번호 칸에 다른 번호 있음", "칸 번호 확인 - 바꾸려면 직접")
-if (prodOn && !otherRedo && out.saved == 0 && out.sympSaved == 1)
-return Stop("제품 저장 전인데 증상은 저장돼 있음", "제품·증상 화면 확인 - 직접")
-if (csms && prodOn && !otherRedo && out.saved == -1 && out.sympSaved == 1)
-return Stop("제품 저장 여부 못 읽음 - 증상은 저장돼 있음", "제품·증상 화면 확인 - 직접")
 if (!csms && prodOn && out.saved == -1)
 return Stop("제품 저장 여부 못 읽음 (제품명(소) 줄 " (ok ? RowWhy(rs.prodN) : "화면 읽기 실패") ")", "제품·증상은 직접 (저장됐는지 화면 확인)")
-if (!csms && sympOn && out.saved == 1 && out.sympSaved == -1)
-return Stop("증상 저장 여부 못 읽음 (접수증상(소) 줄 " RowWhy(rs.sympN) ")", "증상은 직접 (저장됐는지 화면 확인)")
 if (!out.doY && !out.doNo && !out.doProd && !out.doSymp)
 out.way := "none"
 return out
@@ -11227,27 +11251,31 @@ F2NoState(digits, no) {
 return (digits == "") ? "empty" : (digits == no) ? "same" : "other"
 }
 F2RowsRead(rs) {
-pm := false, sm := false
+pm := false, sm := false, sv := ""
 p := F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &pm)
-s := F2RowSaved(rs.sympRow, rs.sympN, "접수증상(소)", &sm)
-return { prod: p, prodMemo: pm, symp: s, sympMemo: sm }
+s := F2RowSaved(rs.sympRow, rs.sympN, "접수증상(소)", &sm, &sv)
+return { prod: p, prodMemo: pm, symp: s, sympMemo: sm, sympVal: sv }
 }
-F2RowSaved(row, n, label, &memo := false) {
+F2RowSaved(row, n, label, &memo := false, &val := "") {
 static note := "저장 시 이 필드가 계산됨"
-memo := false
+memo := false, val := ""
 if (n != 1 || SubStr(row, 1, StrLen(label)) != label)
 return -1
 rest := Trim(SubStr(row, StrLen(label) + 1), " `t`r`n")
 if (StrLen(rest) >= StrLen(note) && SubStr(rest, -StrLen(note)) == note)
 rest := Trim(SubStr(rest, 1, StrLen(rest) - StrLen(note)), " `t`r`n"), memo := true
+val := rest
 return (rest != "") ? 1 : 0
 }
+F2SympSame(saved, keyword) {
+kw := Trim(keyword, " `t`r`n"), sv := Trim(saved, " `t`r`n")
+return (kw != "" && sv != "" && InStr(sv, kw)) ? true : false
+}
 F2PreSaveCheck(rs) {
-out := { stop: false, memo: false }
+out := { memo: false }
 if !(IsObject(rs) && rs.ok)
 return out
 r := F2RowsRead(rs)
-out.stop := (r.symp == 1)
 out.memo := (r.prodMemo || r.sympMemo)
 return out
 }
@@ -11283,6 +11311,176 @@ x := d.searchInput.x, y := d.searchInput.y + 25
 mids := ScanTreeBaseline(chromeHwnd, 2, x, y, true)
 subs := IsObject(mids) ? ScanTreeBaseline(chromeHwnd, 3, x, y, true) : 0
 return F2ResumeDrawerOk(d.prodTab.selected, sv, prodInfo.mid, mids, subs, prodInfo.midIndex, prodInfo.subIndex)
+}
+F2ProductStage(chromeHwnd, drawer, numDone, prodInfo) {
+global LastProdSearch, IsMacroRunning
+F2Step("검색 도구 열기")
+drawerJustOpened := false
+if (!drawer.isSearchOpen) {
+if (!drawer.utilityBtn) {
+F2Stop("하단 '검색 도구' 단추 못 찾음 (서랍 열기)", "검색 도구 서랍을 직접 연 뒤 F2", [50000])
+return
+}
+if (!numDone && RecModalBlocks("검색 도구 열기"))
+return
+if !SafeClick(drawer.utilityBtn, 60)
+return
+tabSeen := false
+if !WaitStableRect(() => (drawer := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")).prodTab, WaitMs(3000), &tabSeen) {
+if RecModalBlocks("검색 도구 열기")
+return
+F2Stop(tabSeen ? "검색 도구 서랍이 멈추지 않음 ('제품검색' 탭 위치)" : "'제품검색' 탭 못 찾음 (서랍 연 뒤)", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019, 50032])
+return
+}
+drawerJustOpened := true
+}
+F2Step("제품검색 탭 선택")
+if (!drawer.prodTab) {
+F2Stop("'제품검색' 탭 못 찾음", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019])
+return
+}
+tabPre := drawerJustOpened ? drawer : FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
+if RecModalBlocks("제품검색 탭 선택")
+return
+clickTick := A_TickCount
+if (tabPre.prodTab && tabPre.prodTab.selected == 1)
+Log("F2   '제품검색' 탭이 이미 선택됨 -> 누르지 않고 전환 확인")
+else if !SafeClick(tabPre.prodTab ? tabPre.prodTab : drawer.prodTab, 60)
+return
+if !(drawerNow := WaitDrawerTabSwitch(chromeHwnd, "prodTab", clickTick, WaitMs(3000))) {
+if RecModalBlocks("제품검색 탭 선택")
+return
+F2Stop("'제품검색' 탭 전환 확인 안 됨", "'제품검색' 탭을 직접 누른 뒤 F2", [50019, 50004])
+return
+}
+drawer := drawerNow
+if (!drawer.searchInput) {
+F2Stop("제품검색 'Search' 칸 못 찾음", "'제품검색' 화면이 다 보이게 한 뒤 F2", [50004])
+return
+}
+drawerLeftX := drawer.searchInput.x
+treeMinY    := drawer.searchInput.y + 25
+F2Step("제품 검색")
+if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY, true)) {
+F2Stop("제품(중) 목록 읽기 실패 (검색 전)", "잠시 뒤 F2 다시", [50024])
+return
+}
+midBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
+if RecModalBlocks("제품 검색")
+return
+midSigBefore := FlowScan.TreeSignature(midBefore)
+midSelCnt := FlowScan.SelectedCount(midBefore)
+if !SafeClick(drawer.searchInput, 50)
+return
+fi := ""
+if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {
+if (!IsMacroRunning)
+return
+F2Stop("제품 Search 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")", "검색어 넣기 전 멈춤 - F2 다시", [50004], true)
+return
+}
+Send("^a{Backspace}")
+Sleep(60)
+SendText(prodInfo.mid)
+Sleep(60)
+Send("{Enter}")
+Sleep(100)
+F2Step("제품(중) 선택")
+midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
+midQuick := (LastProdSearch.term == prodInfo.mid && LastProdSearch.sig != "" && LastProdSearch.sig == midSigBefore)
+midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, midQuick)
+if RecModalBlocks("제품(중) 선택")
+return
+if (!midItem) {
+midEnd  := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, 0)
+midSame := (FlowScan.lastScanOk && !FlowScan.treeMixed && !FlowScan.treeScrolled && midBeforeOk
+&& FlowScan.TreeSignature(midEnd) == midSigBefore)
+if (midSame && midEnd.Length >= prodInfo.midIndex)
+F2Stop("제품(중) 목록이 검색 전과 같음 (새 결과인지 모름)", (midSelCnt ? "제품(중)·(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
+else
+F2Stop("제품(중) " prodInfo.midIndex "번째 항목 못 찾음" TreeCause(), "제품(중)·(소) 직접 선택 (검색어 '" prodInfo.mid "')", [50024])
+return
+}
+LastProdSearch := { term: prodInfo.mid, sig: midItem.listSig }
+if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+return
+}
+subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
+if TreeElGone(midItem) {
+if !(midItem := TreeRowForClick(chromeHwnd, 2, prodInfo.midIndex, midItem, midItem, drawerLeftX, treeMinY)) {
+RecModalBlocks("제품(중) 선택")
+return
+}
+if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+return
+}
+subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
+Log("UIA  제품(중) 행이 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " FlowScan.SelectedCount(subBefore) "개)")
+}
+subPrevSig := FlowScan.TreeSignature(subBefore)
+subSelCnt  := FlowScan.SelectedCount(subBefore)
+subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0
+if RecModalBlocks("제품(중) 선택")
+return
+if TreeElGone(subRowBefore) {
+if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+return
+}
+subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
+subPrevSig := FlowScan.TreeSignature(subBefore)
+subSelCnt  := FlowScan.SelectedCount(subBefore)
+subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0
+Log("UIA  제품(소) 행이 제품(중) 누르기 전에 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " subSelCnt "개)")
+if RecModalBlocks("제품(중) 선택")
+return
+}
+midRedo := false
+midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY, &midRedo)
+if (midSt == -3)
+return
+if (midSt == -4) {
+RecModalBlocks("제품(중) 선택")
+return
+}
+if (midSt == 0) {
+F2Stop("제품(중) 선택 확인 안 됨 (다시 눌러도)", "제품(중)·(소) 직접 선택 뒤 F2 다시", [50024])
+return
+}
+F2Step("제품(소) 선택")
+subSameOk := F2SubSameOk(midBefore, midItem.name, prodInfo.midIndex, prodInfo.mid, midSt, subSelCnt, subBefore.Length, prodInfo.subIndex, subBeforeOk)
+subGone := 0
+if (subSameOk && midRedo) {
+subGone := () => false
+Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
+} else if (subSameOk)
+subGone := () => TreeElGone(subRowBefore)
+subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex))
+if RecModalBlocks("제품(소) 선택")
+return
+if (!subItem) {
+subEnd := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, 0)
+sameAsBefore := (FlowScan.lastScanOk && subPrevSig != "" && FlowScan.TreeSignature(subEnd) == subPrevSig)
+if (sameAsBefore && midSt == 1)
+F2Stop("제품(소) 목록이 누르기 전과 같음", (subSelCnt ? "제품(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
+else
+F2Stop("제품(소) " prodInfo.subIndex "번째 항목 못 찾음" TreeCause(), "제품(소) 직접 선택", [50024])
+return
+}
+subSt := ClickTreeItemVerified(chromeHwnd, 3, prodInfo.subIndex, subItem, drawerLeftX, treeMinY)
+if (subSt == -3)
+return
+if (subSt == -4) {
+RecModalBlocks("제품(소) 선택")
+return
+}
+if (subSt == 0) {
+F2Stop("제품(소) 선택 확인 안 됨 (다시 눌러도)", "제품(소) 직접 선택 뒤 F2 다시", [50024])
+return
+}
+return { prodInfo: prodInfo, midName: midItem.name, subName: subItem.name, midSt: midSt, subSt: subSt }
 }
 ProcessStep3_Salesforce(mode := "") {
 global CurrentContractNo, CurrentProductGroup, CurrentProductGroups, Step3Context, Step3ClipBak, Step3ClipBakAll
@@ -11579,7 +11777,7 @@ resumeRs := FlowScan.ScanF2Resume(chromeHwnd, sfY1, rect[4])
 resumeOn := { y: StageOn("F2구독여부"), num: StageOn("F2계약번호"), prod: StageOn("F2제품"), symp: StageOn("F2증상") }
 resume := F2ResumePlan(resumeRs, planNo, CurrentProductGroup, resumeOn, !sfFront)
 sympSel := 0, drawerWord := "", prodInfo := 0
-prodFirst := (resume.way == "go" && !resume.doProd && resume.doSymp)
+prodFirst := (resume.way == "go" && !resume.doProd && resume.doSymp && !resume.sympFirst)
 if (prodFirst || (sfFront && resume.way == "go" && resume.doProd && resume.editing && resume.prodMemo)) {
 if (drawer.isSearchOpen) {
 prodInfo := GetProductInfo(CurrentProductGroup)
@@ -11591,7 +11789,7 @@ if (prodFirst && !sympSel)
 resume.doProd := true, prodFirst := false
 }
 startWord := (resume.way == "stop") ? "멈춤" : (resume.way == "none") ? "할 일 없음"
-: resume.doY ? "구독여부부터" : resume.doNo ? "계약번호부터" : sympSel ? "증상 팝업부터" : resume.doProd ? "제품 검색부터" : "할 일 없음"
+: resume.doY ? "구독여부부터" : resume.doNo ? "계약번호부터" : resume.sympFirst ? "증상 팝업 먼저" : sympSel ? "증상 팝업부터" : resume.doProd ? "제품 검색부터" : "할 일 없음"
 Log((sfFront ? "F2   세일즈포스 화면 F2 - 안 된 곳부터 (" : "F2   상담 화면 - 된 것 건너뜀 (") resume.desc drawerWord " -> " startWord ")")
 if (resume.way == "stop") {
 F2Stop(resume.why, resume.todo, [50007, 50004])
@@ -11788,179 +11986,21 @@ if !StageOn("F2제품") {
 StageEnd("F2제품")
 return
 }
+if (resume.sympFirst) {
+Log("F2   제품·증상 저장 끝 -> 증상 팝업 먼저")
+prodInfo := GetProductInfo(CurrentProductGroup)
+GoSymptom("", "", 1, 1, { val: resume.sympVal, recSave: (doY || noTyped || pencilClicked || resume.editing) })
+return
+}
 if (sympSel) {
 GoSymptom(sympSel.midName, sympSel.subName, 1, 1)
 return
 }
-F2Step("검색 도구 열기")
-drawerJustOpened := false
-if (!drawer.isSearchOpen) {
-if (!drawer.utilityBtn) {
-F2Stop("하단 '검색 도구' 단추 못 찾음 (서랍 열기)", "검색 도구 서랍을 직접 연 뒤 F2", [50000])
+if !IsObject(pr := F2ProductStage(chromeHwnd, drawer, numDone, GetProductInfo(CurrentProductGroup)))
 return
-}
-if (!numDone && RecModalBlocks("검색 도구 열기"))
-return
-if !SafeClick(drawer.utilityBtn, 60)
-return
-tabSeen := false
-if !WaitStableRect(() => (drawer := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")).prodTab, WaitMs(3000), &tabSeen) {
-if RecModalBlocks("검색 도구 열기")
-return
-F2Stop(tabSeen ? "검색 도구 서랍이 멈추지 않음 ('제품검색' 탭 위치)" : "'제품검색' 탭 못 찾음 (서랍 연 뒤)", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019, 50032])
-return
-}
-drawerJustOpened := true
-}
-F2Step("제품검색 탭 선택")
-if (!drawer.prodTab) {
-F2Stop("'제품검색' 탭 못 찾음", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019])
-return
-}
-tabPre := drawerJustOpened ? drawer : FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
-if RecModalBlocks("제품검색 탭 선택")
-return
-clickTick := A_TickCount
-if (tabPre.prodTab && tabPre.prodTab.selected == 1)
-Log("F2   '제품검색' 탭이 이미 선택됨 -> 누르지 않고 전환 확인")
-else if !SafeClick(tabPre.prodTab ? tabPre.prodTab : drawer.prodTab, 60)
-return
-if !(drawerNow := WaitDrawerTabSwitch(chromeHwnd, "prodTab", clickTick, WaitMs(3000))) {
-if RecModalBlocks("제품검색 탭 선택")
-return
-F2Stop("'제품검색' 탭 전환 확인 안 됨", "'제품검색' 탭을 직접 누른 뒤 F2", [50019, 50004])
-return
-}
-drawer := drawerNow
-if (!drawer.searchInput) {
-F2Stop("제품검색 'Search' 칸 못 찾음", "'제품검색' 화면이 다 보이게 한 뒤 F2", [50004])
-return
-}
-drawerLeftX := drawer.searchInput.x
-treeMinY    := drawer.searchInput.y + 25
-F2Step("제품 검색")
-prodInfo := GetProductInfo(CurrentProductGroup)
-if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY, true)) {
-F2Stop("제품(중) 목록 읽기 실패 (검색 전)", "잠시 뒤 F2 다시", [50024])
-return
-}
-midBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
-if RecModalBlocks("제품 검색")
-return
-midSigBefore := FlowScan.TreeSignature(midBefore)
-midSelCnt := FlowScan.SelectedCount(midBefore)
-if !SafeClick(drawer.searchInput, 50)
-return
-fi := ""
-if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {
-if (!IsMacroRunning)
-return
-F2Stop("제품 Search 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")", "검색어 넣기 전 멈춤 - F2 다시", [50004], true)
-return
-}
-Send("^a{Backspace}")
-Sleep(60)
-SendText(prodInfo.mid)
-Sleep(60)
-Send("{Enter}")
-Sleep(100)
-F2Step("제품(중) 선택")
-midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
-midQuick := (LastProdSearch.term == prodInfo.mid && LastProdSearch.sig != "" && LastProdSearch.sig == midSigBefore)
-midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, midQuick)
-if RecModalBlocks("제품(중) 선택")
-return
-if (!midItem) {
-midEnd  := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, 0)
-midSame := (FlowScan.lastScanOk && !FlowScan.treeMixed && !FlowScan.treeScrolled && midBeforeOk
-&& FlowScan.TreeSignature(midEnd) == midSigBefore)
-if (midSame && midEnd.Length >= prodInfo.midIndex)
-F2Stop("제품(중) 목록이 검색 전과 같음 (새 결과인지 모름)", (midSelCnt ? "제품(중)·(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
-else
-F2Stop("제품(중) " prodInfo.midIndex "번째 항목 못 찾음" TreeCause(), "제품(중)·(소) 직접 선택 (검색어 '" prodInfo.mid "')", [50024])
-return
-}
-LastProdSearch := { term: prodInfo.mid, sig: midItem.listSig }
-if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
-F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
-return
-}
-subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
-if TreeElGone(midItem) {
-if !(midItem := TreeRowForClick(chromeHwnd, 2, prodInfo.midIndex, midItem, midItem, drawerLeftX, treeMinY)) {
-RecModalBlocks("제품(중) 선택")
-return
-}
-if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
-F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
-return
-}
-subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
-Log("UIA  제품(중) 행이 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " FlowScan.SelectedCount(subBefore) "개)")
-}
-subPrevSig := FlowScan.TreeSignature(subBefore)
-subSelCnt  := FlowScan.SelectedCount(subBefore)
-subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0
-if RecModalBlocks("제품(중) 선택")
-return
-if TreeElGone(subRowBefore) {
-if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
-F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
-return
-}
-subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
-subPrevSig := FlowScan.TreeSignature(subBefore)
-subSelCnt  := FlowScan.SelectedCount(subBefore)
-subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0
-Log("UIA  제품(소) 행이 제품(중) 누르기 전에 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " subSelCnt "개)")
-if RecModalBlocks("제품(중) 선택")
-return
-}
-midRedo := false
-midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY, &midRedo)
-if (midSt == -3)
-return
-if (midSt == -4) {
-RecModalBlocks("제품(중) 선택")
-return
-}
-if (midSt == 0) {
-F2Stop("제품(중) 선택 확인 안 됨 (다시 눌러도)", "제품(중)·(소) 직접 선택 뒤 F2 다시", [50024])
-return
-}
-F2Step("제품(소) 선택")
-subSameOk := F2SubSameOk(midBefore, midItem.name, prodInfo.midIndex, prodInfo.mid, midSt, subSelCnt, subBefore.Length, prodInfo.subIndex, subBeforeOk)
-subGone := 0
-if (subSameOk && midRedo) {
-subGone := () => false
-Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
-} else if (subSameOk)
-subGone := () => TreeElGone(subRowBefore)
-subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex))
-if RecModalBlocks("제품(소) 선택")
-return
-if (!subItem) {
-subEnd := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, 0)
-sameAsBefore := (FlowScan.lastScanOk && subPrevSig != "" && FlowScan.TreeSignature(subEnd) == subPrevSig)
-if (sameAsBefore && midSt == 1)
-F2Stop("제품(소) 목록이 누르기 전과 같음", (subSelCnt ? "제품(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
-else
-F2Stop("제품(소) " prodInfo.subIndex "번째 항목 못 찾음" TreeCause(), "제품(소) 직접 선택", [50024])
-return
-}
-subSt := ClickTreeItemVerified(chromeHwnd, 3, prodInfo.subIndex, subItem, drawerLeftX, treeMinY)
-if (subSt == -3)
-return
-if (subSt == -4) {
-RecModalBlocks("제품(소) 선택")
-return
-}
-if (subSt == 0) {
-F2Stop("제품(소) 선택 확인 안 됨 (다시 눌러도)", "제품(소) 직접 선택 뒤 F2 다시", [50024])
-return
-}
-GoSymptom(midItem.name, subItem.name, midSt, subSt)
-GoSymptom(midName, subName, mSt, sSt) {
+prodInfo := pr.prodInfo
+GoSymptom(pr.midName, pr.subName, pr.midSt, pr.subSt)
+GoSymptom(midName, subName, mSt, sSt, first := 0) {
 global Step3Context
 if !StageOn("F2증상") {
 StageEnd("F2증상")
@@ -11974,9 +12014,10 @@ midName:    midName,
 subName:    subName,
 midSt:      mSt,
 subSt:      sSt,
-sympRecheck: (resume.sympSaved != 0 && !resume.redo),
 productOnly: productOnly
 }
+if IsObject(first)
+Step3Context.sympFirst := true, Step3Context.sympVal := first.val, Step3Context.recSave := first.recSave
 Tip("ℹ️ [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)
 ShowSymptomMenu()
 }
@@ -11994,7 +12035,7 @@ IsConfirming := false
 F2AfterRun()
 }
 }
-ProcessStep3_Part2_Symptom(symptomInfo) {
+ProcessStep3_Part2_Symptom(symptomInfo, num := 0) {
 global Step3Context, CurrentContractNo, IsMacroRunning, AiClickTick
 global AiClickContract, RecShownTick, BgStopNote, F2RecMenuPending
 if (!Step3Context.HasOwnProp("chromeHwnd") || !Step3Context.chromeHwnd) {
@@ -12008,12 +12049,20 @@ chromeHwnd := Step3Context.chromeHwnd
 prodInfo   := Step3Context.prodInfo
 noContract := Step3Context.HasOwnProp("productOnly") && Step3Context.productOnly
 finished   := false
+doneResult := "완료"
 aiResumed  := false
 aiSkipped  := false
 aiOff      := !StageOn("F2AI")
 noWatch    := aiOff
-DoneTip() => Tip((aiSkipped ? "⚠️" : "✅") " [F2] 완료" ((noContract || aiSkipped) ? " - " : "") (noContract ? "제품군만" : "")
-. ((noContract && aiSkipped) ? " · " : "") (aiSkipped ? "AI 추천은 직접" : ""), 3000)
+sympFirst  := Step3Context.HasOwnProp("sympFirst") && Step3Context.sympFirst
+aiOnly     := sympFirst && F2SympSame(Step3Context.HasOwnProp("sympVal") ? Step3Context.sympVal : "", symptomInfo.keyword)
+recSave    := aiOnly && Step3Context.HasOwnProp("recSave") && Step3Context.recSave
+if (sympFirst)
+Log("F2   고른 증상(" num "번)이 저장된 증상과 " (aiOnly ? "같음 -> AI 추천만" : "다름 -> 제품·증상 다시"))
+DoneTip() {
+s := (aiOnly ? " · 같은 증상 그대로" : "") (noContract ? " · 제품군만" : "") (aiSkipped ? " · AI 추천은 직접" : "") (recSave ? " · 레코드 [저장]은 직접" : "")
+Tip((aiSkipped ? "⚠️" : "✅") " [F2] 완료" ((s != "") ? " - " SubStr(s, 4) : ""), 3000)
+}
 F2Step("크롬 창 다시 열기")
 if !ActivateWin(chromeHwnd) {
 F2Stop("크롬 창 다시 활성화 실패")
@@ -12025,6 +12074,17 @@ wr := (rect[3] - rect[1]) / ScreenRef.WinW
 webY := WebTopY(chromeHwnd, rect)
 aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr))
 , y1: webY + 61, y2: webY + 481 }
+if (sympFirst && !aiOnly) {
+drawerP := WaitUntil(() => ((d := FlowScan.ScanSearchToolDrawer(chromeHwnd)).isSearchOpen || d.utilityBtn) ? d : 0, WaitMs(2000), 100, 2)
+if (!IsMacroRunning)
+return
+if !IsObject(pr := F2ProductStage(chromeHwnd, IsObject(drawerP) ? drawerP : { isSearchOpen: false, utilityBtn: 0 }, false, prodInfo))
+return
+if (pr.midSt != 1 || pr.subSt != 1) {
+F2Stop("제품 선택 확인 못 함 (증상 바꾸는 중) - [저장] 전 멈춤", "제품(중)·(소) 확인 뒤 증상·[저장]은 직접", [50024])
+return
+}
+}
 F2Step("검색 도구 확인")
 drawerNow := 0
 WaitUntil(() => ((drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab", aiRgn)).isSearchOpen || drawerNow.utilityBtn), WaitMs(2000), 100, 2)
@@ -12059,6 +12119,16 @@ drawerNow := FlowScan.ScanSearchToolDrawer(chromeHwnd, "sympTab")
 } else {
 aiSkipped := true
 Log("F2   AI 추천 단추 못 찾음 -> 건너뜀 (영역 밖 같은 이름 단추 " drawerNow.aiOutside "개)")
+}
+if (aiOnly) {
+Log("F2   AI 추천만 하고 끝 (서랍·증상·[저장] 안 함" (recSave ? " · 할 일: 레코드 [저장]은 직접)" : ")"))
+DoneTip()
+if (!noWatch)
+StartRecommendWatcher()
+if (recSave)
+doneResult := "완료(AI 추천만 - 레코드 [저장]은 직접)"
+finished := true
+return
 }
 F2Step("검색 도구 열기")
 if (!drawerNow.isSearchOpen && drawerNow.utilityBtn) {
@@ -12165,12 +12235,6 @@ StartRecommendWatcher()
 return
 }
 pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, webY + 61, rect[4], false))
-if (pre.stop && Step3Context.HasOwnProp("sympRecheck") && Step3Context.sympRecheck) {
-F2Stop("증상이 이미 저장돼 있음 - [저장] 전 멈춤", "접수증상 칸 확인 - 다시 저장은 직접", [50007])
-if (!noWatch)
-StartRecommendWatcher()
-return
-}
 if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
 FlowScan.MarkRecModal()
 if RecModalBlocks("[저장] 클릭")
@@ -12242,7 +12306,7 @@ finished := true
 finally {
 if (IsMacroRunning) {
 if (finished)
-EndMacro("완료")
+EndMacro(doneResult)
 else
 F2Stop("안내 없이 끝남")
 }

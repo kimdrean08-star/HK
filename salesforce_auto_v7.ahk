@@ -202,7 +202,7 @@ OnError(HandleGlobalError)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.21.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.22.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -10308,6 +10308,15 @@ ShowSendOptionMenu() {
     ;  - 0.6.0 (사용자 2026-11-06 '납부방법 줄 문구를 고칠 수 있게'): 줄 글은 [옵션] 납부방법줄 ({제품군} 자리 - SendPayLine) / 고친 글이 길어도 한 줄로 26자까지
     prodPreview := StrReplace(FitOneLine(StrReplace(SendPayLine(FitOneLine(prod, 7)), "{상담사}", AgentName), 26), "&", "&&")   ; (점검 v60-l7: 납부 줄의 {상담사}도 이름으로 - 실제 본문과 같게)
 
+    rows := [{ text: "포함 문구: " prodPreview, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 }]
+    ; 0.22.0 (사용자 2026-11-23 '제품군을 포함하면 어떤 제품군이 포함되는지 팝업에 같이'): 위 미리 보기는 제품군을 7자까지만 보이므로
+    ;  납부방법 줄에 들어갈 제품군 전체를 회색 줄로 더 보임 (SendProdRows - 제품군 사이에서만 줄을 나눔, 3줄까지)
+    for t in SendProdRows(prod)
+        rows.Push({ text: StrReplace(t, "&", "&&"), fontOpt: "s9 norm", color: "AAAAAA", stepY: 22 })
+    rows.Push({ key: "F1", text: "[F1]  미포함",                                 color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) })
+    rows.Push({ key: "F2", text: "[F2]  납부방법 변경 포함",                     color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) })
+    rows.Push({ key: "F3", text: "[F3]  미포함 (보내기 + 변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true, true) })
+    rows.Push({ key: "F4", text: "[F4]  납부방법 변경 포함 (보내기 + 변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true, true) })
     PopupManager.Show({
         id: "sendopt",
         title: "발송 문구 선택",
@@ -10315,14 +10324,35 @@ ShowSendOptionMenu() {
         width: 380,
         footer: "[F1 ~ F4] 선택   |   [Esc] 취소 / 닫기",
         onCancel: (*) => Tip("❌ [F3] 취소", 1000),   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
-        rows: [
-            { text: "포함 문구: " prodPreview, fontOpt: "s9 norm", color: "AAAAAA", stepY: 26 },
-            { key: "F1", text: "[F1]  미포함",                                 color: "4FC3F7", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, false) },
-            { key: "F2", text: "[F2]  납부방법 변경 포함",                     color: "81C784", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, false) },
-            { key: "F3", text: "[F3]  미포함 (보내기 + 변수삭제)",             color: "FFAB91", stepY: 28, action: (*) => ExecuteStep4_SendMessage(false, true, true) },
-            { key: "F4", text: "[F4]  납부방법 변경 포함 (보내기 + 변수삭제)", color: "FF8A80", stepY: 32, action: (*) => ExecuteStep4_SendMessage(true, true, true) }
-        ]
+        rows: rows
     })
+}
+
+; [F3 팝업 제품군 줄] 0.22.0 (사용자 2026-11-23) - 납부방법 줄에 들어갈 제품군 전체를 회색 줄 글로 (순수 함수 - t4)
+;  - prod: SendProdText() 값 ('정수기' / Shift+F2면 '정수기, 비데, 공기청정기') -> 줄 글 배열
+;  - 첫 줄 '제품군 n개: ' 뒤에 이어 씀 / 줄마다 n자 안에서 제품군 사이에서만 나눔 (한 제품군이 n자보다 길면 그 줄만 자름 - FitOneLine)
+;  - maxRows줄까지 - 넘치면 마지막 줄 끝에 '외 k개' / 빈 값이면 '제품군: 없음 (납부방법 줄에서 빠짐)' 한 줄
+;  - 글자 수: 맑은 고딕 s9 한글 약 12px · 글 칸 340px -> 26자면 한 줄 (위 미리 보기와 같은 기준)
+SendProdRows(prod, n := 26, maxRows := 3) {
+    parts := []
+    for p in StrSplit(prod, ",")
+        if ((p := Trim(p)) != "")
+            parts.Push(p)
+    if !parts.Length
+        return ["제품군: 없음 (납부방법 줄에서 빠짐)"]
+    rows := [], cur := "제품군 " parts.Length "개: ", have := 0
+    for i, p in parts {
+        lim := (rows.Length + 1 >= maxRows) ? n - 5 : n   ; (0.22.0 점검: 마지막 줄은 ' 외 k개' 자리를 남김)
+        if (have && StrLen(cur ", " p) > lim) {   ; 이 줄에 안 들어감 -> 줄을 넘김
+            if (rows.Length + 1 >= maxRows)      ; 마지막 줄 - 남은 수만 붙이고 끝
+                return (rows.Push(FitOneLine(cur, n) " 외 " (parts.Length - i + 1) "개"), rows)
+            rows.Push(FitOneLine(cur ",", n + 1)), cur := p, have := 1
+            continue
+        }
+        cur .= (have ? ", " : "") p, have++
+    }
+    rows.Push(FitOneLine(cur, n))
+    return rows
 }
 
 ; ==========================================================
@@ -10397,10 +10427,18 @@ SymptomMenuCancel(*) {
 ;    (클릭 전에 읽은 이름이라 실제로 그 행이 골라졌는지 확인하지 못한 것 -> 확정된 것처럼 보이지 않도록 / 화면 표시만, 동작은 그대로)
 ;    · 한 줄 유지: 표시가 붙는 행은 이름을 12자(11자 + '…')까지만 (' (선택 확인 못 함)' 약 100px + '(중) ' + 12자 약 160px < 글자 칸 320px)
 ;    · 값이 없으면(예전 1부 결과·시험) 표시하지 않음
+;  - [증상 팝업 먼저] 0.22.0 (사용자 2026-11-23): 1부가 제품·증상 모두 저장 끝이라 서랍 없이 팝업을 먼저 띄웠으면(ctx.sympFirst) (중)·(소) 대신
+;    '지금 저장된 증상: …' 한 줄 (ctx.sympVal - 화면 표시만, 로그에 남기지 않음 / '지금 저장된 증상: ' 약 10자 + 값 15자(14자 + '…') - 위 한 줄 기준 25자 안)
 SymptomMenuInfoRows(ctx) {
     rows := []
     if !IsObject(ctx)
         return rows
+    if (ctx.HasOwnProp("sympFirst") && ctx.sympFirst) {
+        sv := ctx.HasOwnProp("sympVal") ? Trim(ctx.sympVal, " `t`r`n") : ""
+        if (sv != "")
+            rows.Push({ text: "지금 저장된 증상: " StrReplace(FitOneLine(sv, 15), "&", "&&"), fontOpt: "s9 norm", color: "AAAAAA", stepY: 20 }, { gap: 6 })
+        return rows
+    }
     midName := ctx.HasOwnProp("midName") ? Trim(ctx.midName) : ""
     subName := ctx.HasOwnProp("subName") ? Trim(ctx.subName) : ""
     static unsure := " (선택 확인 못 함)"
@@ -10433,7 +10471,7 @@ SelectSymptom(num) {
         Tip("⚠️ [F2] 다른 작업 중 - 끝난 뒤 F2 다시", 3000, , false)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27)
         return
     }
-    ProcessStep3_Part2_Symptom(SymptomList[num])
+    ProcessStep3_Part2_Symptom(SymptomList[num], num)   ; (0.22.0: 번호는 2부 로그 '고른 증상(n번)'에만 - 증상 이름은 남기지 않음)
 }
 
 ; ==========================================================
@@ -16191,18 +16229,20 @@ F2MidReclick(midBefore, midName, midIdx) {
 ;    2) 구독계약번호: 칸 숫자(편집 칸이 열렸으면 칸 값, 닫혔으면 줄 이름 가운데) == no -> 됨 / 빈 값 -> 넣음
 ;       · 다른 번호: 세일즈포스 화면 F2는 덮어쓰지 않고 멈춤 (stop) / CSMS 길은 지금처럼 덮어씀 (CSMS에서 고른 계약 우선 - 사용자 2026-11-18)
 ;       · 못 읽음(줄·칸 없음)이면 넣는 쪽 (1부 계약번호 입력 자리가 넣기 직전 칸 값을 다시 봄 - 세일즈포스 화면 F2는 다른 번호면 멈춤)
+;    ※ 0.22.0 (사용자 2026-11-23 '증상 늘 다시 고름'): 증상은 저장 여부와 상관없이 늘 함 (doSymp = 증상 구간) - 아래 '증상 끝 -> 건너뜀'·증상 때문의 멈춤 세 가지는 0.21.0까지의 설명
 ;    3) 제품·증상 저장 여부: F2RowSaved (제품명(소)·접수증상(소) 줄 - 사용자 2026-11-18 '제품이 입력되어 있으면 제품만 건너뛰고, 증상이 입력되어 있으면 증상도 건너뛰기')
 ;       · 제품 끝·증상 끝 -> 둘 다 건너뜀 / 제품 끝·증상 전 -> 제품 단계(4~7단계) 건너뛰고 증상 팝업부터 (2부 그대로 - 단 서랍이 기억 제품 그대로일 때만, 아니면 제품 검색부터: 호출부 1-2단계)
 ;         (짐작: 제품을 이 레코드 서랍에서 다시 고르지 않고 증상만 서랍 [저장]해도 되는지는 실측 없음)
 ;       · 제품 전·증상 끝 -> 애매 (서랍 [저장] 한 번이 둘 다 저장) -> 아무것도 누르기 전에 멈춤 / 제품 전·증상 전 -> 제품부터
 ;       · 못 읽음(-1): 세일즈포스 화면 F2는 제품 못 읽음이면 멈춤, 제품 끝인데 증상 못 읽음이면 멈춤 (개발 결정 2026-11-18 - [저장] 두 번 위험: 2부의 [저장] 전 멈춤은 증상 행 선택 확인만 봄)
-;         / 제품 전·증상 못 읽음은 제품부터 (2부 [저장] 직전에 증상 줄을 다시 봄 - F2PreSaveStop)
+;         / 제품 전·증상 못 읽음은 제품부터 (0.22.0: 증상은 늘 다시 고르므로 증상 줄은 멈춤 판단에 쓰지 않음)
 ;         / CSMS 길은 둘 중 하나라도 못 읽으면 지금처럼 제품부터 (지금 흐름 유지 - 2부 [저장] 직전 다시 봄)
 ;    4) prodMemo: 제품명(소) 줄이 안내 글만 (= 이 레코드를 편집 중이고 제품 저장 전) - 세일즈포스 화면 F2의 '서랍 고른 그대로 -> 증상 팝업부터'의 근거 (점검 2026-11-18:
 ;       서랍 선택·Search 값은 저장 뒤·다른 고객에도 남아 그것만으로는 '이번 레코드에서 고름'을 모름 -> 편집 칸이 열려 있고 안내 글만일 때만)
 ;  - noStIn (0.20.1 정리): 계약번호 칸 상태를 밖에서 정함 ("" = rs로 판정) - 1부 3단계가 넣기 직전 다른 번호를 덮어쓸 때 "other"로 다시 판정 (제품·증상 다시)
-;  - 반환 { way, why, todo, yDone, noSt, saved, sympSaved, prodMemo, editing, doY, doNo, doProd, doSymp, redo, desc }
-;    · redo: CSMS 길에서 칸의 다른 번호를 덮어써 제품·증상을 다시 함 (0.20.1 - 2부 [저장] 직전 '증상 이미 저장' 멈춤에서 뺌)
+;  - 반환 { way, why, todo, yDone, noSt, saved, sympSaved, prodMemo, editing, doY, doNo, doProd, doSymp, redo, desc, sympVal, sympFirst }
+;    · sympFirst·sympVal: 0.22.0 (사용자 2026-11-23) 제품·증상 모두 저장 끝 -> 증상 팝업 먼저 / 저장된 접수증상(소) 값 (화면 표시·비교만 - 로그 금지)
+;    · redo: CSMS 길에서 칸의 다른 번호를 덮어써 제품·증상을 다시 함 (0.20.1 - 로그 낱말·1부 갈래에 씀 / 0.22.0: '증상 이미 저장' 멈춤은 없어짐)
 ;    · way: "go"(할 일 있음) / "none"(할 일 없음 - 멈춤 아님) / "stop"(F2Stop - why·todo 고정 낱말, 번호·칸 글 없음)
 ;    · yDone 1 됨 / 0 안 됨 / -1 못 읽음 · noSt "same"/"empty"/"other"/"unknown" · saved·sympSaved 1 끝 / 0 전 / -1 못 읽음
 ;    · doProd: 제품 단계(서랍 제품 검색·선택) / doSymp: 증상(팝업·2부) - doProd 거짓·doSymp 참 = 증상 팝업부터
@@ -16210,7 +16250,7 @@ F2MidReclick(midBefore, midName, midIdx) {
 ; ==========================================================
 F2ResumePlan(rs, no, prod, on, csms := false, noStIn := "") {
     out := { way: "go", why: "", todo: "", yDone: -1, noSt: "unknown", saved: -1, sympSaved: -1, prodMemo: false, editing: false
-           , doY: false, doNo: false, doProd: false, doSymp: false, redo: false, desc: "" }
+           , doY: false, doNo: false, doProd: false, doSymp: false, redo: false, desc: "", sympVal: "", sympFirst: false }
     RowWhy(n) => (n == 2) ? "여럿" : (n == 3) ? "화면 밖" : "없음"   ; 0.20.1 점검: 줄을 못 정한 까닭 (ScanF2Resume prodN·sympN)
     Stop(why, todo) => (out.way := "stop", out.why := why, out.todo := todo, out)   ; 멈춤 (why·todo 고정 낱말 - 0.20.1 정리)
     hasNo := (no != ""), hasProd := (prod != "")
@@ -16233,6 +16273,7 @@ F2ResumePlan(rs, no, prod, on, csms := false, noStIn := "") {
         out.saved := r.prod
         out.prodMemo := (r.prodMemo && out.saved == 0)   ; 안내 글만 (값 없이) = 이 레코드 편집 중·제품 저장 전
         out.sympSaved := r.symp
+        out.sympVal := r.sympVal   ; 0.22.0 저장된 접수증상(소) 값 (증상 팝업 먼저 - 비교·팝업 안내 줄만, desc·로그에 넣지 않음)
     }
     if (noStIn != "")   ; 0.20.1 정리: 넣기 직전 칸 값으로 다시 판정 (호출부 3단계 - CSMS 길이 다른 번호를 덮어씀 -> "other")
         out.noSt := noStIn
@@ -16246,27 +16287,28 @@ F2ResumePlan(rs, no, prod, on, csms := false, noStIn := "") {
     otherRedo := (csms && numOn && out.noSt == "other")
     if (otherRedo)
         ps := 0, ss := 0
-    out.redo := otherRedo   ; 0.20.1: 2부 [저장] 직전 '증상 이미 저장' 멈춤에서 뺌 (앞 계약의 저장된 증상)
+    out.redo := otherRedo   ; 0.20.1 다시 함 (0.22.0: 2부 '증상 이미 저장' 멈춤은 없어짐)
     out.doProd := prodOn && ps != 1
-    out.doSymp := sympOn && (out.doProd || ss != 1)
+    ; 0.22.0 (사용자 2026-11-23 '증상은 그때그때 내가 고르는 거라 입력돼 있어도 다시' → '늘 다시 고름'): 증상은 저장 여부와 상관없이 늘 함
+    ;  (예전 0.20.0: 증상 저장 끝이면 건너뜀) / 저장 여부(ss)는 로그 낱말에만 씀
+    out.doSymp := sympOn
+    ; 0.22.0 (사용자 2026-11-23 '증상이 입력되어 있을 때 증상 팝업을 물어봐'): 제품·증상이 모두 저장 끝(두 줄 모두 읽혀 1)이고 증상을 할 때
+    ;  -> 서랍·제품 단계 전에 증상 팝업 먼저 (고른 증상이 저장된 증상과 같으면 AI 추천만, 다르면 제품·증상 다시 - 2부)
+    ;  · CSMS 길에서 다른 번호를 덮어씀(redo - 앞 계약 것)·제품 저장 전·못 읽음이면 아님 (지금 흐름)
+    out.sympFirst := (out.doSymp && !out.doProd && !otherRedo && out.saved == 1 && out.sympSaved == 1)
     ; 로그 낱말 (고정 낱말만)
     p1 := !hasNo ? "계약번호 기억 없음" : !on.y ? "구독여부 구간 꺼짐" : (out.yDone == 1) ? "구독여부 됨" : "구독여부 넣음"
     p2 := !yOn ? "" : !on.num ? "계약번호 구간 꺼짐" : (out.noSt == "same") ? "계약번호 됨"
         : (out.noSt == "other") ? (csms ? "계약번호 칸 다른 번호 - 덮어씀" : "계약번호 칸에 다른 번호") : "계약번호 넣음"
     p3 := !hasProd ? "제품군 기억 없음" : !on.prod ? "제품 구간 꺼짐" : (out.saved == 1) ? "제품 저장 끝" : (out.saved == 0) ? "제품 저장 전" : "제품 저장 여부 못 읽음"
-    p4 := !prodOn ? "" : !sympStage ? "증상 구간 꺼짐" : (out.sympSaved == 1) ? "증상 저장 끝" : (out.sympSaved == 0) ? "증상 저장 전" : "증상 저장 여부 못 읽음"
+    p4 := !prodOn ? "" : !sympStage ? "증상 구간 꺼짐" : (out.sympSaved == 1) ? "증상 저장 끝 - 다시 고름" : (out.sympSaved == 0) ? "증상 저장 전" : "증상 저장 여부 못 읽음 - 다시 고름"
     out.desc := p1 ((p2 != "") ? " · " p2 : "") " · " p3 ((p4 != "") ? " · " p4 : "") ((otherRedo && prodOn) ? " · 다른 계약 - 제품·증상 다시" : "")
     if (!csms && numOn && out.noSt == "other")
         return Stop("구독계약번호 칸에 다른 번호 있음", "칸 번호 확인 - 바꾸려면 직접")
-    if (prodOn && !otherRedo && out.saved == 0 && out.sympSaved == 1)   ; (두 길 모두 - 둘 다 읽혔을 때만 / 다른 계약을 덮어쓰면 다시 하므로 멈추지 않음)
-        return Stop("제품 저장 전인데 증상은 저장돼 있음", "제품·증상 화면 확인 - 직접")
-    ; 0.20.1 점검: CSMS 길에서 제품 못 읽음·증상 저장 끝이면 '지금처럼 제품부터'가 저장된 증상 위에 2부 [저장]을 누르게 됨 -> 아무것도 누르기 전에 멈춤 (다시 함이 아닐 때)
-    if (csms && prodOn && !otherRedo && out.saved == -1 && out.sympSaved == 1)
-        return Stop("제품 저장 여부 못 읽음 - 증상은 저장돼 있음", "제품·증상 화면 확인 - 직접")
+    ; 0.22.0 (증상 늘 다시 고름): 저장된 증상을 지키려던 멈춤 세 가지를 뺌 - '제품 저장 전인데 증상은 저장돼 있음'·
+    ;  'CSMS 길 제품 못 읽음·증상 저장 끝'·'세일즈포스 화면 F2 제품 저장 끝·증상 못 읽음' (모두 증상을 다시 고르므로 저장된 증상 위에 [저장]해도 됨)
     if (!csms && prodOn && out.saved == -1)
         return Stop("제품 저장 여부 못 읽음 (제품명(소) 줄 " (ok ? RowWhy(rs.prodN) : "화면 읽기 실패") ")", "제품·증상은 직접 (저장됐는지 화면 확인)")
-    if (!csms && sympOn && out.saved == 1 && out.sympSaved == -1)   ; (제품 저장 끝 = 읽기 성공 - rs.sympN 있음)
-        return Stop("증상 저장 여부 못 읽음 (접수증상(소) 줄 " RowWhy(rs.sympN) ")", "증상은 직접 (저장됐는지 화면 확인)")
     if (!out.doY && !out.doNo && !out.doProd && !out.doSymp)
         out.way := "none"
     return out
@@ -16279,12 +16321,13 @@ F2NoState(digits, no) {
 }
 
 ; [제품명(소)·접수증상(소) 줄 함께 읽기] 0.20.1 정리 - F2ResumePlan·F2PreSaveCheck·F2SaveRowsDone이 같이 씀 (화면 없이 시험 t6)
-;  - rs: 읽기 성공한 FlowScan.ScanF2Resume 결과 (rs.ok - 호출부가 확인) / 반환 { prod, prodMemo, symp, sympMemo } = F2RowSaved 결과·안내 글 여부 (제품·증상)
+;  - rs: 읽기 성공한 FlowScan.ScanF2Resume 결과 (rs.ok - 호출부가 확인) / 반환 { prod, prodMemo, symp, sympMemo, sympVal } = F2RowSaved 결과·안내 글 여부 (제품·증상)
+;    · sympVal: 0.22.0 (사용자 2026-11-23 '증상 팝업 먼저') - 접수증상(소) 줄에서 칸 이름·안내 글을 뗀 값 (F2SympSame 비교·팝업 안내 줄에만 - 로그에 남기지 않음)
 F2RowsRead(rs) {
-    pm := false, sm := false
+    pm := false, sm := false, sv := ""
     p := F2RowSaved(rs.prodRow, rs.prodN, "제품명(소)", &pm)
-    s := F2RowSaved(rs.sympRow, rs.sympN, "접수증상(소)", &sm)
-    return { prod: p, prodMemo: pm, symp: s, sympMemo: sm }
+    s := F2RowSaved(rs.sympRow, rs.sympN, "접수증상(소)", &sm, &sv)
+    return { prod: p, prodMemo: pm, symp: s, sympMemo: sm, sympVal: sv }
 }
 
 ; [줄로 본 저장 여부] 0.20.0 (업무 PC 실측 2026-11-18 사용자 확인 - 편집 칸이 열렸는지와 상관없이) - 화면 없이 시험 (t6)
@@ -16294,26 +16337,36 @@ F2RowsRead(rs) {
 ;    · 저장 전 읽기 모드 'label'만 / 저장 전 편집 'label + 안내 글' / 저장 뒤 편집 'label + 값 + 안내 글' / 저장 뒤 읽기 'label + 값' (사용자 사진 2026-11-18 - 대·중·소 모두 안내 글)
 ;    · 값과 안내 글 사이에 빈칸·줄바꿈이 끼는지는 실측 없음 (짐작 - Trim으로 흡수)
 ;  - memo: 끝에 안내 글이 붙어 있었는지 (편집 칸이 열린 화면)
-F2RowSaved(row, n, label, &memo := false) {
+;  - val: 0.22.0 - 칸 이름·안내 글을 뗀 남은 글 (못 읽음이면 "" - 값은 비교·화면 표시만, 로그에 남기지 않음)
+F2RowSaved(row, n, label, &memo := false, &val := "") {
     static note := "저장 시 이 필드가 계산됨"   ; 업무 PC 실측 2026-11-18 사용자 확인 (14자)
-    memo := false
+    memo := false, val := ""
     if (n != 1 || SubStr(row, 1, StrLen(label)) != label)
         return -1
     rest := Trim(SubStr(row, StrLen(label) + 1), " `t`r`n")
     if (StrLen(rest) >= StrLen(note) && SubStr(rest, -StrLen(note)) == note)
         rest := Trim(SubStr(rest, 1, StrLen(rest) - StrLen(note)), " `t`r`n"), memo := true
+    val := rest
     return (rest != "") ? 1 : 0
 }
 
+; [고른 증상 = 저장된 증상?] 0.22.0 (사용자 2026-11-23 '내가 고른 증상이 입력되어 있는 증상과 동일하면 아무것도 변경하지 않고 AI 추천만') - 순수 함수 (t6)
+;  - saved: 저장된 접수증상(소) 값 (F2RowSaved val - 칸 이름·안내 글 뗀 값) / keyword: 고른 증상의 검색어 ([증상목록] keyword)
+;  - 같음 = 검색어(앞뒤 빈칸 뺌)가 비어 있지 않고 저장된 값 안에 들어 있음 (InStr - 대소문자 가리지 않음) / 값이나 검색어가 비면 다름
+;  - 짐작: 실제 접수증상(소) 글과 검색어의 관계(검색어가 값 안에 그대로 들어 있는지)는 업무 PC 실측 없음 (사용자가 고른 판정 방식)
+F2SympSame(saved, keyword) {
+    kw := Trim(keyword, " `t`r`n"), sv := Trim(saved, " `t`r`n")
+    return (kw != "" && sv != "" && InStr(sv, kw)) ? true : false
+}
+
 ; [2부 [저장] 직전 증상 줄 확인] 0.20.0 (사용자 2026-11-18 - 두 번 저장 막기) - 화면 없이 시험 (t6)
-;  - rs: [저장] 누르기 직전 FlowScan.ScanF2Resume 결과 / 반환 { stop(접수증상(소)가 이미 저장된 값을 보임 -> 누르지 않음), memo(제품명(소)·접수증상(소) 줄 중 안내 글이 붙은 것 있음 = 편집 칸 열림) }
-;  - 못 읽음(줄 없음·읽기 실패)은 멈추지 않음 (지금처럼 [저장] - 1부가 이미 판정함)
+;  - rs: [저장] 누르기 직전 FlowScan.ScanF2Resume 결과 / 반환 { memo(제품명(소)·접수증상(소) 줄 중 안내 글이 붙은 것 있음 = 편집 칸 열림) }
+;  - 0.22.0 (사용자 2026-11-23 '증상 늘 다시 고름'): stop(접수증상(소)가 이미 저장된 값을 보이면 누르지 않음)을 뺌
 F2PreSaveCheck(rs) {
-    out := { stop: false, memo: false }
+    out := { memo: false }
     if !(IsObject(rs) && rs.ok)
         return out
     r := F2RowsRead(rs)
-    out.stop := (r.symp == 1)
     out.memo := (r.prodMemo || r.sympMemo)
     return out
 }
@@ -16369,6 +16422,257 @@ F2ResumeDrawerRead(chromeHwnd, prodInfo) {
 }
 
 
+; ==========================================================
+; [F2 제품 단계 (4~7단계)] 0.22.0 정리 (사용자 2026-11-23 '증상 다르면 도구 서랍을 열고 제품 고르고 증상 고르고 AI 추천') - 1부에서 떼어 냄 (동작 그대로)
+;  - 부르는 곳: F2 1부(지금 길) + F2 2부의 '고른 증상이 저장된 증상과 다름' 길 (증상 팝업 먼저 - 제품·증상 다시)
+;  - 읽는 곳: 검색 도구 서랍(drawer - 부른 쪽이 읽은 서랍 상태: 열림·'검색 도구' 단추) / 넣는 곳: 제품검색 탭·Search 칸(검색어 prodInfo.mid)·제품(중)(소) 행
+;  - numDone: 부른 쪽이 바로 앞 스캔으로 추천 창 가림을 이미 봤는지 (1부 3단계까지 함 - 서랍 열기 전 확인을 건너뜀)
+;  - 반환: { prodInfo, midName, subName, midSt, subSt } (고른 행 이름·선택 확인 결과 - 증상 팝업 안내 줄용) / 멈추면 "" (F2Stop·클릭 실패가 이미 정리)
+;  - 대기·멈춤·로그는 1부에 있던 그대로 (각 단계 주석)
+; ==========================================================
+F2ProductStage(chromeHwnd, drawer, numDone, prodInfo) {
+    global LastProdSearch, IsMacroRunning
+    F2Step("검색 도구 열기")
+    drawerJustOpened := false   ; 최적화 F2-1 (2026-10-24): 이번에 서랍을 열었는지 (5단계가 아래 대기의 마지막 스캔을 그대로 쓸지)
+    if (!drawer.isSearchOpen) {
+        if (!drawer.utilityBtn) {
+            F2Stop("하단 '검색 도구' 단추 못 찾음 (서랍 열기)", "검색 도구 서랍을 직접 연 뒤 F2", [50000])
+            return
+        }
+        ; (7.0.3 정리: 보통 길은 바로 앞 3단계 '계약번호 입력'이 같은 스캔 결과로 이미 봄 -> 2·3단계를 건너뛴 제품군만일 때만 여기서 처음 봄)
+        ;  (0.15.0: 구간이 꺼져 3단계를 하지 않은 때도 - numDone 거짓)
+        if (!numDone && RecModalBlocks("검색 도구 열기"))
+            return
+        if !SafeClick(drawer.utilityBtn, 60)   ; 애니메이션 안착은 아래 위치 안정 확인으로
+            return
+        tabSeen := false
+        ; 최적화 F2-1 (2026-10-24): 대기 스캔이 '제품검색' 탭 선택 상태도 함께 읽음 (스캔마다 탭 1개 상태 읽기 왕복이 더해짐 - 5단계 서랍 다시 읽기 1번을 뺌)
+        if !WaitStableRect(() => (drawer := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")).prodTab, WaitMs(3000), &tabSeen) {
+            if RecModalBlocks("검색 도구 열기")   ; 서랍 대기 중 추천 창이 뜬 경우
+                return
+            F2Stop(tabSeen ? "검색 도구 서랍이 멈추지 않음 ('제품검색' 탭 위치)" : "'제품검색' 탭 못 찾음 (서랍 연 뒤)", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019, 50032])
+            return
+        }
+        drawerJustOpened := true
+    }
+
+    ; ---------------------------------------------------------
+    ; [5단계] '제품검색' 탭 -> 전환 확인 (UIA 요소 필수 - 미발견 시 추정 좌표로 클릭/입력하지 않고 멈춤)
+    ;  - 탭이 실제로 '제품검색'으로 전환된 뒤의 패널(Search 칸·저장 단추) 사용 (전환 전 증상검색 패널을 착각해 이전 고객 목록을 고르는 사고 방지)
+    ;  - c114 두기: '선택 안 됨'이 확실하면 1번 더 누름 / w140 두기: 선택 상태 -1이면 0.35초 뒤 인정 (WaitDrawerTabSwitch)
+    ; ---------------------------------------------------------
+    F2Step("제품검색 탭 선택")
+    if (!drawer.prodTab) {
+        F2Stop("'제품검색' 탭 못 찾음", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019])
+        return
+    }
+    ; [점검 X1 2026-10-24] 이미 선택(1)된 탭은 누르지 않고 바로 전환 확인으로
+    ;  - 엔진 ClickAction은 Invoke·이름 있는 기본 동작이 없는 '이미 선택된 항목'을 누르지 않고 실패로 돌려줌(결정 c19 ③)
+    ;    -> 멈춘 뒤 F2를 다시 눌러 서랍이 '제품검색' 탭을 연 채 다시 열리면 SafeClick이 새로고침으로 멈출 수 있었음 (탭의 지원 동작은 업무 PC 실측 전)
+    ;  - 선택 상태만 더 읽는 서랍 읽기 1번 (같은 읽기로 추천 창 가림도 새로 봄) / 선택 안 됨(0)·판정 불가(-1)·탭 못 찾음이면 지금처럼 누름
+    ;  - 최적화 F2-1 (2026-10-24): 4단계에서 서랍을 방금 열었으면 그 대기의 마지막 스캔(탭 선택 상태·추천 창 함께 읽음, 사이 클릭 없음)을 그대로 씀
+    ;    (서랍이 이미 열려 있던 경우는 앞 서랍 읽기가 연필·Y·계약번호 전 시작 스캔이고 선택 상태도 -1이라 지금처럼 다시 읽음 - 그대로 쓰면 선택된 탭을 다시 누름)
+    tabPre := drawerJustOpened ? drawer : FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
+    if RecModalBlocks("제품검색 탭 선택")
+        return
+    clickTick := A_TickCount
+    if (tabPre.prodTab && tabPre.prodTab.selected == 1)
+        Log("F2   '제품검색' 탭이 이미 선택됨 -> 누르지 않고 전환 확인")
+    else if !SafeClick(tabPre.prodTab ? tabPre.prodTab : drawer.prodTab, 60)   ; v7: 반환값 확인 (원자료 notes 작은 정리)
+        return
+    if !(drawerNow := WaitDrawerTabSwitch(chromeHwnd, "prodTab", clickTick, WaitMs(3000))) {
+        if RecModalBlocks("제품검색 탭 선택")
+            return
+        F2Stop("'제품검색' 탭 전환 확인 안 됨", "'제품검색' 탭을 직접 누른 뒤 F2", [50019, 50004])
+        return
+    }
+    drawer := drawerNow
+
+    ; ---------------------------------------------------------
+    ; [6단계] 'Search' (제품명(중) 검색) 입력칸 -> 커서 확인(D1) -> 기존 내용 삭제 후 제품군 입력 & Enter
+    ;  - 입력칸은 UIA 요소 필수 (추정 좌표 클릭 후 ^a{Backspace}로 다른 칸(계약번호 등)을 지우는 사고 방지)
+    ;  - [제품 검색은 매번 + 새로 하는 것처럼] 6.3.0 (2026-10-23 사용자 요청: '이전 선택된 내용에 대해 참조하는 로직을 쓰지 마')
+    ;    (업무 PC 6.2.0 로그 2026-10-23 11:44: 재검색 생략 경로에서 이미 선택된 제품(소)를 눌렀지만 세일즈포스가 받지 않아 증상 결과 0개)
+    ; ---------------------------------------------------------
+    if (!drawer.searchInput) {
+        F2Stop("제품검색 'Search' 칸 못 찾음", "'제품검색' 화면이 다 보이게 한 뒤 F2", [50004])
+        return
+    }
+    drawerLeftX := drawer.searchInput.x
+    treeMinY    := drawer.searchInput.y + 25
+    F2Step("제품 검색")
+    ; (prodInfo: 부른 쪽이 GetProductInfo(CurrentProductGroup)로 넘김 - D4·'제품군 못 읽음'을 지나 매핑에 있는 이름만 옴 (0.6.0: 빈 값 기본 검색어는 뺌) / 0.22.0 2부는 1부가 넘긴 값)
+    ; [#128 두기] 검색 전 목록(모든 행 선택 상태 포함) - 스캔 실패를 '빈 목록'으로 보지 않음 (실패 기준이면 화면에 남은 이전 고객 목록도 '갱신됨'으로 채택될 수 있음)
+    if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY, true)) {
+        F2Stop("제품(중) 목록 읽기 실패 (검색 전)", "잠시 뒤 F2 다시", [50024])
+        return
+    }
+    midBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)   ; 검색 전 목록을 제대로 읽었는지 (열 섞임·스크롤이면 비운 목록 - 아래 midSame에서 '모름')
+    if RecModalBlocks("제품 검색")
+        return
+    midSigBefore := FlowScan.TreeSignature(midBefore)   ; 검색 결과가 실제로 갱신된 뒤에만 행 선택 (이전 고객 검색 결과 오선택 방지)
+    ; 새 목록 신호 = 그 목록의 선택이 풀림 (사용자 확인 2026-10-23: 검색하면 제품(중)만 새로 그려지며 선택이 풀리고, 제품(중)을 고르면 제품(소)가 새로 그려지며 선택이 풀림)
+    ;  -> midSelCnt: 검색 전 제품(중) 목록에서 선택된 행 수 (1 이상이면 아래 대기가 '선택이 모두 풀린 목록'만 새 결과로 인정 - WaitDrawerTreeItem selBefore)
+    midSelCnt := FlowScan.SelectedCount(midBefore)
+    if !SafeClick(drawer.searchInput, 50)
+        return
+    ; [D1] 커서가 'Search' 편집칸(50004)으로 확인될 때만 ^a{Backspace}·검색어 입력 (결정 d1 - 예전: '확실히 다른 편집칸'일 때만 멈춤)
+    ;  - 다른 요소(0)·판정 불가(-1) 모두 키를 보내지 않고 기록하고 멈춤 (클릭이 유실돼 직전 칸에 커서가 남으면 그 칸을 지우던 위험 차단)
+    ;  - 짐작 (design_f2 12장 R1·실측 M7): 업무 PC에서 클릭 뒤 포커스 이름이 정확히 'Search'(50004)인지 확인 전 -> 오류 파일에 커서 요소(focus)
+    fi := ""
+    if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {   ; (0.13.3: 멈출 때 추천 창을 다시 읽던 갈래(검토 지적 #12)를 뺌)
+        if (!IsMacroRunning)
+            return
+        F2Stop("제품 Search 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")", "검색어 넣기 전 멈춤 - F2 다시", [50004], true)
+        return
+    }
+    Send("^a{Backspace}")
+    Sleep(60)
+    SendText(prodInfo.mid)   ; 클립보드를 쓰지 않는 유니코드 직접 입력
+    Sleep(60)
+    Send("{Enter}")          ; 검색 실행
+    Sleep(100)               ; 검색 쿼리 반영 최소 대기 (갱신은 아래에서 목록이 바뀐 것을 확인하며 기다림)
+
+    ; ---------------------------------------------------------
+    ; [7단계] 2번 영역 '제품명(중)' 콘솔 트리(50024) - 새 목록 확인 뒤 고름
+    ;  - 서버 검색 결과 대기는 최대 5초 x 대기배율 (갱신되는 즉시 진행 / 목록이 그대로면: 검색 전 선택이 있었으면 선택이 풀린 채 0.5초 x 대기배율 그대로면 인정 (0.13.4),
+    ;    없었으면 검색어가 든 행이 절반 이상일 때 2.5초에 인정 - w139 두기, WaitDrawerTreeItem)
+    ;    · 0.18.0 (사용자 선택 2026-11-13 '같은 제품만 0.2초'): 바로 앞 F2가 같은 검색어로 고른 목록이 그대로 있으면(midQuick) 선택 풀림 뒤 0.5초 대신 0.2초 x 대기배율
+    ;      (같은 검색어 = 새 결과도 같은 내용 / 재시작 뒤 첫 F2는 기억이 비어 0.5초 - LastProdSearch는 메모리만) - 0.17.0 '다시 그려짐 보기'는 맞은 적이 없어 뺌
+    ;  - 직전 F2가 '다른 검색어'였으면 그때의 결과 목록은 이번 결과로 채택하지 않음 (midStale - 메모리만, 결정 c61)
+    ;  - v7 결정 c113: 갱신이 안 보이면 검색 1회 다시 하던 길을 뺌 -> 바로 멈춤 / c116: 못 고른 이유 진단 로그 뺌 (그 순간 목록은 오류 파일에)
+    ; ---------------------------------------------------------
+    F2Step("제품(중) 선택")
+    midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
+    midQuick := (LastProdSearch.term == prodInfo.mid && LastProdSearch.sig != "" && LastProdSearch.sig == midSigBefore)   ; 0.18.0: 같은 검색어로 고른 바로 그 목록이 그대로
+    midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, midQuick)
+    if RecModalBlocks("제품(중) 선택")   ; 목록 대기 스캔에서 추천 창이 보임 (목록을 못 찾은 경우도 추천 창 안내 우선)
+        return
+    if (!midItem) {
+        ; [#116 남김 - 예전 승인] 목록이 검색 전과 같으면 '새 결과인지 모름' 안내 / 그 밖은 'N번째 못 찾음' 한 줄 (위치값 안내는 결정 c64로 뺌)
+        ;  - 목록을 한 번 더 읽음 (읽기만 - 멈추는 경로에서만 약 0.1초)
+        ;  - 선택이 없었으면: 직접 고른 뒤 F2를 다시 누르면 선택이 풀리는 것을 신호로 진행됨 / 선택이 남아 있었으면 직접 선택만 안내
+        midEnd  := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, 0)
+        midSame := (FlowScan.lastScanOk && !FlowScan.treeMixed && !FlowScan.treeScrolled && midBeforeOk
+                    && FlowScan.TreeSignature(midEnd) == midSigBefore)
+        if (midSame && midEnd.Length >= prodInfo.midIndex)
+            F2Stop("제품(중) 목록이 검색 전과 같음 (새 결과인지 모름)", (midSelCnt ? "제품(중)·(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
+        else
+            F2Stop("제품(중) " prodInfo.midIndex "번째 항목 못 찾음" TreeCause(), "제품(중)·(소) 직접 선택 (검색어 '" prodInfo.mid "')", [50024])
+        return
+    }
+    LastProdSearch := { term: prodInfo.mid, sig: midItem.listSig }   ; 결정 c61: 메모리에만 (직전 다른 검색어 목록 거부용 - 재시작 뒤에는 비어 있음)
+
+    ; [제품(중) 누르기] 6.3.0 - 선택 상태와 상관없이 늘 누름 (사용자 요청 2026-10-23: 새로 하는 것처럼)
+    ;  - 누르기 전 제품(소) 목록(모든 행의 선택 상태 포함)을 기록 -> 누른 뒤 제품(소) 목록이 새로 그려진 것(목록이 바뀜 / 선택이 모두 풀림)을 보고 고름
+    ;  (실측: 검색 도구 목록(slds-tree)은 선택 항목을 UIA 선택 상태 / aria-selected=true 로 정확히 노출)
+    if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+        F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+        return
+    }
+    subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)   ; 0.2.1: 누르기 전 제품(소) 목록을 제대로 읽었는지 (F2SubSameOk)
+    ; [0.0.2 검증 f-1] 제품(소) 기준을 읽는 사이 목록이 다시 그려져 찾아 둔 제품(중) 행이 사라졌으면 (업무 PC 2026-11-02 15:15 보고가 바로 이 사이)
+    ;  -> 제품(중) 행을 먼저 다시 읽은 같은 행으로 바꾸고(TreeRowForClick), 제품(소) 기준(subBefore·subPrevSig·subSelCnt)도 한 번 더 읽어 그 값을 씀
+    ;  - 이유: 다시 그려지기 전·도중에 읽은 기준을 그대로 넘기면, 제품(소) 목록이 '같은 목록에 선택만 풀림'이나 '잠깐 빈 목록 뒤 옛 목록'으로 읽힐 때
+    ;    새 목록으로 잘못 인정해 엉뚱한 제품(소)를 고를 수 있음 (0.0.1은 이때 '다시 그려짐'으로 멈췄음 - 0.0.2 다시 누르기가 연 길)
+    ;  - 짐작: 제품(중)이 다시 그려질 때 제품(소) 목록이 어떤 모양으로 다시 그려지는지는 실측 전 (이 줄이 나오면 그 앞뒤 UIA 줄로 확인)
+    ;  - 멈춤을 늘리지 않음 (0.0.1은 이 경우 모두 멈췄음): 제품(중) 행을 못 바꿔도(다시 읽기 실패·이름 다름) 기준만 다시 읽고 진행 -> 아래 ClickTreeItemVerified가 지금처럼 처리
+    ;  - ClickTreeItemVerified 안의 다시 읽기는 그대로 둠 (이 확인 뒤 누르기까지의 아주 짧은 틈 대비 - 여기서 바꿨으면 안에서는 살아 있어 그대로 누름)
+    if TreeElGone(midItem) {
+        if !(midItem := TreeRowForClick(chromeHwnd, 2, prodInfo.midIndex, midItem, midItem, drawerLeftX, treeMinY)) {
+            RecModalBlocks("제품(중) 선택")   ; 다시 읽는 동안 추천 창이 서랍을 덮음 -> 누르지 않고 멈춤 (ClickTreeItemVerified -4와 같은 처리)
+            return
+        }
+        if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+            F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+            return
+        }
+        subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
+        Log("UIA  제품(중) 행이 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " FlowScan.SelectedCount(subBefore) "개)")
+    }
+    subPrevSig := FlowScan.TreeSignature(subBefore)
+    subSelCnt  := FlowScan.SelectedCount(subBefore)   ; 1 이상이면 아래 대기가 '선택이 모두 풀림'을 새 목록 신호로 씀
+    subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0   ; 0.2.1: 아래 제품(소) 대기의 '사라짐' 신호 대상
+    if RecModalBlocks("제품(중) 선택")
+        return
+    ; [0.2.1 점검 drawer-1] 제품(중) 누르기 직전에 제품(소) 그 행 요소가 이미 사라졌으면(누르기 전 다시 그리기 - 0.0.2 15:15 보고와 같은 꼴) 제품(소) 기준을 다시 읽음
+    ;  -> 아래 '사라짐 바로 인정'(WaitDrawerTreeItem sameOk)이 이번 제품(중) 누름이 부른 다시 그리기일 때만 켜지게 (예전: 누르기 전 다시 그리기로 이미 켜져 옛 목록을 바로 인정)
+    ;  - 누르기 전이라 보통 길(목록 바뀜·선택 풀림 신호)의 기준으로도 맞음 / 행 하나 UIA 호출 1번 (사라졌을 때만 다시 읽기 약 0.1초)
+    if TreeElGone(subRowBefore) {
+        if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
+            F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
+            return
+        }
+        subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
+        subPrevSig := FlowScan.TreeSignature(subBefore)
+        subSelCnt  := FlowScan.SelectedCount(subBefore)
+        subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0
+        Log("UIA  제품(소) 행이 제품(중) 누르기 전에 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " subSelCnt "개)")
+        if RecModalBlocks("제품(중) 선택")
+            return
+    }
+    ; [중분류 선택 확인] 클릭 뒤 그 행이 '선택됨'으로 바뀌었는지 확인 -> 안 바뀌면 1회 다시 누름 (c114 두기)
+    midRedo := false                                  ; 0.2.1 점검 drawer-1: 누를 행을 새 행으로 바꿨거나 다시 누름 (ClickTreeItemVerified redo)
+    midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY, &midRedo)
+    if (midSt == -3)
+        return
+    if (midSt == -4) {
+        RecModalBlocks("제품(중) 선택")
+        return
+    }
+    if (midSt == 0) {
+        F2Stop("제품(중) 선택 확인 안 됨 (다시 눌러도)", "제품(중)·(소) 직접 선택 뒤 F2 다시", [50024])
+        return
+    }
+    ; (midSt -1·-2는 w137대로 대기 없이 진행 - 증상 팝업 맨 위 '(선택 확인 못 함)' 표시가 마지막 확인 기회)
+
+    ; ---------------------------------------------------------
+    ; [7단계] 3번 영역 '제품명(소)' - 제품(중)을 누른 뒤 목록이 바뀌거나, 그대로여도 선택이 모두 풀리면(새로 그려짐) 그 목록에서 고름
+    ;  - 둘 다 아니면 4초(x 대기배율) 뒤 멈춤 (이전 제품의 목록일 수 있어 고르지 않음)
+    ;  - 0.18.0 (사용자 선택 '같은 제품만 0.2초'): 검색 전 선택돼 있던 제품(중)을 그대로 다시 누른 때만(F2MidReclick - 같은 제품(중)이면 제품(소) 목록 내용도 같음)
+    ;    선택 풀림 뒤 0.5초 대신 0.2초 x 대기배율 (WaitDrawerTreeItem quick)
+    ;    · 0.17.1 점검(실제 영향 1)에서 정한 조건 그대로: 다른 제품(중)을 누르면 제품(소) 목록이 바뀌어야 해 빨라질 것이 없고, 제품(소)는 검색어 확인이 없어 옛 목록을 일찍 받을 틈만 생김 -> 0.5초
+    ; ---------------------------------------------------------
+    F2Step("제품(소) 선택")
+    ;  - 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): 제품(중)이 검색 전에 이미 같은 행으로 선택돼 있었으면(F2SubSameOk) 제품(소) 목록이 그대로여도 인정
+    ;    · 0.2.1 점검 f2flow-2: 인정 시점 = 누르기 전 제품(소) 그 행 요소가 사라짐(다시 그려진 근거 - TreeElGone)이면 그 뒤 읽은 목록으로 바로,
+    ;      아니면 한도의 절반(대기배율을 곱한 4초의 절반 - 배율 1이면 2초, 점검 drawer-2)이 지난 뒤 (늦게 다시 그려진 목록이 고른 선택을 지우지 않게 - WaitDrawerTreeItem sameOk)
+    ;    · 0.2.1 점검 drawer-1: 제품(중)을 새 행으로 바꿔 눌렀거나 다시 눌렀으면(midRedo) 그 누름 앞뒤의 다시 그리기와 가릴 수 없어 '사라짐'을 믿지 않음 -> 한도의 절반 뒤에만
+    ;      (누른 뒤라 제품(소) 기준을 다시 읽으면 보통 길의 '목록 바뀜·선택 풀림' 신호를 잃음 - 기준은 그대로 두고 바로 인정만 끔)
+    subSameOk := F2SubSameOk(midBefore, midItem.name, prodInfo.midIndex, prodInfo.mid, midSt, subSelCnt, subBefore.Length, prodInfo.subIndex, subBeforeOk)
+    subGone := 0
+    if (subSameOk && midRedo) {
+        subGone := () => false
+        Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
+    } else if (subSameOk)
+        subGone := () => TreeElGone(subRowBefore)
+    subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex))
+    if RecModalBlocks("제품(소) 선택")
+        return
+    if (!subItem) {
+        ; [#116 남김 - 예전 승인] 제품(중)은 선택됐는데 제품(소) 목록이 누르기 전과 같음 = 이전 제품의 목록일 수 있어 자동으로 고르지 않음
+        subEnd := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, 0)
+        sameAsBefore := (FlowScan.lastScanOk && subPrevSig != "" && FlowScan.TreeSignature(subEnd) == subPrevSig)
+        if (sameAsBefore && midSt == 1)
+            F2Stop("제품(소) 목록이 누르기 전과 같음", (subSelCnt ? "제품(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
+        else
+            F2Stop("제품(소) " prodInfo.subIndex "번째 항목 못 찾음" TreeCause(), "제품(소) 직접 선택", [50024])
+        return
+    }
+    subSt := ClickTreeItemVerified(chromeHwnd, 3, prodInfo.subIndex, subItem, drawerLeftX, treeMinY)
+    if (subSt == -3)
+        return
+    if (subSt == -4) {
+        RecModalBlocks("제품(소) 선택")
+        return
+    }
+    if (subSt == 0) {
+        F2Stop("제품(소) 선택 확인 안 됨 (다시 눌러도)", "제품(소) 직접 선택 뒤 F2 다시", [50024])
+        return
+    }
+    return { prodInfo: prodInfo, midName: midItem.name, subName: subItem.name, midSt: midSt, subSt: subSt }
+}
+
 ; (0.2.1 사용자 2026-11-06: 구독계약번호 칸에는 첫 번호 하나만 넣어 0.2.0의 여러 번호 입력 확인 F2ContractTypedOk를 뺌 - 입력 확인은 예전처럼 숫자 비교, F2 1부 '계약번호 입력' 자리)
 
 ; ==========================================================
@@ -16387,12 +16691,12 @@ F2ResumeDrawerRead(chromeHwnd, prodInfo) {
 ;    · 판정: F2ResumePlan - 구독여부 'Y'·계약번호가 이미 맞으면 건너뜀, 칸에 다른 번호면 멈춤, '제품명(소)'·'접수증상(소)' 줄로 저장 끝인 단계 건너뜀
 ;      / 이 레코드를 편집 중이고 제품 저장 전이며 서랍이 고른 그대로(F2ResumeDrawerOk)면 증상 팝업부터 / 할 일이 없으면 '할 일 없음'으로 끝 (멈춤 아님 - 기억값이 둘 다 없으면 작업 시작 전 끝)
 ;    · 계약번호만 기억이면 구독여부·계약번호까지, 제품군만 기억이면 제품부터 (제품군만 길처럼) / 0.15.0 구간 설정은 그대로 따름
-;    · [저장]은 이 판정으로 두 번 누르지 않음 (저장 끝이면 2부로 가지 않음 - 저장 끝인지 못 읽으면 멈춤)
+;    · 0.22.0: 증상은 저장 끝이어도 늘 다시 고르고 2부 [저장]을 누름 (예전: 저장 끝이면 2부로 가지 않음 - 두 번 저장 막기)
 ;    · CSMS 화면(F2CsmsFrontHwnd)·다른 창(엑셀 등 - 칸 복사 길)의 F2와 Shift+F2는 읽는 곳이 지금 그대로
 ;  - [이미 된 것 건너뜀] 0.20.0 (사용자 2026-11-18 선택): CSMS 화면 F2·Shift+F2·다른 창 F2도 1-2단계에서 같은 판정 (F2ResumePlan csms)
 ;    · 구독여부가 이미 'Y'면 콤보를 누르지 않음 · 칸이 넣을 번호(첫 번호)와 같으면 다시 넣지 않음 · 다른 번호면 지금처럼 덮어씀 (CSMS에서 고른 계약 우선)
-;    · 편집 칸이 닫혀 있으면 연필은 넣을 것이 있을 때만 / 제품 끝·증상 끝이면 둘 다 건너뜀, 제품 끝·증상 전이면 서랍이 고른 그대로일 때 증상 팝업부터(아니면 제품 검색부터), 제품 전·증상 끝이면 멈춤
-;    · 칸을 못 읽으면 지금처럼 제품부터 (2부 [저장] 직전에 증상 줄을 다시 봐 이미 저장이면 멈춤 - F2PreSaveCheck) / 칸의 다른 번호를 덮어쓰면 제품·증상은 다시 함 (앞 계약 것)
+;    · 편집 칸이 닫혀 있으면 연필은 넣을 것이 있을 때만 / (0.22.0: 제품 끝이면 증상 저장 여부와 상관없이) 제품 끝이면 서랍이 고른 그대로일 때 증상 팝업부터(아니면 제품 검색부터), 제품 전이면 제품부터 (0.22.0: 증상 끝이어도 멈추지 않음)
+;    · 칸을 못 읽으면 지금처럼 제품부터 (0.22.0: 2부 [저장] 직전 증상 줄 멈춤은 없어짐) / 칸의 다른 번호를 덮어쓰면 제품·증상은 다시 함 (앞 계약 것)
 ;  - [제품군만] 7.0.3 (사용자 2026-10-26): 선택 칸 값이 계약번호(8자리)가 아니고 [제품매핑]에 있는 제품군이면 계약번호 없이 진행
 ;    -> 오른쪽 칸 복사·확인창·구독여부 'Y'·계약번호 입력을 건너뛰고 '검색 도구 열기'부터 (상담 창 열기·상담 화면 확인은 그대로)
 ;  - 대기: 화면 준비는 조건 대기 (한도 x 대기배율 - WaitMs) / 멈추면 F2Stop 한 길 (기록·오류 파일·클립보드 복원·안내)
@@ -16837,10 +17141,10 @@ ProcessStep3_Salesforce(mode := "") {
         ; ---------------------------------------------------------
         ; [1-2단계] 0.20.0 (사용자 2026-11-18) - 상담 레코드를 읽어 이미 된 단계는 건너뜀 (모든 길)
         ;  - 세일즈포스 화면 F2(sfFront): 기억값으로 안 된 곳부터 / CSMS 화면 F2·Shift+F2·다른 창 F2: 이번에 읽은 계약번호·제품군으로 된 것 건너뜀 (사용자 2026-11-18 선택)
-        ;  - 레코드 칸(FlowScan.ScanF2Resume) -> F2ResumePlan: 구독여부·계약번호·제품·증상 저장 여부 (멈춤 = 다른 번호(세일즈포스 화면 F2만)·저장 여부 애매 / 할 일 없음 = 끝)
+        ;  - 레코드 칸(FlowScan.ScanF2Resume) -> F2ResumePlan: 구독여부·계약번호·제품·증상 저장 여부 (멈춤 = 다른 번호(세일즈포스 화면 F2만)·제품 저장 여부 못 읽음 / 할 일 없음 = 끝 - 0.22.0: 증상 구간을 끈 때만)
         ;  - 세일즈포스 화면 F2이고 이 레코드를 편집 중이며 제품명(소) 줄이 안내 글만(저장 전)이고 서랍이 열려 있으면 고른 그대로인지(F2ResumeDrawerRead)
         ;    -> 맞으면 제품 단계(4~7단계)를 건너뛰고 증상 팝업부터 (sympSel - 점검 2026-11-18: 서랍 선택·Search 값은 앞 레코드·앞 고객 것이 남으므로 편집 중 근거가 있을 때만)
-        ;  - 제품 저장 끝·증상 저장 전이면 제품 단계를 건너뛰고 증상 팝업부터 (prodFirst - 두 길 모두)
+        ;  - 제품 저장 끝이면 제품 단계를 건너뛰고 증상 팝업부터 (prodFirst - 두 길 모두, 0.22.0: 증상 저장 끝이어도)
         ;  - 로그 한 줄: 고정 낱말만 (계약번호·제품군·칸 글 없음)
         ;  - 할 일 없음·멈춤으로 끝나면 추천 창 기다리기는 건드리지 않음 (세일즈포스 화면 F2 - 진행으로 정해진 뒤에 끔, 점검 2026-11-18)
         ; ---------------------------------------------------------
@@ -16853,7 +17157,8 @@ ProcessStep3_Salesforce(mode := "") {
         sympSel := 0, drawerWord := "", prodInfo := 0   ; (prodInfo: 증상 팝업부터일 때 아래에서 채움 - 보통 길은 6단계)
         ;  - 제품 저장 끝·증상 저장 전(prodFirst)도 서랍이 기억 제품 그대로일 때만 증상 팝업부터 (2차 점검 2026-11-18 - 2부 서랍 [저장]이 서랍에 남은
         ;    앞 고객·다른 제품군의 (중)(소) 선택을 레코드에 덮어쓸 수 있음) / 아니면 제품 검색부터 (기억 제품을 다시 고른 뒤 증상 - 멈추지 않음)
-        prodFirst := (resume.way == "go" && !resume.doProd && resume.doSymp)   ; 제품 저장 끝·증상 저장 전
+        ;  - 0.22.0 (사용자 2026-11-23): 제품·증상 모두 저장 끝(resume.sympFirst)이면 서랍을 읽지 않음 - 아래 4단계 앞에서 증상 팝업 먼저 (서랍을 열지 않음)
+        prodFirst := (resume.way == "go" && !resume.doProd && resume.doSymp && !resume.sympFirst)   ; 제품 저장 끝·증상 저장 전(또는 못 읽음)
         if (prodFirst || (sfFront && resume.way == "go" && resume.doProd && resume.editing && resume.prodMemo)) {
             if (drawer.isSearchOpen) {
                 prodInfo := GetProductInfo(CurrentProductGroup)
@@ -16865,7 +17170,7 @@ ProcessStep3_Salesforce(mode := "") {
                 resume.doProd := true, prodFirst := false   ; 제품 검색부터 (기억 제품을 다시 고름)
         }
         startWord := (resume.way == "stop") ? "멈춤" : (resume.way == "none") ? "할 일 없음"
-            : resume.doY ? "구독여부부터" : resume.doNo ? "계약번호부터" : sympSel ? "증상 팝업부터" : resume.doProd ? "제품 검색부터" : "할 일 없음"
+            : resume.doY ? "구독여부부터" : resume.doNo ? "계약번호부터" : resume.sympFirst ? "증상 팝업 먼저" : sympSel ? "증상 팝업부터" : resume.doProd ? "제품 검색부터" : "할 일 없음"
         Log((sfFront ? "F2   세일즈포스 화면 F2 - 안 된 곳부터 (" : "F2   상담 화면 - 된 것 건너뜀 (") resume.desc drawerWord " -> " startWord ")")
         if (resume.way == "stop") {
             F2Stop(resume.why, resume.todo, [50007, 50004])
@@ -17142,7 +17447,7 @@ ProcessStep3_Salesforce(mode := "") {
         ;  - 서랍을 연 뒤 '제품검색' 탭이 나타나고 서랍이 올라오는 움직임이 멈출 때까지 조건 대기 (최대 3초 x 대기배율)
         ;  - 0.15.0 구간: 제품 검색·선택(또는 앞 읽기 구간)을 끄면 서랍을 열지 않고 1부에서 끝 (증상 팝업·2부 없음 - StageEnd)
         ; ---------------------------------------------------------
-        ; [0.20.0] 제품·증상 할 일 없음(제품군 기억 없음·둘 다 저장 끝·구간 꺼짐)이면 여기서 끝 / 제품 저장 끝이거나 서랍이 고른 그대로면 4~7단계를 건너뛰고 증상 팝업부터
+        ; [0.20.0] 제품·증상 할 일 없음(제품군 기억 없음·구간 꺼짐 - 0.22.0: 둘 다 저장 끝은 증상을 다시 하므로 여기 안 옴)이면 여기서 끝 / 제품 저장 끝이거나 서랍이 고른 그대로면 4~7단계를 건너뛰고 증상 팝업부터
         ;  - 증상 팝업부터일 때 팝업 맨 위 '(중)·(소)' 안내 줄: 서랍에서 읽은 선택 행 이름 (증상 팝업부터는 늘 서랍 고른 그대로일 때만)
         ;  - (점검 2026-11-18: 제품 구간 꺼짐 StageEnd보다 먼저 - '레코드 [저장]은 직접' 안내가 빠지지 않게)
         ; [넣기 직전 덮어쓰기 -> 제품·증상 다시] 0.20.1 점검 - 제품 구간이 켜져 있으면 제품 검색부터 (서랍 고른 그대로 지름길도 끔)
@@ -17157,251 +17462,28 @@ ProcessStep3_Salesforce(mode := "") {
             StageEnd("F2제품")
             return
         }
+        ; [증상 팝업 먼저] 0.22.0 (사용자 2026-11-23 '증상이 입력되어 있을 때 증상 팝업을 물어봐') - 제품·증상 모두 저장 끝(resume.sympFirst - 넣기 직전 덮어쓰기면 위에서 다시 판정해 꺼짐)
+        ;  - 서랍을 열지 않고(서랍 읽기·클릭 없음) 바로 증상 팝업 -> 고른 증상이 저장된 증상과 같으면 AI 추천만, 다르면 제품·증상 다시 (2부 - F2SympSame)
+        ;  - 팝업 맨 위 안내 줄: '(중)·(소)' 대신 '지금 저장된 증상: …' (sympVal - 화면 표시만, 로그 금지)
+        ;  - recSave: 이번 F2가 'Y'를 고름·계약번호를 넣음·연필로 편집 칸을 엶, 또는 처음부터 편집 칸이 열려 있음 -> 같은 증상(AI 추천만)일 때 끝 안내 '레코드 [저장]은 직접'
+        if (resume.sympFirst) {
+            Log("F2   제품·증상 저장 끝 -> 증상 팝업 먼저")
+            prodInfo := GetProductInfo(CurrentProductGroup)   ; (다르면 2부가 이 값으로 제품 검색 - F2ProductStage)
+            GoSymptom("", "", 1, 1, { val: resume.sympVal, recSave: (doY || noTyped || pencilClicked || resume.editing) })
+            return
+        }
         if (sympSel) {   ; (제품 저장 끝이어도 서랍이 고른 그대로일 때만 - 1-2단계)
             GoSymptom(sympSel.midName, sympSel.subName, 1, 1)   ; (행 선택은 누르지 않았으므로 '확인됨'으로 / 이름은 서랍에서 읽은 선택 행)
             return
         }
-        F2Step("검색 도구 열기")
-        drawerJustOpened := false   ; 최적화 F2-1 (2026-10-24): 이번에 서랍을 열었는지 (5단계가 아래 대기의 마지막 스캔을 그대로 쓸지)
-        if (!drawer.isSearchOpen) {
-            if (!drawer.utilityBtn) {
-                F2Stop("하단 '검색 도구' 단추 못 찾음 (서랍 열기)", "검색 도구 서랍을 직접 연 뒤 F2", [50000])
-                return
-            }
-            ; (7.0.3 정리: 보통 길은 바로 앞 3단계 '계약번호 입력'이 같은 스캔 결과로 이미 봄 -> 2·3단계를 건너뛴 제품군만일 때만 여기서 처음 봄)
-            ;  (0.15.0: 구간이 꺼져 3단계를 하지 않은 때도 - numDone 거짓)
-            if (!numDone && RecModalBlocks("검색 도구 열기"))
-                return
-            if !SafeClick(drawer.utilityBtn, 60)   ; 애니메이션 안착은 아래 위치 안정 확인으로
-                return
-            tabSeen := false
-            ; 최적화 F2-1 (2026-10-24): 대기 스캔이 '제품검색' 탭 선택 상태도 함께 읽음 (스캔마다 탭 1개 상태 읽기 왕복이 더해짐 - 5단계 서랍 다시 읽기 1번을 뺌)
-            if !WaitStableRect(() => (drawer := FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")).prodTab, WaitMs(3000), &tabSeen) {
-                if RecModalBlocks("검색 도구 열기")   ; 서랍 대기 중 추천 창이 뜬 경우
-                    return
-                F2Stop(tabSeen ? "검색 도구 서랍이 멈추지 않음 ('제품검색' 탭 위치)" : "'제품검색' 탭 못 찾음 (서랍 연 뒤)", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019, 50032])
-                return
-            }
-            drawerJustOpened := true
-        }
-
-        ; ---------------------------------------------------------
-        ; [5단계] '제품검색' 탭 -> 전환 확인 (UIA 요소 필수 - 미발견 시 추정 좌표로 클릭/입력하지 않고 멈춤)
-        ;  - 탭이 실제로 '제품검색'으로 전환된 뒤의 패널(Search 칸·저장 단추) 사용 (전환 전 증상검색 패널을 착각해 이전 고객 목록을 고르는 사고 방지)
-        ;  - c114 두기: '선택 안 됨'이 확실하면 1번 더 누름 / w140 두기: 선택 상태 -1이면 0.35초 뒤 인정 (WaitDrawerTabSwitch)
-        ; ---------------------------------------------------------
-        F2Step("제품검색 탭 선택")
-        if (!drawer.prodTab) {
-            F2Stop("'제품검색' 탭 못 찾음", "서랍이 다 열려 '제품검색' 탭이 보이게 한 뒤 F2", [50019])
+        ; [4~7단계] 0.22.0 정리: 제품 단계를 F2ProductStage로 뗌 (2부의 '증상 다름 -> 제품·증상 다시'도 같은 함수 - 동작 그대로)
+        if !IsObject(pr := F2ProductStage(chromeHwnd, drawer, numDone, GetProductInfo(CurrentProductGroup)))
             return
-        }
-        ; [점검 X1 2026-10-24] 이미 선택(1)된 탭은 누르지 않고 바로 전환 확인으로
-        ;  - 엔진 ClickAction은 Invoke·이름 있는 기본 동작이 없는 '이미 선택된 항목'을 누르지 않고 실패로 돌려줌(결정 c19 ③)
-        ;    -> 멈춘 뒤 F2를 다시 눌러 서랍이 '제품검색' 탭을 연 채 다시 열리면 SafeClick이 새로고침으로 멈출 수 있었음 (탭의 지원 동작은 업무 PC 실측 전)
-        ;  - 선택 상태만 더 읽는 서랍 읽기 1번 (같은 읽기로 추천 창 가림도 새로 봄) / 선택 안 됨(0)·판정 불가(-1)·탭 못 찾음이면 지금처럼 누름
-        ;  - 최적화 F2-1 (2026-10-24): 4단계에서 서랍을 방금 열었으면 그 대기의 마지막 스캔(탭 선택 상태·추천 창 함께 읽음, 사이 클릭 없음)을 그대로 씀
-        ;    (서랍이 이미 열려 있던 경우는 앞 서랍 읽기가 연필·Y·계약번호 전 시작 스캔이고 선택 상태도 -1이라 지금처럼 다시 읽음 - 그대로 쓰면 선택된 탭을 다시 누름)
-        tabPre := drawerJustOpened ? drawer : FlowScan.ScanSearchToolDrawer(chromeHwnd, "prodTab")
-        if RecModalBlocks("제품검색 탭 선택")
-            return
-        clickTick := A_TickCount
-        if (tabPre.prodTab && tabPre.prodTab.selected == 1)
-            Log("F2   '제품검색' 탭이 이미 선택됨 -> 누르지 않고 전환 확인")
-        else if !SafeClick(tabPre.prodTab ? tabPre.prodTab : drawer.prodTab, 60)   ; v7: 반환값 확인 (원자료 notes 작은 정리)
-            return
-        if !(drawerNow := WaitDrawerTabSwitch(chromeHwnd, "prodTab", clickTick, WaitMs(3000))) {
-            if RecModalBlocks("제품검색 탭 선택")
-                return
-            F2Stop("'제품검색' 탭 전환 확인 안 됨", "'제품검색' 탭을 직접 누른 뒤 F2", [50019, 50004])
-            return
-        }
-        drawer := drawerNow
-
-        ; ---------------------------------------------------------
-        ; [6단계] 'Search' (제품명(중) 검색) 입력칸 -> 커서 확인(D1) -> 기존 내용 삭제 후 제품군 입력 & Enter
-        ;  - 입력칸은 UIA 요소 필수 (추정 좌표 클릭 후 ^a{Backspace}로 다른 칸(계약번호 등)을 지우는 사고 방지)
-        ;  - [제품 검색은 매번 + 새로 하는 것처럼] 6.3.0 (2026-10-23 사용자 요청: '이전 선택된 내용에 대해 참조하는 로직을 쓰지 마')
-        ;    (업무 PC 6.2.0 로그 2026-10-23 11:44: 재검색 생략 경로에서 이미 선택된 제품(소)를 눌렀지만 세일즈포스가 받지 않아 증상 결과 0개)
-        ; ---------------------------------------------------------
-        if (!drawer.searchInput) {
-            F2Stop("제품검색 'Search' 칸 못 찾음", "'제품검색' 화면이 다 보이게 한 뒤 F2", [50004])
-            return
-        }
-        drawerLeftX := drawer.searchInput.x
-        treeMinY    := drawer.searchInput.y + 25
-        F2Step("제품 검색")
-        prodInfo := GetProductInfo(CurrentProductGroup)   ; D4·'제품군 못 읽음'을 지나 매핑에 있는 이름만 옴 (0.6.0: 빈 값 기본 검색어는 뺌)
-        ; [#128 두기] 검색 전 목록(모든 행 선택 상태 포함) - 스캔 실패를 '빈 목록'으로 보지 않음 (실패 기준이면 화면에 남은 이전 고객 목록도 '갱신됨'으로 채택될 수 있음)
-        if !IsObject(midBefore := ScanTreeBaseline(chromeHwnd, 2, drawerLeftX, treeMinY, true)) {
-            F2Stop("제품(중) 목록 읽기 실패 (검색 전)", "잠시 뒤 F2 다시", [50024])
-            return
-        }
-        midBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)   ; 검색 전 목록을 제대로 읽었는지 (열 섞임·스크롤이면 비운 목록 - 아래 midSame에서 '모름')
-        if RecModalBlocks("제품 검색")
-            return
-        midSigBefore := FlowScan.TreeSignature(midBefore)   ; 검색 결과가 실제로 갱신된 뒤에만 행 선택 (이전 고객 검색 결과 오선택 방지)
-        ; 새 목록 신호 = 그 목록의 선택이 풀림 (사용자 확인 2026-10-23: 검색하면 제품(중)만 새로 그려지며 선택이 풀리고, 제품(중)을 고르면 제품(소)가 새로 그려지며 선택이 풀림)
-        ;  -> midSelCnt: 검색 전 제품(중) 목록에서 선택된 행 수 (1 이상이면 아래 대기가 '선택이 모두 풀린 목록'만 새 결과로 인정 - WaitDrawerTreeItem selBefore)
-        midSelCnt := FlowScan.SelectedCount(midBefore)
-        if !SafeClick(drawer.searchInput, 50)
-            return
-        ; [D1] 커서가 'Search' 편집칸(50004)으로 확인될 때만 ^a{Backspace}·검색어 입력 (결정 d1 - 예전: '확실히 다른 편집칸'일 때만 멈춤)
-        ;  - 다른 요소(0)·판정 불가(-1) 모두 키를 보내지 않고 기록하고 멈춤 (클릭이 유실돼 직전 칸에 커서가 남으면 그 칸을 지우던 위험 차단)
-        ;  - 짐작 (design_f2 12장 R1·실측 M7): 업무 PC에서 클릭 뒤 포커스 이름이 정확히 'Search'(50004)인지 확인 전 -> 오류 파일에 커서 요소(focus)
-        fi := ""
-        if ((fr := WaitFocus("Search", 50004, &fi)) != 1) {   ; (0.13.3: 멈출 때 추천 창을 다시 읽던 갈래(검토 지적 #12)를 뺌)
-            if (!IsMacroRunning)
-                return
-            F2Stop("제품 Search 칸 커서 확인 안 됨 (" ((fr == 0) ? "다른 요소" : "판정 불가") ")", "검색어 넣기 전 멈춤 - F2 다시", [50004], true)
-            return
-        }
-        Send("^a{Backspace}")
-        Sleep(60)
-        SendText(prodInfo.mid)   ; 클립보드를 쓰지 않는 유니코드 직접 입력
-        Sleep(60)
-        Send("{Enter}")          ; 검색 실행
-        Sleep(100)               ; 검색 쿼리 반영 최소 대기 (갱신은 아래에서 목록이 바뀐 것을 확인하며 기다림)
-
-        ; ---------------------------------------------------------
-        ; [7단계] 2번 영역 '제품명(중)' 콘솔 트리(50024) - 새 목록 확인 뒤 고름
-        ;  - 서버 검색 결과 대기는 최대 5초 x 대기배율 (갱신되는 즉시 진행 / 목록이 그대로면: 검색 전 선택이 있었으면 선택이 풀린 채 0.5초 x 대기배율 그대로면 인정 (0.13.4),
-        ;    없었으면 검색어가 든 행이 절반 이상일 때 2.5초에 인정 - w139 두기, WaitDrawerTreeItem)
-        ;    · 0.18.0 (사용자 선택 2026-11-13 '같은 제품만 0.2초'): 바로 앞 F2가 같은 검색어로 고른 목록이 그대로 있으면(midQuick) 선택 풀림 뒤 0.5초 대신 0.2초 x 대기배율
-        ;      (같은 검색어 = 새 결과도 같은 내용 / 재시작 뒤 첫 F2는 기억이 비어 0.5초 - LastProdSearch는 메모리만) - 0.17.0 '다시 그려짐 보기'는 맞은 적이 없어 뺌
-        ;  - 직전 F2가 '다른 검색어'였으면 그때의 결과 목록은 이번 결과로 채택하지 않음 (midStale - 메모리만, 결정 c61)
-        ;  - v7 결정 c113: 갱신이 안 보이면 검색 1회 다시 하던 길을 뺌 -> 바로 멈춤 / c116: 못 고른 이유 진단 로그 뺌 (그 순간 목록은 오류 파일에)
-        ; ---------------------------------------------------------
-        F2Step("제품(중) 선택")
-        midStale := (LastProdSearch.term != prodInfo.mid) ? LastProdSearch.sig : ""
-        midQuick := (LastProdSearch.term == prodInfo.mid && LastProdSearch.sig != "" && LastProdSearch.sig == midSigBefore)   ; 0.18.0: 같은 검색어로 고른 바로 그 목록이 그대로
-        midItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 2, prodInfo.midIndex, drawerLeftX, treeMinY, WaitMs(5000), midSigBefore, prodInfo.mid, midStale, midSelCnt, 0, midQuick)
-        if RecModalBlocks("제품(중) 선택")   ; 목록 대기 스캔에서 추천 창이 보임 (목록을 못 찾은 경우도 추천 창 안내 우선)
-            return
-        if (!midItem) {
-            ; [#116 남김 - 예전 승인] 목록이 검색 전과 같으면 '새 결과인지 모름' 안내 / 그 밖은 'N번째 못 찾음' 한 줄 (위치값 안내는 결정 c64로 뺌)
-            ;  - 목록을 한 번 더 읽음 (읽기만 - 멈추는 경로에서만 약 0.1초)
-            ;  - 선택이 없었으면: 직접 고른 뒤 F2를 다시 누르면 선택이 풀리는 것을 신호로 진행됨 / 선택이 남아 있었으면 직접 선택만 안내
-            midEnd  := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 2, drawerLeftX, treeMinY, 0)
-            midSame := (FlowScan.lastScanOk && !FlowScan.treeMixed && !FlowScan.treeScrolled && midBeforeOk
-                        && FlowScan.TreeSignature(midEnd) == midSigBefore)
-            if (midSame && midEnd.Length >= prodInfo.midIndex)
-                F2Stop("제품(중) 목록이 검색 전과 같음 (새 결과인지 모름)", (midSelCnt ? "제품(중)·(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
-            else
-                F2Stop("제품(중) " prodInfo.midIndex "번째 항목 못 찾음" TreeCause(), "제품(중)·(소) 직접 선택 (검색어 '" prodInfo.mid "')", [50024])
-            return
-        }
-        LastProdSearch := { term: prodInfo.mid, sig: midItem.listSig }   ; 결정 c61: 메모리에만 (직전 다른 검색어 목록 거부용 - 재시작 뒤에는 비어 있음)
-
-        ; [제품(중) 누르기] 6.3.0 - 선택 상태와 상관없이 늘 누름 (사용자 요청 2026-10-23: 새로 하는 것처럼)
-        ;  - 누르기 전 제품(소) 목록(모든 행의 선택 상태 포함)을 기록 -> 누른 뒤 제품(소) 목록이 새로 그려진 것(목록이 바뀜 / 선택이 모두 풀림)을 보고 고름
-        ;  (실측: 검색 도구 목록(slds-tree)은 선택 항목을 UIA 선택 상태 / aria-selected=true 로 정확히 노출)
-        if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
-            F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
-            return
-        }
-        subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)   ; 0.2.1: 누르기 전 제품(소) 목록을 제대로 읽었는지 (F2SubSameOk)
-        ; [0.0.2 검증 f-1] 제품(소) 기준을 읽는 사이 목록이 다시 그려져 찾아 둔 제품(중) 행이 사라졌으면 (업무 PC 2026-11-02 15:15 보고가 바로 이 사이)
-        ;  -> 제품(중) 행을 먼저 다시 읽은 같은 행으로 바꾸고(TreeRowForClick), 제품(소) 기준(subBefore·subPrevSig·subSelCnt)도 한 번 더 읽어 그 값을 씀
-        ;  - 이유: 다시 그려지기 전·도중에 읽은 기준을 그대로 넘기면, 제품(소) 목록이 '같은 목록에 선택만 풀림'이나 '잠깐 빈 목록 뒤 옛 목록'으로 읽힐 때
-        ;    새 목록으로 잘못 인정해 엉뚱한 제품(소)를 고를 수 있음 (0.0.1은 이때 '다시 그려짐'으로 멈췄음 - 0.0.2 다시 누르기가 연 길)
-        ;  - 짐작: 제품(중)이 다시 그려질 때 제품(소) 목록이 어떤 모양으로 다시 그려지는지는 실측 전 (이 줄이 나오면 그 앞뒤 UIA 줄로 확인)
-        ;  - 멈춤을 늘리지 않음 (0.0.1은 이 경우 모두 멈췄음): 제품(중) 행을 못 바꿔도(다시 읽기 실패·이름 다름) 기준만 다시 읽고 진행 -> 아래 ClickTreeItemVerified가 지금처럼 처리
-        ;  - ClickTreeItemVerified 안의 다시 읽기는 그대로 둠 (이 확인 뒤 누르기까지의 아주 짧은 틈 대비 - 여기서 바꿨으면 안에서는 살아 있어 그대로 누름)
-        if TreeElGone(midItem) {
-            if !(midItem := TreeRowForClick(chromeHwnd, 2, prodInfo.midIndex, midItem, midItem, drawerLeftX, treeMinY)) {
-                RecModalBlocks("제품(중) 선택")   ; 다시 읽는 동안 추천 창이 서랍을 덮음 -> 누르지 않고 멈춤 (ClickTreeItemVerified -4와 같은 처리)
-                return
-            }
-            if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
-                F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
-                return
-            }
-            subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
-            Log("UIA  제품(중) 행이 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " FlowScan.SelectedCount(subBefore) "개)")
-        }
-        subPrevSig := FlowScan.TreeSignature(subBefore)
-        subSelCnt  := FlowScan.SelectedCount(subBefore)   ; 1 이상이면 아래 대기가 '선택이 모두 풀림'을 새 목록 신호로 씀
-        subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0   ; 0.2.1: 아래 제품(소) 대기의 '사라짐' 신호 대상
-        if RecModalBlocks("제품(중) 선택")
-            return
-        ; [0.2.1 점검 drawer-1] 제품(중) 누르기 직전에 제품(소) 그 행 요소가 이미 사라졌으면(누르기 전 다시 그리기 - 0.0.2 15:15 보고와 같은 꼴) 제품(소) 기준을 다시 읽음
-        ;  -> 아래 '사라짐 바로 인정'(WaitDrawerTreeItem sameOk)이 이번 제품(중) 누름이 부른 다시 그리기일 때만 켜지게 (예전: 누르기 전 다시 그리기로 이미 켜져 옛 목록을 바로 인정)
-        ;  - 누르기 전이라 보통 길(목록 바뀜·선택 풀림 신호)의 기준으로도 맞음 / 행 하나 UIA 호출 1번 (사라졌을 때만 다시 읽기 약 0.1초)
-        if TreeElGone(subRowBefore) {
-            if !IsObject(subBefore := ScanTreeBaseline(chromeHwnd, 3, drawerLeftX, treeMinY, true)) {
-                F2Stop("제품(소) 목록 읽기 실패 (누르기 전)", "잠시 뒤 F2 다시", [50024])
-                return
-            }
-            subBeforeOk := (!FlowScan.treeMixed && !FlowScan.treeScrolled)
-            subPrevSig := FlowScan.TreeSignature(subBefore)
-            subSelCnt  := FlowScan.SelectedCount(subBefore)
-            subRowBefore := (subBefore.Length >= Max(1, prodInfo.subIndex)) ? subBefore[Max(1, prodInfo.subIndex)] : 0
-            Log("UIA  제품(소) 행이 제품(중) 누르기 전에 다시 그려짐 -> 제품(소) 기준 목록 다시 읽음 (" subBefore.Length "행 · 선택 " subSelCnt "개)")
-            if RecModalBlocks("제품(중) 선택")
-                return
-        }
-        ; [중분류 선택 확인] 클릭 뒤 그 행이 '선택됨'으로 바뀌었는지 확인 -> 안 바뀌면 1회 다시 누름 (c114 두기)
-        midRedo := false                                  ; 0.2.1 점검 drawer-1: 누를 행을 새 행으로 바꿨거나 다시 누름 (ClickTreeItemVerified redo)
-        midSt := ClickTreeItemVerified(chromeHwnd, 2, prodInfo.midIndex, midItem, drawerLeftX, treeMinY, &midRedo)
-        if (midSt == -3)
-            return
-        if (midSt == -4) {
-            RecModalBlocks("제품(중) 선택")
-            return
-        }
-        if (midSt == 0) {
-            F2Stop("제품(중) 선택 확인 안 됨 (다시 눌러도)", "제품(중)·(소) 직접 선택 뒤 F2 다시", [50024])
-            return
-        }
-        ; (midSt -1·-2는 w137대로 대기 없이 진행 - 증상 팝업 맨 위 '(선택 확인 못 함)' 표시가 마지막 확인 기회)
-
-        ; ---------------------------------------------------------
-        ; [7단계] 3번 영역 '제품명(소)' - 제품(중)을 누른 뒤 목록이 바뀌거나, 그대로여도 선택이 모두 풀리면(새로 그려짐) 그 목록에서 고름
-        ;  - 둘 다 아니면 4초(x 대기배율) 뒤 멈춤 (이전 제품의 목록일 수 있어 고르지 않음)
-        ;  - 0.18.0 (사용자 선택 '같은 제품만 0.2초'): 검색 전 선택돼 있던 제품(중)을 그대로 다시 누른 때만(F2MidReclick - 같은 제품(중)이면 제품(소) 목록 내용도 같음)
-        ;    선택 풀림 뒤 0.5초 대신 0.2초 x 대기배율 (WaitDrawerTreeItem quick)
-        ;    · 0.17.1 점검(실제 영향 1)에서 정한 조건 그대로: 다른 제품(중)을 누르면 제품(소) 목록이 바뀌어야 해 빨라질 것이 없고, 제품(소)는 검색어 확인이 없어 옛 목록을 일찍 받을 틈만 생김 -> 0.5초
-        ; ---------------------------------------------------------
-        F2Step("제품(소) 선택")
-        ;  - 0.2.1 (사용자 선택 2026-11-06 '그 목록에서 고름'): 제품(중)이 검색 전에 이미 같은 행으로 선택돼 있었으면(F2SubSameOk) 제품(소) 목록이 그대로여도 인정
-        ;    · 0.2.1 점검 f2flow-2: 인정 시점 = 누르기 전 제품(소) 그 행 요소가 사라짐(다시 그려진 근거 - TreeElGone)이면 그 뒤 읽은 목록으로 바로,
-        ;      아니면 한도의 절반(대기배율을 곱한 4초의 절반 - 배율 1이면 2초, 점검 drawer-2)이 지난 뒤 (늦게 다시 그려진 목록이 고른 선택을 지우지 않게 - WaitDrawerTreeItem sameOk)
-        ;    · 0.2.1 점검 drawer-1: 제품(중)을 새 행으로 바꿔 눌렀거나 다시 눌렀으면(midRedo) 그 누름 앞뒤의 다시 그리기와 가릴 수 없어 '사라짐'을 믿지 않음 -> 한도의 절반 뒤에만
-        ;      (누른 뒤라 제품(소) 기준을 다시 읽으면 보통 길의 '목록 바뀜·선택 풀림' 신호를 잃음 - 기준은 그대로 두고 바로 인정만 끔)
-        subSameOk := F2SubSameOk(midBefore, midItem.name, prodInfo.midIndex, prodInfo.mid, midSt, subSelCnt, subBefore.Length, prodInfo.subIndex, subBeforeOk)
-        subGone := 0
-        if (subSameOk && midRedo) {
-            subGone := () => false
-            Log("UIA  제품(중)을 새 행으로 누르거나 다시 누름 -> 제품(소) 목록 그대로 인정은 한도의 절반 뒤에만")
-        } else if (subSameOk)
-            subGone := () => TreeElGone(subRowBefore)
-        subItem := FlowScan.WaitDrawerTreeItem(chromeHwnd, 3, prodInfo.subIndex, drawerLeftX, treeMinY, WaitMs(4000), subPrevSig, "", "", subSelCnt, subGone, F2MidReclick(midBefore, midItem.name, prodInfo.midIndex))
-        if RecModalBlocks("제품(소) 선택")
-            return
-        if (!subItem) {
-            ; [#116 남김 - 예전 승인] 제품(중)은 선택됐는데 제품(소) 목록이 누르기 전과 같음 = 이전 제품의 목록일 수 있어 자동으로 고르지 않음
-            subEnd := FlowScan.ScanDrawerTreeColumn(chromeHwnd, 3, drawerLeftX, treeMinY, 0)
-            sameAsBefore := (FlowScan.lastScanOk && subPrevSig != "" && FlowScan.TreeSignature(subEnd) == subPrevSig)
-            if (sameAsBefore && midSt == 1)
-                F2Stop("제품(소) 목록이 누르기 전과 같음", (subSelCnt ? "제품(소)는 직접 선택" : "제품(중)·(소) 직접 선택 뒤 F2 다시"), [50024])
-            else
-                F2Stop("제품(소) " prodInfo.subIndex "번째 항목 못 찾음" TreeCause(), "제품(소) 직접 선택", [50024])
-            return
-        }
-        subSt := ClickTreeItemVerified(chromeHwnd, 3, prodInfo.subIndex, subItem, drawerLeftX, treeMinY)
-        if (subSt == -3)
-            return
-        if (subSt == -4) {
-            RecModalBlocks("제품(소) 선택")
-            return
-        }
-        if (subSt == 0) {
-            F2Stop("제품(소) 선택 확인 안 됨 (다시 눌러도)", "제품(소) 직접 선택 뒤 F2 다시", [50024])
-            return
-        }
-        GoSymptom(midItem.name, subItem.name, midSt, subSt)
+        prodInfo := pr.prodInfo
+        GoSymptom(pr.midName, pr.subName, pr.midSt, pr.subSt)
         ; [증상 팝업으로] 1부 끝 (0.20.0: 세일즈포스 화면 F2가 서랍 고른 그대로일 때도 이 길 - 그때 행 이름은 1-2단계에서 읽은 선택 행)
-        GoSymptom(midName, subName, mSt, sSt) {
+        ;  - first: 0.22.0 증상 팝업 먼저일 때 { val(저장된 접수증상(소) 값), recSave } -> 1부 결과에 sympFirst·sympVal·recSave (2부가 같음·다름을 가림)
+        GoSymptom(midName, subName, mSt, sSt, first := 0) {
             global Step3Context
             if !StageOn("F2증상") {   ; 0.15.0 구간 꺼짐: 증상 팝업 없이 1부에서 끝 (2부의 AI 추천·[저장]·접기도 함께 없음)
                 StageEnd("F2증상")
@@ -17419,12 +17501,12 @@ ProcessStep3_Salesforce(mode := "") {
                 ; [행 선택 확인 결과] 검토 지적 #3 - 위 이름 행 끝에 '(선택 확인 못 함)'을 붙일지 (1 확인 / -1 판정 불가 / -2 이름 바뀜)
                 midSt:      mSt,
                 subSt:      sSt,
-                ; [2부 [저장] 직전 증상 줄 다시 볼지] 0.20.0·0.20.1 - 1부가 증상 '저장 전'(0)으로 읽은 것이 아니고(-1 못 읽음·1 끝) 다시 함(redo)도 아님
-                ;  (다시 함: CSMS 길에서 다른 계약을 덮어써 제품·증상을 다시 함 - 앞 계약의 저장된 증상이라 멈추지 않음 / 0.20.1 정리: sympSaved·redo 두 필드를 하나로)
-                sympRecheck: (resume.sympSaved != 0 && !resume.redo),
+                ; (0.22.0: 2부 [저장] 직전 '증상 이미 저장' 멈춤을 빼며 sympRecheck를 뺌 - 증상은 늘 다시 고름)
                 ; [제품군만] 7.0.3 - 2부 완료 안내에 '제품군만' (7.4.0: 증상 팝업 취소 안내는 한 줄이라 나누지 않음)
                 productOnly: productOnly
             }
+            if IsObject(first)   ; 0.22.0 증상 팝업 먼저 (값은 비교·팝업 안내 줄만 - 로그에 남기지 않음)
+                Step3Context.sympFirst := true, Step3Context.sympVal := first.val, Step3Context.recSave := first.recSave
             Tip("ℹ️ [" keyName "] 증상 선택" (productOnly ? " (제품군만)" : ""), 2000)   ; 7.4.0 툴팁 간소화 (사용자 2026-10-27) / 0.2.0: Shift+F2면 [Shift+F2]
             ShowSymptomMenu()
         }
@@ -17453,8 +17535,14 @@ ProcessStep3_Salesforce(mode := "") {
 ;  - 대기: 화면 준비는 조건 대기 (한도 x 대기배율) / [저장] 뒤 목록이 비워지는지 최대 2초 x 대기배율 확인 (D5)
 ;  - v7 (2026-10-23, design_f2 5장 + design_review B10): 진행 단계 덧붙임(#103)·증상 재검색 생략(#115)·검색 재실행(#113)·
 ;    1부 좌표 예비 길(#111)·첫 클릭까지 120ms 채우기(w135)를 뺌 / D2·D3·D5 멈춤을 넣음
+;  - [증상 팝업 먼저] 0.22.0 (사용자 2026-11-23 '내가 고른 증상이 입력되어 있는 증상과 동일하면 아무것도 변경하지 않고 AI 추천만 진행.
+;    다르면 도구 서랍을 열고 제품 고르고 증상 고르고 AI 추천'): 1부가 제품·증상 모두 저장 끝이라 서랍 없이 팝업을 먼저 띄웠으면(Step3Context.sympFirst)
+;    · 같음(F2SympSame - 저장된 접수증상(소) 값 안에 고른 증상의 검색어): 8단계 AI 추천만 (규칙 그대로 - 영역·스크롤·같은 계약 생략·구간 'F2AI'·추천 창 감시)
+;      -> 서랍·증상 검색·[저장] 없음 / 1부가 넣었거나 편집 칸이 열려 있으면(recSave) 끝 안내 '레코드 [저장]은 직접'
+;    · 다름: 서랍 열기·제품 검색·제품(중)(소) (F2ProductStage - 1부 4~7단계 그대로) 뒤 지금 2부 그대로 (서랍 [저장]은 제품·증상을 함께 넣음 - 사용자 확인)
+;  - num: 고른 증상 번호 (로그 '고른 증상(n번)'만 - 증상 이름·값은 남기지 않음 / 0 = 모름)
 ; ==========================================================
-ProcessStep3_Part2_Symptom(symptomInfo) {
+ProcessStep3_Part2_Symptom(symptomInfo, num := 0) {
     global Step3Context, CurrentContractNo, IsMacroRunning, AiClickTick
     global AiClickContract, RecShownTick, BgStopNote, F2RecMenuPending
 
@@ -17469,15 +17557,25 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
     prodInfo   := Step3Context.prodInfo
     noContract := Step3Context.HasOwnProp("productOnly") && Step3Context.productOnly   ; 7.0.3 제품군만 - 완료 안내에 한 줄 (고친 부분 점검 X2)
     finished   := false   ; [저장]까지 누르고 저장 확인·완료 안내까지 끝났는지
+    doneResult := "완료"   ; 0.22.0: 끝난 때의 결과 글 (같은 증상·레코드 [저장]은 직접이면 바꿈 - 아래 AI 추천만 끝)
     aiResumed  := false   ; 같은 계약의 추천 창이 이미 떠서 이번 2부는 'AI 추천'을 누르지 않음 (#105 두기)
     aiSkipped  := false   ; 'AI 추천' 단추를 못 찾아 누르지 않음 -> 완료 안내에 한 줄 (design_review C Q11 답 (나) 남김 - 사용자가 직접 할 일)
     aiOff      := !StageOn("F2AI")   ; 0.15.0 구간 꺼짐: 'AI 추천'을 누르지 않고 추천 창 기다리기(감시)도 켜지 않음
     noWatch    := aiOff   ; 추천 창 감시를 켜지 않음 (같은 계약 생략 aiResumed·AI 추천 구간 꺼짐 - 새 추천 창이 오지 않음)
+    ; [증상 팝업 먼저] 0.22.0 - sympFirst: 1부가 서랍 없이 팝업을 먼저 띄움 / aiOnly: 고른 증상이 저장된 증상과 같음 (AI 추천만) / recSave: 끝 안내 '레코드 [저장]은 직접'
+    sympFirst  := Step3Context.HasOwnProp("sympFirst") && Step3Context.sympFirst
+    aiOnly     := sympFirst && F2SympSame(Step3Context.HasOwnProp("sympVal") ? Step3Context.sympVal : "", symptomInfo.keyword)
+    recSave    := aiOnly && Step3Context.HasOwnProp("recSave") && Step3Context.recSave
+    if (sympFirst)   ; (고정 낱말·번호만 - 증상 이름·저장된 값은 남기지 않음)
+        Log("F2   고른 증상(" num "번)이 저장된 증상과 " (aiOnly ? "같음 -> AI 추천만" : "다름 -> 제품·증상 다시"))
     ; [완료 안내] 7.4.0 툴팁 간소화 (사용자 2026-10-27): 한 줄 '✅ [F2] 완료' + 덧붙임 ('제품군만' / 'AI 추천은 직접' - 사용자가 할 일) - 제품·증상 이름·추천 창 기다림 줄은 뺌
     ;  - 0.6.0 UI/UX T3 (사용자 선택 2026-11-07): 'AI 추천은 직접'(할 일)이 붙으면 ⚠️ / '제품군만'은 알림이라 ✅ 그대로
     ;  - 0.15.0: [저장] 구간을 끈 끝도 같은 안내 (사용자 '안내 그대로, 로그만')
-    DoneTip() => Tip((aiSkipped ? "⚠️" : "✅") " [F2] 완료" ((noContract || aiSkipped) ? " - " : "") (noContract ? "제품군만" : "")
-        . ((noContract && aiSkipped) ? " · " : "") (aiSkipped ? "AI 추천은 직접" : ""), 3000)
+    ;  - 0.22.0 같은 증상(AI 추천만): 맨 앞에 '같은 증상 그대로' + recSave면 끝에 '레코드 [저장]은 직접' (1부 F2ResumeEnd와 같은 말 - ✅ 그대로) / 덧붙임은 ' · '로 이음
+    DoneTip() {
+        s := (aiOnly ? " · 같은 증상 그대로" : "") (noContract ? " · 제품군만" : "") (aiSkipped ? " · AI 추천은 직접" : "") (recSave ? " · 레코드 [저장]은 직접" : "")
+        Tip((aiSkipped ? "⚠️" : "✅") " [F2] 완료" ((s != "") ? " - " SubStr(s, 4) : ""), 3000)
+    }
 
     F2Step("크롬 창 다시 열기")
     if !ActivateWin(chromeHwnd) {   ; w135 빼기: 최소화 기억·첫 클릭까지 120ms 채우기 뺌 (복원은 ActivateWin, 그려짐은 아래 서랍 대기가 봄)
@@ -17496,6 +17594,24 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         webY := WebTopY(chromeHwnd, rect)
         aiRgn := { x1: rect[1] + Min(340, Round(340 * wr)), x2: rect[1] + Max(960, Round(960 * wr))
                  , y1: webY + 61, y2: webY + 481 }
+
+        ; [증상 다름 -> 제품·증상 다시] 0.22.0 (사용자 2026-11-23 '다르면 도구 서랍을 열고 제품 고르고 증상 고르고 AI 추천')
+        ;  - 서랍 상태를 새로 읽음 (1부는 서랍을 읽지 않고 팝업을 띄움 - 1부 1-1단계와 같은 대기: '검색 도구' 단추나 열린 서랍이 보일 때까지 2초 x 대기배율)
+        ;    / 끝내 안 보이면 F2ProductStage가 '하단 검색 도구 단추 못 찾음 (서랍 열기)'로 멈춤
+        ;  - 제품 단계(서랍 열기·제품검색 탭·제품 검색·제품(중)(소))는 1부와 같은 함수 (검색어 = 1부가 넘긴 prodInfo) -> 아래 8단계부터 지금 2부 그대로
+        if (sympFirst && !aiOnly) {
+            drawerP := WaitUntil(() => ((d := FlowScan.ScanSearchToolDrawer(chromeHwnd)).isSearchOpen || d.utilityBtn) ? d : 0, WaitMs(2000), 100, 2)
+            if (!IsMacroRunning)
+                return
+            if !IsObject(pr := F2ProductStage(chromeHwnd, IsObject(drawerP) ? drawerP : { isSearchOpen: false, utilityBtn: 0 }, false, prodInfo))
+                return
+            ;  - 0.22.0 점검: 제품(중)·(소) 선택이 확인(1)되지 않으면(-1 판정 불가·-2 행 이름 바뀜) [저장] 전에 멈춤
+            ;    (1부 보통 길은 증상 팝업 맨 위 '(선택 확인 못 함)'이 마지막 확인 기회 - 이 길은 팝업이 이미 닫혀 그 기회가 없음 / 아무것도 저장하지 않았음)
+            if (pr.midSt != 1 || pr.subSt != 1) {
+                F2Stop("제품 선택 확인 못 함 (증상 바꾸는 중) - [저장] 전 멈춤", "제품(중)·(소) 확인 뒤 증상·[저장]은 직접", [50024])
+                return
+            }
+        }
 
         ; ---------------------------------------------------------
         ; [8단계] AI 추천 단추 + 검색 도구 서랍을 스캔 1회로 확인
@@ -17547,6 +17663,20 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
             Log("F2   AI 추천 단추 못 찾음 -> 건너뜀 (영역 밖 같은 이름 단추 " drawerNow.aiOutside "개)")   ; c35: 개수만 (위치 목록 뺌)
             ; (0.6.0 UI/UX 툴팁 정리 (사용자 2026-11-07 '사용자가 알 필요 없는 내용은 빼도 좋아'): 'ℹ️ [F2] AI 추천 단추 없음 - 건너뜀' 1.5초 툴팁을 뺌
             ;  - 할 일은 끝 안내 '⚠️ [F2] 완료 - AI 추천은 직접'이 알림 / 예전에는 1.5초 뒤 진행 안내까지 함께 사라져 끝난 줄 알기 쉬웠음 - T1 (나))
+        }
+
+        ; [같은 증상 -> AI 추천만으로 끝] 0.22.0 (사용자 2026-11-23 '아무것도 변경하지 않고 AI 추천만') - 서랍·증상 검색·[저장]·접기 없음
+        ;  - 추천 창 감시는 지금 [저장] 구간 끔 끝과 같게 (noWatch가 아니면 켬 - 'AI 추천'을 못 찾아 직접 누를 때도) / 저장을 하지 않아 같은 계약 AI 추천 생략 기억은 지우지 않음
+        ;  - recSave(1부가 넣었거나 편집 칸이 열려 있음)면 결과 '완료(AI 추천만 - 레코드 [저장]은 직접)' (경고 붙은 완료 - 미리 누른 키는 취소, KeyQueueExpect) / 아니면 '완료'
+        if (aiOnly) {
+            Log("F2   AI 추천만 하고 끝 (서랍·증상·[저장] 안 함" (recSave ? " · 할 일: 레코드 [저장]은 직접)" : ")"))
+            DoneTip()
+            if (!noWatch)
+                StartRecommendWatcher()
+            if (recSave)
+                doneResult := "완료(AI 추천만 - 레코드 [저장]은 직접)"
+            finished := true
+            return
         }
 
         ; [서랍 다시 열기] '증상검색' 탭이 보이고 위치가 멈출 때까지 (최대 3초 x 대기배율)
@@ -17689,18 +17819,10 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         }
         ; [[저장] 직전 상담 화면 칸] 0.20.0 (사용자 2026-11-18) - FlowScan.ScanF2Resume 1번 (제품명(소)·접수증상(소) 줄)
         ;  - 자리: 아래 추천 창 확인(누르기 직전 확인)보다 앞 (2차 점검 2026-11-18 - 이 읽기 동안 'AI 추천' 결과 창이 떠 [저장]이 가려져도 마지막 확인이 봄)
-        ;  - 증상 이미 저장됨이면 [저장] 전 멈춤 (두 번 저장 막기): 1부가 증상 저장 여부를 못 읽은 때만 (Step3Context.sympRecheck - CSMS 길은 못 읽어도 지금처럼 제품부터 왔음)
-        ;    · 1부가 '저장 전'으로 읽었으면 여기서 멈추지 않음 (개발 결정: 서랍에서 증상을 고르는 것만으로 줄에 값이 미리 보이는지는 실측 없음 - 짐작, 그래서 1부 판정을 믿음)
+        ;  - 0.22.0 (사용자 2026-11-23 '증상 늘 다시 고름'): '증상 이미 저장됨이면 [저장] 전 멈춤'(0.20.0 두 번 저장 막기)을 뺌 - 고른 증상으로 다시 저장
         ;  - 줄에 안내 글이 붙어 있었는지(pre.memo - 편집 칸 열림) -> 아래 저장 확인의 두 번째 신호에 씀
         ;  - 콤보·편집칸 값은 읽지 않음 (vals 거짓 - 쓰는 것은 제품명(소)·접수증상(소) 줄만)
         pre := F2PreSaveCheck(FlowScan.ScanF2Resume(chromeHwnd, webY + 61, rect[4], false))   ; (0.21.0: 창 위 + 190 -> 웹 위 + 61)
-        ;  - 0.20.1 점검: 조건을 '1부가 저장 전(0)으로 읽은 것이 아니고 다시 함도 아님'으로 넓힘 (sympSaved -1·1 / 1부 결과에 값이 없으면 멈추지 않음 - 예전 흐름)
-        if (pre.stop && Step3Context.HasOwnProp("sympRecheck") && Step3Context.sympRecheck) {
-            F2Stop("증상이 이미 저장돼 있음 - [저장] 전 멈춤", "접수증상 칸 확인 - 다시 저장은 직접", [50007])
-            if (!noWatch)
-                StartRecommendWatcher()   ; 직접 처리한 뒤에도 추천 메뉴 자동 표시 (위 [저장] 전 멈춤들과 같음)
-            return
-        }
         if (FlowScan.IsRecommendModalOpen(chromeHwnd) == 1)
             FlowScan.MarkRecModal()   ; 켜고 결정 읽기에 기억 (점검 N1)
         if RecModalBlocks("[저장] 클릭")
@@ -17804,7 +17926,7 @@ ProcessStep3_Part2_Symptom(symptomInfo) {
         ;  - 전역 오류는 OnError가 finally보다 먼저 기록·EndMacro (여기서는 정리만)
         if (IsMacroRunning) {
             if (finished)
-                EndMacro("완료")
+                EndMacro(doneResult)
             else
                 F2Stop("안내 없이 끝남")
         }
