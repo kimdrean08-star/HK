@@ -12,7 +12,7 @@ SetStoreCapsLockMode(false)
 SetControlDelay(10)
 SetWinDelay(10)
 OnError(HandleGlobalError)
-global ScriptVersion        := "0.23.0"
+global ScriptVersion        := "0.24.0"
 global MacroStartTick      := 0
 global BgStopNote          := ""
 global IsConfirming        := false
@@ -5938,6 +5938,7 @@ if IsObject(specs)
 return specs
 specs := [
 { key: "팝업투명도", kind: "num",   def: 225,         min: 120, max: 255 },
+{ key: "팝업모니터", kind: "name",  def: "주",        maxLen: 10 },
 { key: "추천대기초", kind: "num",   def: 20,          min: 5,   max: 120 },
 { key: "대기배율",   kind: "dec",   def: 1.0,         min: 0.5, max: 3.0 },
 { key: "재확인초",   kind: "num",   def: 10,          min: 3,   max: 30 },
@@ -6107,6 +6108,7 @@ OptCurrent := data
 popupA := OptionValue(data, "팝업투명도")
 recSec := OptionValue(data, "추천대기초")
 PopupManager.Alpha := popupA
+PopupManager.Monitor := Trim(OptionValue(data, "팝업모니터"))
 RecommendWaitSec  := recSec
 WaitScale         := OptionValue(data, "대기배율")
 StaleRecheckSec   := OptionValue(data, "재확인초")
@@ -6296,6 +6298,7 @@ static BusyCount  := 0
 static ActionKey  := ""
 static Recall     := false
 static Alpha      := 225
+static Monitor    := "주"
 static IsOpen => (this.ActiveId != "" && this.ActiveGui != "")
 static Busy => (this.BusyCount > 0)
 static IsActive(id) => (this.IsOpen && this.ActiveId == id)
@@ -6309,7 +6312,7 @@ header     := config.HasOwnProp("header")     ? config.header     : ""
 noActivate := config.HasOwnProp("noActivate") ? config.noActivate : true
 posOpt     := config.HasOwnProp("posOpt")     ? config.posOpt     : "Center"
 footer     := config.HasOwnProp("footer")     ? config.footer     : "[Esc] 취소 / 닫기"
-opt := "+AlwaysOnTop -Caption +Border +ToolWindow" (noActivate ? " +E0x08000000" : "")
+opt := "+AlwaysOnTop -Caption +Border +ToolWindow +E0x20" (noActivate ? " +E0x08000000" : "")
 g := Gui(opt, title)
 g.OnEvent("Close", (gObj, *) => PopupManager.OnGuiClose(gObj))
 g.BackColor := "1E1E1E"
@@ -6353,6 +6356,16 @@ this.KeyMap[StrUpper(String(row.key))] := row.action
 }
 g.SetFont("s9 c888888", "Malgun Gothic")
 g.Add("Text", "x15 y" (curY + 6) " w" (width - 30) " Center", footer)
+mon := config.HasOwnProp("posOpt") ? 0 : PopupMonWork(this.Monitor)
+if IsObject(mon) {
+g.Show("Hide w" width " h" (curY + 36))
+pos := ""
+try {
+WinGetPos(, , &pw, &ph, g.Hwnd)
+pos := SettingsWinPos(pw, ph, mon[1], mon[2], mon[3], mon[4])
+}
+g.Show((IsObject(pos) ? "x" pos[1] " y" pos[2] : "Center") (noActivate ? " NA" : ""))
+} else
 g.Show("w" width " h" (curY + 36) (noActivate ? " NA" : "") " " posOpt)
 try WinSetTransparent(this.Alpha, g)
 if (prevCancel != "")
@@ -6761,7 +6774,6 @@ static SetHint      := "555555"
 static SetErr       := "D32F2F"
 static SetRegOk     := "2E7D32"
 static SetRegNo     := "D32F2F"
-static SetChip      := "EEF1F4"
 static SetAccent    := "0277BD"
 }
 CreateHudGui() {
@@ -8010,6 +8022,8 @@ static send    := ""
 static sendSel := 1
 static adv     := []
 static advOn   := false
+static numGiven := Map()
+static monVals := []
 static sndItems := []
 static filling := false
 static prev    := 0
@@ -8124,11 +8138,22 @@ b := g.Add("Text", "x+8 yp+2 w" tailW, KeyText(tail))
 g.SetFont("s10 norm cDefault")
 return [a, b]
 }
-Chip(y, text) {
+SlideNum(sk, y, step := 1) {
+r := SettingsSlideRange(sk), v := c[sk].Value
 g.SetFont("s11 bold")
-ctl := g.Add("Text", "x552 y" y " w160 h26 Center +0x200 Background" UiCol.SetChip, text)
-g.SetFont("s10 norm")
-return ctl
+c[sk "N"] := g.Add("Edit", "x682 y" y " w80 h26 Number Center", v)
+SetWin.numGiven[sk] := String(v)
+ud := g.Add("UpDown", "Range" r[1] "-" r[2] " 0x80", v)
+if (step != 1) {
+acc := Buffer(8, 0), NumPut("UInt", 0, "UInt", step, acc)
+try SendMessage(0x046B, 1, acc.Ptr, ud)
+}
+g.SetFont("s9 norm c" UiCol.SetHint)
+c[sk "T"] := g.Add("Text", "x770 y" (y + 5) " w78", SettingsSlideTail(sk, v))
+g.SetFont("s10 norm cDefault")
+c[sk "N"].OnEvent("Change", SettingsSlideNumEdit.Bind(sk))
+c[sk "N"].OnEvent("LoseFocus", SettingsSlideNumLeave.Bind(sk))
+ud.OnEvent("Change", SettingsSlideNumLeave.Bind(sk, c[sk "N"]))
 }
 Line(y) => g.Add("Text", "x28 y" y " w820 h2 0x10")
 Num(key, x, y, lo, hi) {
@@ -8144,17 +8169,17 @@ Adv(ctl)
 }
 tb.UseTab(1)
 Lab(28, 40, "HUD 투명도", "60~255 - 낮을수록 많이 비침", 500)
-c["alpha"] := g.Add("Slider", "x22 y60 w520 h30 Range60-255 AltSubmit NoTicks Line5 Page20", st.hud.alpha)
+c["alpha"] := g.Add("Slider", "x22 y60 w650 h30 Range60-255 AltSubmit NoTicks Line5 Page20", st.hud.alpha)
 c["alpha"].OnEvent("Change", SettingsAlphaSlide)
-c["alphaN"] := Chip(62, SettingsAlphaText(st.hud.alpha))
+SlideNum("alpha", 62)
 Lab(28, 96, "HUD 글자 크기", "8~24 - HUD 높이는 글자에 맞춰 바뀜", 500)
-c["font"] := g.Add("Slider", "x22 y116 w520 h30 Range8-24 AltSubmit NoTicks Line1 Page2", st.hud.font)
+c["font"] := g.Add("Slider", "x22 y116 w650 h30 Range8-24 AltSubmit NoTicks Line1 Page2", st.hud.font)
 c["font"].OnEvent("Change", SettingsFontSlide)
-c["fontN"] := Chip(118, st.hud.font)
+SlideNum("font", 118)
 Lab(28, 152, "HUD 너비", "글자 칸 폭 70~200% - 넓히면 줄이 덜 바뀜", 500)
-c["pct"] := g.Add("Slider", "x22 y172 w520 h30 Range70-200 AltSubmit NoTicks Line5 Page10", st.hud.pct)
+c["pct"] := g.Add("Slider", "x22 y172 w650 h30 Range70-200 AltSubmit NoTicks Line5 Page10", st.hud.pct)
 c["pct"].OnEvent("Change", SettingsPctSlide)
-c["pctN"] := Chip(174, st.hud.pct "%")
+SlideNum("pct", 174, 5)
 g.SetFont("s10 bold")
 c["ct"] := g.Add("Checkbox", "x28 y210 w400", "HUD 클릭 통과")
 g.SetFont("s9 norm c" UiCol.SetHint)
@@ -8163,10 +8188,15 @@ g.SetFont("s10 norm cDefault")
 c["ct"].Value := st.hud.ct ? 1 : 0
 Line(258)
 Lab(28, 268, "선택 팝업 투명도", "F2 증상·F3 발송·F4 이력셋 팝업 - 120~255", 500)
-c["o_팝업투명도"] := g.Add("Slider", "x22 y288 w520 h30 Range120-255 AltSubmit NoTicks Line5 Page20", st.opt["팝업투명도"])
+c["o_팝업투명도"] := g.Add("Slider", "x22 y288 w650 h30 Range120-255 AltSubmit NoTicks Line5 Page20", st.opt["팝업투명도"])
 c["o_팝업투명도"].OnEvent("Change", SettingsPopupSlide)
-c["popupN"] := Chip(290, SettingsAlphaText(st.opt["팝업투명도"]))
-Hint(28, 330, 820, 74, "HUD 투명도·글자·너비는 움직이면 HUD에 바로 보입니다. [저장]을 눌러야 남고, [취소]면 처음 모양으로 돌아갑니다. 팝업 투명도는 다음 팝업부터 바뀝니다."
+SlideNum("o_팝업투명도", 290)
+Lab(28, 326, "선택 팝업 모니터", "다음 팝업부터 · 상담 결과 추천 팝업은 늘 상담 창 위", 600)
+monIt := PopupMonItems(st.opt["팝업모니터"], PopupMonList(), MonitorGetPrimary())
+SetWin.monVals := monIt.vals
+c["o_팝업모니터"] := g.Add("DropDownList", "x28 y346 w420", monIt.items)
+SettingsMonShow(st.opt["팝업모니터"])
+Hint(28, 384, 820, 74, "HUD 투명도·글자·너비는 움직이면 HUD에 바로 보입니다. [저장]을 눌러야 남고, [취소]면 처음 모양으로 돌아갑니다. 팝업 투명도는 다음 팝업부터 바뀝니다."
 . "`nHUD 조작: 칸을 누르면 그 값 복사 · 가운데를 끌면 자리 · 양쪽 끝을 끌면 너비 · 우클릭하면 이 창"
 . "`n클릭 통과를 켜면 HUD 왼쪽 끝에 보라 띠가 보입니다 (끄기·이 창 열기: 물결(~) 메뉴 [F9])")
 tb.UseTab(2)
@@ -8594,32 +8624,94 @@ case 2: SetWin.send.body := ctrl.Value
 case 3: SetWin.send.pay := ctrl.Value
 }
 }
-SettingsAlphaSlide(ctrl, info) {
+SettingsAlphaSlide(ctrl, info, keepEdit := false) {
 global HudAlpha, HudGui
 v := ctrl.Value
-try SetWin.c["alphaN"].Value := SettingsAlphaText(v)
+SettingsSlideNumShow("alpha", keepEdit)
 if (v != HudAlpha) {
 HudAlpha := v
 if (HudGui != "")
 try WinSetTransparent(HudAlpha, HudGui.Hwnd)
 }
 }
-SettingsFontSlide(ctrl, info) {
-try SetWin.c["fontN"].Value := ctrl.Value
+SettingsFontSlide(ctrl, info, keepEdit := false) {
+SettingsSlideNumShow("font", keepEdit)
 if (info != 5)
 SetTimer(SettingsLookApply, -150)
 }
-SettingsPctSlide(ctrl, info) {
+SettingsPctSlide(ctrl, info, keepEdit := false) {
 v := HudSnapPct(ctrl.Value)
-try SetWin.c["pctN"].Value := v "%"
 if (info != 5) {
 if (ctrl.Value != v)
 try ctrl.Value := v
 SetTimer(SettingsLookApply, -150)
 }
+SettingsSlideNumShow("pct", keepEdit, v)
 }
-SettingsPopupSlide(ctrl, info) {
-try SetWin.c["popupN"].Value := SettingsAlphaText(ctrl.Value)
+SettingsPopupSlide(ctrl, info, keepEdit := false) {
+SettingsSlideNumShow("o_팝업투명도", keepEdit)
+}
+SettingsSlideRange(sk) => (sk == "alpha") ? [60, 255] : (sk == "font") ? [8, 24] : (sk == "pct") ? [70, 200] : [120, 255]
+SettingsSlideTail(sk, v) {
+if (sk == "font")
+return ""
+if (sk == "pct")
+return "%"
+try return "진하기 " Round(Integer(v) / 255 * 100) "%"
+return ""
+}
+SettingsSlideNumShow(sk, keepEdit := false, val := "") {
+c := SetWin.c
+if !(c.Has(sk) && c.Has(sk "N"))
+return
+v := (val != "") ? val : c[sk].Value
+if (!keepEdit) {
+SetWin.numGiven[sk] := String(v)
+if (String(c[sk "N"].Value) != String(v))
+try c[sk "N"].Value := v
+}
+if c.Has(sk "T")
+try c[sk "T"].Value := SettingsSlideTail(sk, v)
+}
+SettingsSlideNumEdit(sk, ctrl, *) {
+if (SetWin.filling || !SetWin.c.Has(sk))
+return
+t := Trim(ctrl.Value)
+if !RegExMatch(t, "^\d{1,4}$")
+return
+v := Integer(t), r := SettingsSlideRange(sk), s := SetWin.c[sk]
+cur := (sk == "pct") ? HudSnapPct(s.Value) : s.Value
+if (v < r[1] || v > r[2] || String(cur) == String(v))
+return
+try s.Value := v
+SetWin.numGiven[sk] := String(v)
+SettingsSlideFire(sk, true)
+}
+SettingsSlideNumLeave(sk, ctrl, *) {
+if (SetWin.filling || !SetWin.c.Has(sk))
+return
+s := SetWin.c[sk], r := SettingsSlideRange(sk), t := Trim(ctrl.Value)
+if (SetWin.numGiven.Has(sk) && SetWin.numGiven[sk] == t) {
+SettingsSlideNumShow(sk)
+return
+}
+v := RegExMatch(t, "^\d{1,4}$") ? Max(r[1], Min(r[2], Integer(t))) : s.Value
+if (sk == "pct")
+v := HudSnapPct(v)
+if (String(s.Value) != String(v)) {
+try s.Value := v
+SettingsSlideFire(sk, false)
+} else
+SettingsSlideNumShow(sk)
+}
+SettingsSlideFire(sk, keepEdit) {
+s := SetWin.c[sk]
+switch sk {
+case "alpha": SettingsAlphaSlide(s, 4, keepEdit)
+case "font":  SettingsFontSlide(s, 4, keepEdit)
+case "pct":   SettingsPctSlide(s, 4, keepEdit)
+default:      SettingsPopupSlide(s, 4, keepEdit)
+}
 }
 SettingsLookApply() {
 if (SetWin.gui == "")
@@ -8632,7 +8724,7 @@ maxPct := HudScreenMaxPct(font)
 if (maxPct && pct > maxPct) {
 pct := maxPct
 try SetWin.c["pct"].Value := pct
-try SetWin.c["pctN"].Value := pct "%"
+SettingsSlideNumShow("pct")
 SettingsNote("⚠️ HUD 너비는 화면 너비까지만 (" pct "%)", 2000)
 try Log("HUD  너비 화면 너비까지만 -> " pct "%")
 }
@@ -8669,12 +8761,11 @@ SetWin.filling := true
 try {
 switch t {
 case 1:
-c["alpha"].Value := HudAlphaDef, c["alphaN"].Value := SettingsAlphaText(HudAlphaDef)
-c["font"].Value := HudFontSize, c["fontN"].Value := HudFontSize
-c["pct"].Value := 100, c["pctN"].Value := "100%"
+c["alpha"].Value := HudAlphaDef, c["font"].Value := HudFontSize, c["pct"].Value := 100
 c["ct"].Value := 0
-SettingsSetOpt("팝업투명도")
-c["popupN"].Value := SettingsAlphaText(c["o_팝업투명도"].Value)
+SettingsSetOpt("팝업투명도"), SettingsSetOpt("팝업모니터")
+for sk in ["alpha", "font", "pct", "o_팝업투명도"]
+SettingsSlideNumShow(sk)
 case 2:
 for s in OptionSpecs()
 if (SettingsOptTab(s.key) == 2 && s.key != "상담사")
@@ -8707,10 +8798,6 @@ SettingsAlphaSlide(c["alpha"], 4)
 SettingsLookApply()
 }
 SettingsNote("ℹ️ [" SettingsTabName(t) "] 탭을 기본값으로 - [저장]해야 남음", 2500)
-}
-SettingsAlphaText(v) {
-try return v " (진하기 " Round(Integer(v) / 255 * 100) "%)"
-return String(v)
 }
 SettingsKeyModTexts() {
 arr := []
@@ -8779,13 +8866,17 @@ if (key == "통화끝소리") {
 SettingsSoundShow(v)
 return
 }
+if (key == "팝업모니터") {
+SettingsMonShow(v)
+return
+}
 for s in OptionSpecs()
 if (s.key == key)
 v := (s.kind == "onoff") ? (v ? 1 : 0) : (s.kind == "dec") ? SettingsDecText(v) : v
 c["o_" key].Value := v
 }
 SettingsOptAdv(key) => (key == "대기배율" || key == "재확인초" || key == "로그보관일" || key == "로그" || key == "단계기록")
-SettingsOptTab(key) => (key == "팝업투명도") ? 1 : (key == "납부방법줄") ? 6 : (key == "재통화문구") ? 5 : (SubStr(key, 1, 2) == "키_") ? 8 : (key == "CSMS조회" || SubStr(key, 1, 3) == "구간_") ? 9 : 2
+SettingsOptTab(key) => (key == "팝업투명도" || key == "팝업모니터") ? 1 : (key == "납부방법줄") ? 6 : (key == "재통화문구") ? 5 : (SubStr(key, 1, 2) == "키_") ? 8 : (key == "CSMS조회" || SubStr(key, 1, 3) == "구간_") ? 9 : 2
 SettingsStageGray(*) {
 c := SetWin.c, now := Map()
 for sp in StageSpecs()
@@ -8800,6 +8891,7 @@ if (SubStr(key, 1, 2) == "키_" && IsObject(s := SettingsKeySpec(key)))
 return KeyShortName(s.act)
 switch key {
 case "팝업투명도": return "선택 팝업 투명도"
+case "팝업모니터": return "선택 팝업 모니터"
 case "추천대기초": return "추천 창 기다림"
 case "대기배율":   return "대기 배율"
 case "재확인초":   return "직전 고객 재확인"
@@ -8859,6 +8951,95 @@ SettingsSoundTry(*) {
 if (SetWin.gui == "")
 return
 SoftEndPlay(SettingsSoundName())
+}
+PopupMonPick(sel, mons, prim, mainPt := 0, mousePt := 0) {
+sel := Trim(String(sel))
+if RegExMatch(sel, "^\d{1,2}$")
+return (Integer(sel) >= 1 && Integer(sel) <= mons.Length) ? Integer(sel) : prim
+pt := (sel == "상담창") ? mainPt : (sel == "마우스") ? mousePt : 0
+if IsObject(pt)
+for i, m in mons
+if (pt[1] >= m[1] && pt[1] < m[3] && pt[2] >= m[2] && pt[2] < m[4])
+return i
+return prim
+}
+PopupMonLabel(i, mons, prim) {
+m := mons[i], where := "주"
+if (i != prim && prim >= 1 && prim <= mons.Length) {
+p := mons[prim]
+where := (m[1] >= p[3]) ? "주 모니터 오른쪽" : (m[3] <= p[1]) ? "주 모니터 왼쪽" : (m[2] >= p[4]) ? "주 모니터 아래" : (m[4] <= p[2]) ? "주 모니터 위" : "주 모니터와 겹침"
+}
+return i "번 모니터 (" where " · " (m[3] - m[1]) "x" (m[4] - m[2]) ")"
+}
+PopupMonItems(cur, mons, prim) {
+items := ["주 모니터 (지금처럼)", "상담 창이 있는 모니터", "마우스가 있는 모니터"], vals := ["주", "상담창", "마우스"]
+for i, m in mons
+items.Push(PopupMonLabel(i, mons, prim)), vals.Push(String(i))
+cur := Trim(String(cur))
+if RegExMatch(cur, "^\d{1,2}$") {
+cur := String(Integer(cur))
+if (Integer(cur) > mons.Length)
+items.Push(cur "번 모니터 (지금 없음 - 주 모니터에 뜸)"), vals.Push(cur)
+}
+return { items: items, vals: vals }
+}
+PopupMonList() {
+mons := []
+Loop MonitorGetCount() {
+MonitorGet(A_Index, &ml, &mt, &mr, &mb)
+mons.Push([ml, mt, mr, mb])
+}
+return mons
+}
+PopupMonWork(sel) {
+global TargetChromeHwnd
+static lastIdx := 0
+try {
+sel := Trim(String(sel))
+if (sel == "" || sel == "주") {
+lastIdx := 0
+return 0
+}
+mons := PopupMonList(), prim := MonitorGetPrimary()
+mainPt := 0, mousePt := 0
+if (sel == "상담창" && TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) {
+rc := GetWinRect(TargetChromeHwnd)
+mainPt := [(rc[1] + rc[3]) // 2, (rc[2] + rc[4]) // 2]
+} else if (sel == "마우스") {
+cp := Buffer(8, 0)
+if DllCall("GetCursorPos", "Ptr", cp)
+mousePt := [NumGet(cp, 0, "Int"), NumGet(cp, 4, "Int")]
+}
+i := PopupMonPick(sel, mons, prim, mainPt, mousePt)
+if (i != lastIdx) {
+lastIdx := i
+Log("POP  팝업 모니터 " i "번" ((i == prim) ? " (주)" : "") " - 설정 '" sel "' · 모니터 " mons.Length "개")
+}
+if (i == prim)
+return 0
+MonitorGetWorkArea(i, &l, &t, &r, &b)
+return [l, t, r, b]
+}
+return 0
+}
+SettingsMonShow(v) {
+c := SetWin.c
+if !c.Has("o_팝업모니터")
+return
+v := Trim(String(v))
+if RegExMatch(v, "^\d{1,2}$")
+v := String(Integer(v))
+for i, x in SetWin.monVals
+if (x == v) {
+c["o_팝업모니터"].Value := i
+return
+}
+c["o_팝업모니터"].Value := 1
+}
+SettingsMonName() {
+i := 0
+try i := SetWin.c["o_팝업모니터"].Value
+return (IsInteger(i) && i >= 1 && i <= SetWin.monVals.Length) ? SetWin.monVals[i] : "주"
 }
 SettingsRegShow() {
 global TargetChromeHwnd, SoftphoneChromeHwnd
@@ -8943,7 +9124,7 @@ if (s.kind == "key") {
 opt[s.key] := SettingsKeyCollect(s)
 continue
 }
-v := (s.key == "통화끝소리") ? SettingsSoundName() : c["o_" s.key].Value
+v := (s.key == "통화끝소리") ? SettingsSoundName() : (s.key == "팝업모니터") ? SettingsMonName() : c["o_" s.key].Value
 opt[s.key] := (s.kind == "onoff") ? (v ? true : false) : v
 }
 rows := Map()
