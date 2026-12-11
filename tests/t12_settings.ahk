@@ -872,6 +872,33 @@ Check("0.24.0 슬라이더 숫자 칸: 칸 4개·꼬리 / 너비 73 -> 슬라이
 HudAlpha := 225
 for k, a in sv0
     sc[k].Value := a[1], sc[k "N"].Value := a[2], sc[k "T"].Value := a[3]
+; 0.24.0 선택 팝업 모니터 - 순수 함수 (모니터 2개: 1번 주 1920x1080 · 2번 그 오른쪽 2560x1440) + 실제 SettingsBuild 칸 왕복
+mz := [[0, 0, 1920, 1080], [1920, -200, 4480, 1240]]
+Check("0.24.0 PopupMonPick: 주·빈 값·모르는 값 -> 주 / 번호 2 / 없는 번호 3 -> 주 / 상담창·마우스 점 / 점 없음·모니터 밖 -> 주"
+    , PopupMonPick("주", mz, 1) PopupMonPick("", mz, 1) PopupMonPick("왼쪽", mz, 1) PopupMonPick("2", mz, 1) PopupMonPick("3", mz, 1)
+    . PopupMonPick("상담창", mz, 1, [2500, 500]) PopupMonPick("마우스", mz, 1, 0, [100, 100]) PopupMonPick("상담창", mz, 1) PopupMonPick("마우스", mz, 1, 0, [9000, 0]) PopupMonPick("2", mz, 2), "1112121112")
+Check("0.24.0 PopupMonLabel: 주 / 오른쪽 · 크기 / 주가 2번이면 1번은 왼쪽 / 위·아래"
+    , PopupMonLabel(1, mz, 1) "|" PopupMonLabel(2, mz, 1) "|" PopupMonLabel(1, mz, 2) "|" PopupMonLabel(2, [[0, 0, 1920, 1080], [0, 1080, 1920, 2160]], 1) "|" PopupMonLabel(2, [[0, 0, 1920, 1080], [0, -1080, 1920, 0]], 1)
+    , "1번 모니터 (주 · 1920x1080)|2번 모니터 (주 모니터 오른쪽 · 2560x1440)|1번 모니터 (주 모니터 왼쪽 · 1920x1080)|2번 모니터 (주 모니터 아래 · 1920x1080)|2번 모니터 (주 모니터 위 · 1920x1080)")
+mi1 := PopupMonItems("주", mz, 1), mi2 := PopupMonItems("3", mz, 1)
+Check("0.24.0 PopupMonItems: 자리 규칙 3줄 + 모니터 2줄 / 저장한 3번이 없으면 끝에 그 줄", mi1.items.Length "|" Join(mi1.vals, ",") "|" mi2.items.Length "|" mi2.items[6] "|" mi2.vals[6]
+    , "5|주,상담창,마우스,1,2|6|3번 모니터 (지금 없음 - 주 모니터에 뜸)|3")
+Check("0.24.0 [옵션] 팝업모니터: 기본 '주' · 화면 탭(1) · 이름", OptionValue(Map(), "팝업모니터") "|" SettingsOptTab("팝업모니터") "|" SettingsOptName("팝업모니터"), "주|1|선택 팝업 모니터")
+pm := 0
+for x in SetWin.monVals
+    if (x == "마우스")
+        pm := A_Index
+SettingsMonShow("마우스")
+pmA := SettingsMonName()
+SettingsMonShow("없는값")
+pmB := SettingsMonName()
+SetWin.c["o_팝업모니터"].Value := pm
+SettingsSetOpt("팝업모니터")
+pmC := SettingsMonName()
+SetWin.c["o_팝업모니터"].Value := pm
+pmD := SettingsCollect().opt["팝업모니터"]
+SettingsSetOpt("팝업모니터")
+Check("0.24.0 화면 탭 팝업 모니터 칸: 값 보이기·고른 값 / 모르는 값 -> 주 / 기본값으로 -> 주 / 칸 값 모으기", (SetWin.c.Has("o_팝업모니터") ? 1 : 0) "|" pmA "|" pmB "|" pmC "|" pmD, "1|마우스|주|주|마우스")
 ; 0.10.0 점검 set-4: 단축키 탭 칸 왕복 (실제 SettingsBuild가 만든 칸으로 - 보이기 SettingsKeyShow -> 모으기 SettingsKeyCollect)
 kr := 0, kbad := ""
 for s in OptionSpecs() {

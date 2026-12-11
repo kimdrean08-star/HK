@@ -11,6 +11,7 @@ $names = 'IniTextEncode', 'IniTextDecode', 'IniFieldsPack', 'IniFieldsUnpack', '
          'SettingsCheck', 'SettingsOptTab', 'SettingsOptName', 'SettingsKeySpec', 'SettingsKeyShow', 'SettingsKeyCollect', 'SettingsKeyModTexts', 'SettingsKeyBaseTexts', 'SettingsKeyPopSet', 'SettingsSetOpt', 'RecallPasteText',   # (0.10.0 단축키 탭)
          'SettingsWinPos', 'SettingsSig', 'SettingsTabName', 'HudSnapPct', 'class:SetWin',
          'SettingsLvKey', 'SettingsCountText', 'SettingsRowBlank', 'SettingsErrLine', 'SettingsSlideRange', 'SettingsSlideTail', 'class:UiCol',   # 0.6.0 UI/UX S2·S4·S1 순수 함수 · 0.24.0 슬라이더 숫자 칸 범위·꼬리
+         'PopupMonPick', 'PopupMonLabel', 'PopupMonItems', 'PopupMonList', 'SettingsMonShow', 'SettingsMonName',   # 0.24.0 선택 팝업 모니터
          'SoundMediaFiles', 'SoundListMerge', 'SettingsSoundShow', 'SettingsSoundName', 'SettingsSoundTry', 'SettingsCollect'   # 0.13.0 통화 끝 알림 소리 목록 (동작 탭 - SettingsBuild가 부름) · 칸 값 모으기
 $names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (Tip·멈춤 도우미·옵션이 KeyText 등을 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out

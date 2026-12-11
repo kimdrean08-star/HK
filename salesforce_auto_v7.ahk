@@ -9434,6 +9434,7 @@ OptionSpecs() {
         return specs
     specs := [
         { key: "팝업투명도", kind: "num",   def: 225,         min: 120, max: 255 },   ; PopupManager.Alpha
+        { key: "팝업모니터", kind: "name",  def: "주",        maxLen: 10 },           ; PopupManager.Monitor (0.24.0 - '주'·'상담창'·'마우스'·모니터 번호 '1'~ / 모르는 값은 '주' - PopupMonPick)
         { key: "추천대기초", kind: "num",   def: 20,          min: 5,   max: 120 },   ; RecommendWaitSec (초)
 
         { key: "로그",       kind: "onoff", def: true },   ;@실사용 빼기 - LogEnabled (0.6.0: 기본 켜기)
@@ -9647,6 +9648,7 @@ ApplyOptions(data) {
     logOn  := OptionValue(data, "로그")   ;@실사용 빼기 - 0.6.0: 기본 켜기 (예전: 줄이 없으면 hud_config.ini [Debug] Log)
 
     PopupManager.Alpha := popupA        ; 다음 팝업부터 (지금 떠 있는 팝업은 그대로 - Show가 띄울 때 적용)
+    PopupManager.Monitor := Trim(OptionValue(data, "팝업모니터"))   ; 0.24.0 - 다음 팝업부터 (PopupMonWork)
     RecommendWaitSec  := recSec         ; 다음 감시부터 (StartRecommendWatcher가 RecommendWatchMaxMs로 옮김)
 
     LogKeepDays       := keep   ;@실사용 빼기 - 다음 정리 때 (스크립트 시작·켜 둔 채 날짜가 바뀔 때 CleanupOldLogs - 0.12.0)
@@ -9679,7 +9681,8 @@ ApplyOptions(data) {
              . (data.Has("재통화문구") ? " · 재통화문구 " ((RecallLine != "") ? "고침" : "(빈칸)") : "")   ; 0.10.0 (기본값이면 0.9.0과 같은 글 - 문구 글자는 남기지 않음)
              . " · 통화끝알림음 " (SoftEndAlarmOn ? "켜기" : "끄기") " · 통화끝소리 " ((SoftEndSound != "") ? SoftEndSound : "(기본)")   ; 0.13.0 (파일 이름만 - 고객 정보 아님)
              . (KeysIsDefault(kb) ? "" : " · 단축키 바꿈")   ; 0.10.0 (바꾼 키 이름은 KeysApply 'KEY  단축키 적용' 줄 - 기본값이면 0.9.0과 같은 글)
-             . (stOff ? " · 구간 끔 " stOff "개" : "")   ; 0.15.0 (어느 구간인지는 건너뛸 때 'F1   구간 꺼짐 - …' 줄)
+             . (stOff ? " · 구간 끔 " stOff "개" : "")
+             . ((PopupManager.Monitor != "주") ? " · 팝업모니터 " ((PopupManager.Monitor != "") ? PopupManager.Monitor : "(빈칸)") : "")   ; 0.24.0 (기본 '주'면 0.23.0과 같은 글)   ; 0.15.0 (어느 구간인지는 건너뛸 때 'F1   구간 꺼짐 - …' 줄)
     first   := (lastSummary == "")      ; 이번이 처음 적용인지 (갱신 전에 잡아 둠 - 검토 지적 #20)
     changed := (summary != lastSummary) && (!first || data.Count > 0)
     lastSummary := summary
@@ -9948,6 +9951,8 @@ class PopupManager {
     static Alpha      := 225     ; 팝업 불투명도 (0 = 완전 투명 ~ 255 = 불투명 / 225 ≈ 88%, 뒤 화면이 살짝 비침 - HUD도 7.6.0부터 225, 예전 170) - 더 비치게 하려면 숫자를 낮춤
                                  ;  (설정 창 화면 탭 팝업 투명도로 바꿀 수 있음 (120~255) - ApplyOptions가 이 값을 바꾸고 다음 팝업부터 적용, 개선사항 2-3)
 
+    static Monitor    := "주"    ; 0.24.0 팝업을 띄울 모니터 ([옵션] 팝업모니터 - ApplyOptions가 바꿈, 다음 팝업부터 / '주' = 예전처럼 주 모니터 가운데 - PopupMonWork)
+
     static IsOpen => (this.ActiveId != "" && this.ActiveGui != "")
     ; 팝업에서 고른 작업이 실행 중인지 (팝업은 이미 닫혔지만 그 작업이 창 활성화 등으로 매크로 시작(BeginMacro) 전인 구간 포함)
     ;  -> 통화 연결 기록(WatchSoftphoneCall)·직전 고객 재확인이 그 사이에 끼어들지 않도록
@@ -10037,7 +10042,20 @@ class PopupManager {
 
         g.SetFont("s9 c888888", "Malgun Gothic")
         g.Add("Text", "x15 y" (curY + 6) " w" (width - 30) " Center", footer)
-        g.Show("w" width " h" (curY + 36) (noActivate ? " NA" : "") " " posOpt)
+        ; [팝업 모니터] 0.24.0 (사용자 2026-12-11 '팝업이 뜨는 모니터를 지정할 수 있는 옵션' -> 고른 것 '자리 규칙 + 번호 (추천)'):
+        ;  자리를 정하지 않은 팝업(posOpt 없음 = 예전 'Center')만 고른 모니터 작업 영역 가운데 / 상담 결과 추천(posOpt - 상담 창 위)은 그대로 (사용자 '지금처럼 상담 창 위 (추천)')
+        ;  - 고른 모니터가 주 모니터면 예전과 같은 'Center' (PopupMonWork 0) / 아니면 숨긴 채 띄워 크기를 잰 뒤 그 가운데로 (설정 창 SettingsOpen과 같은 방법)
+        mon := config.HasOwnProp("posOpt") ? 0 : PopupMonWork(this.Monitor)
+        if IsObject(mon) {
+            g.Show("Hide w" width " h" (curY + 36))
+            pos := ""
+            try {
+                WinGetPos(, , &pw, &ph, g.Hwnd)
+                pos := SettingsWinPos(pw, ph, mon[1], mon[2], mon[3], mon[4])
+            }
+            g.Show((IsObject(pos) ? "x" pos[1] " y" pos[2] : "Center") (noActivate ? " NA" : ""))
+        } else
+            g.Show("w" width " h" (curY + 36) (noActivate ? " NA" : "") " " posOpt)
         try WinSetTransparent(this.Alpha, g)   ; 반투명 (Alpha - 255면 기존과 같은 불투명 / 실패해도 팝업은 그대로 동작)
         if (prevCancel != "")      ; 바꾼(닫은) 팝업의 onCancel (위 설명)
             prevCancel()
@@ -12440,6 +12458,7 @@ class SetWin {
     static sendSel := 1       ; 발송문구 탭 고른 줄 (1 제목 / 2 내용 / 3 납부방법 변경 줄)
     static adv     := []      ; 동작 탭 고급 칸 (펼침·접힘)
     static advOn   := false
+    static monVals := []      ; 0.24.0 화면 탭 팝업 모니터 목록의 값 ('주'·'상담창'·'마우스'·'1'~ - 칸의 고른 차례 = 이 배열 차례, PopupMonItems)
     static sndItems := []     ; 0.13.0 동작 탭 통화 끝 알림 소리 목록 (SoundListMerge - 칸의 고른 차례 = 이 배열 차례)
     static filling := false   ; 칸을 코드로 채우는 중 (바뀜 이벤트 무시)
     static prev    := 0       ; 열 때 앞에 있던 창 (닫을 때 다시 앞으로)
@@ -12637,8 +12656,14 @@ SettingsBuild(g, st, tab) {
     c["o_팝업투명도"] := g.Add("Slider", "x22 y288 w650 h30 Range120-255 AltSubmit NoTicks Line5 Page20", st.opt["팝업투명도"])
     c["o_팝업투명도"].OnEvent("Change", SettingsPopupSlide)
     SlideNum("o_팝업투명도", 290)   ; (S9 ③ - HUD 투명도와 같은 꼴)
+    ; 0.24.0 선택 팝업 모니터 (사용자 2026-12-11 - '주 모니터'·'상담 창이 있는 모니터'·'마우스가 있는 모니터'·'n번 모니터 (자리 · 크기)' - 열 때 이 PC 모니터로 목록, PopupMonItems)
+    Lab(28, 326, "선택 팝업 모니터", "다음 팝업부터 · 상담 결과 추천 팝업은 늘 상담 창 위", 600)
+    monIt := PopupMonItems(st.opt["팝업모니터"], PopupMonList(), MonitorGetPrimary())
+    SetWin.monVals := monIt.vals
+    c["o_팝업모니터"] := g.Add("DropDownList", "x28 y346 w420", monIt.items)
+    SettingsMonShow(st.opt["팝업모니터"])
     ; 0.6.0 UI/UX H8 (사용자 선택 2026-11-07): HUD 조작법 한 줄 + 클릭 통과 띠(H3)·끄는 길
-    Hint(28, 330, 820, 74, "HUD 투명도·글자·너비는 움직이면 HUD에 바로 보입니다. [저장]을 눌러야 남고, [취소]면 처음 모양으로 돌아갑니다. 팝업 투명도는 다음 팝업부터 바뀝니다."
+    Hint(28, 384, 820, 74, "HUD 투명도·글자·너비는 움직이면 HUD에 바로 보입니다. [저장]을 눌러야 남고, [취소]면 처음 모양으로 돌아갑니다. 팝업 투명도는 다음 팝업부터 바뀝니다."
         . "`nHUD 조작: 칸을 누르면 그 값 복사 · 가운데를 끌면 자리 · 양쪽 끝을 끌면 너비 · 우클릭하면 이 창"
         . "`n클릭 통과를 켜면 HUD 왼쪽 끝에 보라 띠가 보입니다 (끄기·이 창 열기: 물결(~) 메뉴 [F9])")
 
@@ -13340,7 +13365,7 @@ SettingsTabDefault(*) {
             case 1:
                 c["alpha"].Value := HudAlphaDef, c["font"].Value := HudFontSize, c["pct"].Value := 100
                 c["ct"].Value := 0
-                SettingsSetOpt("팝업투명도")
+                SettingsSetOpt("팝업투명도"), SettingsSetOpt("팝업모니터")
                 for sk in ["alpha", "font", "pct", "o_팝업투명도"]   ; (0.24.0 숫자 칸·꼬리도 기본값으로)
                     SettingsSlideNumShow(sk)
             case 2:
@@ -13454,6 +13479,10 @@ SettingsSetOpt(key) {
         SettingsSoundShow(v)
         return
     }
+    if (key == "팝업모니터") {   ; (0.24.0 모니터 목록 - 값으로 고름)
+        SettingsMonShow(v)
+        return
+    }
     for s in OptionSpecs()
         if (s.key == key)
             v := (s.kind == "onoff") ? (v ? 1 : 0) : (s.kind == "dec") ? SettingsDecText(v) : v
@@ -13464,7 +13493,7 @@ SettingsSetOpt(key) {
 SettingsOptAdv(key) => (key == "대기배율" || key == "재확인초" || key == "로그보관일" || key == "로그" || key == "단계기록")
 
 ; [옵션 키 -> 탭] 팝업투명도 = 화면 / 납부방법줄 = 발송문구 / 나머지 = 동작
-SettingsOptTab(key) => (key == "팝업투명도") ? 1 : (key == "납부방법줄") ? 6 : (key == "재통화문구") ? 5 : (SubStr(key, 1, 2) == "키_") ? 8 : (key == "CSMS조회" || SubStr(key, 1, 3) == "구간_") ? 9 : 2   ; (0.10.0: 단축키 '키_…' = 단축키 탭 / 0.15.0: 구간 표 키 = 구간 탭 - CSMS조회도 동작 탭에서 옮김)
+SettingsOptTab(key) => (key == "팝업투명도" || key == "팝업모니터") ? 1 : (key == "납부방법줄") ? 6 : (key == "재통화문구") ? 5 : (SubStr(key, 1, 2) == "키_") ? 8 : (key == "CSMS조회" || SubStr(key, 1, 3) == "구간_") ? 9 : 2   ; (0.10.0: 단축키 '키_…' = 단축키 탭 / 0.15.0: 구간 표 키 = 구간 탭 - CSMS조회도 동작 탭에서 옮김)
 
 ; [구간 칸 회색] 0.15.0 - 앞 구간(par) 칸이 하나라도 풀렸으면 그 칸을 끔(회색 - 체크 값은 그대로) / 실행 판정과 같은 규칙 (StageOnIn에 지금 칸 값)
 ;  - 부르는 곳: 구간 칸을 누를 때 · 탭을 만들 때 · [이 탭 기본값으로] 뒤
@@ -13484,6 +13513,7 @@ SettingsOptName(key) {
         return KeyShortName(s.act)
     switch key {
         case "팝업투명도": return "선택 팝업 투명도"
+        case "팝업모니터": return "선택 팝업 모니터"   ; (0.24.0)
         case "추천대기초": return "추천 창 기다림"
 
         case "로그보관일": return "로그 보관일"   ;@실사용 빼기
@@ -13554,6 +13584,107 @@ SettingsSoundTry(*) {
     if (SetWin.gui == "")
         return
     SoftEndPlay(SettingsSoundName())
+}
+
+; ---------- 선택 팝업 모니터 (0.24.0 - 사용자 2026-12-11 '듀얼 모니터를 사용할 경우 팝업이 뜨는 모니터를 지정할 수 있는 옵션') ----------
+;  - 값 ([옵션] 팝업모니터): '주' (기본 - 예전처럼 Windows 주 모니터 가운데) · '상담창' (등록한 상담 창 가운데 점이 있는 모니터) · '마우스' (팝업이 뜰 때 커서가 있는 모니터)
+;    · '1'~ (MonitorGet 번호 - Windows 디스플레이 설정의 번호와 다를 수 있어 목록에 자리·크기를 함께 보임) / 없는 번호·모르는 값·상담 창 없음 -> 주 모니터
+;  - 쓰는 곳: PopupManager.Show (자리를 정하지 않은 팝업만 - 상담 결과 추천은 상담 창 위 그대로) / 설정 창 화면 탭 목록
+; [모니터 고르기] 순수 함수 (t12): mons = [[l, t, r, b], …] (MonitorGet 차례) · prim = 주 모니터 번호 · mainPt·mousePt = [x, y] 또는 0 -> 모니터 번호
+PopupMonPick(sel, mons, prim, mainPt := 0, mousePt := 0) {
+    sel := Trim(String(sel))
+    if RegExMatch(sel, "^\d{1,2}$")
+        return (Integer(sel) >= 1 && Integer(sel) <= mons.Length) ? Integer(sel) : prim
+    pt := (sel == "상담창") ? mainPt : (sel == "마우스") ? mousePt : 0
+    if IsObject(pt)
+        for i, m in mons
+            if (pt[1] >= m[1] && pt[1] < m[3] && pt[2] >= m[2] && pt[2] < m[4])
+                return i
+    return prim
+}
+
+; [모니터 이름] 순수 함수 (t12): '1번 모니터 (주 · 1920x1080)' / '2번 모니터 (주 모니터 오른쪽 · 2560x1440)' (자리는 주 모니터와 견줌 - 겹치면 '주 모니터와 겹침')
+PopupMonLabel(i, mons, prim) {
+    m := mons[i], where := "주"
+    if (i != prim && prim >= 1 && prim <= mons.Length) {
+        p := mons[prim]
+        where := (m[1] >= p[3]) ? "주 모니터 오른쪽" : (m[3] <= p[1]) ? "주 모니터 왼쪽" : (m[2] >= p[4]) ? "주 모니터 아래" : (m[4] <= p[2]) ? "주 모니터 위" : "주 모니터와 겹침"
+    }
+    return i "번 모니터 (" where " · " (m[3] - m[1]) "x" (m[4] - m[2]) ")"
+}
+
+; [설정 창 목록] 순수 함수 (t12) -> { items: 보이는 글, vals: 값 } (차례가 같음) / 저장한 번호가 지금 없으면 그 번호 줄도 (고른 값을 잃지 않게 - 모니터를 뺀 때)
+PopupMonItems(cur, mons, prim) {
+    items := ["주 모니터 (지금처럼)", "상담 창이 있는 모니터", "마우스가 있는 모니터"], vals := ["주", "상담창", "마우스"]
+    for i, m in mons
+        items.Push(PopupMonLabel(i, mons, prim)), vals.Push(String(i))
+    cur := Trim(String(cur))
+    if (RegExMatch(cur, "^\d{1,2}$") && Integer(cur) > mons.Length)
+        items.Push(cur "번 모니터 (지금 없음 - 주 모니터에 뜸)"), vals.Push(cur)
+    return { items: items, vals: vals }
+}
+
+; [이 PC 모니터] [[l, t, r, b], …] (MonitorGet 차례 - 실제 px)
+PopupMonList() {
+    mons := []
+    Loop MonitorGetCount() {
+        MonitorGet(A_Index, &ml, &mt, &mr, &mb)
+        mons.Push([ml, mt, mr, mb])
+    }
+    return mons
+}
+
+; [팝업을 띄울 작업 영역] sel -> [l, t, r, b] (작업 표시줄 뺀 영역) / 주 모니터거나 못 읽으면 0 (예전처럼 'Center')
+;  - 상담창: 등록한 상담 창(TargetChromeHwnd)의 가운데 점 / 마우스: GetCursorPos (CoordMode를 바꾸지 않음)
+;  - 고른 모니터가 바뀔 때만 로그 한 줄 ('POP  팝업 모니터 …' - 팝업마다 남기지 않음)
+PopupMonWork(sel) {
+    global TargetChromeHwnd
+    static lastIdx := 0
+    try {
+        sel := Trim(String(sel))
+        if (sel == "" || sel == "주")
+            return 0
+        mons := PopupMonList(), prim := MonitorGetPrimary()
+        mainPt := 0, mousePt := 0
+        if (sel == "상담창" && TargetChromeHwnd && WinExist("ahk_id " TargetChromeHwnd)) {
+            rc := GetWinRect(TargetChromeHwnd)
+            mainPt := [(rc[1] + rc[3]) // 2, (rc[2] + rc[4]) // 2]
+        } else if (sel == "마우스") {
+            cp := Buffer(8, 0)
+            if DllCall("GetCursorPos", "Ptr", cp)
+                mousePt := [NumGet(cp, 0, "Int"), NumGet(cp, 4, "Int")]
+        }
+        i := PopupMonPick(sel, mons, prim, mainPt, mousePt)
+        if (i != lastIdx) {
+            lastIdx := i
+            Log("POP  팝업 모니터 " i "번" ((i == prim) ? " (주)" : "") " - 설정 '" sel "' · 모니터 " mons.Length "개")
+        }
+        if (i == prim)
+            return 0
+        MonitorGetWorkArea(i, &l, &t, &r, &b)
+        return [l, t, r, b]
+    }
+    return 0
+}
+
+; [칸에 값 보이기] 목록 값(SetWin.monVals)에서 그 값의 차례를 고름 / 없으면 첫 줄('주')
+SettingsMonShow(v) {
+    c := SetWin.c
+    if !c.Has("o_팝업모니터")
+        return
+    v := Trim(String(v))
+    for i, x in SetWin.monVals
+        if (x == v) {
+            c["o_팝업모니터"].Value := i
+            return
+        }
+    c["o_팝업모니터"].Value := 1
+}
+; [칸에서 고른 값] 차례 -> 값 (고른 것이 없으면 '주') - [저장]
+SettingsMonName() {
+    i := 0
+    try i := SetWin.c["o_팝업모니터"].Value
+    return (IsInteger(i) && i >= 1 && i <= SetWin.monVals.Length) ? SetWin.monVals[i] : "주"
 }
 
 ; ---------- 창 등록 탭 ----------
@@ -13655,7 +13786,7 @@ SettingsCollect() {
             opt[s.key] := SettingsKeyCollect(s)
             continue
         }
-        v := (s.key == "통화끝소리") ? SettingsSoundName() : c["o_" s.key].Value   ; (0.13.0 소리 목록은 고른 이름)
+        v := (s.key == "통화끝소리") ? SettingsSoundName() : (s.key == "팝업모니터") ? SettingsMonName() : c["o_" s.key].Value   ; (0.13.0 소리 목록은 고른 이름 · 0.24.0 모니터 목록은 고른 값)
         opt[s.key] := (s.kind == "onoff") ? (v ? true : false) : v
     }
     rows := Map()
