@@ -202,7 +202,7 @@ OnError(HandleGlobalError)
 ;  - [실사용판] 2026-11-02 (사용자 '실사용에 필요 없는 것을 뺀 실사용판도 - 다른 사람이 씀, 로그도 필요 없음'): 같은 판 번호로 배포본_만들기.ps1이
 ;    배포\실사용\HK.ahk를 함께 만듦 (0.7.0까지는 HK_lib.ahk도) - 이 파일의 실사용판 표시 주석(@실사용 빼기·대신·넣기)대로 줄을 빼거나 바꿈
 ;    (표시 규칙은 그 스크립트 머리 [실사용판] / 전체판에서는 그냥 주석 / 설명 주석에 세미콜론 바로 뒤 '@실사용'을 쓰지 않음 - 표시로 읽힘 / 라이브러리 구역에는 쓰지 않음)
-global ScriptVersion        := "0.23.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
+global ScriptVersion        := "0.24.0"   ; 실행 로그 파일 이름·오류 파일 이름·시작 툴팁 (라이브러리 구역보다 위 - 전역 오류 처리가 라이브러리 구역 맨 위 코드에서 난 오류도 기록하므로)
 
 ; ---------- [화면 글·기록 전역] 7.5.0 라이브러리 맨 위에서 옮김 - [파트 0](툴팁·작업 시작/끝·전역 오류·실행 로그·오류 파일·멈춤 도우미)이 쓰는 값 ----------
 ;  - 라이브러리 구역보다 위: 전역 오류 처리(맨 위 OnError)가 라이브러리 구역 맨 위 코드에서 난 오류도 잡으므로 그 전에 초기값을 둠
@@ -10704,7 +10704,6 @@ class UiCol {
     static SetRegOk     := "2E7D32"   ; S8 창 등록 탭 '✓ 등록됨' 진한 초록
     static SetRegNo     := "D32F2F"   ; S8 창 등록 탭 '✗ 미등록' 빨강
     ; 설정 창 디자인 A (사용자 선택 2026-11-07) - 밝은 창 그대로, 꾸밈만
-    static SetChip      := "EEF1F4"   ; 슬라이더 값 숫자 칩 바탕
     static SetAccent    := "0277BD"   ; 안내 글 왼쪽 3px 띠 (꾸밈에만 - 글색으로 쓰지 않음: 회색 창 바탕 위 대비 4.2:1)
 }
 
@@ -12573,12 +12572,29 @@ SettingsBuild(g, st, tab) {
         g.SetFont("s10 norm cDefault")
         return [a, b]
     }
-    ; [값 칩] 0.6.0 디자인 A: 슬라이더 값 굵은 숫자 칩 (바탕 UiCol.SetChip · 가운데·세로 가운데 0x200 - w160: S9 ③ '225 (진하기 88%)'가 들어가게)
-    Chip(y, text) {
+    ; [슬라이더 숫자 칸] 0.24.0 (사용자 2026-12-11 '슬라이드 말고 수치로 입력하는 것도' -> 고른 것 '값 칩 자리를 숫자 칸으로 (추천)')
+    ;  - 0.6.0~0.23.0의 값 칩(글만 보임) 자리에 숫자 칸 + 위아래 단추 (굵은 s11 - 칩과 같은 글자) + 오른쪽 회색 꼬리 ('진하기 88%'·'%' - SettingsSlideTail)
+    ;  - 칸 이름: 슬라이더 이름 + 'N' (숫자 칸) / + 'T' (꼬리) - 예 c["alphaN"]·c["alphaT"], c["o_팝업투명도N"]
+    ;  - 칸에 쓰면 범위 안일 때 슬라이더가 따라가고 미리 보기 (SettingsSlideNumEdit) / 슬라이더를 움직이면 칸 숫자가 바뀜 (SettingsSlideNumShow)
+    ;    / 범위 밖·빈 칸은 칸을 떠날 때 끝값·슬라이더 값으로 (SettingsSlideNumLeave) / 저장하는 값은 늘 슬라이더 값 (SettingsCollect 그대로)
+    ;  - 자리 (사용자 2026-12-11 '배치 - 오른쪽이 비고 칸이 떠 있음' 고름): 오른쪽 끝을 구분선·안내 띠 끝(x848)에 맞춤 - 슬라이더 w520 -> w650 · 숫자 칸 x682 w80 · 꼬리 x770 w78
+    ;    (0.23.0까지 칩 x552~712 - 오른쪽 약 140px 빔 / 꼬리 w78 = '진하기 100%'가 한 줄)
+    ;  - 너비: 위아래 단추 한 번에 5 (UDM_SETACCEL - HudSnapPct와 같은 5 단위, 손으로 쓴 73은 떠날 때 75)
+    SlideNum(sk, y, step := 1) {
+        r := SettingsSlideRange(sk), v := c[sk].Value
         g.SetFont("s11 bold")
-        ctl := g.Add("Text", "x552 y" y " w160 h26 Center +0x200 Background" UiCol.SetChip, text)
-        g.SetFont("s10 norm")
-        return ctl
+        c[sk "N"] := g.Add("Edit", "x682 y" y " w80 h26 Number Center", v)
+        ud := g.Add("UpDown", "Range" r[1] "-" r[2] " 0x80", v)   ; (0x80 = 천 단위 쉼표 없음 - 동작 탭 Num과 같음)
+        if (step != 1) {
+            acc := Buffer(8, 0), NumPut("UInt", 0, "UInt", step, acc)   ; UDACCEL { nSec 0 · nInc step }
+            try SendMessage(0x046B, 1, acc.Ptr, ud)                      ; UDM_SETACCEL
+        }
+        g.SetFont("s9 norm c" UiCol.SetHint)
+        c[sk "T"] := g.Add("Text", "x770 y" (y + 5) " w78", SettingsSlideTail(sk, v))
+        g.SetFont("s10 norm cDefault")
+        c[sk "N"].OnEvent("Change", SettingsSlideNumEdit.Bind(sk))
+        c[sk "N"].OnEvent("LoseFocus", SettingsSlideNumLeave.Bind(sk))
+        ud.OnEvent("Change", SettingsSlideNumLeave.Bind(sk, c[sk "N"]))   ; (위아래 단추는 칸에 커서를 두지 않아 떠남이 없음 - 누를 때마다 맞춤, 너비 5 단위)
     }
     ; [구분선] 0.6.0 디자인 A: 구역 사이 식각선 (SS_ETCHEDHORZ 0x10)
     Line(y) => g.Add("Text", "x28 y" y " w820 h2 0x10")
@@ -12595,20 +12611,20 @@ SettingsBuild(g, st, tab) {
     }
 
     ; ---------- 1 화면 ----------
-    ;  - 0.6.0 디자인 A: 이름표 굵게 + 회색 꼬리 · 슬라이더 w520 · 값 칩 · 구분선 · 안내 띠 / 리듬 64 -> 56 (여백 줄임)
+    ;  - 0.6.0 디자인 A: 이름표 굵게 + 회색 꼬리 · 슬라이더 w520(0.24.0 w650) · 값 칩(0.24.0 숫자 칸 - SlideNum) · 구분선 · 안내 띠 / 리듬 64 -> 56 (여백 줄임)
     tb.UseTab(1)
     Lab(28, 40, "HUD 투명도", "60~255 - 낮을수록 많이 비침", 500)
-    c["alpha"] := g.Add("Slider", "x22 y60 w520 h30 Range60-255 AltSubmit NoTicks Line5 Page20", st.hud.alpha)
+    c["alpha"] := g.Add("Slider", "x22 y60 w650 h30 Range60-255 AltSubmit NoTicks Line5 Page20", st.hud.alpha)
     c["alpha"].OnEvent("Change", SettingsAlphaSlide)
-    c["alphaN"] := Chip(62, SettingsAlphaText(st.hud.alpha))   ; 0.6.0 UI/UX S9 ③: 숫자 옆 '진하기 n%'
+    SlideNum("alpha", 62)   ; 0.24.0 숫자 칸 (0.6.0 UI/UX S9 ③ '진하기 n%'는 칸 오른쪽 꼬리)
     Lab(28, 96, "HUD 글자 크기", "8~24 - HUD 높이는 글자에 맞춰 바뀜", 500)
-    c["font"] := g.Add("Slider", "x22 y116 w520 h30 Range8-24 AltSubmit NoTicks Line1 Page2", st.hud.font)
+    c["font"] := g.Add("Slider", "x22 y116 w650 h30 Range8-24 AltSubmit NoTicks Line1 Page2", st.hud.font)
     c["font"].OnEvent("Change", SettingsFontSlide)
-    c["fontN"] := Chip(118, st.hud.font)
+    SlideNum("font", 118)
     Lab(28, 152, "HUD 너비", "글자 칸 폭 70~200% - 넓히면 줄이 덜 바뀜", 500)   ; 0.6.0 UI/UX S9 ① (예전 '값 칸 70~200% - 5씩')
-    c["pct"] := g.Add("Slider", "x22 y172 w520 h30 Range70-200 AltSubmit NoTicks Line5 Page10", st.hud.pct)
+    c["pct"] := g.Add("Slider", "x22 y172 w650 h30 Range70-200 AltSubmit NoTicks Line5 Page10", st.hud.pct)
     c["pct"].OnEvent("Change", SettingsPctSlide)
-    c["pctN"] := Chip(174, st.hud.pct "%")
+    SlideNum("pct", 174, 5)
     ; 0.6.0 UI/UX S9 ⑤: 켜면 칸 복사·옮기기·우클릭도 안 됨을 함께 (끄는 길·보라 띠(H3)는 아래 안내 글에) / 디자인 A: 이름만 굵게, 설명은 아래 줄 회색
     g.SetFont("s10 bold")
     c["ct"] := g.Add("Checkbox", "x28 y210 w400", "HUD 클릭 통과")
@@ -12618,9 +12634,9 @@ SettingsBuild(g, st, tab) {
     c["ct"].Value := st.hud.ct ? 1 : 0
     Line(258)
     Lab(28, 268, "선택 팝업 투명도", "F2 증상·F3 발송·F4 이력셋 팝업 - 120~255", 500)
-    c["o_팝업투명도"] := g.Add("Slider", "x22 y288 w520 h30 Range120-255 AltSubmit NoTicks Line5 Page20", st.opt["팝업투명도"])
+    c["o_팝업투명도"] := g.Add("Slider", "x22 y288 w650 h30 Range120-255 AltSubmit NoTicks Line5 Page20", st.opt["팝업투명도"])
     c["o_팝업투명도"].OnEvent("Change", SettingsPopupSlide)
-    c["popupN"] := Chip(290, SettingsAlphaText(st.opt["팝업투명도"]))   ; (S9 ③ - HUD 투명도와 같은 꼴)
+    SlideNum("o_팝업투명도", 290)   ; (S9 ③ - HUD 투명도와 같은 꼴)
     ; 0.6.0 UI/UX H8 (사용자 선택 2026-11-07): HUD 조작법 한 줄 + 클릭 통과 띠(H3)·끄는 길
     Hint(28, 330, 820, 74, "HUD 투명도·글자·너비는 움직이면 HUD에 바로 보입니다. [저장]을 눌러야 남고, [취소]면 처음 모양으로 돌아갑니다. 팝업 투명도는 다음 팝업부터 바뀝니다."
         . "`nHUD 조작: 칸을 누르면 그 값 복사 · 가운데를 끌면 자리 · 양쪽 끝을 끌면 너비 · 우클릭하면 이 창"
@@ -13156,10 +13172,11 @@ SettingsSendEdit(ctrl, *) {
 
 ; ---------- 화면 탭 미리 보기 ----------
 ; [투명도 슬라이더] 움직이는 동안에도 바로 HUD 투명도 (저장은 [저장] 때)
-SettingsAlphaSlide(ctrl, info) {
+;  - keepEdit: 0.24.0 숫자 칸에 쓰는 중에 부름 (칸 글은 그대로 두고 꼬리 글만 - 쓰는 중인 글을 덮지 않게, SettingsSlideNumEdit)
+SettingsAlphaSlide(ctrl, info, keepEdit := false) {
     global HudAlpha, HudGui
     v := ctrl.Value
-    try SetWin.c["alphaN"].Value := SettingsAlphaText(v)   ; (0.6.0 S9 ③ '진하기 n%')
+    SettingsSlideNumShow("alpha", keepEdit)   ; (0.24.0 숫자 칸 + 꼬리 '진하기 n%' - 0.6.0 S9 ③)
     if (v != HudAlpha) {
         HudAlpha := v
         if (HudGui != "")
@@ -13168,24 +13185,99 @@ SettingsAlphaSlide(ctrl, info) {
 }
 
 ; [글자 크기·너비 슬라이더] 끄는 동안(info 5)은 숫자만 / 놓음·키·휠이면 마지막 움직임 0.15초 뒤 한 번 적용 (깜빡임 없게 - 0.3.0과 같음)
-SettingsFontSlide(ctrl, info) {
-    try SetWin.c["fontN"].Value := ctrl.Value
+;  - 0.24.0 숫자 칸에 쓸 때도 info 4로 불림 (0.15초 뒤 한 번 적용 - 쓰는 동안 HUD가 글자마다 바뀌지 않게)
+SettingsFontSlide(ctrl, info, keepEdit := false) {
+    SettingsSlideNumShow("font", keepEdit)
     if (info != 5)
         SetTimer(SettingsLookApply, -150)
 }
 
-SettingsPctSlide(ctrl, info) {
+SettingsPctSlide(ctrl, info, keepEdit := false) {
     v := HudSnapPct(ctrl.Value)
-    try SetWin.c["pctN"].Value := v "%"
     if (info != 5) {
         if (ctrl.Value != v)
             try ctrl.Value := v
         SetTimer(SettingsLookApply, -150)
     }
+    SettingsSlideNumShow("pct", keepEdit, v)   ; (끄는 동안은 슬라이더가 5 단위가 아니어도 칸에는 5 단위 값)
 }
 
-SettingsPopupSlide(ctrl, info) {
-    try SetWin.c["popupN"].Value := SettingsAlphaText(ctrl.Value)
+SettingsPopupSlide(ctrl, info, keepEdit := false) {
+    SettingsSlideNumShow("o_팝업투명도", keepEdit)
+}
+
+; ==========================================================
+; [슬라이더 숫자 칸] 0.24.0 (사용자 2026-12-11 '슬라이드 말고 수치로 입력하는 것도 있으면' -> '값 칩 자리를 숫자 칸으로 (추천)')
+;  - 화면 탭 슬라이더 4개(HUD 투명도 alpha·글자 크기 font·너비 pct·선택 팝업 투명도 o_팝업투명도) 오른쪽 숫자 칸 (SettingsBuild SlideNum)
+;  - 저장하는 값은 늘 슬라이더 값 (SettingsCollect·SettingsSetOpt 그대로) - 숫자 칸은 슬라이더를 움직이는 다른 길일 뿐
+; ==========================================================
+; [범위] 슬라이더 Range와 같은 값 (SettingsBuild의 Slider 줄과 함께 고침 - 순수 함수)
+SettingsSlideRange(sk) => (sk == "alpha") ? [60, 255] : (sk == "font") ? [8, 24] : (sk == "pct") ? [70, 200] : [120, 255]
+
+; [꼬리 글] 숫자 칸 오른쪽 회색 글 - 투명도 '진하기 n%' (alpha / 255 - 0.6.0 S9 ③) · 너비 '%' · 글자 크기 없음 (순수 함수 - t12)
+SettingsSlideTail(sk, v) {
+    if (sk == "font")
+        return ""
+    if (sk == "pct")
+        return "%"
+    try return "진하기 " Round(Integer(v) / 255 * 100) "%"
+    return ""
+}
+
+; [보이기] 슬라이더 값(또는 val)을 숫자 칸·꼬리에 / keepEdit이면 꼬리만 (쓰는 중인 칸 글을 덮지 않음)
+;  - 칸 글을 코드로 바꾸면 칸의 Change가 다시 불림 -> SettingsSlideNumEdit가 슬라이더와 같은 값이면 아무것도 안 함 (되돌이 없음)
+SettingsSlideNumShow(sk, keepEdit := false, val := "") {
+    c := SetWin.c
+    if !(c.Has(sk) && c.Has(sk "N"))
+        return
+    v := (val != "") ? val : c[sk].Value
+    if (!keepEdit && String(c[sk "N"].Value) != String(v))
+        try c[sk "N"].Value := v
+    if c.Has(sk "T")
+        try c[sk "T"].Value := SettingsSlideTail(sk, v)
+}
+
+; [숫자 칸에 씀] 숫자이고 범위 안이면 슬라이더를 옮기고 슬라이더를 움직였을 때와 같은 미리 보기 (info 4 = 키로 옮김과 같음)
+;  - 범위 밖(예: 150을 쓰는 중의 1·15)·빈 칸이면 아무것도 안 함 -> 칸을 떠날 때 SettingsSlideNumLeave가 맞춤
+;  - 너비는 슬라이더가 5 단위로 맞춰지고 칸 글(예 73)은 떠날 때 75로
+SettingsSlideNumEdit(sk, ctrl, *) {
+    if (SetWin.filling || !SetWin.c.Has(sk))
+        return
+    t := Trim(ctrl.Value)
+    if !RegExMatch(t, "^\d{1,4}$")
+        return
+    v := Integer(t), r := SettingsSlideRange(sk), s := SetWin.c[sk]
+    cur := (sk == "pct") ? HudSnapPct(s.Value) : s.Value   ; (너비: 슬라이더를 끄는 동안 칸에는 5 단위 값이 들어가므로 5 단위로 견줌 - 끄는 중인 슬라이더를 칸이 되옮기지 않게)
+    if (v < r[1] || v > r[2] || String(cur) == String(v))
+        return
+    try s.Value := v
+    SettingsSlideFire(sk, true)
+}
+
+; [숫자 칸을 떠남] 범위 밖은 끝값으로 · 너비는 5 단위로 · 숫자가 아니면(빈 칸) 슬라이더 값으로 -> 칸 글을 슬라이더 값으로 맞춤
+SettingsSlideNumLeave(sk, ctrl, *) {
+    if (SetWin.filling || !SetWin.c.Has(sk))
+        return
+    s := SetWin.c[sk], r := SettingsSlideRange(sk), t := Trim(ctrl.Value)
+    v := RegExMatch(t, "^\d{1,4}$") ? Max(r[1], Min(r[2], Integer(t))) : s.Value
+    if (sk == "pct")
+        v := HudSnapPct(v)
+    if (String(s.Value) != String(v)) {
+        try s.Value := v
+        SettingsSlideFire(sk, false)
+    } else
+        SettingsSlideNumShow(sk)
+}
+
+; [슬라이더 이벤트 함수 부르기] 숫자 칸에서 슬라이더를 옮긴 뒤 (코드로 바꾼 슬라이더 값은 Change가 안 불림)
+SettingsSlideFire(sk, keepEdit) {
+    s := SetWin.c[sk]
+    switch sk {
+        case "alpha": SettingsAlphaSlide(s, 4, keepEdit)
+        case "font":  SettingsFontSlide(s, 4, keepEdit)
+        case "pct":   SettingsPctSlide(s, 4, keepEdit)
+        default:      SettingsPopupSlide(s, 4, keepEdit)
+    }
 }
 
 ; [HUD 크기 미리 보기] 슬라이더 값으로 HUD 크기를 바꿈 (HudApplySize - 저장은 [저장] 때)
@@ -13201,7 +13293,7 @@ SettingsLookApply() {
     if (maxPct && pct > maxPct) {
         pct := maxPct
         try SetWin.c["pct"].Value := pct
-        try SetWin.c["pctN"].Value := pct "%"
+        SettingsSlideNumShow("pct")   ; (0.24.0 숫자 칸)
         SettingsNote("⚠️ HUD 너비는 화면 너비까지만 (" pct "%)", 2000)
         try Log("HUD  너비 화면 너비까지만 -> " pct "%")
     }
@@ -13246,12 +13338,11 @@ SettingsTabDefault(*) {
     try {
         switch t {
             case 1:
-                c["alpha"].Value := HudAlphaDef, c["alphaN"].Value := SettingsAlphaText(HudAlphaDef)
-                c["font"].Value := HudFontSize, c["fontN"].Value := HudFontSize
-                c["pct"].Value := 100, c["pctN"].Value := "100%"
+                c["alpha"].Value := HudAlphaDef, c["font"].Value := HudFontSize, c["pct"].Value := 100
                 c["ct"].Value := 0
                 SettingsSetOpt("팝업투명도")
-                c["popupN"].Value := SettingsAlphaText(c["o_팝업투명도"].Value)
+                for sk in ["alpha", "font", "pct", "o_팝업투명도"]   ; (0.24.0 숫자 칸·꼬리도 기본값으로)
+                    SettingsSlideNumShow(sk)
             case 2:
                 for s in OptionSpecs()   ; 0.6.0 점검 v60-g5 (사용자 2026-11-06 '상담사 이름은 남김'): 상담사 칸은 건드리지 않음
                     if (SettingsOptTab(s.key) == 2 && s.key != "상담사")
@@ -13284,12 +13375,6 @@ SettingsTabDefault(*) {
         SettingsLookApply()
     }
     SettingsNote("ℹ️ [" SettingsTabName(t) "] 탭을 기본값으로 - [저장]해야 남음", 2500)
-}
-
-; [투명도 숫자 글] 0.6.0 UI/UX S9 ③ - 60~255 숫자 옆에 진하기 % (alpha / 255 - 225 -> '225 (진하기 88%)', 순수 함수 - t12)
-SettingsAlphaText(v) {
-    try return v " (진하기 " Round(Integer(v) / 255 * 100) "%)"
-    return String(v)
 }
 
 ; ---------- 단축키 탭 (0.10.0) ----------

@@ -574,7 +574,8 @@ RowsText(rows) {   ; 줄 배열 -> '칸,칸/칸,칸'
 Check("S2 SettingsLvKey: 증상 F키 / 제품매핑 번호", SettingsLvKey("증상목록", 3) "|" SettingsLvKey("제품매핑", 12), "F3|12")
 Check("S2 SettingsCountText: 제품매핑 고른 줄·전체 / 고른 줄 없음 / 증상·이력셋 'n개 / 최대 k개'", SettingsCountText("제품매핑", 3, 31, 300) "|" SettingsCountText("제품매핑", 0, 31, 300) "|" SettingsCountText("증상목록", 2, 5, 11) "|" SettingsCountText("이력셋", 1, 4, 12), "고른 줄 3 / 전체 31|전체 31줄|5개 / 최대 11개|4개 / 최대 12개")
 Check("S4 SettingsRowBlank: 새 제품매핑 줄(위치 1·1)은 빈 줄 / 이름 있음 / 증상 빈 줄 / 검색어만", SettingsRowBlank(["", " ", "1", "1"], 4) SettingsRowBlank(["정수기", "", "1", "1"], 4) SettingsRowBlank(["", ""], 2) SettingsRowBlank(["", "x"], 2), "1010")
-Check("S9 SettingsAlphaText: 225·255·60·글자", SettingsAlphaText(225) "|" SettingsAlphaText(255) "|" SettingsAlphaText(60) "|" SettingsAlphaText("x"), "225 (진하기 88%)|255 (진하기 100%)|60 (진하기 24%)|x")
+Check("0.24.0 SettingsSlideTail: 투명도 225·255·60 진하기 % / 너비 % / 글자 크기 없음 / 글자 값", SettingsSlideTail("alpha", 225) "|" SettingsSlideTail("o_팝업투명도", 255) "|" SettingsSlideTail("alpha", 60) "|" SettingsSlideTail("pct", 120) "|" SettingsSlideTail("font", 14) "|" SettingsSlideTail("alpha", "x"), "진하기 88%|진하기 100%|진하기 24%|%||")
+Check("0.24.0 SettingsSlideRange: 슬라이더 Range와 같음", SettingsSlideRange("alpha")[1] "-" SettingsSlideRange("alpha")[2] " " SettingsSlideRange("font")[1] "-" SettingsSlideRange("font")[2] " " SettingsSlideRange("pct")[1] "-" SettingsSlideRange("pct")[2] " " SettingsSlideRange("o_팝업투명도")[1] "-" SettingsSlideRange("o_팝업투명도")[2], "60-255 8-24 70-200 120-255")
 ; S1 검사 오류의 고칠 칸
 st := DefState()
 st.opt["추천대기초"] := "abc", st.opt["납부방법줄"] := "a`nb"
@@ -807,7 +808,7 @@ for i, a in gG.ctls {
         continue
     if (a.type == "Text" && a.w == 3)
         bars++
-    if (a.type == "Text" && InStr(a.opt, "Center +0x200"))
+    if (a.type == "Edit" && InStr(a.opt, "Number Center"))   ; (0.24.0: 값 칩 -> 슬라이더 숫자 칸)
         chips++
     if (a.tab > 0) {
         if (a.x < inner[1] || a.y < inner[2] || a.x + a.w > inner[3] || a.y + a.h > inner[4])
@@ -835,8 +836,42 @@ Loop 9   ; (0.15.0: 9번 구간 탭까지)
 Out("   탭별 맨 아래 y (탭 본문 끝 " inner[4] "): " ys " / 칸 " gG.ctls.Length "개")
 Check("배치: 창 880x558 (예전 880x622 - 약 10% 낮음) · 탭 h504 / 칸이 탭 본문·창 밖으로 안 나감 / 같은 탭 칸 겹침 없음 / 글이 칸에 듦 (GDI 잼)"
     , sz[1] "x" sz[2] "|" tabC.h "|[" Trim(outS) "]|[" Trim(overS) "]|[" Trim(fitS) "]", "880x558|504|[]|[]|[]")
-Check("  디자인 A: 안내 띠 10개(탭 1·3·4·6·7 + 이력셋 탭 2 - 셋째 점검 sf-3 재통화 안내 + 0.10.0 단축키 탭 2 + 0.15.0 구간 탭 1 - 이력셋 개수 글·동작 탭 'CSMS 조회는 구간 탭' 한 줄은 띠 없음) · 값 칩 4개 · 표·목록 Explorer 테마 · [저장] 굵게 · 아래 줄 단추 h30"
+Check("  디자인 A: 안내 띠 10개(탭 1·3·4·6·7 + 이력셋 탭 2 - 셋째 점검 sf-3 재통화 안내 + 0.10.0 단축키 탭 2 + 0.15.0 구간 탭 1 - 이력셋 개수 글·동작 탭 'CSMS 조회는 구간 탭' 한 줄은 띠 없음) · 슬라이더 숫자 칸 4개 (0.24.0 - 예전 값 칩) · 표·목록 Explorer 테마 · [저장] 굵게 · 아래 줄 단추 h30"
     , bars "|" chips "|" ((InStr(bd, "uxtheme\SetWindowTheme") && InStr(bd, "g.SetFont(`"s10 bold`")`n    g.Add(`"Button`", `"x672 y520 w96 h30`", `"저장(&S)`")") && !InStr(bd, " h28`"")) ? 1 : 0), "10|4|1")
+; 0.24.0 슬라이더 숫자 칸 (실제 SettingsBuild가 만든 칸 - 가짜 칸은 코드로 바꿔도 Change가 안 불리므로 이벤트 함수를 직접 부름)
+sc := SetWin.c, HudGui := "", HudAlpha := 225
+sv0 := Map()
+for k in ["alpha", "font", "pct", "o_팝업투명도"]   ; (끝나면 되돌림 - 아래 시험이 같은 칸을 씀)
+    sv0[k] := [sc[k].Value, sc[k "N"].Value, sc[k "T"].Value]
+sn := (sc.Has("alphaN") && sc.Has("fontN") && sc.Has("pctN") && sc.Has("o_팝업투명도N") && sc.Has("alphaT")) ? 1 : 0
+sc["pct"].Value := 100, sc["pctN"].Value := "73"
+SettingsSlideNumEdit("pct", sc["pctN"])
+s1 := sc["pct"].Value "|" sc["pctN"].Value "|" sc["pctT"].Value
+SettingsSlideNumLeave("pct", sc["pctN"])
+s1 .= " " sc["pct"].Value "|" sc["pctN"].Value
+sc["alpha"].Value := 225, sc["alphaN"].Value := "3"
+SettingsSlideNumEdit("alpha", sc["alphaN"])
+s2 := sc["alpha"].Value "|" sc["alphaN"].Value
+sc["alphaN"].Value := "200"
+SettingsSlideNumEdit("alpha", sc["alphaN"])
+s2 .= " " sc["alpha"].Value "|" HudAlpha "|" sc["alphaT"].Value
+sc["alphaN"].Value := "30"
+SettingsSlideNumLeave("alpha", sc["alphaN"])
+s2 .= " " sc["alpha"].Value "|" sc["alphaN"].Value "|" sc["alphaT"].Value
+sc["o_팝업투명도N"].Value := "300"
+SettingsSlideNumLeave("o_팝업투명도", sc["o_팝업투명도N"])
+s3 := sc["o_팝업투명도"].Value "|" sc["o_팝업투명도N"].Value
+sc["fontN"].Value := ""
+SettingsSlideNumLeave("font", sc["fontN"])
+s3 .= " " sc["fontN"].Value
+sc["font"].Value := 20
+SettingsFontSlide(sc["font"], 5)
+s3 .= " " sc["fontN"].Value
+Check("0.24.0 슬라이더 숫자 칸: 칸 4개·꼬리 / 너비 73 -> 슬라이더 75·칸 그대로, 떠나면 75 / 투명도 3(범위 밖) 그대로 -> 200 슬라이더·HUD·꼬리 -> 30 떠나면 60 / 팝업 300 -> 255 / 빈 칸 -> 슬라이더 값 / 슬라이더 끌면 칸"
+    , sn " " s1 " / " s2 " / " s3, "1 75|73|% 75|75 / 225|3 200|200|진하기 78% 60|60|진하기 24% / 255|255 / 14 20")
+HudAlpha := 225
+for k, a in sv0
+    sc[k].Value := a[1], sc[k "N"].Value := a[2], sc[k "T"].Value := a[3]
 ; 0.10.0 점검 set-4: 단축키 탭 칸 왕복 (실제 SettingsBuild가 만든 칸으로 - 보이기 SettingsKeyShow -> 모으기 SettingsKeyCollect)
 kr := 0, kbad := ""
 for s in OptionSpecs() {

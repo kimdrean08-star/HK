@@ -10,7 +10,7 @@ $names = 'IniTextEncode', 'IniTextDecode', 'IniFieldsPack', 'IniFieldsUnpack', '
          'SettingsPlan', 'SettingsRowsPairs', 'SettingsSendNorm', 'OptSameAsDef', 'OptOutText', 'SettingsWrite', 'SettingsOpDone', 'SettingsHas',
          'SettingsCheck', 'SettingsOptTab', 'SettingsOptName', 'SettingsKeySpec', 'SettingsKeyShow', 'SettingsKeyCollect', 'SettingsKeyModTexts', 'SettingsKeyBaseTexts', 'SettingsKeyPopSet', 'SettingsSetOpt', 'RecallPasteText',   # (0.10.0 단축키 탭)
          'SettingsWinPos', 'SettingsSig', 'SettingsTabName', 'HudSnapPct', 'class:SetWin',
-         'SettingsLvKey', 'SettingsCountText', 'SettingsRowBlank', 'SettingsErrLine', 'SettingsAlphaText', 'class:UiCol',   # 0.6.0 UI/UX S2·S4·S1·S9 순수 함수
+         'SettingsLvKey', 'SettingsCountText', 'SettingsRowBlank', 'SettingsErrLine', 'SettingsSlideRange', 'SettingsSlideTail', 'class:UiCol',   # 0.6.0 UI/UX S2·S4·S1 순수 함수 · 0.24.0 슬라이더 숫자 칸 범위·꼬리
          'SoundMediaFiles', 'SoundListMerge', 'SettingsSoundShow', 'SettingsSoundName', 'SettingsSoundTry', 'SettingsCollect'   # 0.13.0 통화 끝 알림 소리 목록 (동작 탭 - SettingsBuild가 부름) · 칸 값 모으기
 $names = @($names) + (& (Join-Path $PSScriptRoot 'key_names.ps1'))   # 0.10.0 단축키 표 (Tip·멈춤 도우미·옵션이 KeyText 등을 부름)
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names $names -Out $out
@@ -22,7 +22,7 @@ $outM = Join-Path $PSScriptRoot '생성\t12m_blocks.ahk'
 & (Join-Path $W 'tools\extract_blocks.ps1') -Src $src -Names 'SettingsRegStart', 'SettingsRegTick', 'SettingsRegKindName', 'SettingsMsg', 'SettingsClose', 'SettingsLvSelect', 'SettingsLvShow', 'RegGuideTick', 'OnHudExitSizeMove',
     'SettingsLvFill', 'SettingsLvChange', 'SettingsLvAdd', 'SettingsLvDel', 'SettingsLvMove', 'SettingsLvRows', 'SettingsLvRenum', 'SettingsFocusEdit', 'SettingsGoErr', 'SettingsStageGray',
     'SettingsHistFill', 'SettingsHistShow', 'SettingsHistAdd', 'SettingsHistDel', 'SettingsSendShow', 'SettingsTabDefault', 'SettingsNote', 'SettingsNoteEnd', 'SettingsLineSet', 'SettingsWinFront',
-    'SettingsBuild', 'SettingsListBuild', 'SettingsTabChanged', 'SettingsAlphaSlide', 'SettingsFontSlide', 'SettingsPctSlide', 'SettingsPopupSlide', 'SettingsAdvToggle',
+    'SettingsBuild', 'SettingsListBuild', 'SettingsTabChanged', 'SettingsAlphaSlide', 'SettingsFontSlide', 'SettingsPctSlide', 'SettingsPopupSlide', 'SettingsSlideNumShow', 'SettingsSlideNumEdit', 'SettingsSlideNumLeave', 'SettingsSlideFire', 'SettingsAdvToggle',
     'SettingsHistSelect', 'SettingsHistEdit', 'SettingsHistMove', 'SettingsSendSelect', 'SettingsSendEdit', 'SettingsSave', 'SettingsApply', 'SettingsCancelEvt', 'SettingsCancel',
     'ChromeRoleCands', 'WinRolePick', 'WinRoleHwnd', 'WinAutoRegister', 'WinRoleSet', 'WinRoleName', 'WinRoleWhy', 'WinRoleFail', 'WinAutoRegisterMissing', 'WinRegNow', 'CsmsRegHwnd', 'GetTargetChromeHwnd', 'GetSoftphoneChromeHwnd', 'RegisterLockedWindow', 'WinExeTail', 'SettingsRegShow', 'SettingsRegText' -Out $outM   # 0.9.0 창 자동 등록 (t12 15절 - 창 목록 ChromeWinList는 시험 본문 가짜) / (0.6.0 설정 창 배치 시험: 가짜 창 FakeGuiG로 실제 SettingsBuild - 이벤트 함수는 이름만 있으면 됨)
 if ($LASTEXITCODE -ne 0) { exit 1 }
