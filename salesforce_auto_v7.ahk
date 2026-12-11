@@ -9981,7 +9981,11 @@ class PopupManager {
         posOpt     := config.HasOwnProp("posOpt")     ? config.posOpt     : "Center"
         footer     := config.HasOwnProp("footer")     ? config.footer     : "[Esc] 취소 / 닫기"
 
-        opt := "+AlwaysOnTop -Caption +Border +ToolWindow" (noActivate ? " +E0x08000000" : "")
+        ; 0.24.0 (사용자 2026-12-11 '팝업창 있더라도 팝업창의 클릭을 막지 않았으면' -> 고른 것 '늘 통과 (추천)'): 마우스 통과 WS_EX_TRANSPARENT(0x20)
+        ;  - 팝업은 키로만 고름(줄에 누르는 이벤트 없음) -> 팝업 자리를 누르면 뒤 창(세일즈포스 등)이 눌림 / 아래 WinSetTransparent(반투명 layered 창)여야 통과됨
+        ;    (선입력 표시 KeyQTipMake·HUD 클릭 통과와 같은 방법 - 투명도를 못 넣으면 예전처럼 팝업이 누름을 받음)
+        ;  - 늘 위(AlwaysOnTop)라 뒤를 눌러 브라우저가 앞으로 와도 팝업은 그 위에 보임 / 키 고르기는 그대로 (창 포커스와 상관없는 단축키)
+        opt := "+AlwaysOnTop -Caption +Border +ToolWindow +E0x20" (noActivate ? " +E0x08000000" : "")
         g := Gui(opt, title)
         ; [창 닫기 = 취소] Alt+F4 등으로 팝업 창을 닫으면 Esc 취소와 같게 처리 (OnGuiClose)
         ;  - 기본 동작은 창만 숨겨, 보이지 않는 팝업이 '열림'으로 남아 다음 F1~F4가 그 팝업의 선택으로 실행되던 문제 방지
